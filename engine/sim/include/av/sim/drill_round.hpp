@@ -125,6 +125,8 @@ struct DrillBlind {
     double from = -1;
     double until = -1;
     double seconds = 0;
+    // The flash agent of the pop, for the whiteout look (web flash event `agent`).
+    std::string agent;
 
     [[nodiscard]] bool active(double seconds) const { return until > seconds; }
     [[nodiscard]] double remaining(double seconds) const
@@ -143,6 +145,7 @@ struct DrillFlashThrow {
     double yaw = 0;
     double scale = 1;
     bool right = true;
+    std::string agent; // "phoenix", "kayo", "breach" and so on.
 };
 
 struct FlashBlindInput {

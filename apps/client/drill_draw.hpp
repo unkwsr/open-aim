@@ -73,10 +73,13 @@ public:
               std::span<const CrateOccluder> crate_occluders = {},
               const StudioLight* studio_light = nullptr);
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
+    // `now` is the round clock, `age` the time since the pop, `seconds` the blind length.
+    // port: app/site/next/js/Bhns2eNL.js
     void draw_blind(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                     unsigned height, const av::MapCamera&, av::sim::Vec3 source,
-                    double amount, std::string_view flash_look = "full",
-                    float flash_soft_luma = 0.4f);
+                    double now, double age, double seconds,
+                    std::string_view flash_look = "full", float flash_soft_luma = 0.4f,
+                    std::string_view flash_agent = "");
     [[nodiscard]] std::size_t blood_live_count() const;
 
 private:
@@ -149,6 +152,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Buffer> flash_constants_;
     Microsoft::WRL::ComPtr<ID3D11BlendState> flash_blend_;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> flash_depth_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> flash_glow_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> flash_sampler_;
     Microsoft::WRL::ComPtr<ID3D11InputLayout> layout_;
     Microsoft::WRL::ComPtr<ID3D11RasterizerState> raster_;
     Microsoft::WRL::ComPtr<ID3D11RasterizerState> decal_raster_;

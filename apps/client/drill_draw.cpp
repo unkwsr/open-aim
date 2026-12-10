@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <numbers>
 #include <stdexcept>
@@ -62,15 +63,23 @@ struct GeometryConstants {
     av::map_detail::SsaoParams ssao;
 };
 
-// The blind overlay. Upstream's own whiteout shader is not in the pinned bundles (the
-// flash look setting only says "White screen when you're flashed"), so this adapts the
-// blindness overlay shape at app/site/next/js/OkAdunfX.js (beautified 154340-154560):
-// a full-screen amount, a soft edge falloff and a hole toward the effect.
+// port: app/site/next/js/Bhns2eNL.js (the web whiteout shader X, uniforms from Y/c)
+// plus the per-frame uniform update in the same file. A full-screen triangle; the color
+// comes from the radial rays, the glow texture halo and the hot core, the alpha is uWash.
 constexpr char flash_shader[] = R"(
     cbuffer Flash : register(b0) {
-        float4 flash;  // x amount, y hole x, z hole y, w hole radius
-        float4 flash2; // x aspect, y has hole, z mode (0 full, 1 soft, 2 flat), w soft luma
+        float4 flashSrc;   // xy uSrc, z uAspect, w uTime
+        float4 flashWash;  // x uWash, y uGain, z uSize, w uInFront
+        float4 flashMisc;  // x uLuma, y uSource, z uWashSize
+        float4 flashBg;    // uBg
+        float4 flashColorB;
+        float4 flashColorC;
+        float4 flashA;
+        float4 flashA2;
+        float4 flashE;
     };
+    Texture2D uGlow : register(t0);
+    SamplerState uGlowSampler : register(s0);
     struct Vertex { float4 position : SV_POSITION; float2 uv : TEXCOORD0; };
     Vertex vs(uint id : SV_VERTEXID) {
         const float2 corner[3] = {float2(-1, -1), float2(-1, 3), float2(3, -1)};
@@ -79,26 +88,162 @@ constexpr char flash_shader[] = R"(
         output.uv = corner[id] * 0.5 + 0.5;
         return output;
     }
+    float angHash(float i, float seed) {
+        return frac(sin((i + seed) * 12.9898) * 43758.5453);
+    }
+    float angNoise(float a01, float freq, float seed) {
+        const float x = a01 * freq;
+        const float i = floor(x), f0 = frac(x);
+        const float f = f0 * f0 * (3.0 - 2.0 * f0);
+        return lerp(angHash(fmod(i, freq), seed), angHash(fmod(i + 1.0, freq), seed), f);
+    }
+    float beam(float a01, float freq, float seed, float corePow, float skirtPow, float w) {
+        const float n = clamp(1.0 - abs(angNoise(a01, freq, seed) * 2.0 - 1.0), 0.0, 1.0);
+        return (pow(n, corePow) * 0.72 + pow(n, skirtPow) * 0.30) * w;
+    }
     float4 ps(Vertex vertex) : SV_TARGET {
-        const float2 delta = (vertex.uv - 0.5) * float2(flash2.x, 1.0);
-        const float radius = length(delta);
-        const float far = 0.5 * sqrt(flash2.x * flash2.x + 1.0);
-        const float edge = clamp((radius - 0.42) / max(far - 0.42, 1e-3), 0.0, 1.0);
-        const float shade = edge < 0.55 ? 0.45 * edge / 0.55 : lerp(0.45, 0.9, (edge - 0.55) / 0.45);
-        float3 color = lerp(float3(1.0, 0.93, 0.86), float3(1.0, 0.98, 0.95), shade);
-        if (flash2.z > 1.5) {
-            color = float3(0.18, 0.18, 0.18);
-        } else if (flash2.z > 0.5) {
-            color *= clamp(flash2.w, 0.1, 0.65) / 0.65;
-        }
-        float alpha = clamp(flash.x, 0.0, 1.0);
-        if (flash2.y > 0.5) {
-            const float hole = length((vertex.uv - flash.yz) * float2(flash2.x, 1.0));
-            alpha *= smoothstep(flash.w * 0.75, flash.w * 1.15, hole);
-        }
-        return float4(color, alpha);
+        const float2 src = flashSrc.xy;
+        const float aspect = flashSrc.z, time = flashSrc.w;
+        const float uWash = flashWash.x, uGain = flashWash.y;
+        const float uSize = flashWash.z, uInFront = flashWash.w;
+        const float uLuma = flashMisc.x, uSource = flashMisc.y, uWashSize = flashMisc.z;
+        float2 d = vertex.uv - src;
+        d.x *= aspect;
+        const float r = length(d);
+        const float a01 = atan2(d.y, d.x) * 0.15915494 + 0.5;
+        const float flow = r * flashA.y * 50.0 + time * flashA.z;
+        float rays = beam(a01 + flow * 0.004, 29.0, 0.0, flashA2.x * 3.6, flashA2.x * 1.0, 0.85)
+                   + beam(a01 + flow * 0.007, 61.0, 7.3, flashA2.x * 4.8, flashA2.x * 1.4, 0.65)
+                   + beam(a01 + flow * 0.011, 127.0, 19.1, flashA2.x * 6.4, flashA2.x * 2.0, 0.45);
+        rays *= 0.88 + 0.12 * sin(flow * 3.0);
+        rays *= flashA.w;
+        const float lobes = pow(clamp(angNoise(a01 + time * 0.02, max(flashE.x, 1.0) * 6.0, 3.1), 0.0, 1.0),
+                                max(flashE.w, 0.001)) * (flashE.z * 0.25);
+        const float radial = clamp(r / 0.05, 0.0, 1.0) * (0.35 + 0.65 * exp(-r * 0.9));
+        const float2 gu = d / max(flashA2.y * uSize * 0.9, 1e-4) * 0.5 + 0.5;
+        float halo = 0.0;
+        if (gu.x > 0.0 && gu.x < 1.0 && gu.y > 0.0 && gu.y < 1.0) halo = uGlow.Sample(uGlowSampler, gu).r;
+        halo *= 1.0 - smoothstep(0.34, 0.50, length(gu - 0.5));
+        const float core = 1.0 / (1.0 + r * r * 900.0);
+        const float bg = pow(clamp(1.0 - r / max(flashBg.y * uWashSize, 1e-3), 0.0, 1.0), flashBg.x);
+        const float e = (rays * radial * (0.75 + lobes) * 1.35 * uSource
+                       + halo * 1.3 + core * 11.0) * uInFront;
+        float3 col = 0.55 + lerp(flashColorB.rgb * 0.60, flashColorC.rgb * 1.00, bg);
+        const float3 hot = lerp(flashColorB.rgb, flashColorC.rgb, smoothstep(0.0, 2.0, e));
+        col += hot * (3.0 * e / (3.0 + e));
+        col *= uGain;
+        col = col / (1.0 + col) * 1.6;
+        col = lerp(float3(0.34, 0.34, 0.34), col, clamp(uLuma, 0.0, 1.0));
+        return float4(col, clamp(uWash, 0.0, 1.0));
     }
 )";
+
+// The web uniform block (Bhns2eNL.js Y); 144 bytes, 16 byte aligned.
+struct FlashConstants {
+    std::array<float, 4> src{};   // xy uSrc, z uAspect, w uTime
+    std::array<float, 4> wash{};  // x uWash, y uGain, z uSize, w uInFront
+    std::array<float, 4> misc{};  // x uLuma, y uSource, z uWashSize
+    std::array<float, 4> bg{};
+    std::array<float, 4> colorB{};
+    std::array<float, 4> colorC{};
+    std::array<float, 4> a{};
+    std::array<float, 4> a2{};
+    std::array<float, 4> e{};
+};
+
+// port: app/site/next/js/Bhns2eNL.js H and q (the wash fade and wash size curves), sampled
+// like the upstream curve sampler wa(n, e).
+struct FlashWashKey {
+    double t, v, arrive, leave;
+    bool cubic;
+};
+
+constexpr std::array<FlashWashKey, 2> flash_wash_fade{{
+    {0, 0.3, 0, 10.532038, true}, {0.2, 1, 0, 0, false},
+}};
+constexpr std::array<FlashWashKey, 4> flash_wash_size{{
+    {-0.2, 3.0756077e-8, 0, 0, true}, {0, 0, 0, 0, false},
+    {0.05, 0.5, 0, 1.6229777, true}, {1, 1, 0, 0, false},
+}};
+
+double flash_wash_sample(std::span<const FlashWashKey> keys, double t)
+{
+    if (t <= keys.front().t) {
+        return keys.front().v;
+    }
+    if (t >= keys.back().t) {
+        return keys.back().v;
+    }
+    for (std::size_t i = 0; i + 1 < keys.size(); ++i) {
+        const auto& a = keys[i];
+        const auto& b = keys[i + 1];
+        if (t < a.t || t > b.t) {
+            continue;
+        }
+        const double span = b.t - a.t;
+        const double u = (t - a.t) / span;
+        if (!a.cubic) {
+            return a.v + (b.v - a.v) * u;
+        }
+        const double leave = a.leave * span;
+        const double arrive = b.arrive * span;
+        const double u2 = u * u;
+        const double u3 = u2 * u;
+        return (2 * u3 - 3 * u2 + 1) * a.v + (u3 - 2 * u2 + u) * leave
+            + (-2 * u3 + 3 * u2) * b.v + (u3 - u2) * arrive;
+    }
+    return keys.back().v;
+}
+
+// port: app/site/next/js/Bhns2eNL.js s and P (the per-agent flash looks).
+struct FlashAgentLook {
+    std::array<float, 4> colorB, colorC, a, a2, e;
+};
+
+FlashAgentLook flash_agent_look(std::string_view agent)
+{
+    if (agent == "kayo") {
+        return {{0.1936f, 1.f, 0.9203f, 0.f}, {2.f, 1.8896f, 0.6534f, 0.f},
+                {4.f, 0.02f, -0.35f, 1.5f}, {2.5f, 0.35f, 1.f, 1.24f}, {8.f, 4.f, 4.f, 1.5f}};
+    }
+    if (agent == "breach") {
+        return {{1.f, 0.2453f, 0.f, 0.f}, {3.f, 1.5f, 0.5f, 0.f},
+                {4.f, 0.02f, -0.35f, 1.5f}, {2.5f, 0.35f, 0.915184f, 1.f}, {2.f, 0.1f, 2.f, 1.f}};
+    }
+    if (agent == "skye") {
+        return {{0.3f, 1.5f, 0.5f, 0.f}, {2.9119f, 3.f, 1.5938f, 0.f},
+                {4.f, 0.02f, -0.35f, 1.5f}, {2.5f, 0.35f, 0.915184f, 0.8f}, {8.f, 4.f, 2.f, 1.f}};
+    }
+    if (agent == "yoru") {
+        return {{0.f, 0.2f, 1.5f, 0.f}, {0.92f, 1.7425f, 4.f, 0.f},
+                {4.f, 0.02f, -0.35f, 1.5f}, {2.5f, 0.35f, 1.f, 1.24f}, {8.f, 4.f, 4.f, 1.5f}};
+    }
+    if (agent == "vyse") {
+        return {{0.9502f, 0.1302f, 1.f, 0.f}, {3.f, 1.5763f, 0.3014f, 0.f},
+                {4.f, 0.02f, -0.35f, 1.5f}, {2.5f, 0.35f, 0.915184f, 1.f}, {2.f, 0.1f, 4.f, 1.5f}};
+    }
+    return {{2.f, 0.2857f, 0.1f, 0.f}, {4.f, 1.1429f, 0.5f, 0.f},
+            {4.f, 0.02f, -0.35f, 1.5f}, {2.5f, 0.35f, 0.915f, 1.3f}, {8.f, 4.f, 4.f, 1.f}};
+}
+
+// flash-glow.png from the web pack. It is a Riot asset, so it is not committed.
+std::filesystem::path find_flash_glow(const std::filesystem::path& root)
+{
+    std::vector<std::filesystem::path> candidates;
+    if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
+        candidates.push_back(std::filesystem::path(upstream) / "app" / "site" / "aim-impact"
+                             / "flash-glow.png");
+    }
+    candidates.push_back(root / "assets-local" / "aim-impact" / "flash-glow.png");
+    candidates.push_back(root / ".." / "original" / "base" / "aim-impact" / "flash-glow.png");
+    for (const auto& p : candidates) {
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(p, ec)) {
+            return p;
+        }
+    }
+    return {};
+}
 
 // Upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c (textured, camera facing).
 constexpr char burst_shader[] = R"(
@@ -581,7 +726,7 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
                                        nullptr, &flash_vs_), "Create flash vertex shader");
     require(device->CreatePixelShader(flash_ps->GetBufferPointer(), flash_ps->GetBufferSize(),
                                       nullptr, &flash_ps_), "Create flash pixel shader");
-    const D3D11_BUFFER_DESC flash_buffer_desc{32, D3D11_USAGE_DEFAULT,
+    const D3D11_BUFFER_DESC flash_buffer_desc{sizeof(FlashConstants), D3D11_USAGE_DEFAULT,
                                               D3D11_BIND_CONSTANT_BUFFER};
     require(device->CreateBuffer(&flash_buffer_desc, nullptr, &flash_constants_),
             "Create flash constants");
@@ -593,6 +738,16 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
     D3D11_DEPTH_STENCIL_DESC flash_depth{};
     flash_depth.DepthEnable = FALSE;
     require(device->CreateDepthStencilState(&flash_depth, &flash_depth_), "Create flash depth");
+    {
+        D3D11_SAMPLER_DESC glow{};
+        glow.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+        glow.AddressU = glow.AddressV = glow.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        glow.MaxLOD = D3D11_FLOAT32_MAX;
+        require(device->CreateSamplerState(&glow, &flash_sampler_), "Create flash sampler");
+        if (const auto file = find_flash_glow(root); !file.empty()) {
+            flash_glow_ = load_emitter_texture(device, file);
+        }
+    }
 
     const auto burst_vs = compile("vs", "vs_5_0", burst_shader, sizeof(burst_shader) - 1,
                                   "Drill impact sprite");
@@ -1314,27 +1469,55 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         billboard(burst.point, .09 + age * .3, Vec3{1, .88, .66}, opacity,
                   Vec3{1, .3, .12}, opacity * .5f);
     }
-    for (const auto& flash : flash_throws) {
-        const double age = seconds - flash.thrownAt;
-        if (age < 0) {
-            continue;
-        }
-        const double pop = std::min(age, flashRules.pop);
-        const auto bomb = flash_arc_point(flashRules, flash.origin, flash.yaw, flash.right,
-                                          flash.scale, pop);
-        const float travel = float(std::clamp(1 - age / flashRules.pop, 0., 1.));
-        billboard(bomb, .16, Vec3{1, .96, .9}, .95f, Vec3{1, .55, .2}, .35f);
-        if (age >= flashRules.pop) {
-            const double burstAge = age - flashRules.pop;
-            if (burstAge <= .22) {
-                const double grow = .5 + burstAge * 4.5;
-                const float alpha = float(std::clamp(1 - burstAge / .22, 0., 1.));
-                billboard(flash.target, grow, Vec3{1, 1, 1}, alpha,
-                          Vec3{1, .86, .6}, alpha * .5f);
+    // port: app/site/next/js/OkAdunfX.js (the phoenix projectile, Rt and the apply loop):
+    // an orange ball with a wide glow, a cream shine, a warm ribbon trail and a hot pop.
+    struct FlashQuad {
+        Vec3 center;
+        double size;
+        Vec3 color;
+        float alpha;
+    };
+    std::vector<FlashQuad> flash_quads;
+    {
+        const Vec3 ball_color{.867, .416, .251};   // #dd6a40
+        const Vec3 rim_edge{.753, .188, .165};     // #c0302a
+        const Vec3 rim_hot{.855, .322, .184};      // #da522f
+        const Vec3 trail_warm{.694, .149, .122};   // #b1261f
+        const Vec3 shine{.945, .863, .682};        // #f1dcae
+        constexpr double ball_radius = .14, glow_scale = 6, trail_seconds = .5;
+        constexpr int trail_samples = 20;
+        constexpr double trail_half_width = .26, pop_seconds = .18, pop_size = 3;
+        const auto arc = [&](const DrillFlashThrow& flash, double t) {
+            return flash_arc_point(flashRules, flash.origin, flash.yaw, flash.right, flash.scale,
+                                   std::clamp(t, 0.0, flashRules.pop));
+        };
+        for (const auto& flash : flash_throws) {
+            const double age = seconds - flash.thrownAt;
+            if (age < 0) {
+                continue;
             }
-        } else if (travel > .5) {
-            billboard(flash.origin, .22, Vec3{1, .8, .5}, float((travel - .5) * 1.6),
-                      Vec3{1, .5, .2}, .2f);
+            if (age < flashRules.pop) {
+                const auto ball = arc(flash, age);
+                const double glow = std::min(1.0, age / flashRules.pop) * .6;
+                flash_quads.push_back({ball, ball_radius * 2, ball_color, 1.f});
+                flash_quads.push_back({ball, ball_radius * 2 * glow_scale,
+                                       rim_edge + (rim_hot - rim_edge) * glow, 1.f});
+                flash_quads.push_back({ball, .5, shine, 1.f});
+                const double window = std::min(trail_seconds, age);
+                for (int i = 0; i <= trail_samples; ++i) {
+                    const double k = double(i) / trail_samples;
+                    const auto point = arc(flash, age - window * k);
+                    flash_quads.push_back({point, trail_half_width * 2 * (1 - k), trail_warm,
+                                           float(1 - k)});
+                }
+            } else {
+                const double burst = age - flashRules.pop;
+                if (burst <= pop_seconds) {
+                    const double k = burst / pop_seconds;
+                    flash_quads.push_back({flash.target, pop_size * (.35 + .65 * k), rim_hot,
+                                           float((1 - k) * (1 - k))});
+                }
+            }
         }
     }
     (void)blind;
@@ -1346,6 +1529,76 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         draw_geometry(context, target, depth, width, height, camera, true);
     }
     beam_begin_ = static_cast<std::size_t>(-1);
+    if (!flash_quads.empty() && flash_glow_ && depth) {
+        const auto fwd = av::map_forward(camera.yaw, camera.pitch);
+        const Vec3 forward{fwd[0], fwd[1], fwd[2]};
+        auto side = glm::cross(forward, Vec3{0, 1, 0});
+        if (glm::length(side) < 1e-6) {
+            side = glm::cross(forward, Vec3{0, 0, 1});
+        }
+        const auto right = glm::normalize(side);
+        const auto up = glm::cross(right, forward);
+        const auto tan_y = std::tan(camera.fov_16_9 * (std::numbers::pi_v<float> / 360)) * 9 / 16;
+        const auto projection = XMMatrixPerspectiveFovRH(std::atan(tan_y) * 2,
+                                                         float(width) / height, .1f, 200);
+        auto view = XMMatrixLookToRH(
+            XMVectorSet(camera.eye[0], camera.eye[1], camera.eye[2], 1),
+            XMVectorSet(forward.x, forward.y, forward.z, 0), XMVectorSet(0, 1, 0, 0));
+        if (camera.roll != 0) {
+            view = view * XMMatrixRotationZ(camera.roll);
+        }
+        XMFLOAT4X4 matrix;
+        XMStoreFloat4x4(&matrix, view * projection);
+        context->OMSetRenderTargets(1, &target, depth);
+        context->OMSetBlendState(effect_blend_.Get(), nullptr, UINT_MAX);
+        context->OMSetDepthStencilState(effect_depth_.Get(), 0);
+        const D3D11_VIEWPORT flash_viewport{0, 0, float(width), float(height), 0, 1};
+        context->RSSetViewports(1, &flash_viewport);
+        context->RSSetState(raster_.Get());
+        context->IASetInputLayout(burst_layout_.Get());
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(burst_vs_.Get(), nullptr, 0);
+        context->VSSetConstantBuffers(0, 1, burst_constants_.GetAddressOf());
+        context->PSSetShader(burst_ps_.Get(), nullptr, 0);
+        context->PSSetConstantBuffers(0, 1, burst_constants_.GetAddressOf());
+        context->PSSetSamplers(0, 1, burst_sampler_.GetAddressOf());
+        context->PSSetShaderResources(0, 1, flash_glow_.GetAddressOf());
+        SpriteConstants constants{};
+        std::memcpy(&constants.camera, &matrix, sizeof(matrix));
+        constants.uv = {1, 1, 0, 0};
+        for (const auto& quad : flash_quads) {
+            const auto x = right * (quad.size * .5), y = up * (quad.size * .5);
+            const auto push = [&](const Vec3& p, float u, float v) {
+                burst_mesh_.push_back({{float(p.x), float(p.y), float(p.z)}, {u, v}, quad.alpha});
+            };
+            const auto a = quad.center - x - y, b = quad.center + x - y;
+            const auto c = quad.center + x + y, d = quad.center - x + y;
+            push(a, 0, 1); push(b, 1, 1); push(c, 1, 0);
+            push(a, 0, 1); push(c, 1, 0); push(d, 0, 0);
+            if (burst_mesh_.size() > burst_capacity_) {
+                burst_capacity_ = static_cast<unsigned>(burst_mesh_.size() * 2);
+                const D3D11_BUFFER_DESC desc{burst_capacity_ * static_cast<UINT>(sizeof(SpriteVertex)),
+                    D3D11_USAGE_DYNAMIC, D3D11_BIND_VERTEX_BUFFER, D3D11_CPU_ACCESS_WRITE};
+                require(device_->CreateBuffer(&desc, nullptr, burst_vertices_.ReleaseAndGetAddressOf()),
+                        "Create sprite vertex buffer");
+            }
+            D3D11_MAPPED_SUBRESOURCE mapping{};
+            require(context->Map(burst_vertices_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapping),
+                    "Map sprite vertices");
+            std::memcpy(mapping.pData, burst_mesh_.data(), burst_mesh_.size() * sizeof(SpriteVertex));
+            context->Unmap(burst_vertices_.Get(), 0);
+            constants.tint = {float(quad.color.x), float(quad.color.y), float(quad.color.z), 0.f};
+            context->UpdateSubresource(burst_constants_.Get(), 0, nullptr, &constants, 0, 0);
+            constexpr UINT stride = sizeof(SpriteVertex), offset = 0;
+            context->IASetVertexBuffers(0, 1, burst_vertices_.GetAddressOf(), &stride, &offset);
+            context->Draw(static_cast<UINT>(burst_mesh_.size()), 0);
+            burst_mesh_.clear();
+        }
+        ID3D11ShaderResourceView* none = nullptr;
+        context->PSSetShaderResources(0, 1, &none);
+        context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+        context->OMSetDepthStencilState(nullptr, 0);
+    }
     draw_impact_sprites(context, target, depth, width, height, camera, seconds, decals,
                         active_bursts);
     draw_blood_emitters(context, target, depth, width, height, camera);
@@ -1957,45 +2210,71 @@ void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetVi
     context->PSSetShaderResources(12, 7, unbind);
 }
 
-// Adapted from app/site/next/js/OkAdunfX.js (beautified 154340-154560) @f74986c
+// port: app/site/next/js/Bhns2eNL.js (the Z effect apply, setLook and render) plus the
+// shader above. `age` is the time since the pop, `seconds` the blind length.
 void DrillDraw::draw_blind(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                            unsigned width, unsigned height, const av::MapCamera& camera,
-                           Vec3 source, double amount, std::string_view flash_look,
-                           float flash_soft_luma)
+                           Vec3 source, double now, double age, double seconds,
+                           std::string_view flash_look, float flash_soft_luma,
+                           std::string_view flash_agent)
 {
-    if (!target || width == 0 || height == 0 || amount <= .001) {
+    if (!target || width == 0 || height == 0 || age < 0 || seconds <= 0) {
+        return;
+    }
+    // setLook: full keeps the max luma, soft clamps the adjustable one, flat is the gray screen.
+    const bool rays = flash_look != "flat";
+    const bool animated = flash_look != "flat";
+    const float luma = flash_look == "flat" ? .08f
+                     : flash_look == "soft" ? std::clamp(flash_soft_luma, .1f, .65f)
+                                            : .65f;
+    double wash = 1, wash_size = 1, source_amount = 0;
+    if (age < seconds) {
+        const double ae = age / seconds;
+        source_amount = (rays ? 1.0 : 0.0)
+            * (1 - std::min(1.0, std::max(0.0, (ae - .75) / .15)));
+    } else {
+        const double af = std::min(1.0, (age - seconds) / .05);
+        wash = std::max(0.0, 1 - (flash_wash_sample(flash_wash_fade, af * .2) - .3) / .7);
+        wash_size = std::max(.02, 1 - flash_wash_sample(flash_wash_size, af));
+    }
+    if (wash <= .001) {
         return;
     }
     const auto direction = av::map_forward(camera.yaw, camera.pitch);
-    const auto view = XMMatrixLookToRH(
+    auto view = XMMatrixLookToRH(
         XMVectorSet(camera.eye[0], camera.eye[1], camera.eye[2], 1),
         XMVectorSet(direction[0], direction[1], direction[2], 0), XMVectorSet(0, 1, 0, 0));
-    XMFLOAT3 local;
-    XMStoreFloat3(&local, XMVector3TransformCoord(
-        XMVectorSet(float(source.x), float(source.y), float(source.z), 1), view));
-    constexpr float degrees = 360.F;
-    const float tanX = std::tan(camera.fov_16_9 * (std::numbers::pi_v<float> / degrees));
-    const float tanY = tanX * 9 / 16;
-    const float aspect = float(width) / float(height);
-    float holeX = .5F, holeY = .5F, holeRadius = 0;
-    bool hasHole = false;
-    if (local.z < -.1F) {
-        const float ndcX = local.x / -local.z / tanX;
-        const float ndcY = local.y / -local.z / tanY;
-        if (std::abs(ndcX) < 2 && std::abs(ndcY) < 2) {
-            holeX = ndcX * .5F + .5F;
-            holeY = .5F - ndcY * .5F;
-            holeRadius = std::clamp(.28F / (std::max(.1F, -local.z) * tanY), .02F, 1.5F);
-            hasHole = true;
-        }
+    if (camera.roll != 0.f) {
+        view = view * XMMatrixRotationZ(camera.roll);
     }
-    const float flash_mode = flash_look == "flat" ? 2.F
-                           : flash_look == "soft" ? 1.F
-                                                  : 0.F;
-    const float constants[8]{float(amount), holeX, holeY, holeRadius, aspect,
-                             hasHole ? 1.F : 0.F, flash_mode,
-                             std::clamp(flash_soft_luma, .1F, .65F)};
-    context->UpdateSubresource(flash_constants_.Get(), 0, nullptr, constants, 0, 0);
+    const float tan_y = std::tan(camera.fov_16_9 * (std::numbers::pi_v<float> / 360)) * 9 / 16;
+    const auto projection = XMMatrixPerspectiveFovRH(std::atan(tan_y) * 2,
+                                                     float(width) / float(height), .1f, 1e4f);
+    const auto clip = XMVector4Transform(
+        XMVectorSet(float(source.x), float(source.y), float(source.z), 1), view * projection);
+    const float w = XMVectorGetW(clip);
+    float src_x = .5f, src_y = .5f, in_front = 0.f;
+    if (std::abs(w) > 1e-6f) {
+        const float ndc_x = XMVectorGetX(clip) / w, ndc_y = XMVectorGetY(clip) / w;
+        const float ndc_z = XMVectorGetZ(clip) / w;
+        src_x = ndc_x * .5f + .5f;
+        src_y = ndc_y * .5f + .5f;
+        in_front = ndc_z < 1.f ? 1.f : 0.f;
+    }
+    const auto look = flash_agent_look(flash_agent);
+    FlashConstants constants;
+    constants.src = {src_x, src_y, float(width) / float(height), float(animated ? now : 0.0)};
+    constants.wash = {float(wash), 1.f, 2.f, in_front};
+    constants.misc = {luma, float(source_amount), float(wash_size), 0.f};
+    constants.bg = {2.125f, 1.125f, 2.5f, 0.f};
+    constants.colorB = look.colorB;
+    constants.colorC = look.colorC;
+    constants.a = look.a;
+    constants.a2 = look.a2;
+    constants.e = look.e;
+    context->UpdateSubresource(flash_constants_.Get(), 0, nullptr, &constants, 0, 0);
+    context->PSSetShaderResources(0, 1, flash_glow_.GetAddressOf());
+    context->PSSetSamplers(0, 1, flash_sampler_.GetAddressOf());
     context->OMSetRenderTargets(1, &target, nullptr);
     context->OMSetBlendState(flash_blend_.Get(), nullptr, UINT_MAX);
     context->OMSetDepthStencilState(flash_depth_.Get(), 0);

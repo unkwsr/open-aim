@@ -150,14 +150,14 @@ const BehaviorFlashStop* flash_at(const CrossBehavior& cross, std::size_t index)
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 1066400-1066600) @f74986c
 // Phoenix curveball launch: the curve bends the throw, and `wait` holds the bot after
-// it leaves the hand. Other agents exist upstream (kayo, breach, skye, yoru, vyse), but
-// no shipped drill uses them, so every flash drill throws the Phoenix arc.
+// it leaves the hand. The stop's agent (web Z.fa) is kept for the pop and the whiteout.
 void launch_flash(Bot& bot, const BehaviorFlashStop& flash, const Frame& frame)
 {
     const auto& rules = frame.settings.flash;
     auto& throw_ = bot.flashThrow;
     throw_.active = true;
     throw_.resolved = false;
+    throw_.agent = flash.agent.value_or("phoenix");
     throw_.thrownAt = frame.elapsed;
     throw_.detonateAt = frame.elapsed + rules.pop;
     throw_.origin = bot.view.position + bot.view.offset + Vec3{0, rules.throwHeight, 0};

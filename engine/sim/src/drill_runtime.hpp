@@ -407,6 +407,8 @@ struct Bot {
         Vec3 origin{}, target{};
         double yaw = 0, scale = 1;
         bool right = true;
+        // The flash agent of the stop (web Z.fa). Phoenix when the stop names none.
+        std::string agent = "phoenix";
     } flashThrow;
 };
 

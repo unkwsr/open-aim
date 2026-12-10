@@ -2267,7 +2267,7 @@ struct DrillRound::State {
             ++this->result.flashesFaced;
             if (blindness.seconds > 0) {
                 blind = {throw_.target, throw_.detonateAt, throw_.detonateAt + blindness.seconds,
-                         blindness.seconds};
+                         blindness.seconds, throw_.agent};
             }
             if (flash_counts_as_blind(tuning.flash, flashes.back())) {
                 ++this->result.flashesBlinded;
@@ -2673,7 +2673,7 @@ struct DrillRound::State {
                 const auto& throw_ = bot.flashThrow;
                 flashThrows.push_back({bot.view.id, throw_.origin, throw_.target,
                                        throw_.thrownAt, throw_.detonateAt, throw_.yaw,
-                                       throw_.scale, throw_.right});
+                                       throw_.scale, throw_.right, throw_.agent});
             }
         }
 

@@ -848,15 +848,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              renderer.height(), frame.ingame_hud);
         }
         // M5.6: the flash whiteout sits over the gun and crosshair, like the real flash.
+        // port: app/site/next/js/Bhns2eNL.js (the wash fades for 0.05 s after the blind).
         if (drill_draw && frame.flash_rules && !frame.combat_report && frame.fade == 0 &&
-            frame.blind.active(frame.drill_seconds)) {
-            const double fade = std::min(.35, std::max(.05, frame.blind.seconds));
-            const double amount = std::clamp(
-                (frame.blind.until - frame.drill_seconds) / fade, 0., 1.);
-            drill_draw->draw_blind(renderer.context(), renderer.target(), renderer.width(),
-                                   renderer.height(), frame.map_camera, frame.blind.source,
-                                   amount, draw_settings.flash_look,
-                                   draw_settings.flash_soft_luma); // settings-forward-v1
+            frame.blind.from >= 0) {
+            const double age = frame.drill_seconds - frame.blind.from;
+            if (age >= 0 && age < frame.blind.seconds + .05) {
+                drill_draw->draw_blind(renderer.context(), renderer.target(),
+                                       renderer.width(), renderer.height(), frame.map_camera,
+                                       frame.blind.source, frame.drill_seconds, age,
+                                       frame.blind.seconds, draw_settings.flash_look,
+                                       draw_settings.flash_soft_luma, frame.blind.agent);
+            }
         }
         if (frame.combat_report && frame.fade < 1 && !match_overlay_visible && !buy_menu_visible) {
             menus->draw_combat_report(renderer, *frame.combat_report, 1 - frame.fade);
