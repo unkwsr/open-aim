@@ -2746,30 +2746,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     killer->outline = true;
                 }
             }
-            if (drill_draw && drill_draw->has_agents()) {
-                const int own_tint = menus ? menus->settings().duel_color
-                                           : options.look.kayo_color.value_or(0);
-                const bool own_tint_enabled = options.look.kayo_tint && (!menus || menus->settings().kayo_tint);
-                av::agents::Instance own{
-                    0xFFFFFFF0u,
-                    death_born,
-                    glm::vec3(death_feet[0], death_feet[1], death_feet[2]),
-                    static_cast<float>(death_camera->yaw + std::numbers::pi),
-                    1.f,
-                    0.f,
-                    duel_agent_id,
-                    "stand",
-                    {},
-                };
-                own.outline = false;
-                own.team_tint = own_tint;
-                own.tint_enabled = own_tint_enabled;
-                own.dead = true;
-                own.aim_pitch_enabled = false;
-                const float drop = static_cast<float>(std::clamp(age / .36, 0., 1.));
-                own.death_roll = drop * drop * 1.53f;
-                frame.agents.push_back(own);
-            }
             frame.hud.scope = 0;
             frame.viewmodel.reset();
             frame.damage_angle.reset();
