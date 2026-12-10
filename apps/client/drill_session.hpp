@@ -231,6 +231,13 @@ enum class ImpactRoute {
 }
 
 // One entry per kill the round recorded, for the bottom center kill banner.
+// bot-ragdoll-v1: the killing hit of a bot, for its death clip (app/site/local/bot-ragdoll.mjs start).
+struct DrillBotDeath {
+    std::uint32_t id;
+    std::string_view region; // Headshot, Legshot or Normal
+    double damage;
+};
+
 struct DrillKillEvent {
     double seconds;
     bool headshot;
@@ -436,6 +443,7 @@ public:
     }
     [[nodiscard]] const DrillShotEffects& shot_effects() const { return shot_effects_; }
     [[nodiscard]] std::span<const DrillKillEvent> kill_events() const { return kill_events_; }
+    [[nodiscard]] std::span<const DrillBotDeath> bot_deaths() const { return bot_deaths_; }
     [[nodiscard]] av::InputSample scripted_input(const PlayerSettings&, const Settings&);
     [[nodiscard]] bool script_seeing_target() const { return script_target_since_.has_value(); }
 
@@ -519,6 +527,7 @@ private:
     std::uint32_t killer_id_{};
     std::optional<double> death_age_;
     std::vector<DrillKillEvent> kill_events_;
+    std::vector<DrillBotDeath> bot_deaths_;
     double multikill_seconds_{3}, last_kill_time_{-1e9};
     unsigned kill_streak_{};
     av::ViewAngles view_;

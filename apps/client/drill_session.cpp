@@ -1176,6 +1176,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
     aim_spring_.step(static_cast<float>(elapsed));
     land_shake_.advance(static_cast<float>(elapsed));
     kill_events_.clear();
+    bot_deaths_.clear();
     tick_budget_ += elapsed;
     // Borrow at most one fixed tick so a fresh click can use this frame's eye and aim.
     const bool urgent = (click_ || alternate_) && tick_budget_ >= 0;
@@ -1389,6 +1390,22 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                     ? std::min(kill_streak_ + 1, 5u) : 1u;
                 last_kill_time_ = result().time;
                 kill_events_.push_back({result().time, headshot, kill_streak_});
+                // port: app/site/local/bot-ragdoll.mjs (start): the killing shot's hit part
+                // picks the region; shot events carry no damage (999, the Large rows), a knife
+                // hit is a body hit with its melee damage.
+                bool head = false, leg = false;
+                double melee_damage = -1;
+                for (const auto& hit : round_.hits()) {
+                    if (hit.id != kill.id) continue;
+                    head = head || hit.zone == HitZone::head;
+                    leg = leg || hit.zone == HitZone::legs;
+                    melee_damage = std::max(melee_damage, hit.damage);
+                }
+                if (weapon().id == "melee") {
+                    bot_deaths_.push_back({kill.id, "Normal", melee_damage >= 0 ? melee_damage : 999});
+                } else {
+                    bot_deaths_.push_back({kill.id, head ? "Headshot" : leg ? "Legshot" : "Normal", 999});
+                }
             }
         }
         if (tick_budget_ < tick_seconds) {
