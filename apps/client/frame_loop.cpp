@@ -516,6 +516,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     av::MapEnvironment map_environment;
     av::MapDrawStats map_stats;
     av::SceneTarget scene;
+    // Black bars: the game frame (world and HUD) as its own texture, placed between the bars.
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> frame_texture;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> frame_view;
+    UINT frame_texture_w{}, frame_texture_h{};
     std::array<unsigned, 2> scene_size{};
     std::shared_ptr<av::Viewmodel> viewmodel;
     struct SlotLoadStatus {
@@ -863,18 +867,46 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.viewmodel->draw(renderer.context(), scene.target(), layout.scene_width,
                                   layout.scene_height, weapon);
         }
-        scene.finish(renderer.context(), renderer.target(), frame.fade, &game_frame);
+        // Black bars: the world and the HUD draw into the game frame only; the window keeps
+        // the menus and the performance counter.
+        const bool barred = game_frame.Width < float(renderer.width()) ||
+                            game_frame.Height < float(renderer.height());
+        ID3D11RenderTargetView* hud_target = renderer.target();
+        unsigned hud_w = renderer.width(), hud_h = renderer.height();
+        if (barred) {
+            const auto fw = static_cast<UINT>(game_frame.Width);
+            const auto fh = static_cast<UINT>(game_frame.Height);
+            if (!frame_view || frame_texture_w != fw || frame_texture_h != fh) {
+                frame_view.Reset();
+                frame_texture.Reset();
+                const D3D11_TEXTURE2D_DESC desc{fw, fh, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0},
+                    D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET, 0, 0};
+                if (FAILED(renderer.device()->CreateTexture2D(&desc, nullptr, &frame_texture)) ||
+                    FAILED(renderer.device()->CreateRenderTargetView(frame_texture.Get(), nullptr,
+                                                                     &frame_view))) {
+                    throw std::runtime_error("Create game frame texture");
+                }
+                frame_texture_w = fw;
+                frame_texture_h = fh;
+            }
+            hud_target = frame_view.Get();
+            hud_w = fw;
+            hud_h = fh;
+            scene.finish(renderer.context(), hud_target, frame.fade);
+        } else {
+            scene.finish(renderer.context(), renderer.target(), frame.fade, &game_frame);
+        }
         if (crosshair && !frame.combat_report && frame.fade == 0) {
             auto hud = frame.hud;
             hud.stretch = static_cast<float>(screen.stretch_x);
-            hud.movement_error_px *= renderer.height();
-            hud.firing_error_px *= renderer.height();
-            crosshair->draw(renderer.context(), renderer.target(), renderer.width(),
-                            renderer.height(), profile, hud);
+            hud.movement_error_px *= hud_h;
+            hud.firing_error_px *= hud_h;
+            crosshair->draw(renderer.context(), hud_target, hud_w,
+                            hud_h, profile, hud);
         }
         if (ingame_hud && frame.ingame_hud.active && frame.fade < 1) {
-            ingame_hud->draw(renderer.context(), renderer.target(), renderer.width(),
-                             renderer.height(), frame.ingame_hud);
+            ingame_hud->draw(renderer.context(), hud_target, hud_w,
+                             hud_h, frame.ingame_hud);
         }
         // M5.6: the flash whiteout sits over the gun and crosshair, like the real flash.
         // port: app/site/next/js/Bhns2eNL.js (the wash fades for 0.05 s after the blind).
@@ -882,8 +914,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.blind.from >= 0) {
             const double age = frame.drill_seconds - frame.blind.from;
             if (age >= 0 && age < frame.blind.seconds + .05) {
-                drill_draw->draw_blind(renderer.context(), renderer.target(),
-                                       renderer.width(), renderer.height(), frame.map_camera,
+                drill_draw->draw_blind(renderer.context(), hud_target,
+                                       hud_w, hud_h, frame.map_camera,
                                        frame.blind.source, frame.drill_seconds, age,
                                        frame.blind.seconds, draw_settings.flash_look,
                                        draw_settings.flash_soft_luma, frame.blind.agent);
@@ -893,9 +925,18 @@ nlohmann::json run(const Options& options, const Settings& settings,
             menus->draw_combat_report(renderer, *frame.combat_report, 1 - frame.fade);
         }
         if (kill_banner && frame.kill_banner && !frame.combat_report && frame.fade < 1) {
-            kill_banner->draw(renderer.context(), renderer.target(), renderer.width(),
-                              renderer.height(), frame.kills, frame.drill_seconds,
+            kill_banner->draw(renderer.context(), hud_target, hud_w,
+                              hud_h, frame.kills, frame.drill_seconds,
                               frame.kill_skin);
+        }
+        if (barred) {
+            const float black[]{0, 0, 0, 1};
+            renderer.context()->ClearRenderTargetView(renderer.target(), black);
+            Microsoft::WRL::ComPtr<ID3D11Resource> back;
+            renderer.target()->GetResource(&back);
+            renderer.context()->CopySubresourceRegion(back.Get(), 0,
+                static_cast<UINT>(game_frame.TopLeftX), static_cast<UINT>(game_frame.TopLeftY), 0,
+                frame_texture.Get(), 0, nullptr);
         }
         // S42 performance counter: player choice, shown only while a round runs.
         const int frame_meter = menus ? menus->settings().performance_counter : 1;
