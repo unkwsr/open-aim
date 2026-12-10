@@ -487,9 +487,9 @@ Inputs Sources::viewmodel(const std::string& id) const
             }
         }
     }
-    if (av::melee::is_naru_kami(id)) {
+    {
         const auto vm_json = read_json(require(dir + id + ".json").path);
-        if (vm_json.contains("naruKami") && vm_json["naruKami"].is_object()) {
+        if (av::melee::is_naru_kami(id) && vm_json.contains("naruKami") && vm_json["naruKami"].is_object()) {
             const auto fx_stem = vm_json["naruKami"].value("fx", std::string{});
             if (!fx_stem.empty()) {
                 for (const auto* extension : {".json", ".bin"}) {
@@ -497,6 +497,44 @@ Inputs Sources::viewmodel(const std::string& id) const
                         append(inputs, std::move(*source));
                     }
                 }
+            }
+        }
+        if (vm_json.contains("rogueLaser") && vm_json["rogueLaser"].is_object()) {
+            const auto fx_stem = vm_json["rogueLaser"].value("glowPack", std::string{});
+            if (!fx_stem.empty()) {
+                for (const auto* extension : {".json", ".bin"}) {
+                    if (auto source = resolve(dir + fx_stem + extension)) {
+                        append(inputs, std::move(*source));
+                    }
+                }
+            }
+        }
+        if (vm_json.contains("solarstrideFx") && vm_json["solarstrideFx"].is_object()) {
+            const auto fx_stem = vm_json["solarstrideFx"].value("pack", std::string{});
+            if (!fx_stem.empty()) {
+                for (const auto* extension : {".json", ".bin"}) {
+                    if (auto source = resolve(dir + fx_stem + extension)) {
+                        append(inputs, std::move(*source));
+                    }
+                }
+            }
+        }
+        if (id == "evori-vandal-pink") {
+            for (const auto* extension : {".json", ".bin"}) {
+                if (auto source = resolve(dir + "evori-familiar" + extension)) {
+                    append(inputs, std::move(*source));
+                }
+            }
+            for (const auto* tex : {"evori-familiar-color.png", "evori-familiar-normal.png",
+                                    "evori-familiar-orm.png", "evori-familiar-emissive.png"}) {
+                if (auto source = resolve(dir + tex)) {
+                    append(inputs, std::move(*source), {}, usage_for(tex));
+                }
+            }
+        }
+        if (id == "prelude-vandal") {
+            if (auto source = resolve(dir + "solarstride-fx-t-noise-1-003.png")) {
+                append(inputs, std::move(*source), {}, ImageUsage::color);
             }
         }
     }

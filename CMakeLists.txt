@@ -168,6 +168,7 @@ if(NOT AIMVAL_HEADLESS)
         engine/render/viewmodel/fpgraph.cpp
         engine/render/viewmodel/procedural.cpp
         engine/render/viewmodel/naru_kami_fx.cpp
+        engine/render/viewmodel/vandal_fx.cpp
         engine/render/viewmodel/viewmodel.cpp
         engine/render/viewmodel/headhunter_sight.cpp
         engine/render/viewmodel/reflex_sight.cpp

@@ -1,0 +1,654 @@
+#include "vandal_fx.hpp"
+
+#include "av/assets/pack.hpp"
+#include "av/core/json.hpp"
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <d3d11.h>
+#include <d3dcompiler.h>
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <wrl/client.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <numbers>
+#include <stdexcept>
+#include <unordered_map>
+#include <vector>
+
+namespace av {
+namespace {
+
+using Microsoft::WRL::ComPtr;
+using nlohmann::json;
+
+constexpr char kVandalFxShader[] = R"HLSL(
+cbuffer VandalFxCB : register(b0) {
+    float4x4 world;
+    float4x4 projection;
+    float4 color_a;   // rgb = color, a = opacity / gain
+    float4 color_b;   // rgb = core color, a = 0
+    float4 params;    // x = kind, y = time, z = heat, w = out_srgb
+    float4 extra;     // x = sharpness / size.x, y = fade / size.y, z = chamber_shift, w = 0
+};
+
+Texture2D tex0 : register(t0);
+SamplerState wrap_sampler : register(s0);
+
+struct Vertex {
+    float3 p : POSITION;
+    float2 uv : TEXCOORD0;
+};
+
+struct Pixel {
+    float4 clip : SV_Position;
+    float2 uv : TEXCOORD0;
+    float3 local_p : TEXCOORD1;
+};
+
+float3 srgb_from_linear(float3 c) {
+    c = saturate(c);
+    return lerp(12.92 * c, 1.055 * pow(max(c, 0.0), 1.0 / 2.4) - 0.055, step(0.0031308, c));
+}
+
+Pixel vs_main(Vertex v) {
+    Pixel o;
+    int kind = int(params.x + 0.5);
+    float3 view_p;
+    if (kind == 1 || kind == 4) {
+        // Camera-facing sprite/quad in view space (cm or meters).
+        float3 center = float3(world[0][3], world[1][3], world[2][3]);
+        if (extra.z > 0.5) {
+            center *= 1.0 - 0.02 / max(length(center), 1e-4);
+        }
+        view_p = center + float3((v.uv.x - 0.5) * extra.x, (0.5 - v.uv.y) * extra.y, 0.0);
+        o.uv = float2(v.uv.x, 1.0 - v.uv.y);
+    } else {
+        view_p = mul(world, float4(v.p, 1.0)).xyz;
+        o.uv = float2(v.uv.x, 1.0 - v.uv.y);
+    }
+    o.local_p = v.p;
+    o.clip = mul(projection, float4(view_p, 1.0));
+    return o;
+}
+
+float4 ps_main(Pixel i) : SV_Target {
+    int kind = int(params.x + 0.5);
+    float t = params.y;
+    float heat = params.z;
+    float3 c = float3(0, 0, 0);
+    float a = 1.0;
+
+    if (kind == 0) {
+        // Rogue laser beam (rogue-laser.mjs:14-20)
+        float across = pow(max(0.0, 1.0 - abs(i.uv.x * 2.0 - 1.0)), extra.x);
+        float along = smoothstep(0.0, 0.03, i.uv.y) * pow(max(0.0, 1.0 - i.uv.y), extra.y);
+        c = color_a.rgb * across * along * color_a.a;
+    } else if (kind == 1 || kind == 2) {
+        // Rogue glow sprite (1) or mesh (2)
+        float4 tex = tex0.Sample(wrap_sampler, i.uv);
+        c = color_a.rgb * tex.rgb;
+        a = tex.a * color_a.a;
+    } else if (kind == 3) {
+        // Solarstride middle beam (solarstride-fx.mjs:57-65)
+        float yc = (i.local_p.y - 12.2) / 1.6;
+        float beam = exp(-yc * yc * 0.9);
+        float zt = (i.local_p.z + 16.7) / 49.3;
+        float env = smoothstep(0.45, 0.6, zt) * smoothstep(1.0, 0.85, zt);
+        float n = tex0.Sample(wrap_sampler, float2(i.local_p.z * 0.035 - t * 0.22,
+                                                  i.local_p.y * 0.09 + t * 0.05)).r;
+        float pulse = 0.85 + 0.15 * sin(t * 2.4);
+        float gain = color_a.a;
+        c = color_a.rgb * beam * env * (0.6 + 0.9 * n) * pulse * gain * (1.0 + 0.8 * heat)
+          + float3(0.25, 0.25, 0.25) * beam * beam * env * gain;
+    } else if (kind == 4) {
+        // Solarstride chamber disc (solarstride-fx.mjs:131)
+        float r = length(i.uv - 0.5) * 2.0;
+        float disc = pow(max(0.0, 1.0 - r), 1.6);
+        c = color_a.rgb * disc * color_a.a;
+    } else if (kind == 5) {
+        // Prelude top handguard line (prelude-fx.mjs:10-18)
+        float yc = (i.uv.y - 0.5) / 0.16;
+        float beam = exp(-yc * yc * 0.9);
+        float ends = smoothstep(0.0, 0.12, i.uv.x) * smoothstep(1.0, 0.88, i.uv.x);
+        float n = tex0.Sample(wrap_sampler, float2(i.uv.x * 1.2 - t * 0.22,
+                                                  i.uv.y * 0.3 + t * 0.05)).r;
+        float pulse = 0.85 + 0.15 * sin(t * 2.4);
+        float gain = color_a.a;
+        float k = beam * ends * pulse * gain * (1.0 + 0.8 * heat);
+        c = color_a.rgb * k * (0.6 + 0.9 * n) + float3(0.25, 0.25, 0.25) * beam * beam * ends * gain;
+    } else if (kind == 6) {
+        // Prelude ring disc (prelude-fx.mjs:23-31)
+        float2 p = (i.uv - 0.5) * 2.0;
+        float r = length(p);
+        float ang = atan2(p.y, p.x);
+        float disc = smoothstep(1.0, 0.7, r);
+        float swirl = tex0.Sample(wrap_sampler, float2(ang / 6.2832 * 2.0 + t * 0.12 + r * 0.4,
+                                                      r * 0.6 - t * 0.05)).r;
+        float pulse = 0.85 + 0.15 * sin(t * 2.0);
+        c = lerp(color_b.rgb, color_a.rgb, smoothstep(0.2, 0.85, r)) * disc *
+            (0.45 + 0.8 * swirl) * pulse * color_a.a * (1.0 + 0.6 * heat);
+    }
+
+    if (params.w < 0.5) {
+        c = srgb_from_linear(c);
+    }
+    return float4(c, saturate(a));
+}
+)HLSL";
+
+struct Constants {
+    glm::mat4 world{1};
+    glm::mat4 projection{1};
+    glm::vec4 color_a{1};
+    glm::vec4 color_b{0};
+    glm::vec4 params{0};
+    glm::vec4 extra{0};
+};
+
+struct Vertex {
+    glm::vec3 p;
+    glm::vec2 uv;
+};
+
+struct GpuMesh {
+    ComPtr<ID3D11Buffer> vb;
+    ComPtr<ID3D11Buffer> ib;
+    UINT index_count{};
+};
+
+struct DrawPart {
+    int kind{}; // 0 beam, 1 sprite, 2 mesh, 3 solarstride middle, 4 chamber, 5 prelude line, 6 prelude ring
+    glm::mat4 local{1};
+    glm::vec4 color_a{1};
+    glm::vec4 color_b{0};
+    glm::vec4 extra{0};
+    std::string texture;
+    GpuMesh mesh;
+    bool use_quad{};
+    bool depth_test{true};
+    bool is_chamber{};
+};
+
+void require(HRESULT status, const char* action)
+{
+    if (FAILED(status)) {
+        throw std::runtime_error(std::string(action) + " (" + std::to_string(status) + ")");
+    }
+}
+
+ComPtr<ID3D11Buffer> make_buffer(ID3D11Device* device, UINT bytes, UINT bind, const void* data)
+{
+    D3D11_BUFFER_DESC desc{};
+    desc.ByteWidth = bytes;
+    desc.BindFlags = bind;
+    desc.Usage = data ? D3D11_USAGE_IMMUTABLE : D3D11_USAGE_DEFAULT;
+    D3D11_SUBRESOURCE_DATA init{data, 0, 0};
+    ComPtr<ID3D11Buffer> out;
+    require(device->CreateBuffer(&desc, data ? &init : nullptr, &out), "Create VandalFx buffer");
+    return out;
+}
+
+GpuMesh upload_mesh(ID3D11Device* device, std::span<const Vertex> verts, std::span<const std::uint16_t> idx)
+{
+    GpuMesh m;
+    m.vb = make_buffer(device, static_cast<UINT>(verts.size() * sizeof(Vertex)),
+                       D3D11_BIND_VERTEX_BUFFER, verts.data());
+    m.ib = make_buffer(device, static_cast<UINT>(idx.size() * sizeof(std::uint16_t)),
+                       D3D11_BIND_INDEX_BUFFER, idx.data());
+    m.index_count = static_cast<UINT>(idx.size());
+    return m;
+}
+
+GpuMesh make_plane_mesh(ID3D11Device* device, float w, float h)
+{
+    const float hw = w * 0.5f, hh = h * 0.5f;
+    // Note: in vs_main, o.uv.y = 1 - v.uv.y, so set v.uv.y = 1 at bottom and 0 at top
+    // to match Three.js PlaneGeometry (uv=(0,0) bottom-left, (1,1) top-right).
+    const std::array<Vertex, 4> verts{{
+        {{-hw, -hh, 0.f}, {0.f, 1.f}},
+        {{ hw, -hh, 0.f}, {1.f, 1.f}},
+        {{ hw,  hh, 0.f}, {1.f, 0.f}},
+        {{-hw,  hh, 0.f}, {0.f, 0.f}},
+    }};
+    const std::array<std::uint16_t, 6> idx{0, 1, 2, 0, 2, 3};
+    return upload_mesh(device, verts, idx);
+}
+
+GpuMesh make_ribbon_mesh(ID3D11Device* device, float length, float width)
+{
+    const float h = width * 0.5f;
+    std::vector<Vertex> verts;
+    std::vector<std::uint16_t> idx;
+    for (const auto [ax, ay] : {std::pair{1.f, 0.f}, {0.f, 1.f}}) {
+        const auto first = static_cast<std::uint16_t>(verts.size());
+        verts.push_back({{-h * ax, -h * ay, 0.f}, {0.f, 1.f}});
+        verts.push_back({{ h * ax,  h * ay, 0.f}, {1.f, 1.f}});
+        verts.push_back({{ h * ax,  h * ay, length}, {1.f, 0.f}});
+        verts.push_back({{-h * ax, -h * ay, length}, {0.f, 0.f}});
+        idx.insert(idx.end(), {first, static_cast<std::uint16_t>(first + 1),
+                               static_cast<std::uint16_t>(first + 2), first,
+                               static_cast<std::uint16_t>(first + 2),
+                               static_cast<std::uint16_t>(first + 3)});
+    }
+    return upload_mesh(device, verts, idx);
+}
+
+GpuMesh load_bin_mesh(ID3D11Device* device, std::span<const std::byte> bin,
+                      std::size_t offset, std::size_t vert_count, std::size_t index_count)
+{
+    const std::size_t required = offset + vert_count * 20 + index_count * 2;
+    if (vert_count == 0 || index_count == 0 || required > bin.size()) {
+        throw std::runtime_error("Invalid vandal-fx mesh range");
+    }
+    const auto* base = bin.data() + offset;
+    std::vector<Vertex> verts(vert_count);
+    for (std::size_t i = 0; i < vert_count; ++i) {
+        std::memcpy(&verts[i].p, base + i * 12, sizeof(glm::vec3));
+        std::memcpy(&verts[i].uv, base + vert_count * 12 + i * 8, sizeof(glm::vec2));
+    }
+    std::vector<std::uint16_t> idx(index_count);
+    std::memcpy(idx.data(), base + vert_count * 20, index_count * sizeof(std::uint16_t));
+    return upload_mesh(device, verts, idx);
+}
+
+ComPtr<ID3D11ShaderResourceView> upload_rgba8(ID3D11Device* device, unsigned w, unsigned h,
+                                              const void* pixels, bool srgb)
+{
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = w;
+    desc.Height = h;
+    desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+    desc.Format = srgb ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    desc.Usage = D3D11_USAGE_IMMUTABLE;
+    const D3D11_SUBRESOURCE_DATA init{pixels, w * 4, 0};
+    ComPtr<ID3D11Texture2D> tex;
+    require(device->CreateTexture2D(&desc, &init, &tex), "Create VandalFx texture");
+    ComPtr<ID3D11ShaderResourceView> srv;
+    require(device->CreateShaderResourceView(tex.Get(), nullptr, &srv), "View VandalFx texture");
+    return srv;
+}
+
+ComPtr<ID3D11ShaderResourceView> make_radial_texture(ID3D11Device* device, float mid_alpha)
+{
+    constexpr unsigned size = 64;
+    std::array<std::uint8_t, size * size * 4> pixels{};
+    for (unsigned y = 0; y < size; ++y) {
+        for (unsigned x = 0; x < size; ++x) {
+            const float dx = (static_cast<float>(x) + 0.5f) - 32.f;
+            const float dy = (static_cast<float>(y) + 0.5f) - 32.f;
+            const float r = std::clamp(std::hypot(dx, dy) / 32.f, 0.f, 1.f);
+            const float a = r <= 0.25f
+                ? 1.f - (1.f - mid_alpha) * (r / 0.25f)
+                : mid_alpha * (1.f - (r - 0.25f) / 0.75f);
+            const std::size_t idx = (std::size_t{y} * size + x) * 4;
+            pixels[idx + 0] = pixels[idx + 1] = pixels[idx + 2] = 255;
+            pixels[idx + 3] = static_cast<std::uint8_t>(std::lround(std::clamp(a, 0.f, 1.f) * 255.f));
+        }
+    }
+    return upload_rgba8(device, size, size, pixels.data(), false);
+}
+
+const assets::PackedBlob* find_blob(const assets::Pack& pack, std::string_view name)
+{
+    const auto it = std::ranges::find(pack.blobs, name, &assets::PackedBlob::name);
+    return it == pack.blobs.end() ? nullptr : &*it;
+}
+
+bool is_srgb_target(ID3D11RenderTargetView* target)
+{
+    if (!target) return false;
+    ComPtr<ID3D11Resource> res;
+    target->GetResource(&res);
+    ComPtr<ID3D11Texture2D> tex;
+    if (FAILED(res.As(&tex))) return false;
+    D3D11_TEXTURE2D_DESC desc{};
+    tex->GetDesc(&desc);
+    return desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ||
+           desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+}
+
+glm::vec3 vec3_from(const json& arr)
+{
+    const auto v = arr.get<std::array<float, 3>>();
+    return {v[0], v[1], v[2]};
+}
+
+} // namespace
+
+struct VandalFx::Impl {
+    std::vector<DrawPart> parts;
+    std::unordered_map<std::string, ComPtr<ID3D11ShaderResourceView>> textures;
+    ComPtr<ID3D11ShaderResourceView> white_tex;
+    ComPtr<ID3D11ShaderResourceView> radial_tex;
+    GpuMesh sprite_quad;
+    ComPtr<ID3D11Buffer> constants;
+    ComPtr<ID3D11SamplerState> wrap_sampler;
+    ComPtr<ID3D11RasterizerState> raster;
+    ComPtr<ID3D11DepthStencilState> depth_test_state;
+    ComPtr<ID3D11DepthStencilState> depth_none_state;
+    ComPtr<ID3D11BlendState> additive_blend;
+    ComPtr<ID3D11VertexShader> vs;
+    ComPtr<ID3D11PixelShader> ps;
+    ComPtr<ID3D11InputLayout> layout;
+
+    ID3D11ShaderResourceView* tex_for(const std::string& name, bool is_sprite) const
+    {
+        if (name.empty()) return is_sprite ? radial_tex.Get() : white_tex.Get();
+        const auto it = textures.find(name);
+        return it != textures.end() ? it->second.Get() : (is_sprite ? radial_tex.Get() : white_tex.Get());
+    }
+};
+
+VandalFx::VandalFx(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+VandalFx::~VandalFx() = default;
+
+std::unique_ptr<VandalFx> VandalFx::create(ID3D11Device* device, const assets::Pack& pack,
+                                           const json& manifest)
+{
+    const bool has_rogue = manifest.contains("rogueLaser") && manifest["rogueLaser"].is_object();
+    const bool has_solar = manifest.contains("solarstrideFx") && manifest["solarstrideFx"].is_object();
+    const bool is_prelude = manifest.contains("skin") && manifest["skin"].is_object() &&
+        manifest["skin"].value("id", std::string{}) == "prelude-vandal";
+    if (!device || (!has_rogue && !has_solar && !is_prelude)) {
+        return nullptr;
+    }
+
+    auto impl = std::make_unique<Impl>();
+
+    if (has_rogue) {
+        const auto& spec = manifest["rogueLaser"];
+        const glm::vec3 origin = vec3_from(spec.at("origin"));
+        const glm::vec3 glow = vec3_from(spec.at("glow"));
+        const glm::vec3 core = vec3_from(spec.at("core"));
+        const glm::mat4 base_m = glm::translate(glm::mat4{1}, origin);
+
+        const auto add_beam = [&](const json& bs, const glm::vec3& col) {
+            DrawPart p;
+            p.kind = 0;
+            p.local = base_m;
+            p.color_a = {col, bs.at("opacity").get<float>()};
+            p.extra = {bs.at("sharpness").get<float>(), bs.at("fade").get<float>(), 0.f, 0.f};
+            p.mesh = make_ribbon_mesh(device, bs.at("length").get<float>(), bs.at("width").get<float>());
+            impl->parts.push_back(std::move(p));
+        };
+        add_beam(spec.at("glowBeam"), glow);
+        add_beam(spec.at("coreBeam"), core);
+
+        const auto add_dot = [&](float size, const glm::vec3& col, float op) {
+            DrawPart p;
+            p.kind = 1;
+            p.local = base_m;
+            p.color_a = {col, op};
+            p.extra = {size, size, 0.f, 0.f};
+            p.use_quad = true;
+            impl->parts.push_back(std::move(p));
+        };
+        add_dot(spec.at("flareSize").get<float>(), glow, 0.9f);
+        add_dot(spec.at("dotSize").get<float>(), core, 1.f);
+
+        const auto glow_pack = spec.value("glowPack", std::string{});
+        const auto variant = spec.value("glowVariant", std::string{"standard"});
+        if (!glow_pack.empty()) {
+            const auto* jblob = find_blob(pack, "aim-viewmodel/" + glow_pack + ".json");
+            const auto* bblob = find_blob(pack, "aim-viewmodel/" + glow_pack + ".bin");
+            if (jblob && bblob) {
+                const auto fx_doc = json::parse(jblob->bytes.begin(), jblob->bytes.end());
+                for (const auto& part : fx_doc.at("parts")) {
+                    const glm::vec3 col = vec3_from(part.at("color").at(variant));
+                    DrawPart dp;
+                    dp.color_a = {col, 1.f};
+                    if (part.contains("texture") && part["texture"].is_string()) {
+                        dp.texture = part["texture"].get<std::string>();
+                    }
+                    if (part.at("kind").get<std::string>() == "mesh") {
+                        dp.kind = 2;
+                        dp.mesh = load_bin_mesh(device, bblob->bytes,
+                            part.at("offset").get<std::size_t>(),
+                            part.at("verts").get<std::size_t>(),
+                            part.at("indices").get<std::size_t>());
+                    } else {
+                        dp.kind = 1;
+                        dp.local = glm::translate(glm::mat4{1}, vec3_from(part.at("position")));
+                        const auto sz = part.at("size").get<std::array<float, 2>>();
+                        dp.extra = {sz[0], sz[1], 0.f, 0.f};
+                        dp.use_quad = true;
+                    }
+                    impl->parts.push_back(std::move(dp));
+                }
+            }
+        }
+    }
+
+    if (has_solar) {
+        const auto& spec = manifest["solarstrideFx"];
+        const auto fx_stem = spec.value("pack", std::string{});
+        const auto variant = spec.value("variant", std::string{});
+        const auto* jblob = find_blob(pack, "aim-viewmodel/" + fx_stem + ".json");
+        const auto* bblob = find_blob(pack, "aim-viewmodel/" + fx_stem + ".bin");
+        if (jblob && bblob) {
+            const auto fx_doc = json::parse(jblob->bytes.begin(), jblob->bytes.end());
+            const auto& variants = fx_doc.at("variants");
+            if (variants.contains(variant)) {
+                const auto& flames = variants.at(variant).at("flames");
+                const json* middle = nullptr;
+                const json* flame = nullptr;
+                for (const auto& f : flames) {
+                    const auto kind = f.value("kind", std::string{});
+                    if (kind == "plane" && !middle) middle = &f;
+                    if (kind == "flame" && !flame) flame = &f;
+                }
+                if (middle && flame && flame->contains("layers") && flame->at("layers").size() >= 3) {
+                    const bool blue = variant.ends_with("-blue");
+                    const auto src = vec3_from(flame->at("layers").at(blue ? 0 : 2).at("color"));
+                    const float k = blue ? 1.4f : 0.55f;
+                    const glm::vec3 col{1.f - std::exp(-src.x * k),
+                                        1.f - std::exp(-src.y * k),
+                                        1.f - std::exp(-src.z * k)};
+                    DrawPart mp;
+                    mp.kind = 3;
+                    mp.color_a = {col, 3.2f};
+                    mp.texture = flame->value("noise", std::string{});
+                    mp.mesh = load_bin_mesh(device, bblob->bytes,
+                        middle->at("offset").get<std::size_t>(),
+                        middle->at("verts").get<std::size_t>(),
+                        middle->at("indices").get<std::size_t>());
+                    impl->parts.push_back(std::move(mp));
+
+                    DrawPart cp;
+                    cp.kind = 4;
+                    cp.local = glm::translate(glm::mat4{1}, {-6.f, 5.3f, 34.f});
+                    cp.color_a = {col, 0.9f};
+                    cp.extra = {0.07f, 0.07f, 1.f, 0.f};
+                    cp.use_quad = true;
+                    cp.depth_test = false;
+                    cp.is_chamber = true;
+                    impl->parts.push_back(std::move(cp));
+                }
+            }
+        }
+    }
+
+    if (is_prelude) {
+        const auto& sfx = manifest.value("skinFx", json::object());
+        const std::string noise_tex = sfx.value("noise", std::string{"solarstride-fx-t-noise-1-003.png"});
+        const float gain = sfx.value("gain", 1.4f);
+        const glm::vec3 line_col = sfx.contains("color")
+            ? vec3_from(sfx["color"])
+            : glm::vec3{0.62f, 0.06f, 1.f};
+
+        constexpr float half_pi = std::numbers::pi_v<float> * 0.5f;
+        const auto rot_xyz = [](float rx, float ry, float rz) {
+            return glm::rotate(glm::mat4{1}, rz, {0, 0, 1}) *
+                   glm::rotate(glm::mat4{1}, ry, {0, 1, 0}) *
+                   glm::rotate(glm::mat4{1}, rx, {1, 0, 0});
+        };
+
+        DrawPart line;
+        line.kind = 5;
+        line.local = glm::translate(glm::mat4{1}, {0.f, 10.45f, 47.f}) * rot_xyz(-half_pi, 0.f, -half_pi);
+        line.color_a = {line_col, gain};
+        line.texture = noise_tex;
+        line.mesh = make_plane_mesh(device, 30.f, 2.6f);
+        impl->parts.push_back(std::move(line));
+
+        struct RingSpec { glm::vec3 at; float size; glm::vec3 color; glm::vec3 core; float gain; };
+        for (const auto& r : {
+                 RingSpec{{0.f, 11.5f, 22.f}, 9.4f, {0.62f, 0.2f, 1.f}, {0.85f, 0.75f, 1.f}, 0.55f},
+                 RingSpec{{0.f, 12.3f, -1.6f}, 6.f, {0.7f, 0.08f, 1.f}, {0.3f, 0.8f, 1.f}, 0.8f},
+             }) {
+            DrawPart rp;
+            rp.kind = 6;
+            rp.local = glm::translate(glm::mat4{1}, r.at) * rot_xyz(-half_pi, 0.f, 0.f);
+            rp.color_a = {r.color, r.gain};
+            rp.color_b = {r.core, 0.f};
+            rp.texture = noise_tex;
+            rp.mesh = make_plane_mesh(device, r.size, r.size);
+            impl->parts.push_back(std::move(rp));
+        }
+    }
+
+    if (impl->parts.empty()) {
+        return nullptr;
+    }
+
+    const std::array<std::uint8_t, 4> white{255, 255, 255, 255};
+    impl->white_tex = upload_rgba8(device, 1, 1, white.data(), true);
+    impl->radial_tex = make_radial_texture(device, 0.55f);
+
+    for (const auto& img : pack.images) {
+        if (!img.name.starts_with("aim-viewmodel/") || img.texture.mips.empty()) continue;
+        const auto rel = img.name.substr(std::string_view("aim-viewmodel/").size());
+        const auto& mip = img.texture.mips.front();
+        impl->textures.emplace(rel, upload_rgba8(device, mip.width, mip.height, mip.bytes.data(), true));
+    }
+
+    const std::array<Vertex, 4> quad_verts{{
+        {{0, 0, 0}, {0, 0}},
+        {{0, 0, 0}, {1, 0}},
+        {{0, 0, 0}, {0, 1}},
+        {{0, 0, 0}, {1, 1}},
+    }};
+    const std::array<std::uint16_t, 6> quad_idx{0, 1, 2, 2, 1, 3};
+    impl->sprite_quad = upload_mesh(device, quad_verts, quad_idx);
+    impl->constants = make_buffer(device, sizeof(Constants), D3D11_BIND_CONSTANT_BUFFER, nullptr);
+
+    D3D11_SAMPLER_DESC samp{};
+    samp.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    samp.AddressU = samp.AddressV = samp.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+    samp.MaxLOD = D3D11_FLOAT32_MAX;
+    require(device->CreateSamplerState(&samp, &impl->wrap_sampler), "Create VandalFx sampler");
+
+    D3D11_RASTERIZER_DESC rast{};
+    rast.FillMode = D3D11_FILL_SOLID;
+    rast.CullMode = D3D11_CULL_NONE;
+    rast.DepthClipEnable = TRUE;
+    rast.MultisampleEnable = TRUE;
+    require(device->CreateRasterizerState(&rast, &impl->raster), "Create VandalFx rasterizer");
+
+    D3D11_DEPTH_STENCIL_DESC ds{};
+    ds.DepthEnable = TRUE;
+    ds.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    ds.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+    require(device->CreateDepthStencilState(&ds, &impl->depth_test_state), "Create VandalFx depth state");
+    ds.DepthEnable = FALSE;
+    require(device->CreateDepthStencilState(&ds, &impl->depth_none_state), "Create VandalFx no-depth state");
+
+    D3D11_BLEND_DESC add{};
+    add.RenderTarget[0].BlendEnable = TRUE;
+    add.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+    add.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
+    add.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    add.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
+    add.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+    add.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    add.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    require(device->CreateBlendState(&add, &impl->additive_blend), "Create VandalFx blend");
+
+    ComPtr<ID3DBlob> vs_code, ps_code, err;
+    if (FAILED(D3DCompile(kVandalFxShader, sizeof(kVandalFxShader) - 1, "vandal_fx", nullptr, nullptr,
+                          "vs_main", "vs_5_0", D3DCOMPILE_ENABLE_STRICTNESS, 0, &vs_code, &err))) {
+        throw std::runtime_error(err ? static_cast<const char*>(err->GetBufferPointer()) : "VandalFx VS failed");
+    }
+    if (FAILED(D3DCompile(kVandalFxShader, sizeof(kVandalFxShader) - 1, "vandal_fx", nullptr, nullptr,
+                          "ps_main", "ps_5_0", D3DCOMPILE_ENABLE_STRICTNESS, 0, &ps_code, &err))) {
+        throw std::runtime_error(err ? static_cast<const char*>(err->GetBufferPointer()) : "VandalFx PS failed");
+    }
+    require(device->CreateVertexShader(vs_code->GetBufferPointer(), vs_code->GetBufferSize(), nullptr, &impl->vs),
+            "Create VandalFx VS");
+    require(device->CreatePixelShader(ps_code->GetBufferPointer(), ps_code->GetBufferSize(), nullptr, &impl->ps),
+            "Create VandalFx PS");
+
+    constexpr D3D11_INPUT_ELEMENT_DESC elems[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, p)},
+        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(Vertex, uv)},
+    };
+    require(device->CreateInputLayout(elems, 2, vs_code->GetBufferPointer(), vs_code->GetBufferSize(),
+                                      &impl->layout), "Create VandalFx layout");
+
+    return std::unique_ptr<VandalFx>(new VandalFx(std::move(impl)));
+}
+
+void VandalFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                    ID3D11DepthStencilView* /*depth*/, const VandalFxFrame& frame)
+{
+    if (!frame.visible || !context || !target) return;
+    auto& s = *impl_;
+    const float out_srgb = is_srgb_target(target) ? 1.f : 0.f;
+    const float heat = frame.fire_seconds >= 0.f ? std::exp(-frame.fire_seconds / 0.35f) : 0.f;
+    const float chamber_alpha = (0.75f + 0.15f * std::sin(frame.seconds * 2.4f) + 0.3f * heat) *
+        (1.f - std::clamp(frame.ads * 2.f, 0.f, 1.f));
+
+    context->RSSetState(s.raster.Get());
+    context->OMSetBlendState(s.additive_blend.Get(), nullptr, UINT_MAX);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->IASetInputLayout(s.layout.Get());
+    context->VSSetShader(s.vs.Get(), nullptr, 0);
+    context->PSSetShader(s.ps.Get(), nullptr, 0);
+    context->VSSetConstantBuffers(0, 1, s.constants.GetAddressOf());
+    context->PSSetConstantBuffers(0, 1, s.constants.GetAddressOf());
+    context->PSSetSamplers(0, 1, s.wrap_sampler.GetAddressOf());
+
+    for (const auto& part : s.parts) {
+        const glm::mat4 world = frame.root_world * part.local;
+        Constants cb{};
+        cb.world = world;
+        cb.projection = frame.projection;
+        cb.color_a = part.color_a;
+        if (part.is_chamber) {
+            cb.color_a.a = chamber_alpha;
+        }
+        cb.color_b = part.color_b;
+        cb.params = {static_cast<float>(part.kind), frame.seconds, heat, out_srgb};
+        cb.extra = part.extra;
+        if (part.use_quad && !part.is_chamber) {
+            const float sx = glm::length(glm::vec3{world[0]});
+            const float sy = glm::length(glm::vec3{world[1]});
+            cb.extra.x *= sx;
+            cb.extra.y *= sy;
+        }
+        context->UpdateSubresource(s.constants.Get(), 0, nullptr, &cb, 0, 0);
+        context->OMSetDepthStencilState(part.depth_test ? s.depth_test_state.Get()
+                                                        : s.depth_none_state.Get(), 0);
+        ID3D11ShaderResourceView* tex = s.tex_for(part.texture, part.use_quad);
+        context->PSSetShaderResources(0, 1, &tex);
+
+        const auto& gm = part.use_quad ? s.sprite_quad : part.mesh;
+        const UINT stride = sizeof(Vertex);
+        const UINT offset = 0;
+        context->IASetVertexBuffers(0, 1, gm.vb.GetAddressOf(), &stride, &offset);
+        context->IASetIndexBuffer(gm.ib.Get(), DXGI_FORMAT_R16_UINT, 0);
+        context->DrawIndexed(gm.index_count, 0, 0);
+    }
+
+    ID3D11ShaderResourceView* none = nullptr;
+    context->PSSetShaderResources(0, 1, &none);
+}
+
+} // namespace av

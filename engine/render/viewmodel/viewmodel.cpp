@@ -7,6 +7,7 @@
 #include "procedural.hpp"
 #include "reflex_sight.hpp"
 #include "rig.hpp"
+#include "vandal_fx.hpp"
 #include "vfx/system.hpp"
 
 #include "av/assets/image.hpp"
@@ -195,7 +196,21 @@ struct Material {
     bool additive{};
     bool back_cull{};
     bool champions_outline{};
+    bool champions_source{};
+    bool untoned{};
     glm::vec4 outline_params{0};
+    glm::vec4 champs_logo{0};
+    glm::vec4 champs_params{0};
+    glm::vec4 champs_emit_col{0};
+    glm::vec4 champs_logo_emit{0};
+    glm::vec4 champs_glow_col{0};
+    glm::vec4 champs_ref{0};
+    struct MidasKey { float time, value; };
+    glm::vec4 midas_mode{0};
+    glm::vec4 midas_params{0};
+    glm::vec4 midas_noise_p{0};
+    std::vector<MidasKey> midas_scroll_curve;
+    std::vector<MidasKey> midas_opacity_curve;
 };
 
 struct Group {
@@ -240,6 +255,17 @@ struct Constants {
     std::array<LocalLightConstants, 4> locals{};
     glm::vec4 arm_tint{0};
     glm::vec4 arm_mask_info{0};
+    glm::vec4 champs_logo{0};
+    glm::vec4 champs_params{0};
+    glm::vec4 champs_emit_col{0};
+    glm::vec4 champs_logo_emit{0};
+    glm::vec4 champs_glow_col{0};
+    glm::vec4 champs_ref{0};
+    glm::vec4 champs_state{0};
+    glm::vec4 midas_mode{0};
+    glm::vec4 midas_params{0};
+    glm::vec4 midas_noise_p{0};
+    glm::vec4 midas_scroll{0};
 };
 
 void require(HRESULT status, const char* action)
@@ -864,11 +890,87 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
         const bool decal_mask = kuronami == "decal";
         const bool aem_mask = !has_sigil && explicit_emissive.empty() && !decal_mask &&
             !aem.empty() && !kuronami.empty();
+        const auto champs_it = settings.find("championsSourceSurface");
+        const bool has_champs_source = champs_it != settings.end() && champs_it->is_object();
+        const bool is_midas_trim = optional_bool(settings, "midasTrim", false);
+        const bool is_midas_env = optional_bool(settings, "midasEnvironment", false);
+        const bool is_midas_line = optional_bool(settings, "midasGoldenLine", false);
+        const bool is_midas_glow = optional_bool(settings, "midasGlow", false);
+        const auto midas_anim_it = settings.find("midasAnimation");
+        const bool has_midas_anim = midas_anim_it != settings.end() && midas_anim_it->is_object();
+        if (has_champs_source) {
+            mat.champions_source = true;
+            const auto& cs = *champs_it;
+            const auto& sc = cs.at("scalars");
+            const auto& cl = cs.at("colors");
+            const float scale = sc.at("Color Texture Scale").get<float>();
+            const float ratio = sc.at("Ratio Divisor").get<float>();
+            const float off_u = sc.at("Texture Offset U").get<float>();
+            const float off_v = sc.at("Texture Offset V").get<float>();
+            mat.champs_logo = {scale, ratio, off_u, off_v};
+            mat.champs_params = {
+                sc.at("Logo Metallic").get<float>(),
+                sc.at("Logo Rough").get<float>(),
+                cs.value("logo", true) ? 1.f : 0.f,
+                1.f};
+            const auto ec = cl.at("Emissive Color").get<std::array<float, 3>>();
+            const auto lc = cl.at("Logo Emissive Color").get<std::array<float, 3>>();
+            const auto gc = cl.at("Glow Color").get<std::array<float, 3>>();
+            mat.champs_emit_col = {ec[0], ec[1], ec[2], sc.at("Emissive Intensity").get<float>()};
+            mat.champs_logo_emit = {lc[0], lc[1], lc[2], sc.at("Logo Emissive Intensity").get<float>()};
+            mat.champs_glow_col = {gc[0], gc[1], gc[2], cs.value("mvpLogoIntensity", 0.f)};
+            const auto& rf = cs.value("referenceFinish", json::object());
+            mat.champs_ref = {
+                rf.value("goldMinRoughness", 0.f),
+                rf.value("goldFill", 0.f),
+                rf.value("mvpGoldFill", 0.f),
+                0.f};
+        }
+        if (is_midas_trim || is_midas_line || is_midas_glow) {
+            mat.transparent = true;
+            mat.additive = true;
+            mat.untoned = true;
+            if (is_midas_line) {
+                mat.tint = {1.f, 0.72f, 0.38f, mat.tint.w};
+            }
+            if (is_midas_trim) {
+                mat.tint.w = 0.65f;
+                mat.midas_mode = {2.f, 0.f, 0.f, 1.f};
+            } else if (has_midas_anim) {
+                const auto& ma = *midas_anim_it;
+                const bool is_red = ma.value("kind", std::string{}) == "red";
+                const auto sp = ma.value("speed", std::array<float, 2>{0.f, 0.f});
+                const auto tl = ma.value("tile", std::array<float, 2>{1.f, 1.f});
+                const auto nsp = ma.value("noiseSpeed", std::array<float, 2>{0.f, 0.f});
+                const auto ntl = ma.value("noiseTile", std::array<float, 2>{1.f, 1.f});
+                mat.midas_mode = {is_red ? 3.f : 4.f, ma.value("mainPower", 1.f),
+                                  std::abs(ma.value("noiseStrength", 0.f)), 1.f};
+                mat.midas_params = {sp[0], sp[1], tl[0], tl[1]};
+                mat.midas_noise_p = {nsp[0], nsp[1], ntl[0], ntl[1]};
+                if (ma.contains("curves") && ma["curves"].is_object()) {
+                    const auto read_curve = [&](const char* key, std::vector<Material::MidasKey>& out) {
+                        if (ma["curves"].contains(key) && ma["curves"][key].is_array()) {
+                            for (const auto& k : ma["curves"][key]) {
+                                out.push_back({k.at("Time").get<float>(), k.at("Value").get<float>()});
+                            }
+                        }
+                    };
+                    read_curve("Line Scroll", mat.midas_scroll_curve);
+                    read_curve("Opacity", mat.midas_opacity_curve);
+                }
+            }
+        } else if (is_midas_env && !explicit_emissive.empty()) {
+            mat.midas_mode = {1.f, 0.f, 0.f, 1.f};
+        }
         const auto glow = has_sigil ? aem
+            : has_champs_source ? aem
             : !explicit_emissive.empty() ? explicit_emissive
             : aem_mask ? aem : "";
         const auto alpha_map = optional_string(maps, "alphaMap");
         const auto iri_mask = optional_string(maps, "iridescenceMask");
+        const auto champs_logo_map = optional_string(maps, "championsLogo");
+        const auto midas_main_map = optional_string(maps, "midasMain");
+        const auto midas_noise_map = optional_string(maps, "midasNoise");
         if (!alpha_map.empty() && iri_mask.empty()) {
             mat.glow_mask.x = 3.f;
         } else if (decal_mask) {
@@ -900,15 +1002,22 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
                                    intensity, intensity > 0 ? 1.f : 0.f};
             }
         }
-        const bool linear_glow = has_sigil || aem_mask || glow.find("-orm.") != std::string::npos ||
+        const bool linear_glow = has_sigil || has_champs_source || aem_mask ||
+            glow.find("-orm.") != std::string::npos ||
             glow.find("-aem.") != std::string::npos || glow.find("_AEM.") != std::string::npos;
+        const std::string slot4 = !champs_logo_map.empty() ? champs_logo_map
+            : !midas_main_map.empty() ? midas_main_map
+            : (!alpha_map.empty() && iri_mask.empty() ? alpha_map : iri_mask);
+        const std::string slot5 = has_champs_source ? explicit_emissive
+            : !midas_noise_map.empty() ? midas_noise_map
+            : optional_string(maps, "iridescenceGradient");
         const std::array<const ViewTexture*, 6> bound{
             &texture_from(gpu, textures, source_pack, color, true, {255, 255, 255, 255}),
             &texture_from(gpu, textures, source_pack, normal, false, {128, 128, 255, 255}),
             &texture_from(gpu, textures, source_pack, orm, false, {255, 255, 255, 255}),
             &texture_from(gpu, textures, source_pack, glow, !linear_glow, {255, 255, 255, 255}),
-            &texture_from(gpu, textures, source_pack, !alpha_map.empty() && iri_mask.empty() ? alpha_map : iri_mask, false, {0, 0, 0, 255}),
-            &texture_from(gpu, textures, source_pack, optional_string(maps, "iridescenceGradient"), true, {255, 255, 255, 255})};
+            &texture_from(gpu, textures, source_pack, slot4, false, {0, 0, 0, 255}),
+            &texture_from(gpu, textures, source_pack, slot5, true, {255, 255, 255, 255})};
         for (std::size_t slot = 0; slot < bound.size(); ++slot) {
             mat.textures[slot] = bound[slot]->legacy.Get();
             mat.valorant_textures[slot] = bound[slot]->enhanced();
@@ -1662,7 +1771,27 @@ struct Viewmodel::Impl {
     std::vector<MeleeMontage> melee_attacks;
     std::optional<MeleeMontage> melee_heavy;
     std::optional<NaruKami> naru;
+    struct Champions2021State {
+        bool mvp{};
+        float inspect_duration{45.f};
+        float envelope_rate{60.f};
+        std::vector<float> envelope_values;
+        float blocked_at{-1e9f};
+        float last_time{-1e9f};
+        float beat{};
+    };
+    std::optional<Champions2021State> champs2021;
     std::unique_ptr<NaruKamiFx> naru_fx;
+    std::unique_ptr<VandalFx> vandal_fx;
+    int gun_root_bone{-1};
+    struct EvoriFamiliar {
+        Rig rig;
+        Mesh mesh;
+        std::optional<Clip> reload_clip;
+        std::optional<Clip> inspect_clip;
+        int mount_bone{0};
+    };
+    std::optional<EvoriFamiliar> evori_familiar;
     std::optional<PackedClip> arm_equip;
     std::optional<PackedClip> gun_equip;
     std::vector<Mesh> meshes;
@@ -2238,6 +2367,8 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             }
         }
     }
+    gun_root_bone = gun.index("Root");
+    vandal_fx = VandalFx::create(gpu, pack, manifest);
     // port: app/site/next/js/DXHU7cEs.js:5 (Nt and bo, melee montages) @91eb5be
     if (const auto motion = av::melee::motion_stem(id); !motion.empty()) {
         if (const auto source = animation_pack(pack, layers, "aim-viewmodel/" + motion)) {
@@ -2301,6 +2432,62 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         for (auto& m : gun_materials) {
             if (m.champions_outline) m.tint.w = 0.f;
         }
+    }
+    if (const auto c21_it = manifest.find("champions2021");
+        c21_it != manifest.end() && c21_it->is_object()) {
+        Champions2021State c21;
+        c21.mvp = c21_it->value("mvp", false);
+        c21.inspect_duration = c21_it->value("inspectDuration", 45.f);
+        if (c21_it->contains("musicEnvelope") && (*c21_it)["musicEnvelope"].is_object()) {
+            const auto& env = (*c21_it)["musicEnvelope"];
+            c21.envelope_rate = env.value("rate", 60.f);
+            if (env.contains("values") && env["values"].is_array()) {
+                c21.envelope_values = env["values"].get<std::vector<float>>();
+            }
+        }
+        champs2021 = std::move(c21);
+    }
+    const std::string_view id_sv{id};
+    if (id_sv == "prelude-vandal" || id_sv.starts_with("solarstride-vandal-") ||
+        id_sv.starts_with("mystbloom-phantom") || id_sv.starts_with("soulstrife")) {
+        for (auto& m : gun_materials) {
+            m.untoned = true;
+        }
+    }
+    if (id_sv == "evori-vandal-pink" &&
+        has_blob(pack, "aim-viewmodel/evori-familiar.json") &&
+        has_blob(pack, "aim-viewmodel/evori-familiar.bin")) {
+        const auto ef_json = parse(blob(pack, "aim-viewmodel/evori-familiar.json"));
+        const auto& ef_bin = blob(pack, "aim-viewmodel/evori-familiar.bin").bytes;
+        const auto& ef_mats_spec = ef_json.at("materials");
+        const auto body_stem = ef_mats_spec.at("body").get<std::string>();
+        const json ef_overrides = json::array({
+            json{{"name", "mouth"}, {"unlitColor", ef_mats_spec.at("mouth")}, {"doubleSided", true}},
+            json{{"name", "body"}, {"colorMap", body_stem + "-color.png"},
+                 {"normalMap", body_stem + "-normal.png"}, {"ormMap", body_stem + "-orm.png"},
+                 {"emissiveMap", body_stem + "-emissive.png"}, {"emissiveFactor", {1, 1, 1}},
+                 {"roughness", 1.f}, {"metalness", 0.5f}, {"envMapIntensity", 1.3f}},
+            json{{"name", "eye"}, {"colorMap", ef_mats_spec.at("eye")},
+                 {"baseColorFactor", {0, 0, 0, 1}}, {"emissiveFromBase", {1, 1, 1}},
+                 {"alphaCutoff", 0.4f}, {"doubleSided", true}},
+        });
+        auto ef_mats = materials(json::object(), ef_overrides);
+        for (auto& m : ef_mats) m.untoned = true;
+        EvoriFamiliar ef;
+        ef.rig = read_rig(ef_json.at("skeleton"));
+        ef.mesh = mesh(gpu, ef_json, ef_bin, "mesh", ef.rig, false, ef_mats);
+        const auto& ef_clips = ef_json.at("clips");
+        if (ef_clips.contains("reload")) {
+            ef.reload_clip = read_clip(ef_clips.at("reload"),
+                section(ef_json, ef_bin, "reload.anim"), ef.rig);
+        }
+        if (ef_clips.contains("inspect")) {
+            ef.inspect_clip = read_clip(ef_clips.at("inspect"),
+                section(ef_json, ef_bin, "inspect.anim"), ef.rig);
+        }
+        const int skel_bone = gun.index("Skeleton");
+        ef.mount_bone = skel_bone >= 0 ? skel_bone : 0;
+        evori_familiar = std::move(ef);
     }
     meshes.push_back(mesh(gpu, manifest, payload, "arms", arms, true, arm_materials));
     const auto kayo_name = graph_paths.value("kayo_arms", std::string{"kayo-player-arms"});
@@ -3076,6 +3263,12 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         g[static_cast<std::size_t>(naru->katana_bone)].scale =
             glm::vec3{visual_kunai ? 1e-4f : 1.f};
     }
+    if (!inspect && !reload && !equip && !(input.fire_seconds >= 0.f && input.fire_seconds < 0.25f)) {
+        if (const auto evori_ads = clips.find("evoriAds"); evori_ads != clips.end()) {
+            evori_ads->second.sample(
+                std::clamp(input.ads, 0.f, 1.f) * evori_ads->second.duration, false, g);
+        }
+    }
     pose.gw = gun.world(g);
     const auto offset = glm::translate(glm::mat4{1},
         {ads_x * slot_ads, glm::mix(hip_y, ads_y, slot_ads), 0}) *
@@ -3347,6 +3540,71 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     ID3D11ShaderResourceView* shadow_srv =
         input.valorant_lighting ? input.map_lighting.shadow_view : nullptr;
     context->PSSetShaderResources(6, 1, &shadow_srv);
+    glm::vec4 champs_state_val{0.f, 0.f, 0.f, 0.f};
+    if (champs2021) {
+        auto& c21 = *champs2021;
+        const float seconds = input.seconds;
+        if (seconds < c21.last_time) c21.blocked_at = -1e9f;
+        const bool equipping = input.equip_seconds >= 0.f && input.equip_seconds < 1.65f;
+        const bool reloading = input.reload_seconds >= 0.f;
+        const bool visible = !input.hidden;
+        if (!visible || reloading || input.ads > 0.f || equipping) {
+            c21.blocked_at = seconds;
+        }
+        const float elapsed = input.inspect_seconds;
+        const float inspect_at = seconds - elapsed;
+        const bool inspecting = visible && elapsed >= 0.f && elapsed < c21.inspect_duration &&
+            inspect_at > c21.blocked_at &&
+            (input.fire_seconds < 0.f || elapsed <= input.fire_seconds);
+        const float inspect_val = inspecting
+            ? std::min({1.f, elapsed / 0.25f, (c21.inspect_duration - elapsed) / 0.2f})
+            : 0.f;
+        float beat_target = 0.f;
+        if (inspecting && !c21.envelope_values.empty()) {
+            const auto idx = static_cast<std::size_t>(std::floor(elapsed * c21.envelope_rate)) %
+                c21.envelope_values.size();
+            beat_target = c21.envelope_values[idx];
+        }
+        const float dt = c21.last_time > -1e8f ? std::clamp(seconds - c21.last_time, 0.f, 0.1f) : 0.f;
+        c21.beat = inspecting
+            ? c21.beat + (beat_target - c21.beat) * (1.f - std::exp(-dt * (beat_target > c21.beat ? 512.f : 10.f)))
+            : 0.f;
+        c21.last_time = seconds;
+        champs_state_val = {inspect_val, c21.mvp ? 1.f : 0.f, 0.f, c21.beat};
+    }
+    const auto sample_midas = [](const std::vector<Material::MidasKey>& keys, float t) -> float {
+        if (keys.empty()) return 0.f;
+        if (t <= keys.front().time) return keys.front().value;
+        for (std::size_t i = 1; i < keys.size(); ++i) {
+            if (t <= keys[i].time) {
+                const float span = keys[i].time - keys[i - 1].time;
+                const float a = span > 1e-6f ? (t - keys[i - 1].time) / span : 0.f;
+                return keys[i - 1].value + (keys[i].value - keys[i - 1].value) * a;
+            }
+        }
+        return keys.back().value;
+    };
+    const auto apply_skin_shader_constants = [&](const Group& group) {
+        const auto& m = group.material;
+        cb.champs_logo = m.champs_logo;
+        cb.champs_params = m.champs_params;
+        cb.champs_emit_col = m.champs_emit_col;
+        cb.champs_logo_emit = m.champs_logo_emit;
+        cb.champs_glow_col = m.champs_glow_col;
+        cb.champs_ref = m.champs_ref;
+        if (m.untoned) cb.champs_ref.w = 1.f;
+        cb.champs_state = champs_state_val;
+        cb.midas_mode = m.midas_mode;
+        cb.midas_params = m.midas_params;
+        cb.midas_noise_p = m.midas_noise_p;
+        if (m.midas_mode.x > 2.5f) {
+            const float equip_age = input.equip_seconds >= 0.f ? input.equip_seconds : 1e9f;
+            cb.midas_scroll = {sample_midas(m.midas_scroll_curve, equip_age), input.seconds, 0.f, 0.f};
+            cb.midas_mode.w = input.hidden ? 0.f : sample_midas(m.midas_opacity_curve, equip_age);
+        } else {
+            cb.midas_scroll = {0.f, input.seconds, 0.f, 0.f};
+        }
+    };
     const auto apply_arm_tint_and_mask = [&](const Mesh& active_mesh, const Group& group) {
         cb.arm_tint = {0, 0, 0, 0};
         cb.arm_mask_info = active_mesh.arms ? group.material.arm_mask_info : glm::vec4{0};
@@ -3439,12 +3697,70 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             cb.surface = group.material.surface;
             cb.surface.z = effects ? 1.f : 0.f;
             cb.iridescence = group.material.iridescence;
+            apply_skin_shader_constants(group);
             apply_arm_tint_and_mask(active_mesh, group);
             context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
             const auto& bound_textures =
                 input.valorant_lighting ? group.material.valorant_textures : group.material.textures;
             context->PSSetShaderResources(0, 6, bound_textures.data());
             context->DrawIndexed(group.count, group.first, 0);
+        }
+    }
+    if (evori_familiar && !arms_only && !input.hidden &&
+        evori_familiar->mount_bone >= 0 &&
+        static_cast<std::size_t>(evori_familiar->mount_bone) < gw.size()) {
+        const auto& ef = *evori_familiar;
+        const Clip* active_clip = nullptr;
+        float clip_time = 0.f;
+        const bool reloading = input.reload_seconds >= 0.f && ef.reload_clip &&
+            input.reload_seconds < ef.reload_clip->duration;
+        const bool inspecting = !reloading && input.equip_seconds < 0.f &&
+            !(input.fire_seconds >= 0.f && input.fire_seconds <= input.inspect_seconds) &&
+            input.inspect_seconds >= 0.f && ef.inspect_clip &&
+            input.inspect_seconds < ef.inspect_clip->duration;
+        if (reloading) {
+            active_clip = &*ef.reload_clip;
+            clip_time = input.reload_seconds;
+        } else if (inspecting) {
+            active_clip = &*ef.inspect_clip;
+            clip_time = input.inspect_seconds;
+        }
+        if (active_clip) {
+            auto ef_pose = ef.rig.bind;
+            active_clip->sample(clip_time, false, ef_pose);
+            const auto ef_world = ef.rig.world(ef_pose);
+            const glm::mat4 ef_origin = gun_mount * gw[static_cast<std::size_t>(ef.mount_bone)];
+            for (std::size_t i = 0; i < ef_world.size(); ++i) {
+                cb.palette[i] = ef_origin * ef_world[i] * ef.rig.inverse[i];
+            }
+            const UINT stride = sizeof(Vertex);
+            const UINT offset = 0;
+            context->IASetVertexBuffers(0, 1, ef.mesh.vertices.GetAddressOf(), &stride, &offset);
+            context->IASetIndexBuffer(ef.mesh.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+            for (const auto& group : ef.mesh.groups) {
+                const auto transparent = group.material.transparent;
+                context->RSSetState(group.material.back_cull
+                    ? (input.left_handed ? raster_cull_back.Get() : raster_cull_front.Get())
+                    : raster.Get());
+                context->OMSetBlendState(transparent ? (group.material.additive ? additive_blend.Get() : blend.Get()) : nullptr, nullptr, UINT_MAX);
+                context->OMSetDepthStencilState(model_depth(transparent), 1);
+                cb.tint = group.material.tint;
+                cb.material = group.material.values;
+                cb.emissive = group_emission(ef.mesh, group);
+                cb.glow_mask = group.material.glow_mask;
+                cb.kuronami = group.material.kuronami;
+                cb.view_time = {input.seconds, 0.f, 0.f, 0.f};
+                cb.surface = group.material.surface;
+                cb.surface.z = effects ? 1.f : 0.f;
+                cb.iridescence = group.material.iridescence;
+                apply_skin_shader_constants(group);
+                apply_arm_tint_and_mask(ef.mesh, group);
+                context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
+                const auto& bound_textures =
+                    input.valorant_lighting ? group.material.valorant_textures : group.material.textures;
+                context->PSSetShaderResources(0, 6, bound_textures.data());
+                context->DrawIndexed(group.count, group.first, 0);
+            }
         }
     }
     // Collection sights: the device hangs off the gun's Reflex socket and folds with ADS.
@@ -3629,6 +3945,13 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         };
         naru_fx->draw(context, target, fx_frame);
     }
+    if (vandal_fx && !arms_only && !input.hidden) {
+        const glm::mat4 root_w = gun_root_bone >= 0 && static_cast<std::size_t>(gun_root_bone) < gw.size()
+            ? gun_mount * gw[static_cast<std::size_t>(gun_root_bone)]
+            : gun_mount;
+        vandal_fx->draw(context, target, depth.Get(),
+                        {cb.projection, root_w, input.seconds, input.fire_seconds, input.ads, true});
+    }
     if (hh_sight && is_headhunter && pose.hh_sight_fade > 1e-4f) {
         hh_sight->draw(context, target, w, h, cb.projection, pose.hh_sight_fade);
     }
@@ -3723,7 +4046,8 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             const auto& active_mesh = use_kayo ? kayo_arms->mesh : arms_mesh(m);
             const auto has_emit = std::ranges::any_of(active_mesh.groups, [](const Group& g) {
                 return !g.material.transparent &&
-                    (g.material.emissive.x > 0 || g.material.emissive.y > 0 ||
+                    (g.material.champions_source ||
+                     g.material.emissive.x > 0 || g.material.emissive.y > 0 ||
                      g.material.emissive.z > 0);
             });
             if (!has_emit) {
@@ -3746,7 +4070,8 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             }
             const auto& group = active_mesh.groups[group_index];
                 if (group.material.transparent ||
-                    (group.material.emissive.x <= 0 && group.material.emissive.y <= 0 &&
+                    (!group.material.champions_source &&
+                     group.material.emissive.x <= 0 && group.material.emissive.y <= 0 &&
                      group.material.emissive.z <= 0)) {
                     continue;
                 }
@@ -3758,6 +4083,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 cb.view_time = {input.seconds, 0.f, 0.f, 0.f};
                 cb.surface = group.material.surface;
                 cb.iridescence = group.material.iridescence;
+                apply_skin_shader_constants(group);
                 apply_arm_tint_and_mask(active_mesh, group);
                 context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
                 const auto& bound_textures =

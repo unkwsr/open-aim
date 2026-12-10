@@ -28,6 +28,17 @@ cbuffer Model : register(b0) {
     ViewmodelLocalLight locals[4];
     float4 armTint;
     float4 armMaskInfo; // x = channel (0..3), y = mask strength (0 = off)
+    float4 champsLogo;     // x = scale, y = ratio, z = offsetU, w = offsetV
+    float4 champsParams;   // x = logoMetallic, y = logoRough, z = logoEnabled, w = isChampionsSource
+    float4 champsEmitCol;  // rgb = Emissive Color, w = Emissive Intensity
+    float4 champsLogoEmit; // rgb = Logo Emissive Color, w = Logo Emissive Intensity
+    float4 champsGlowCol;  // rgb = Glow Color, w = mvpLogoIntensity
+    float4 champsRef;      // x = goldMinRoughness, y = goldFill, z = mvpGoldFill, w = untoned
+    float4 champsState;    // x = inspect, y = mvp, z = 0, w = beat
+    float4 midasMode;      // x = 0 off, 1 bodyTrim, 2 decalTrim, 3 red, 4 shimmer; y = mainPower, z = noiseStrength, w = fade
+    float4 midasParams;    // xy = speed, zw = tile
+    float4 midasNoiseP;    // xy = noiseSpeed, zw = noiseTile
+    float4 midasScroll;    // x = scroll, y = time, z = 0, w = 0
 };
 Texture2D colorMap : register(t0);
 Texture2D normalMap : register(t1);
@@ -55,6 +66,8 @@ struct Pixel {
     float3 n : TEXCOORD1;
     float2 uv : TEXCOORD2;
     float4 t : TEXCOORD3;
+    float3 localPos : TEXCOORD4;
+    float3 localNrm : TEXCOORD5;
 };
 Pixel vs_main(Vertex v) {
     float4x4 skin = bones[v.joints.x] * v.weights.x + bones[v.joints.y] * v.weights.y
@@ -72,6 +85,8 @@ Pixel vs_main(Vertex v) {
     o.n = mul((float3x3)skin, v.n);
     o.t = float4(mul((float3x3)skin, v.tangent.xyz), v.tangent.w);
     o.uv = v.uv;
+    o.localPos = v.p;
+    o.localNrm = v.n;
     return o;
 }
 
@@ -248,9 +263,71 @@ float3 gaia_blue_emission(float3 n, float3 v, float2 uv, float3 glow) {
     return float3(.025, .25, .54) * rim + float3(.55, .77, 1.0) * glint * .34;
 }
 
+float3 champions_source_emission(Pixel i, inout float3 colorRgb, inout float roughness, inout float metalness, float3 n, float3 v, float3 glow) {
+    float width = champsLogo.x;
+    float height = width * champsLogo.y;
+    float2 logoUv = float2(0.5 - (i.localPos.x - champsLogo.z) / max(width, 1e-4),
+                           0.5 - (i.localPos.z - champsLogo.w) / max(height, 1e-4));
+    float bounds = step(0.0, logoUv.x) * step(logoUv.x, 1.0) * step(0.0, logoUv.y) * step(logoUv.y, 1.0);
+    float side = step(0.5, abs(normalize(i.localNrm).y));
+    float logo = iridescenceMask.Sample(clampedSampler, saturate(logoUv)).b * bounds * side * champsParams.z;
+    float2 haloStep = float2(0.006, 0.024);
+    float halo = iridescenceMask.Sample(clampedSampler, saturate(logoUv + float2(haloStep.x, 0.0))).b
+               + iridescenceMask.Sample(clampedSampler, saturate(logoUv - float2(haloStep.x, 0.0))).b
+               + iridescenceMask.Sample(clampedSampler, saturate(logoUv + float2(0.0, haloStep.y))).b
+               + iridescenceMask.Sample(clampedSampler, saturate(logoUv - float2(0.0, haloStep.y))).b
+               + iridescenceMask.Sample(clampedSampler, saturate(logoUv + haloStep)).b
+               + iridescenceMask.Sample(clampedSampler, saturate(logoUv - haloStep)).b
+               + iridescenceMask.Sample(clampedSampler, saturate(logoUv + float2(haloStep.x, -haloStep.y))).b
+               + iridescenceMask.Sample(clampedSampler, saturate(logoUv + float2(-haloStep.x, haloStep.y))).b;
+    halo = max(0.0, halo * 0.125 - logo) * bounds * side * champsParams.z;
+    float3 gold = iridescenceGradient.Sample(clampedSampler, float2(saturate(abs(dot(n, v))), 0.5)).rgb;
+    colorRgb = lerp(colorRgb, gold, logo);
+    metalness = lerp(metalness, champsParams.x, logo);
+    roughness = lerp(roughness, champsParams.y, logo);
+    float mask = glow.g;
+    float song = champsState.x * champsState.w;
+    float goldTrim = step(colorRgb.b * 1.25, colorRgb.g) * step(colorRgb.b * 1.5, colorRgb.r)
+                   * step(colorRgb.r * 0.48, colorRgb.g) * step(0.08, colorRgb.r);
+    roughness = max(roughness, goldTrim * champsRef.x);
+    return colorRgb * goldTrim * (champsRef.y + champsState.y * champsRef.z)
+         + champsLogoEmit.rgb * logo * (champsLogoEmit.w + champsState.y * champsGlowCol.w + song)
+         + champsGlowCol.rgb * halo * champsState.y * 0.15
+         + champsEmitCol.rgb * mask * (champsEmitCol.w + song);
+}
+
 float4 ps_main(Pixel i) : SV_Target {
     if (armMaskInfo.w > .5) {
         return float4(srgb(emissive.rgb), tint.a);
+    }
+    if (midasMode.x > 1.5) {
+        float4 base = colorMap.Sample(materialSampler, i.uv);
+        float alpha = tint.a * midasMode.w;
+        float3 rgb = tint.rgb;
+        if (midasMode.x < 2.5) {
+            float lineMask = base.a;
+            float core = smoothstep(0.32, 0.84, lineMask);
+            float2 dx = ddx(i.uv) * 0.85;
+            float2 dy = ddy(i.uv) * 0.85;
+            float halo = 0.25 * (
+                colorMap.Sample(materialSampler, i.uv - dx).a + colorMap.Sample(materialSampler, i.uv + dx).a +
+                colorMap.Sample(materialSampler, i.uv - dy).a + colorMap.Sample(materialSampler, i.uv + dy).a
+            );
+            rgb = lerp(float3(1.0, 0.57, 0.22), float3(1.0, 0.94, 0.79), core);
+            alpha *= min(1.0, 1.4 * core + 0.17 * halo);
+        } else if (midasMode.x < 3.5) {
+            float movingMain = iridescenceMask.Sample(materialSampler, frac(i.uv * midasParams.zw + midasParams.xy * midasScroll.y)).r;
+            float movingNoise = iridescenceGradient.Sample(materialSampler, frac(i.uv * midasNoiseP.zw + midasNoiseP.xy * midasScroll.y)).r;
+            float glowMaskVal = max(base.r, base.g);
+            rgb = tint.rgb * glowMaskVal * lerp(0.35, 1.0, pow(max(movingMain, 0.0), midasMode.y));
+            alpha *= lerp(1.0, movingNoise, saturate(abs(midasMode.z) / 6.0));
+        } else {
+            float lineReveal = midasScroll.x <= 0.0 ? 1.0 : smoothstep(midasScroll.x - 0.05, midasScroll.x + 0.05, i.uv.x);
+            float shimmer = iridescenceMask.Sample(materialSampler, frac(i.uv * midasParams.zw + midasParams.xy * midasScroll.y)).r;
+            rgb = tint.rgb * base.rgb;
+            alpha *= base.a * lineReveal * lerp(0.7, 1.0, shimmer);
+        }
+        return float4(srgb(rgb), saturate(alpha));
     }
     float4 color = colorMap.Sample(materialSampler, i.uv) * tint;
     if (glowMask.x > 2.5) {
@@ -291,6 +368,30 @@ float4 ps_main(Pixel i) : SV_Target {
     float roughness = max(.06, material.z * orm.g);
     float metalness = saturate(material.w * orm.b);
     float3 v = -normalize(i.p);
+    float3 champsEmit = float3(0, 0, 0);
+    if (champsParams.w > .5) {
+        orm.r = glow.r;
+        champsEmit = champions_source_emission(i, color.rgb, roughness, metalness, n, v, glow);
+    }
+    float3 midasBodyEmit = float3(0, 0, 0);
+    float midasBodyScale = 1.0;
+    if (midasMode.x > .5 && midasMode.x < 1.5) {
+        float2 trimDx = ddx(i.uv) * 1.4;
+        float2 trimDy = ddy(i.uv) * 1.4;
+        float trim = glow.r;
+        float4 trimNeighbors = float4(
+            glowMap.Sample(materialSampler, i.uv - trimDx).r,
+            glowMap.Sample(materialSampler, i.uv + trimDx).r,
+            glowMap.Sample(materialSampler, i.uv - trimDy).r,
+            glowMap.Sample(materialSampler, i.uv + trimDy).r
+        );
+        float trimMin = min(min(trimNeighbors.x, trimNeighbors.y), min(trimNeighbors.z, trimNeighbors.w));
+        float trimCore = saturate(trim - trimMin);
+        float trimHalo = dot(trimNeighbors, float4(0.25, 0.25, 0.25, 0.25));
+        color.rgb *= 1.0 - 0.12 * trim;
+        midasBodyScale = 0.045 * trim + 0.18 * trimHalo;
+        midasBodyEmit = float3(1.0, 0.82, 0.58) * trimCore * 0.95;
+    }
     if (lightingFlags.x > 0) {
         static const float pi = 3.14159265;
         static const float3 luminance = float3(.2126, .7152, .0722);
@@ -332,7 +433,13 @@ float4 ps_main(Pixel i) : SV_Target {
                           sunColor.rgb * (.10 * sunRefl);
         float bounce = clamp(dot(hemiSky / pi + sunColor.rgb * (shadow * .15), luminance),
                              .22, 1);
-        rgb += envLight * bounce * orm.r * env_brdf_approx(f0, roughness, ndv) * (1 - step(.5, skyLight.w));
+        float3 specEnv = envLight * bounce * orm.r * env_brdf_approx(f0, roughness, ndv) * (1 - step(.5, skyLight.w));
+        if (midasMode.x > .5 && midasMode.x < 1.5) {
+            float midasLuma = dot(specEnv, luminance);
+            float midasHighlight = 0.58 * smoothstep(0.02, 0.22, midasLuma);
+            specEnv = lerp(specEnv, midasLuma * float3(0.92, 1.03, 1.2), midasHighlight);
+        }
+        rgb += specEnv;
         if (surface.z < .5) {
             if (iridescence.w > 1.5) {
                 glow *= blend_iridescence_grad(n, i.p);
@@ -343,7 +450,8 @@ float4 ps_main(Pixel i) : SV_Target {
                 float m = glowMask.x < 1.5 ? glow.g : color.a;
                 emitMask = m.xxx;
             }
-            rgb += display_emission(emitTint, emitMask) + gaia_blue_emission(n, v, i.uv, glow);
+            float3 dEmit = display_emission(emitTint, emitMask) * midasBodyScale + midasBodyEmit + champsEmit + gaia_blue_emission(n, v, i.uv, glow);
+            rgb += dEmit;
         }
         if (armTint.w > 0 && armMaskInfo.y <= 0) {
             float armRim = pow(1 - saturate(dot(n, v)), 3);
@@ -352,9 +460,11 @@ float4 ps_main(Pixel i) : SV_Target {
         if (kuronami.x > .5) {
             rgb = apply_kuronami_after_lighting(rgb, color.rgb, orm.b, i.uv);
         }
-        rgb = aces(rgb);
-        float gray = dot(rgb, luminance);
-        rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));
+        if (champsRef.w < .5) {
+            rgb = aces(rgb);
+            float gray = dot(rgb, luminance);
+            rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));
+        }
         float brightness = glowMask.z > 0 ? glowMask.z : 1.0;
         return float4(srgb(rgb) * brightness, color.a);
     }
@@ -386,7 +496,7 @@ float4 ps_main(Pixel i) : SV_Target {
             float m = glowMask.x < 1.5 ? glow.g : color.a;
             emitMask = m.xxx;
         }
-        lit += display_emission(emitTint, emitMask) + gaia_blue_emission(n, v, i.uv, glow);
+        lit += display_emission(emitTint, emitMask) * midasBodyScale + midasBodyEmit + champsEmit + gaia_blue_emission(n, v, i.uv, glow);
     }
     if (armTint.w > 0 && armMaskInfo.y <= 0) {
         float armRim = pow(1 - saturate(dot(n, v)), 3);
@@ -404,9 +514,15 @@ float4 ps_emissive(Pixel i) : SV_Target {
     if (surface.w > .5) {
         glow = color.rgb * glow.g;
     }
+    float3 n = sample_normal(i);
     if (iridescence.w > 1.5) {
-        float3 n = sample_normal(i);
         glow *= blend_iridescence_grad(n, i.p);
+    }
+    float3 v = -normalize(i.p);
+    if (champsParams.w > .5) {
+        float r = material.z, m = material.w;
+        float3 ce = champions_source_emission(i, color.rgb, r, m, n, v, glow);
+        return float4(ce, 0);
     }
     float3 emitTint = armTint.a > 0.5 ? armTint.rgb : float3(1, 1, 1);
     float3 emitMask = armMaskInfo.y > 0
@@ -416,6 +532,6 @@ float4 ps_emissive(Pixel i) : SV_Target {
         float m = glowMask.x < 1.5 ? glow.g : color.a;
         emitMask = m.xxx;
     }
-    return float4(emissive.rgb * emitTint * emitMask + gaia_blue_emission(sample_normal(i), -normalize(i.p), i.uv, glow), 0);
+    return float4(emissive.rgb * emitTint * emitMask + gaia_blue_emission(n, v, i.uv, glow), 0);
 }
 )HLSL"
