@@ -7,7 +7,6 @@
 
 #include <optional>
 #include <span>
-#include <string>
 #include <string_view>
 
 namespace av::agents {
@@ -46,28 +45,14 @@ struct Instance {
     bool aim_pitch_enabled{true};
     std::array<HeadCapsule, 3> head{};
     float death_roll{};
-    // bot-ragdoll-v1: a killed bot playing a VALORANT death clip when death_seconds >= 0.
-    std::string_view death_clip;
-    double death_seconds{-1};
     // Equipped skin id for a remote player. Only an exact local 3P pack is used.
     std::string_view skin;
-};
-
-// One clip of app/site/local/bot-death-clips.json, registered in the rig under `key`.
-struct DeathClip {
-    std::string key;
-    double settle{}, hold{};
 };
 
 class Renderer {
 public:
     Renderer(ID3D11Device*, const std::filesystem::path& root);
     ~Renderer();
-
-    // port: app/site/local/bot-ragdoll.mjs (pickDeathClip). Region is Headshot, Legshot or
-    // Normal; side is Front, Rear, Left or Right. Empty until the clip pack is found.
-    [[nodiscard]] std::optional<DeathClip> death_clip(std::string_view region,
-                                                      std::string_view side, double damage);
 
     [[nodiscard]] bool available() const;
     void reset();

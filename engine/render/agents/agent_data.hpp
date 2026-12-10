@@ -58,9 +58,6 @@ public:
     [[nodiscard]] std::vector<Mesh> weapon(const std::filesystem::path& file) const;
     [[nodiscard]] std::string clip(std::string_view motion, bool armed, bool ads) const;
     [[nodiscard]] Pose pose(std::string_view clip, double seconds, float crouch) const;
-    [[nodiscard]] bool has_clip(std::string_view name) const { return clips_.contains(name); }
-    // Adds a bot clip in the web's runtime format ({base:{t,q}, moving, t, q, frames, duration}).
-    void add_clip(const std::string& name, const nlohmann::json& clip, float ground);
     [[nodiscard]] Pose blend(const Pose& from, Pose to, float amount) const;
     void matrices(const Pose& pose, std::span<glm::mat4> out) const;
     void apply_pitch(std::span<glm::mat4> joints, float pitch) const;

@@ -249,28 +249,6 @@ Rig::Rig(const std::filesystem::path& file)
     fallback_ = {{"phoenix", description.at("phoenix")}, {"bot", description.at("bot")}};
 }
 
-// port: original/tools/patch-bot-ragdoll.cjs (register: MC[k]=c.base, go[k]={moving,t,q},
-// TQ[k]={source,frames,duration,ground:-.02,track:k,base:k})
-void Rig::add_clip(const std::string& name, const json& clip, float ground)
-{
-    if (clips_.contains(name)) {
-        return;
-    }
-    const auto& base = clip.at("base");
-    auto pose = joints(base64(base.at("t").get<std::string>()), base64(base.at("q").get<std::string>()));
-    require(pose.size() == animated_.size(), "Invalid agent death base pose size");
-    auto moving = clip.at("moving").get<std::vector<unsigned>>();
-    for (const auto bone : moving) {
-        require(bone < animated_.size(), "Invalid agent death track bone");
-    }
-    auto samples = joints(base64(clip.at("t").get<std::string>()), base64(clip.at("q").get<std::string>()));
-    const auto frames = clip.at("frames").get<unsigned>();
-    require(samples.size() == std::size_t(frames) * moving.size(), "Invalid agent death track size");
-    const auto& stored_base = bases_.insert_or_assign(name, std::move(pose)).first->second;
-    const auto& track = tracks_.insert_or_assign(name, Track{std::move(moving), std::move(samples)}).first->second;
-    clips_.emplace(name, Clip{frames, clip.at("duration").get<double>(), ground, &stored_base, &track});
-}
-
 // port: app/site/next/js/CnrSARj_.js (beautified 4514-4528, 5210-5228, 5036-5050) @f74986c
 Mesh Rig::mesh(const std::filesystem::path& file) const
 {

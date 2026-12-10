@@ -2,7 +2,6 @@
 #include "av/render/scene_target.hpp"
 #include "av/sim/scene_doc.hpp"
 #include "combat_report.hpp"
-#include "bot_ragdoll.hpp"
 #include "death_camera.hpp"
 #include "drill_session.hpp"
 #include "drill_draw.hpp"
@@ -1285,9 +1284,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::string buy_notice, buy_hovered, buy_original_gun, buy_original_armor;
     bool buy_prev_key = false, buy_prev_esc = false, buy_prev_click = false;
     std::uint64_t round_started{}, results_started{};
-    // bot-ragdoll-v1: killed agent bots play their death clip (bot_ragdoll.hpp).
-    BotRagdolls bot_ragdolls;
-    std::uint64_t ragdoll_frame{}, ragdoll_tick{};
     std::optional<av::MapCamera> death_camera;
     std::array<float, 3> death_feet{};
     av::ViewAngles death_look;
@@ -2369,32 +2365,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 frame.clouds.push_back({zone.position, cloud_rules.radius * scale, seconds,
                                         tele > 0 ? .5 + .5 * std::sin(tele * 26) : 0, false});
             }
-            // port: app/site/local/bot-ragdoll.mjs as hooked into the actor renderer by
-            // original/tools/patch-bot-ragdoll.cjs (update, seen, start, clear).
-            ++ragdoll_frame;
-            if (drill->round().tick() < ragdoll_tick) bot_ragdolls.clear();
-            ragdoll_tick = drill->round().tick();
-            const double ragdoll_now = static_cast<double>(av::monotonic_ns()) / 1e9;
-            bot_ragdolls.update(ragdoll_now);
             for (const auto& bot : drill->bots()) {
-                const auto tick_position = bot.position + bot.offset;
-                const bool bot_air = bot.airPhase != 0;
-                if (bot_ragdolls.seen(bot.id, bot.bornTick, bot.alive, bot_air, tick_position.y)) {
-                    continue;
-                }
-                if (!bot.alive && drill_draw->has_agents()) {
-                    const auto deaths = drill->bot_deaths();
-                    const auto death = std::ranges::find(deaths, bot.id, &DrillBotDeath::id);
-                    if (death != deaths.end()) {
-                        const auto feet = drill->local_feet();
-                        bot_ragdolls.start(bot.id, bot.bornTick, ragdoll_frame, tick_position.y,
-                            bot_air, tick_position.x, tick_position.z, feet[0], feet[2],
-                            death->region, death->damage, ragdoll_now,
-                            [&](std::string_view region, std::string_view side, double damage) {
-                                return drill_draw->agents().death_clip(region, side, damage);
-                            });
-                    }
-                }
                 if (bot.alive && bot.visible) {
                     ++frame.visible_bots;
                     av::sim::DrillBodies::Shapes buffer;
@@ -2433,14 +2404,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         agent.xray = xray_id && bot.id == *xray_id;
                         place_agent_head(agent, shapes, drill->bodies());
                         frame.agents.push_back(agent);
-                        bot_ragdolls.shown(agent, ragdoll_frame);
                         continue;
                     }
                     frame.shapes.insert(frame.shapes.end(), shapes.begin(), shapes.end());
                 }
             }
-            bot_ragdolls.emit(frame.agents);
-            bot_ragdolls.end_frame(ragdoll_frame);
         } else {
             frame.weapon = options.weapon_view;
             frame.weapon.seconds = static_cast<float>(av::monotonic_ns() - session_start) / 1e9f;
