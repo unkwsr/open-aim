@@ -1229,7 +1229,24 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         // ads-after-draw-v2: port OkAdunfX.js setEquipZoomBlocked + CnrSARj_.js gP. ADS is blocked
         // for the weapon's ready time only; a held ADS (hold mode) applies the tick it unblocks.
         const bool drawing = result().time < equip_ready_;
-        if (drawing && ads_held_ && intent_.zoom.value_or(0) > 0) {
+        // aim-ads-abilities port (OkAdunfX.js __aimKitBlock): no ADS during Jett's dash or Updraft,
+        // while Neon's High Gear has the gun away or she slides, during Reyna's Dismiss, or while
+        // Raze's launcher / satchel throw has the hands. Hold ADS comes back when the block ends.
+        const auto& kit = round_.abilities();
+        const auto& kit_state = round_.ability_state();
+        const double kit_now = static_cast<double>(round_.weapon_state().tick) * av::sim::tick_seconds;
+        const auto kit_at = [](std::int64_t t) { return static_cast<double>(t) * av::sim::tick_seconds; };
+        const bool kit_block = kit.tailwindDashing || kit.updraftActive || kit.holstered || kit.sliding
+            || kit.reynaHandsBusy
+            || (kit_state.agent == av::sim::AgentId::raze
+                && (kit.razeLauncher
+                    || (kit_state.rzThrowAt >= 0 && kit_now - kit_at(kit_state.rzThrowAt) < .7)
+                    || (kit_state.rzAwayAt >= 0 && kit_at(kit_state.rzAwayAt) > kit_now)));
+        if (kit_block) {
+            input.zoom = 0;
+            if (ads_held_) intent_.zoom = std::max(1, intent_.zoom.value_or(1));
+            else intent_.zoom.reset();
+        } else if (drawing && ads_held_ && intent_.zoom.value_or(0) > 0) {
             input.zoom = 0;
         } else {
             intent_.zoom.reset();

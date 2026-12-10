@@ -558,9 +558,10 @@ AbilityStep ability_before_movement(AbilityState& state, const AbilityRules& rul
                 event(AbilityEventType::start, AbilitySlot::e, 0, "high-gear");
             }
         }
-        if (state.highGear && input.fireHeld) {
+        // neon-switch-holster-v1: firing or a weapon key (also the gun already in hand) puts High Gear away.
+        if (state.highGear && (input.fireHeld || input.weaponKeyPressed)) {
             putAway();
-            event(AbilityEventType::end, AbilitySlot::e, 0, "fire");
+            event(AbilityEventType::end, AbilitySlot::e, 0, input.fireHeld ? "fire" : "switch");
         }
         const bool sprinting = state.highGear
             && tick - state.highGearAt >= at_least(tuning.equipSeconds);
