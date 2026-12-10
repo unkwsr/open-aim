@@ -419,6 +419,12 @@ Inputs Sources::viewmodel(const std::string& id) const
     const bool is_splitter = id.starts_with("phaseguard-splitter");
     const bool is_prime_kunai = id.starts_with("prime-kunai");
     const bool is_mystbloom = id.starts_with("mystbloom-phantom");
+    // port: aim-viewmodel/vct-sigil-materials.mjs sigilFamily + DXHU7cEs.js bin pick (PR 43/44):
+    // Reaver Karambit, Kogitsune and Ayakashi Phantom chromas share the family pack;
+    // Holo Meridian Level 2 has its own equip on the Level 1 mesh.
+    const bool is_reaver = id.starts_with("reaver-karambit");
+    const bool is_kogitsune = id.starts_with("kogitsune");
+    const bool is_ayakashi = id.starts_with("ayakashi-phantom");
     const bool is_champions_karambit_mvp = id == "champions-2021-karambit-mvp";
     const auto vm_json_path = is_champions_karambit_mvp
         ? require(dir + "champions-2021-karambit.json")
@@ -449,6 +455,18 @@ Inputs Sources::viewmodel(const std::string& id) const
     if (!bin && is_mystbloom) {
         bin = resolve(dir + "mystbloom-phantom.bin");
     }
+    if (!bin && is_reaver) {
+        bin = resolve(dir + "reaver-karambit.bin");
+    }
+    if (!bin && is_kogitsune) {
+        bin = resolve(dir + "kogitsune.bin");
+    }
+    if (!bin && is_ayakashi) {
+        bin = resolve(dir + "ayakashi-phantom.bin");
+    }
+    if (!bin && id == "holo-meridian-level-2") {
+        bin = resolve(dir + "holo-meridian.bin");
+    }
     if (!bin && id == "champions-vandal-mvp") {
         bin = resolve(dir + "champions-vandal.bin");
     }
@@ -467,6 +485,9 @@ Inputs Sources::viewmodel(const std::string& id) const
         (is_splitter && id != "phaseguard-splitter") ||
         (is_prime_kunai && id != "prime-kunai") ||
         (is_mystbloom && id != "mystbloom-phantom") ||
+        (is_reaver && id != "reaver-karambit") ||
+        (is_kogitsune && id != "kogitsune") ||
+        (is_ayakashi && id != "ayakashi-phantom") ||
         id == "champions-vandal-mvp" ||
         is_champions_karambit_mvp) {
         const std::string fallback_stem = is_kuronami_vandal ? "kuronami-vandal-white"
@@ -475,6 +496,9 @@ Inputs Sources::viewmodel(const std::string& id) const
             : is_splitter ? "phaseguard-splitter"
             : is_prime_kunai ? "prime-kunai"
             : is_mystbloom ? "mystbloom-phantom"
+            : is_reaver ? "reaver-karambit"
+            : is_kogitsune ? "kogitsune"
+            : is_ayakashi ? "ayakashi-phantom"
             : id == "champions-vandal-mvp" ? "champions-vandal"
             : is_champions_karambit_mvp ? "champions-2021-karambit"
             : "naru-kami";

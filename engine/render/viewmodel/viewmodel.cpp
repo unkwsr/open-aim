@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <filesystem>
 #include <numbers>
 #include <cstdlib>
 #include <cstring>
@@ -743,6 +744,10 @@ const ViewTexture& texture_from(ID3D11Device* gpu, ViewTextures& textures,
         name.erase(0, 1);
     } else if (has_name) {
         name.insert(0, "aim-viewmodel/");
+        // Holoflare (PR 44) points at ../aim-ui/collection/; the importer packs the normalized path.
+        if (name.find("../") != std::string::npos) {
+            name = std::filesystem::path(name).lexically_normal().generic_string();
+        }
     }
     const auto key = has_name ? name + (color ? ":color" : ":linear")
         : std::to_string(fallback[0]) + ":" + std::to_string(fallback[2]);

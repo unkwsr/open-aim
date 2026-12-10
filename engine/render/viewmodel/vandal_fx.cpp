@@ -729,6 +729,9 @@ std::unique_ptr<VandalFx> VandalFx::create(ID3D11Device* device, const assets::P
             if (sets.contains("idle")) {
                 for (const auto& part : sets.at("idle")) {
                     if (part.value("owner", std::string{"weapon"}) != "weapon") continue;
+                    // PR 43: particle-sim parts (Kogitsune, Ayakashi; kogitsune-sim.mjs) and Reaver shader
+                    // parts (reaver-fx-material.mjs) are not drawn by this static-glow path.
+                    if (part.contains("sim") || part.contains("fx") || !part.contains("position")) continue;
                     const auto& cols = part.at("color");
                     const auto& col_arr = cols.contains(chroma) ? cols.at(chroma) : cols.at("standard");
                     const glm::vec3 col = vec3_from(col_arr);

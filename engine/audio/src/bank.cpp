@@ -41,6 +41,7 @@ constexpr Skin skins[] = {
     {"phantom", "recon-phantom-red", "recon-phantom", "", ".mp3", 1, .65f},
     {"phantom", "helix-phantom-purple", "helix-phantom-purple", "fire", ".mp3", 1, .65f},
     {"phantom", "oni-phantom", "oni-phantom", "", ".wav", 1, .65f},
+    {"phantom", "ayakashi-phantom", "ayakashi-phantom", "fire", ".wav", 1, .65f, 5}, // ayakashi-phantom-v1 (PR 43)
     {"phantom", "mystbloom-phantom", "mystbloom-phantom", "fire", ".mp3", 1, .65f, 5},
     {"ghost", "phaseguard-ghost", "phaseguard-ghost", "fire", "", .8f, .65f, 5},
     {"sheriff", "arcane-sheriff", "arcane-sheriff-kills", "", ".mp3", 1, .65f},
@@ -98,6 +99,9 @@ constexpr std::array melee_packs{
     "melee-tactical",        "melee-prime-axe",   "melee-soulstrife",  "melee-kuronami",
     "melee-prime-kunai",     "melee-xenohunter",  "melee-champions-2024",
     "melee-champions-2021",  "melee-vct-2025",    "melee-vct-2026",    "melee-naru-kami",
+    // PR 43/44 (app/fan-audio.js extPack)
+    "melee-kogitsune", "melee-prime-karambit", "melee-prime-karambit-lv1",
+    "melee-reaver-karambit", "melee-reaver-karambit-lv1", "melee-holoflare",
 };
 
 constexpr std::array rifle_folders{
@@ -106,7 +110,7 @@ constexpr std::array rifle_folders{
     "evori-vandal", "solarstride-vandal", "vct-2025-vandal", "singularity-vandal",
     "prelude-vandal", "default-phantom", "blastx-phantom", "oni-phantom",
     "helix-phantom-purple", "recon-phantom", "default-operator", "rogue-operator",
-    "kuronami-sheriff"
+    "kuronami-sheriff", "ayakashi-phantom"
 };
 
 bool matches(std::string_view weapon, std::string_view id, std::string_view skin_weapon,
@@ -693,6 +697,13 @@ std::string Bank::melee_pack(std::string_view skin)
     if (skin.starts_with("prime-kunai")) {
         return "melee-prime-kunai";
     }
+    // kogitsune-v7 / prime-karambit-v1 / reaver-karambit-v3 / holoflare (app/fan-audio.js extPack)
+    if (skin.starts_with("kogitsune")) return "melee-kogitsune";
+    if (skin.starts_with("prime-karambit"))
+        return skin == "prime-karambit-lv1" ? "melee-prime-karambit-lv1" : "melee-prime-karambit";
+    if (skin.starts_with("reaver-karambit"))
+        return skin == "reaver-karambit-lv1" ? "melee-reaver-karambit-lv1" : "melee-reaver-karambit";
+    if (skin == "holoflare") return "melee-holoflare";
     if (skin == "xenohunter-knife") {
         return "melee-xenohunter";
     }
@@ -716,6 +727,7 @@ std::string Bank::rifle_folder(std::string_view weapon, std::string_view skin)
     if (weapon == "phantom") {
         if (skin == "blastx-phantom" || skin == "oni-phantom" || skin == "helix-phantom-purple")
             return std::string(skin);
+        if (skin.starts_with("ayakashi-phantom")) return "ayakashi-phantom"; // ayakashi-phantom-v1
         return skin.starts_with("recon-phantom") ? "recon-phantom" : "default-phantom";
     }
     if (weapon == "operator") return skin == "rogue-operator" ? "rogue-operator" : "default-operator";
@@ -967,7 +979,9 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         return emit({hit_path(head, index), head ? .35f : .4f});
     }
     if (cue == Cue::kill) {
-        if (weapon.empty() || weapon == "melee" || weapon == "knife") {
+        // default-kills-v1 + PR 43: Reaver Karambit and Kogitsune play the default kill sequence.
+        if (weapon.empty() || ((weapon == "melee" || weapon == "knife") &&
+                               !skin.starts_with("reaver-karambit") && !skin.starts_with("kogitsune"))) {
             return false;
         }
         // Tour de Force ships no kill set of its own, so it uses the default kill sequence like the web.
@@ -998,6 +1012,8 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
                 if (!variants.empty()) played |= emit(variants[rotation_++ % variants.size()]);
         if (weapon == "sheriff" && skin.starts_with("kuronami-sheriff-"))
             played |= emit({"media/kuronami-sheriff/inspect.wav", .8f});
+        if (weapon == "phantom" && skin.starts_with("ayakashi-phantom"))
+            played |= emit({"media/ayakashi-phantom/inspect.wav", .8f});
         if (weapon == "vandal" && (skin == "champions-vandal" || skin == "champions-vandal-mvp")) {
             played |= emit({"media/champions-vandal/inspect.wav", .75f});
             played |= emit({"media/champions-vandal/inspect-music.wav", .32f});

@@ -33,6 +33,11 @@ enum class NaruForm : std::uint8_t { katana, kunai };
     if (id.starts_with("vct-2025-karambit-")) return "vct-2025-karambit.motions";
     if (id.starts_with("prime-kunai")) return "prime-kunai.motions";
     if (id.starts_with("phaseguard-splitter")) return "phaseguard-splitter.motions";
+    // PR 43/44: sigilFamily() packs; Prime Karambit levels each carry their own.
+    if (id.starts_with("reaver-karambit")) return "reaver-karambit.motions";
+    if (id.starts_with("kogitsune")) return "kogitsune.motions";
+    if (id == "prime-karambit" || id == "prime-karambit-lv1") return std::string(id) + ".motions";
+    if (id == "holoflare") return "holoflare.motions";
     if (id.starts_with("naru-kami")) return "naru-kami.motions";
     if (id == "champions-2021-karambit" || id == "champions-2021-karambit-mvp") {
         return "champions-2021-karambit.motions";
