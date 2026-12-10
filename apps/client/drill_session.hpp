@@ -156,6 +156,8 @@ struct DrillTracer {
     // contrail-v1: Operator (1), Marshal (2) and Outlaw (3) contrails, 0 for none.
     std::uint8_t contrail{};
     bool contrail_hit{};
+    // bot-tracer-3p-v1: web aim-tracers/bot-3p.mjs streak alpha, < 0 = not a bot streak.
+    float bot_alpha{-1};
 };
 
 struct DrillDecal {
@@ -282,6 +284,7 @@ private:
                    std::optional<std::uint32_t> prediction = {});
     TracerSettings tracer_settings_;
     std::unordered_map<std::string, std::uint32_t> tracer_counts_;
+    std::unordered_map<std::uint32_t, std::uint32_t> bot_shot_counts_;
     // tracer1p-v1: rounds left to skip per gun, and the spray shot index for the intensity cycle.
     std::unordered_map<std::string, int> original_skips_;
     double last_shot_seconds_{-1e9};

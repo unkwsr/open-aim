@@ -1057,6 +1057,94 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             }
             continue;
         }
+        if (tracer.bot_alpha >= 0 && !tracer.look) {
+            // bot-tracer-3p-v1: app/site/aim-tracers/bot-3p.mjs render() and its fragment shader,
+            // sampled on a grid (u = 0 head .. 1 tail, e = distance from the centre line).
+            constexpr double speed = 300, streak = 5, post_impact = .1, start_ahead = .05;
+            constexpr double min_px = 5, max_px = 10, half_w = .1;
+            static constexpr std::array<std::array<double, 3>, 16> ramp{{
+                {255, 200, 110}, {255, 170, 70}, {255, 146, 46}, {255, 126, 34},
+                {254, 118, 30}, {252, 108, 26}, {246, 94, 22}, {238, 76, 18},
+                {228, 60, 14}, {216, 46, 12}, {202, 36, 10}, {188, 28, 9},
+                {172, 22, 8}, {156, 18, 7}, {140, 15, 6}, {124, 12, 5}}};
+            const Vec3 core_color{1, .72, .3};
+            auto delta = tracer.end - tracer.start;
+            const double dist = glm::length(delta);
+            if (dist < start_ahead + .5) continue;
+            const auto dir = delta / dist;
+            const auto start = tracer.start + dir * start_ahead;
+            const double len = dist - start_ahead;
+            const double age = seconds - tracer.seconds;
+            const double flight = len / speed;
+            if (age < 0 || age >= flight + post_impact) continue;
+            const double travelled = std::min(len, age * speed);
+            const double tail_at = age <= flight ? std::max(0., travelled - streak)
+                : std::min(len, std::max(0., len - streak) + (age - flight) / post_impact * streak);
+            if (travelled - tail_at < .05) continue;
+            const double fade = age <= flight ? 1 : 1 - (age - flight) / post_impact;
+            const double alpha = tracer.bot_alpha * fade;
+            if (alpha < .002) continue;
+            const auto head = start + dir * travelled;
+            const auto tail = start + dir * tail_at;
+            auto side = glm::cross(dir, eye - head);
+            if (glm::dot(side, side) < 1e-9) continue;
+            side = glm::normalize(side);
+            const double px_per_m = std::max(1.0, double(height))
+                / (2 * std::tan(double(camera.fov_16_9) * std::numbers::pi / 360) * 9 / 16);
+            const double min_k = min_px * .5 / px_per_m, max_k = max_px * .5 / px_per_m;
+            const double dh = std::max(.05, glm::length(eye - head));
+            const double dt = std::max(.05, glm::length(eye - tail));
+            const double hh = std::max(min_k * dh, std::min(half_w, max_k * dh));
+            const double ht = std::max(min_k * dt, std::min(half_w, max_k * dt));
+            // fwidth(vUv.y): one pixel across the quad's full width.
+            const double aa_h = std::max(1.2 / std::max(1.0, 2 * hh * px_per_m / dh), .015);
+            const double aa_t = std::max(1.2 / std::max(1.0, 2 * ht * px_per_m / dt), .015);
+            constexpr int along = 15, across = 8;
+            const auto offsets = [&](double u) {
+                const double taper = 1 - .3 * u, aa = aa_h + (aa_t - aa_h) * u;
+                const double c = .06 * taper, h = .2 * taper;
+                std::array<double, across> e{0, c - aa, c, c + aa, h - aa, h, h + aa, .5};
+                for (auto& x : e) x = std::clamp(x, 0., .5);
+                std::ranges::sort(e);
+                return std::pair{e, aa};
+            };
+            const auto shade = [&](double u, double e, double aa, double width, double sign) {
+                const double taper = 1 - .3 * u;
+                const double hw = .2 * taper, c = .06 * taper;
+                const double x = u * 15;
+                const auto i = std::min<std::size_t>(std::size_t(x), 15);
+                const auto j = std::min<std::size_t>(i + 1, 15);
+                const double f = x - double(i);
+                Vec3 color{(ramp[i][0] + (ramp[j][0] - ramp[i][0]) * f) / 255,
+                           (ramp[i][1] + (ramp[j][1] - ramp[i][1]) * f) / 255,
+                           (ramp[i][2] + (ramp[j][2] - ramp[i][2]) * f) / 255};
+                const double prof = std::max(1 - glm::smoothstep(hw - aa, hw + aa, e),
+                                             .25 * std::exp(-e * e / (2 * .16 * .16)));
+                const double core = (1 - glm::smoothstep(c - aa, c + aa, e)) * (1 - .5 * u);
+                color += (core_color - color) * (core * .55);
+                const double a = std::clamp(prof * alpha * 1.35 * (1 - .12 * u), 0., 1.);
+                const Vec3 display{tracer1p::to_srgb(color.x), tracer1p::to_srgb(color.y),
+                                   tracer1p::to_srgb(color.z)};
+                vertex(head + (tail - head) * u + side * (width * 2 * e * sign), display, float(a));
+            };
+            for (int k = 0; k < along; ++k) {
+                const double u0 = double(k) / along, u1 = double(k + 1) / along;
+                const auto [e0, aa0] = offsets(u0);
+                const auto [e1, aa1] = offsets(u1);
+                const double w0 = hh + (ht - hh) * u0, w1 = hh + (ht - hh) * u1;
+                for (const double sign : {1.0, -1.0}) {
+                    for (int m = 1; m < across; ++m) {
+                        shade(u0, e0[m - 1], aa0, w0, sign);
+                        shade(u0, e0[m], aa0, w0, sign);
+                        shade(u1, e1[m], aa1, w1, sign);
+                        shade(u0, e0[m - 1], aa0, w0, sign);
+                        shade(u1, e1[m], aa1, w1, sign);
+                        shade(u1, e1[m - 1], aa1, w1, sign);
+                    }
+                }
+            }
+            continue;
+        }
         auto start = tracer.start;
         auto end = tracer.end;
         Vec3 color{1, .72, .35};

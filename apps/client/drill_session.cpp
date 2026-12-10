@@ -295,6 +295,8 @@ void DrillShotEffects::expire(double seconds)
         const double life = tracer.contrail ? contrail_life(tracer.contrail)
             : tracer.tourdeforce ? 1.2
             : tracer.bladestorm ? 0.4
+            // bot-tracer-3p-v1: flight at 300 m/s plus .1 s post impact.
+            : tracer.bot_alpha >= 0 ? glm::length(tracer.end - tracer.start) / 300 + .1
             : (tracer.look ? tracer.look->lifetime : tracer_lifetime);
         return seconds - tracer.seconds >= life;
     });
@@ -311,6 +313,7 @@ void DrillShotEffects::clear()
 {
     tracers_.clear();
     tracer_counts_.clear();
+    bot_shot_counts_.clear();
     original_skips_.clear();
     spray_shot_ = 0;
     decals_.clear();
@@ -592,7 +595,20 @@ void DrillShotEffects::add_remote(const PelletResult& shot, double seconds, std:
         const auto look = tracer_settings_.custom ? std::optional{tracer_settings_.enemy} : std::nullopt;
         const auto end = shot.first ? shot.first->point :
             shot.origin + shot.direction * (look ? 200.0 : std::min(shot.range, 100.0));
-        add_tracer({next_tracer_id_++, shot.origin, end, seconds, look, shooter});
+        DrillTracer tracer{next_tracer_id_++, shot.origin, end, seconds, look, shooter};
+        if (!look) {
+            // bot-tracer-3p-v1: app/site/aim-tracers/bot-3p.mjs shoot(): per-shot alpha
+            // .5-.8 (hashed seed) times the per-bot cycle [1, .45, .75, .45].
+            constexpr std::array cycle{1.0, .45, .75, .45};
+            const auto n = bot_shot_counts_[shooter]++;
+            std::uint32_t h = (static_cast<std::uint32_t>(tracer.id * 64 + shooter) ^ 0x9e3779b9u) * 2654435761u;
+            h ^= h >> 15;
+            h *= 2246822519u;
+            h ^= h >> 13;
+            const double r = h / 4294967296.0;
+            tracer.bot_alpha = float((.5 + .3 * r) * cycle[n % cycle.size()]);
+        }
+        add_tracer(std::move(tracer));
     }
 }
 
