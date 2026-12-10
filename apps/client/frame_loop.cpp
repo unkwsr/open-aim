@@ -3,6 +3,7 @@
 #include "av/sim/scene_doc.hpp"
 #include "combat_report.hpp"
 #include "bot_ragdoll.hpp"
+#include "screen_layout.hpp"
 #include "death_camera.hpp"
 #include "drill_session.hpp"
 #include "drill_draw.hpp"
@@ -599,6 +600,18 @@ nlohmann::json run(const Options& options, const Settings& settings,
         static const PlayerSettings draw_defaults;
         const PlayerSettings& draw_settings = menus ? menus->settings()
             : (options.player ? *options.player : draw_defaults);
+        // port: app/site/next/js/BiMsX6Xn.js (r_ = zb(window aspect, resolution aspect,
+        // aspectMethod, screenScaling)) and the Hwnlm6zD.js game shell (screen_layout.hpp).
+        const auto client = renderer.client_size();
+        const double window_aspect = client.cx > 0 && client.cy > 0
+            ? double(client.cx) / client.cy : screen_aspect_16_9;
+        const bool fixed_resolution = draw_settings.resolution_width && draw_settings.resolution_height;
+        // --stretched (tests): the old fixed 4:3 back buffer with an unstretched crosshair.
+        const auto screen = options.stretched ? ScreenLayout{1., 1., 4. / 3., .75, 1.}
+            : screen_layout(window_aspect, fixed_resolution
+                ? double(draw_settings.resolution_width) / draw_settings.resolution_height
+                : window_aspect, draw_settings.aspect_method, draw_settings.screen_scaling);
+        renderer.set_width_scale(options.stretched ? 1. : applied_hud_stretch(screen));
         if (options.threaded) {
             renderer.wait_for_frame();
         }
@@ -635,8 +648,24 @@ nlohmann::json run(const Options& options, const Settings& settings,
             agent_shadow_mode = static_cast<av::AgentShadowMode>(
                 std::clamp(menus->settings().agent_shadows, 0, 1));
         }
-        const auto layout = render_scale_layout(renderer.width(), renderer.height(),
+        auto layout = render_scale_layout(renderer.width(), renderer.height(),
             menus ? menus->settings().render_scale : render_scale_default);
+        // The game frame in the back buffer (the rest is black bars) and the 3D size: the
+        // web canvas is the frame times the render scale, or the chosen resolution's height,
+        // drawn with the camera aspect (Hwnlm6zD.js shell, ChJ6FlD4.js canvas size).
+        const float frame_w = std::max(1.f, std::round(float(renderer.width() * screen.width)));
+        const float frame_h = std::max(1.f, std::round(float(renderer.height() * screen.height)));
+        const D3D11_VIEWPORT game_frame{std::floor((renderer.width() - frame_w) / 2),
+                                        std::floor((renderer.height() - frame_h) / 2),
+                                        frame_w, frame_h, 0, 1};
+        if (!options.stretched) {
+            const double scene_h = fixed_resolution
+                ? draw_settings.resolution_height * screen.height
+                : frame_h * clamp_render_scale(menus ? menus->settings().render_scale
+                                                     : render_scale_default);
+            layout.scene_height = std::max(1u, unsigned(std::lround(scene_h)));
+            layout.scene_width = std::max(1u, unsigned(std::lround(scene_h * screen.camera_aspect)));
+        }
         // port: app/site/next/js/Dc2Dm9E6.js:2 (renderSize) @91eb5be. The 3D
         // scene draws at the scaled size and finish upscales it to the full back
         // buffer, so the HUD, crosshair and menus below stay at native size.
@@ -656,8 +685,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             // ads-crosshair-follow-v1: ads-session.mjs offsets() project(adsReticleQ, 1, world fov).
             frame.hud.offset_x = frame.hud.offset_y = 0.f;
             if (const auto d = frame.viewmodel->ads_reticle_direction(); d && (*d)[2] < -1e-6f) {
-                const float aspect = renderer.height() ? float(renderer.width()) / renderer.height()
-                                                       : 16.f / 9.f;
+                const float aspect = static_cast<float>(screen.camera_aspect);
                 const float tan_h = std::tan(frame.map_camera.fov_16_9 * 3.14159265f / 360.f);
                 frame.hud.offset_x = (*d)[0] / -(*d)[2] / tan_h / 2.f;
                 frame.hud.offset_y = -(*d)[1] / -(*d)[2] / (tan_h / aspect) / 2.f;
@@ -835,10 +863,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.viewmodel->draw(renderer.context(), scene.target(), layout.scene_width,
                                   layout.scene_height, weapon);
         }
-        scene.finish(renderer.context(), renderer.target(), frame.fade);
+        scene.finish(renderer.context(), renderer.target(), frame.fade, &game_frame);
         if (crosshair && !frame.combat_report && frame.fade == 0) {
             auto hud = frame.hud;
-            hud.stretch = options.stretched ? .75f : 1.f;
+            hud.stretch = static_cast<float>(screen.stretch_x);
             hud.movement_error_px *= renderer.height();
             hud.firing_error_px *= renderer.height();
             crosshair->draw(renderer.context(), renderer.target(), renderer.width(),

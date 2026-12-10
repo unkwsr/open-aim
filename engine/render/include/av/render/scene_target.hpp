@@ -18,7 +18,9 @@ class SceneTarget
     {
         return samples_;
     }
-    void finish(ID3D11DeviceContext *, ID3D11RenderTargetView *output, float fade = 0);
+    // frame: where the scene goes in the output; the rest is cleared black (web black bars).
+    void finish(ID3D11DeviceContext *, ID3D11RenderTargetView *output, float fade = 0,
+                const D3D11_VIEWPORT *frame = nullptr);
 
   private:
     unsigned width_{}, height_{}, samples_{};

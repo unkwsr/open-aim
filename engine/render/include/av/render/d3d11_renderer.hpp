@@ -26,6 +26,11 @@ public:
     [[nodiscard]] UINT height() const noexcept { return height_; }
     [[nodiscard]] bool tearing() const noexcept;
     [[nodiscard]] bool resize();
+    // The back buffer is this many times narrower than the window and the swap chain
+    // stretches it across (web VALORANT stretch: the stage column scaled by --game-hud-stretch).
+    void set_width_scale(double scale) noexcept { width_scale_ = scale >= 1 ? scale : 1; }
+    // The window's client size, before any stretch.
+    [[nodiscard]] SIZE client_size() const;
     [[nodiscard]] bool present(bool vsync);
     void wait_for_frame() const;
     void clear(const float (&color)[4]);
@@ -38,6 +43,7 @@ private:
 
     HWND window_;
     bool stretched_;
+    double width_scale_{1};
     SIZE fixed_size_;
     UINT width_{};
     UINT height_{};

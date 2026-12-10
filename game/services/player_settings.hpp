@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace aimval {
@@ -95,6 +96,11 @@ struct PlayerSettings {
     std::optional<CompatPrevious> compat_prev;
     // openVaim 1.5.0 3D render scale, see video_settings.hpp. 1 is native.
     double render_scale{render_scale_default};
+    // Settings > Video Aspect ratio method, Screen scaling and Resolution (al-display-settings-v1
+    // aspectMethod / screenScaling / resolution). resolution_width 0 = "native".
+    std::string aspect_method{"fill"};
+    std::string screen_scaling{"stretch"};
+    unsigned resolution_width{}, resolution_height{};
     // openVaim 1.5.0 Performance counter (aim-frame-meter-v2 and
     // aim-frame-meter-mode): 0 off, 1 on, 2 on plus details. On by default.
     int performance_counter{1};

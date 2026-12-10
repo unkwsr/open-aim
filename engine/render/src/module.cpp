@@ -19,12 +19,13 @@ void require(HRESULT result, const char* operation)
     }
 }
 
-SIZE render_size(HWND window, bool stretched)
+SIZE render_size(HWND window, bool stretched, double width_scale = 1)
 {
     RECT client{};
     GetClientRect(window, &client);
     const LONG height = client.bottom - client.top;
-    const LONG width = stretched ? height * 4 / 3 : client.right - client.left;
+    const LONG width = stretched ? height * 4 / 3
+        : static_cast<LONG>(std::lround((client.right - client.left) / width_scale));
     return {width, height};
 }
 
@@ -97,9 +98,16 @@ void D3D11Renderer::create_target()
             "CreateRenderTargetView");
 }
 
+SIZE D3D11Renderer::client_size() const
+{
+    RECT client{};
+    GetClientRect(window_, &client);
+    return {client.right - client.left, client.bottom - client.top};
+}
+
 bool D3D11Renderer::resize()
 {
-    const auto size = render_size(window_, stretched_);
+    const auto size = render_size(window_, stretched_, width_scale_);
     if (size.cx <= 0 || size.cy <= 0 || IsIconic(window_)) {
         return false;
     }

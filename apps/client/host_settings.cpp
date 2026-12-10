@@ -11,6 +11,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
+#include <sstream>
 #include <utility>
 
 namespace aimval {
@@ -270,6 +271,26 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             };
             positive("adsSensitivity", settings.ads);
             positive("scopedSensitivity", settings.scope);
+            // port: app/site/next/js/BiMsX6Xn.js (R_ aspectMethod/screenScaling/resolution, vA)
+            if (d.contains("aspectMethod") && d["aspectMethod"].is_string()) {
+                const auto m = d["aspectMethod"].get<std::string>();
+                if (m == "fill" || m == "letterbox" || m == "valorant") settings.aspect_method = m;
+            }
+            if (d.contains("screenScaling") && d["screenScaling"].is_string()) {
+                const auto m = d["screenScaling"].get<std::string>();
+                if (m == "stretch" || m == "fit") settings.screen_scaling = m;
+            }
+            settings.resolution_width = settings.resolution_height = 0;
+            if (d.contains("resolution") && d["resolution"].is_string()) {
+                unsigned w = 0, h = 0;
+                char x = 0;
+                std::istringstream in(d["resolution"].get<std::string>());
+                if (in >> w >> x >> h && x == 'x' && w >= 640 && w <= 7680 && h >= 480 && h <= 4320 &&
+                    double(w) / h >= 1 && double(w) / h <= 4) {
+                    settings.resolution_width = w;
+                    settings.resolution_height = h;
+                }
+            }
             if (d.contains("crouchToggle") && d["crouchToggle"].is_boolean()) {
                 settings.crouch_toggle = d["crouchToggle"].get<bool>();
             }

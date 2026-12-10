@@ -144,7 +144,8 @@ void SceneTarget::reset(ID3D11Device *device, unsigned w, unsigned h, unsigned s
     }
 }
 
-void SceneTarget::finish(ID3D11DeviceContext *context, ID3D11RenderTargetView *output, float fade)
+void SceneTarget::finish(ID3D11DeviceContext *context, ID3D11RenderTargetView *output, float fade,
+                         const D3D11_VIEWPORT *frame)
 {
     context->OMSetRenderTargets(0, nullptr, nullptr);
     if (resolved_)
@@ -159,7 +160,15 @@ void SceneTarget::finish(ID3D11DeviceContext *context, ID3D11RenderTargetView *o
     }
     // A 3D render scale below or above 1 leaves the scene size different from
     // the back buffer, so the copy is only valid when both match.
-    const bool same_size = output_width == width_ && output_height == height_;
+    const bool full_frame = !frame || (frame->TopLeftX <= 0 && frame->TopLeftY <= 0 &&
+                                       frame->Width >= float(output_width) &&
+                                       frame->Height >= float(output_height));
+    const bool same_size = output_width == width_ && output_height == height_ && full_frame;
+    if (!full_frame)
+    {
+        const float black[]{0, 0, 0, 1};
+        context->ClearRenderTargetView(output, black);
+    }
     if (!fxaa_ && fade == 0 && same_size)
     {
         ComPtr<ID3D11Resource> resource;
@@ -169,7 +178,9 @@ void SceneTarget::finish(ID3D11DeviceContext *context, ID3D11RenderTargetView *o
     else
     {
         context->OMSetRenderTargets(1, &output, nullptr);
-        const D3D11_VIEWPORT viewport{0, 0, float(output_width), float(output_height), 0, 1};
+        const D3D11_VIEWPORT viewport = full_frame
+            ? D3D11_VIEWPORT{0, 0, float(output_width), float(output_height), 0, 1}
+            : *frame;
         context->RSSetViewports(1, &viewport);
         context->RSSetState(nullptr);
         context->OMSetDepthStencilState(nullptr, 0);

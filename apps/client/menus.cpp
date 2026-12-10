@@ -516,6 +516,10 @@ void Menus::draw_match_overlay(const av::D3D11Renderer& renderer, double fov,
     io.DisplaySize = {static_cast<float>(renderer.width()),
                       static_cast<float>(renderer.height())};
     ImGui::NewFrame();
+    // The back buffer can be narrower than the window (VALORANT stretch); map the mouse to it.
+    if (const auto client = renderer.client_size(); client.cx > 0 && ImGui::IsMousePosValid()) {
+        io.MousePos.x *= static_cast<float>(renderer.width()) / static_cast<float>(client.cx);
+    }
     ImGui::GetBackgroundDrawList()->AddRectFilled(
         {0, 0}, io.DisplaySize, IM_COL32(4, 7, 10, 160));
     ImGui::SetNextWindowPos({io.DisplaySize.x * .5f, io.DisplaySize.y * .5f},
@@ -708,6 +712,10 @@ void Menus::draw_buy_menu(const av::D3D11Renderer& renderer, double fov, bool re
     io.DisplaySize = {static_cast<float>(renderer.width()),
                       static_cast<float>(renderer.height())};
     ImGui::NewFrame();
+    // The back buffer can be narrower than the window (VALORANT stretch); map the mouse to it.
+    if (const auto client = renderer.client_size(); client.cx > 0 && ImGui::IsMousePosValid()) {
+        io.MousePos.x *= static_cast<float>(renderer.width()) / static_cast<float>(client.cx);
+    }
     ImGui::GetBackgroundDrawList()->AddRectFilled(
         {0, 0}, io.DisplaySize, IM_COL32(4, 7, 10, 160));
     ImGui::SetNextWindowPos({io.DisplaySize.x * .5f, io.DisplaySize.y * .5f},
@@ -958,6 +966,10 @@ MenuAction Menus::draw(const av::D3D11Renderer& renderer, double fov, bool refle
     auto& io = ImGui::GetIO();
     io.DisplaySize = {static_cast<float>(renderer.width()), static_cast<float>(renderer.height())};
     ImGui::NewFrame();
+    // The back buffer can be narrower than the window (VALORANT stretch); map the mouse to it.
+    if (const auto client = renderer.client_size(); client.cx > 0 && ImGui::IsMousePosValid()) {
+        io.MousePos.x *= static_cast<float>(renderer.width()) / static_cast<float>(client.cx);
+    }
     ImGui::SetNextWindowPos({0, 0});
     ImGui::SetNextWindowSize(io.DisplaySize);
     ImGui::Begin("AimVal", nullptr, ImGuiWindowFlags_NoDecoration |
