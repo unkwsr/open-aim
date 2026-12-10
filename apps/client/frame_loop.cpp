@@ -843,7 +843,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         }
                     }
                     // Same clock as the zones' bornTick.
-                    agent_smoke->draw(renderer.context(), target, depth, w, h, frame.map_camera,
+                    // smoke-arena-depth-v1: arena drills pass no depth here; the arena's own depth.
+                    agent_smoke->draw(renderer.context(), target, depth ? depth : drill_draw->depth_view(),
+                                      w, h, frame.map_camera,
                                       double(drill->round().tick()) * av::sim::tick_seconds,
                                       smoke_nodes);
                 }
