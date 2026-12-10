@@ -1578,6 +1578,7 @@ struct Viewmodel::Impl {
         float duration{};
         float blend_in{};
         float blend_out{};
+        float loop_start{};
         bool looping{};
     };
 
@@ -2518,6 +2519,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                 loaded.blend_in = spec.value("blendIn", 0.f);
                 loaded.blend_out = spec.value("blendOut", 0.f);
                 loaded.looping = spec.contains("loopStart");
+                loaded.loop_start = spec.value("loopStart", 0.f);
                 loaded.arms = read_montage_clip(source->manifest, source->bytes, name,
                                                 spec, arms);
                 if (spec.contains("gun")) {
@@ -3158,8 +3160,10 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const bool is_melee = !is_bladestorm &&
         (input.is_melee || (!input.native_graph_frame && !graph && !locomotion));
     const bool shot_since_equip = input.fire_seconds >= 0 && input.fire_seconds <= input.equip_seconds;
-    const bool equip = input.equip_seconds >= 0 && !shot_since_equip && !equip_cut &&
-        (equipping(arm_equip) || equipping(gun_equip));
+    const bool inspect_since_equip = is_melee && input.inspect_seconds >= 0 &&
+        input.inspect_seconds <= input.equip_seconds;
+    const bool equip = input.equip_seconds >= 0 && !shot_since_equip && !inspect_since_equip &&
+        !equip_cut && (equipping(arm_equip) || equipping(gun_equip));
     const float ready_seconds = equip_ready_seconds >= 0.f ? equip_ready_seconds : 0.f;
     const bool cut_now = equip && input.ads > 0.f && input.equip_seconds >= ready_seconds;
     const bool reload = input.reload_seconds >= 0 &&
@@ -3314,12 +3318,16 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         const auto weight = av::melee::montage_weight(elapsed,
             montage.duration, montage.blend_in, montage.blend_out, montage.looping);
         if (weight > 0.f) {
+            const float sample_time = melee_inspecting
+                ? av::melee::montage_time(elapsed, montage.duration, montage.loop_start,
+                                          montage.looping)
+                : elapsed;
             auto arms_target = a;
-            montage.arms.sample(elapsed, false, arms_target);
+            montage.arms.sample(sample_time, false, arms_target);
             blend_pose(a, arms_target, weight);
             if (montage.gun) {
                 auto gun_target = g;
-                montage.gun->sample(elapsed, false, gun_target);
+                montage.gun->sample(sample_time, false, gun_target);
                 blend_pose(g, gun_target, weight);
             }
         }
