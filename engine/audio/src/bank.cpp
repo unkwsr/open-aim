@@ -36,6 +36,10 @@ constexpr Skin skins[] = {
     {"vandal", "solarstride-vandal", "solarstride-vandal", "fire", ".wav", .75f, .65f, 5},
     {"vandal", "prelude-vandal", "prelude-vandal", "fire", ".mp3", .75f, .65f, 5},
     {"vandal", "vct-2025-vandal", "vct-2025-vandal", "fire", ".mp3", .75f, .65f, 5},
+    // PR 44 (fan-audio.js __aimVandalAudio.fire, local-customization.js playSkinKill): both Holo
+    // Meridian levels fire fire1..5 (+ tail); only Level 2 has its own kill set.
+    {"vandal", "holo-meridian-level-2", "holo-meridian", "fire", ".wav", .76f, .65f, 5},
+    {"vandal", "holo-meridian", "holo-meridian", "fire", "", .76f, .65f, 5},
     {"phantom", "blastx-phantom", "blastx-phantom", "fire", ".mp3", 1, .65f},
     {"phantom", "recon-phantom", "recon-phantom", "", ".mp3", 1, .65f},
     {"phantom", "recon-phantom-red", "recon-phantom", "", ".mp3", 1, .65f},
@@ -735,6 +739,7 @@ std::string Bank::rifle_folder(std::string_view weapon, std::string_view skin)
     // media/kuronami-sheriff/{equip,reload,inspect}.wav at .8 for every kuronami-sheriff- skin.
     if (weapon == "sheriff") return skin.starts_with("kuronami-sheriff-") ? "kuronami-sheriff" : "";
     if (weapon != "vandal") return {};
+    if (skin == "holo-meridian-level-2") return "holo-meridian"; // PR 44 rifleFolder
     if (skin == "champions-vandal" || skin == "champions-vandal-mvp") return "champions-vandal";
     for (const auto& [prefix, folder] : std::array{
              std::pair{"rgx-vandal-", "rgx-vandal-yellow"}, std::pair{"gaia-vandal-", "gaia-vandal-orange"},
@@ -745,6 +750,21 @@ std::string Bank::rifle_folder(std::string_view weapon, std::string_view skin)
     if (skin == "vct-2025-vandal" || skin == "singularity-vandal" || skin == "prelude-vandal")
         return std::string(skin);
     return "default-vandal";
+}
+
+// PR 44: rifle folders with media/<folder>/actions.json name their own files (reload-synced.wav).
+std::string Bank::action_file(std::string_view folder, std::string_view action) const
+{
+    const auto fallback = std::string(action) + ".wav";
+    const auto path = resolve("media/" + std::string(folder) + "/actions.json");
+    if (!path) return fallback;
+    try {
+        const auto json = read_json(*path);
+        const auto& entry = json.at("actions").at(std::string(action));
+        return entry.value("file", fallback);
+    } catch (const std::exception&) {
+        return fallback;
+    }
 }
 
 std::vector<std::string> Bank::melee_clip_names(std::string_view pack) const
@@ -1012,6 +1032,8 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
                 if (!variants.empty()) played |= emit(variants[rotation_++ % variants.size()]);
         if (weapon == "sheriff" && skin.starts_with("kuronami-sheriff-"))
             played |= emit({"media/kuronami-sheriff/inspect.wav", .8f});
+        if (weapon == "vandal" && skin == "holo-meridian-level-2")
+            played |= emit({"media/holo-meridian/" + action_file("holo-meridian", "inspect"), .8f});
         if (weapon == "phantom" && skin.starts_with("ayakashi-phantom"))
             played |= emit({"media/ayakashi-phantom/inspect.wav", .8f});
         if (weapon == "vandal" && (skin == "champions-vandal" || skin == "champions-vandal-mvp")) {
@@ -1063,7 +1085,7 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         }
         if (!position && !played && !(selected && selected->id == "primordium-vandal")) {
             if (const auto folder = rifle_folder(weapon, skin); !folder.empty())
-                return emit({"media/" + folder + "/reload.wav", .8f});
+                return emit({"media/" + folder + "/" + action_file(folder, "reload"), .8f});
         }
         return played || ((position || (weapon != "sheriff" && weapon != "guardian" && weapon != "ghost")) && stock_actions && stock_actions_enabled_ && emit(fallback));
     }
@@ -1071,6 +1093,16 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         selected = skins[std::size(skins) - 1];
     } else if (weapon == "tourdeforce") {
         selected = skins[std::size(skins) - 2];
+    }
+    if (selected && selected->directory == "holo-meridian" && cue == Cue::fire) {
+        // PR 44 __aimVandalAudio.fire: shot + matching tail, quieter inside a burst (<.18 s).
+        const auto now = std::chrono::steady_clock::now();
+        const bool burst = holo_last_shot_ && now - *holo_last_shot_ < std::chrono::milliseconds(180);
+        holo_last_shot_ = now;
+        const unsigned index = rotation_++ % 5 + 1;
+        const bool shot = emit({"media/holo-meridian/fire" + std::to_string(index) + ".wav", burst ? .61f : .76f});
+        (void)emit({"media/holo-meridian/tail" + std::to_string(index) + ".wav", burst ? .34f : .55f});
+        if (shot) return true;
     }
     if (selected && !selected->fire.empty() &&
         emit({fire_path(*selected, rotation_++ % selected->variants), selected->fire_gain})) {

@@ -225,6 +225,7 @@ struct Mesh {
     ComPtr<ID3D11Buffer> indices;
     std::vector<Group> groups;
     bool arms{};
+    std::string part; // manifest part ("gun", "magazine", "magazineSpare", ...)
 };
 
 struct LocalLightConstants {
@@ -1800,6 +1801,15 @@ struct Viewmodel::Impl {
     std::optional<PackedClip> arm_equip;
     std::optional<PackedClip> gun_equip;
     std::vector<Mesh> meshes;
+    // vandal-runtime.mjs (PR 44): rifle reload clips stretched to the gameplay reload time,
+    // and the standard AK reload's magazine handoff (createVandalMagazineReload).
+    float reload_clip_seconds{-1};
+    bool cosmetic_reload{};
+    int mag_main{-1};
+    int mag_spare{-1};
+    float mag_fps{};
+    bool hide_magazine{};
+    bool hide_spare{};
     ViewTextures textures;
     std::unique_ptr<vfx::System> effects;
     // muzzle-port-v1: openVaim stock muzzle particles (aimval 43c1487 + 58e0800).
@@ -2152,6 +2162,44 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         const auto skeleton = spec.value("rig", key.starts_with("arms") ? "arms" : "gun");
         clips.emplace(key, read_clip(spec, section(manifest, payload, key + ".anim"),
                                      skeleton == "arms" ? arms : gun));
+    }
+    {
+        // port: DXHU7cEs.js (PR 44) rifleMotion / standardReload / createVandalMagazineReload.
+        const auto& anims = manifest.at("anims");
+        const auto source = [&](const char* key) {
+            return anims.contains(key) ? anims.at(key).value("source", std::string{}) : std::string{};
+        };
+        const auto gun_src = source("gunReload"), arm_src = source("armsReload");
+        const bool standard_reload =
+            (gun_src == "GN_Core_AK_S0_Reload" &&
+             (arm_src == "FP_Core_AK_S0_Reload" || arm_src == "FP_Core_AK_Lny26_Reload")) ||
+            (gun_src == "GN_Core_AK_Edge2_Reload" && arm_src == "FP_Core_AK_Edge2_Reload");
+        const json* motion = nullptr;
+        if (manifest.contains("vandalMotion") && manifest.at("vandalMotion").is_object())
+            motion = &manifest.at("vandalMotion");
+        else if (manifest.contains("kuronamiVandalMotion") && manifest.at("kuronamiVandalMotion").is_object())
+            motion = &manifest.at("kuronamiVandalMotion");
+        if (motion && motion->contains("reloadSeconds"))
+            reload_clip_seconds = motion->at("reloadSeconds").get<float>();
+        else if (standard_reload || id == "prime-guardian")
+            reload_clip_seconds = 2.5f;
+        cosmetic_reload = manifest.contains("vandalMotion") &&
+            manifest.at("vandalMotion").value("cosmeticReload", false);
+        const bool has_spare = manifest.contains("magazineSpare") && manifest.contains("magazine");
+        if (has_spare && anims.contains("gunReload") &&
+            anims.at("gunReload").value("frames", 0) == 177 &&
+            (gun_src == "GN_Core_AK_S0_Reload" || gun_src == "GN_Core_AK_Edge2_Reload")) {
+            const int main_bone = gun.index("Magazine_Main");
+            const int spare_bone = gun.index("Magazine_Extra");
+            const auto clip = clips.find("gunReload");
+            if (main_bone >= 0 && spare_bone >= 0 && clip != clips.end() && clip->second.duration > 0 &&
+                gun.parents[static_cast<std::size_t>(main_bone)] ==
+                    gun.parents[static_cast<std::size_t>(spare_bone)]) {
+                mag_main = main_bone;
+                mag_spare = spare_bone;
+                mag_fps = 176.f / clip->second.duration;
+            }
+        }
     }
     auto idle_arms = arms.bind;
     if (const auto clip = clips.find("armsIdle"); clip != clips.end()) {
@@ -2563,6 +2611,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                 }
             }
             meshes.push_back(mesh(gpu, manifest, payload, part, gun, false, parts));
+            meshes.back().part = part;
         }
     }
     if (id_sv == "champions-2021-karambit-mvp" &&
@@ -3039,9 +3088,36 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const bool melee_swinging = !reload && !equip && !alt_fire && !melee_inspecting &&
         is_melee && selected_melee && input.fire_seconds >= 0.f &&
         input.fire_seconds < selected_melee->duration;
+    hide_spare = !reload || cosmetic_reload;
+    hide_magazine = false;
     if (reload) {
-        sample("armsReload", input.reload_seconds, false, a);
-        sample("gunReload", input.reload_seconds, false, g);
+        float reload_time = input.reload_seconds;
+        if (reload_clip_seconds > 0.f) {
+            if (const auto clip = clips.find("armsReload"); clip != clips.end())
+                reload_time = input.reload_seconds * clip->second.duration / reload_clip_seconds;
+        }
+        sample("armsReload", reload_time, false, a);
+        sample("gunReload", reload_time, false, g);
+        if (mag_main >= 0) {
+            // The exported track parks the old magazine offscreen and teleports it back once the
+            // new one seats; keep the new one in the hand until then (frames 9..81).
+            const float frame = reload_time * mag_fps + 1e-6f;
+            const bool seated = frame >= 81.f;
+            hide_magazine = !(frame < 56.f || seated);
+            hide_spare = !(frame >= 9.f && !seated);
+            const auto& rest = gun.bind[static_cast<std::size_t>(mag_main)];
+            auto& spare = g[static_cast<std::size_t>(mag_spare)];
+            if (frame >= 76.f && !seated) {
+                const float u = (frame - 76.f) / 5.f;
+                const float w = u * u * (3.f - 2.f * u);
+                spare.position = glm::mix(spare.position, rest.position, w);
+                spare.rotation = glm::slerp(spare.rotation, rest.rotation, w);
+            }
+            if (seated && frame < 82.f) {
+                g[static_cast<std::size_t>(mag_main)].position = rest.position;
+                g[static_cast<std::size_t>(mag_main)].rotation = rest.rotation;
+            }
+        }
     } else if (equip) {
         if (arm_equip) {
             apply_equip(a, *arm_equip, input.equip_seconds);
@@ -3739,6 +3815,9 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         if (arms_only && !m.arms) {
             continue;  // raze-hands-v1: hideGun during Raze clips.
         }
+        if ((hide_spare && m.part == "magazineSpare") || (hide_magazine && m.part == "magazine")) {
+            continue;
+        }
         const bool use_kayo = m.arms && kayo_arms && input.kayo_arms_enabled &&
             input.team_tint >= 0 && !kaw.empty();
         const auto& active_mesh = use_kayo ? kayo_arms->mesh : arms_mesh(m);
@@ -4114,6 +4193,9 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     }
     for (const auto& m : meshes) {
             if (arms_only && !m.arms) {
+                continue;
+            }
+            if ((hide_spare && m.part == "magazineSpare") || (hide_magazine && m.part == "magazine")) {
                 continue;
             }
             const bool use_kayo = m.arms && kayo_arms && input.kayo_arms_enabled &&

@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstddef>
+#include <chrono>
 #include <map>
 #include <random>
 #include <string>
@@ -96,6 +97,7 @@ public:
     [[nodiscard]] static std::string rifle_folder(std::string_view weapon, std::string_view skin);
     // Clip names for a melee pack, read from media/<pack>/actions.json (app/fan-audio.js:33-35).
     [[nodiscard]] std::vector<std::string> melee_clip_names(std::string_view pack) const;
+    [[nodiscard]] std::string action_file(std::string_view folder, std::string_view action) const;
     // The actions.json manifest paths the audio importer must copy beside each pack's clips.
     [[nodiscard]] static std::vector<std::string> melee_manifests();
     [[nodiscard]] unsigned melee_attack_count(std::string_view pack) const;
@@ -127,6 +129,7 @@ private:
     void add_local_skins(const nlohmann::json& registry);
     std::vector<FileLayers> layers_;
     std::map<std::string, std::optional<std::filesystem::path>, std::less<>> resolved_;
+    std::optional<std::chrono::steady_clock::time_point> holo_last_shot_;
     std::vector<LocalSkin> local_skins_;
     struct AmbientEmitter {
         std::filesystem::path path;
