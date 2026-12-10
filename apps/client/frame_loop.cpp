@@ -746,11 +746,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
             // ability-world-fx-v1: Jett Cloudburst ball/trail/smoke in the world.
             if (drill) {
                 if (ability_world_fx) {
-                    ability_world_fx->draw(renderer.context(), target, depth, w, h, frame.map_camera,
-                                           frame.drill_seconds,
+                    // jett-shell-hide-v1: OkAdunfX.js b.apply(aimPlayerSmoke.ready ? zones [] : zones);
+                    // the shell only stands in until the real cloud is loaded. Arena drills pass no
+                    // depth here, so it tests against the arena's own (smoke-arena-depth-v1).
+                    auto shell_state = drill->round().ability_state();
+                    if (agent_smoke && agent_smoke->ready("jett", "enemy"))
+                        for (auto& zone : shell_state.cloudburst.zones) zone.bornTick = -1; // no zone
+                    ability_world_fx->draw(renderer.context(), target, depth ? depth : drill_draw->depth_view(),
+                                           w, h, frame.map_camera, frame.drill_seconds,
                                            static_cast<std::int64_t>(drill->round().tick()),
-                                           drill->round().ability_state(),
-                                           drill->round().cloudburst_rules());
+                                           shell_state, drill->round().cloudburst_rules());
                 }
                 // agent-world-fx-v1: Iso shield orb/bar and bot shield, Raze satchel/blast/rocket.
                 if (agent_world_fx) {
