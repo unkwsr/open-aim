@@ -520,6 +520,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
     Microsoft::WRL::ComPtr<ID3D11Texture2D> frame_texture;
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> frame_view;
     UINT frame_texture_w{}, frame_texture_h{};
+    // The game frame drawn last, for the buy menu's mouse test (x, y, width, height).
+    std::array<std::atomic<float>, 4> shown_frame{};
     std::array<unsigned, 2> scene_size{};
     std::shared_ptr<av::Viewmodel> viewmodel;
     struct SlotLoadStatus {
@@ -873,6 +875,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             game_frame.Height < float(renderer.height());
         ID3D11RenderTargetView* hud_target = renderer.target();
         unsigned hud_w = renderer.width(), hud_h = renderer.height();
+        shown_frame[0] = game_frame.TopLeftX;
+        shown_frame[1] = game_frame.TopLeftY;
+        shown_frame[2] = barred ? game_frame.Width : 0.f;
+        shown_frame[3] = barred ? game_frame.Height : 0.f;
         if (barred) {
             const auto fw = static_cast<UINT>(game_frame.Width);
             const auto fh = static_cast<UINT>(game_frame.Height);
@@ -2189,9 +2195,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
             RECT client{};
             if (window.focused() && GetCursorPos(&cursor) && ScreenToClient(window.handle(), &cursor) &&
                 GetClientRect(window.handle(), &client) && client.right > 0 && client.bottom > 0) {
-                const float x = float(cursor.x) * float(renderer.width()) / float(client.right);
-                const float y = float(cursor.y) * float(renderer.height()) / float(client.bottom);
-                buy_hovered = std::string(buy_menu_hit(renderer.width(), renderer.height(), x, y));
+                float x = float(cursor.x) * float(renderer.width()) / float(client.right);
+                float y = float(cursor.y) * float(renderer.height()) / float(client.bottom);
+                // With black bars the menu is drawn inside the game frame.
+                unsigned menu_w = renderer.width(), menu_h = renderer.height();
+                if (shown_frame[2] > 0 && shown_frame[3] > 0) {
+                    x -= shown_frame[0];
+                    y -= shown_frame[1];
+                    menu_w = static_cast<unsigned>(shown_frame[2]);
+                    menu_h = static_cast<unsigned>(shown_frame[3]);
+                }
+                buy_hovered = std::string(buy_menu_hit(menu_w, menu_h, x, y));
             }
             bool close = false;
             if (esc_edge) {
