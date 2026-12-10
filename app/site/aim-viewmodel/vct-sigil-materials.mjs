@@ -9,12 +9,15 @@ export function isSigilSkin(id) {
     /^vct-2025-karambit-(standard|cn|pacific|americas|emea)(-mvp)?$/.test(id) || /* vct-2025-karambit-v1 */
     /^naru-kami(-purple|-white|-black)?$/.test(id) || /* naru-kami-v1 */
     /^prime-kunai(-orange|-cyan|-yellow)?$/.test(id) || /* prime-kunai-v1 */
+    /^reaver-karambit(-red|-black|-white|-lv1)?$/.test(id) || /* reaver-karambit-v3 */
+    /^prime-karambit(-lv1)?$/.test(id) || /* prime-karambit-v1 */
+    /^kogitsune(-red|-pink|-blue|-red-lv1)?$/.test(id) || /* kogitsune-v7 */
     /^phaseguard-splitter(-blue|-black|-gold)?$/.test(id); /* phaseguard-splitter-v1 */
 }
 
 // Shared .bin, equip, and motion packs for each knife on this path.
 export function sigilFamily(id) {
-  return String(id).startsWith('vct-2025-karambit-') ? 'vct-2025-karambit' : /^naru-kami/.test(String(id)) ? 'naru-kami' : /^prime-kunai/.test(String(id)) ? 'prime-kunai' : /^phaseguard-splitter/.test(String(id)) ? 'phaseguard-splitter' : 'vct-2026-sigil';
+  return String(id).startsWith('vct-2025-karambit-') ? 'vct-2025-karambit' : /^naru-kami/.test(String(id)) ? 'naru-kami' : /^prime-kunai/.test(String(id)) ? 'prime-kunai' : /^reaver-karambit/.test(String(id)) ? 'reaver-karambit' : /^kogitsune/.test(String(id)) ? 'kogitsune' : /^prime-karambit(-lv1)?$/.test(String(id)) ? String(id) : /^phaseguard-splitter/.test(String(id)) ? 'phaseguard-splitter' : 'vct-2026-sigil';
 }
 
 // The supplied Radiance exports are RLE-encoded, top-down, equirectangular RGBE images.

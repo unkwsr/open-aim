@@ -57,6 +57,11 @@
       { id: "mystbloom-phantom-blue", name: "Mystbloom Phantom", family: "mystbloom-phantom", swatch: "#4f8ff7", variant: "Blue" },
       { id: "mystbloom-phantom-orange", name: "Mystbloom Phantom", family: "mystbloom-phantom", swatch: "#f08a3c", variant: "Orange" },
       { id: "mystbloom-phantom-purple", name: "Mystbloom Phantom", family: "mystbloom-phantom", swatch: "#9d62e8", variant: "Purple" },
+      /* ayakashi-phantom-v1 */
+      { id: "ayakashi-phantom", name: "Ayakashi Phantom", family: "ayakashi-phantom", swatch: "#e8e2d6", variant: "Standard" },
+      { id: "ayakashi-phantom-red", name: "Ayakashi Phantom", family: "ayakashi-phantom", swatch: "#c0313a", variant: "Red" },
+      { id: "ayakashi-phantom-pink", name: "Ayakashi Phantom", family: "ayakashi-phantom", swatch: "#e07aa8", variant: "Pink" },
+      { id: "ayakashi-phantom-blue", name: "Ayakashi Phantom", family: "ayakashi-phantom", swatch: "#3f7fd9", variant: "Blue" },
       { id: "recon-phantom", name: "Recon Phantom", family: "recon", swatch: "#d9cfb4", variant: "Base" },
       { id: "recon-phantom-red", name: "Recon Phantom", family: "recon", swatch: "#b8303a", variant: "Red Camo" },
       { id: "helix-phantom-purple", name: "Helix Phantom" },
@@ -116,6 +121,21 @@
       { id: "phaseguard-splitter-blue", name: "Phaseguard Splitter", family: "phaseguard-splitter", swatch: "#2160ff", variant: "Blue" },
       { id: "phaseguard-splitter-black", name: "Phaseguard Splitter", family: "phaseguard-splitter", swatch: "#44bf2f", variant: "Black" },
       { id: "phaseguard-splitter-gold", name: "Phaseguard Splitter", family: "phaseguard-splitter", swatch: "#d99414", variant: "Gold" },
+      /* reaver-karambit-v3 */
+      { id: "reaver-karambit", name: "Reaver Karambit", family: "reaver-karambit", swatch: "#7b5cff", variant: "Purple" },
+      { id: "reaver-karambit-red", name: "Reaver Karambit", family: "reaver-karambit", swatch: "#c0313a", variant: "Red" },
+      { id: "reaver-karambit-black", name: "Reaver Karambit", family: "reaver-karambit", swatch: "#1c1a24", variant: "Black" },
+      { id: "reaver-karambit-white", name: "Reaver Karambit", family: "reaver-karambit", swatch: "#e8edf0", variant: "White" },
+      { id: "reaver-karambit-lv1", name: "Reaver Karambit", family: "reaver-karambit", swatch: "#5a5368", variant: "Level 1" },
+      /* prime-karambit-v1 */
+      { id: "prime-karambit", name: "Prime Karambit", family: "prime-karambit", swatch: "#e3b23c", variant: "Level 2" },
+      { id: "prime-karambit-lv1", name: "Prime Karambit", family: "prime-karambit", swatch: "#d9d9de", variant: "Level 1" },
+      /* kogitsune-v7 */
+      { id: "kogitsune", name: "Kogitsune", family: "kogitsune", swatch: "#e8e2d6", variant: "Standard" },
+      { id: "kogitsune-red", name: "Kogitsune", family: "kogitsune", swatch: "#c0313a", variant: "Red" },
+      { id: "kogitsune-pink", name: "Kogitsune", family: "kogitsune", swatch: "#e07aa8", variant: "Pink" },
+      { id: "kogitsune-blue", name: "Kogitsune", family: "kogitsune", swatch: "#3f7fd9", variant: "Blue" },
+      { id: "kogitsune-red-lv1", name: "Kogitsune", family: "kogitsune", swatch: "#c0313a", variant: "Red Lv1 (No VFX)" },
       { id: "half-life-crowbar", name: "Half Life Crowbar" },
       { id: "damascus-karambit", name: "Champions 2021 Karambit", family: "champions-2021-karambit", variant: "Normal" },
       { id: "champions-2021-karambit-mvp", name: "Champions 2021 Karambit", family: "champions-2021-karambit", variant: "MVP" },

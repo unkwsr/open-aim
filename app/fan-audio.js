@@ -21,7 +21,7 @@
     if(id==='prime-axe'||id==='soulstrife'||id==='kuronami')return 'melee-'+id;
     if(/^naru-kami/.test(id))return 'melee-naru-kami';
     if(/^prime-kunai/.test(id))return 'melee-prime-kunai';/* prime-kunai-v1 */
-    if(/^phaseguard-splitter/.test(id))return 'melee-phaseguard-splitter';/* phaseguard-splitter-v1 */
+    if(/^kogitsune/.test(id))return 'melee-kogitsune';/* kogitsune-v7 */if(/^prime-karambit/.test(id))return id==='prime-karambit-lv1'?'melee-prime-karambit-lv1':'melee-prime-karambit';/* prime-karambit-v1 */if(/^reaver-karambit/.test(id))return id==='reaver-karambit-lv1'?'melee-reaver-karambit-lv1':'melee-reaver-karambit';/* reaver-karambit-v3 */if(/^phaseguard-splitter/.test(id))return 'melee-phaseguard-splitter';/* phaseguard-splitter-v1 */
     if(id==='xenohunter-knife')return 'melee-xenohunter';
     if(id==='champions-2024-blade')return 'melee-champions-2024';
     if(id==='damascus-karambit'||id==='champions-2021-karambit-mvp')return 'melee-champions-2021';
