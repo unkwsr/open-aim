@@ -231,8 +231,13 @@ std::optional<DrillLoadout::Selection> DrillLoadout::select(int slot,
     }
     active_ = slot;
     const auto& definition = weapons_->weapon(slots_[slot].weapon);
-    return Selection{slot, slots_[slot].weapon, slots_[slot].state,
-                     rules_.ready_seconds(slot, definition)};
+    // switch-fresh-v1: port weapon-loadout.mjs select/store. The web keeps only the ammo of a
+    // put-away gun; the drawn gun starts with no spray or camera kick. Keeping the whole state
+    // brought the old recoil back on the draw and the view jumped up or down on a switch.
+    auto drawn = equip_weapon(definition);
+    drawn.magazine = slots_[slot].state.magazine;
+    drawn.naru = slots_[slot].state.naru; // the Naru Kami knife keeps its form
+    return Selection{slot, slots_[slot].weapon, drawn, rules_.ready_seconds(slot, definition)};
 }
 
 std::optional<DrillLoadout::Selection> DrillLoadout::buy(const std::string& weapon,
