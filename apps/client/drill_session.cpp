@@ -1209,7 +1209,14 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         input.reload = std::exchange(reload_, false);
         input.alternate = std::exchange(alternate_, false);
         input.inspect = std::exchange(inspect_, false);
-        intent_.zoom.reset();
+        // ads-after-draw-v2: port OkAdunfX.js setEquipZoomBlocked + CnrSARj_.js gP. ADS is blocked
+        // for the weapon's ready time only; a held ADS (hold mode) applies the tick it unblocks.
+        const bool drawing = result().time < equip_ready_;
+        if (drawing && ads_held_ && intent_.zoom.value_or(0) > 0) {
+            input.zoom = 0;
+        } else {
+            intent_.zoom.reset();
+        }
         if (release_fire_) {
             release_fire_ = false;
         } else {
@@ -1480,6 +1487,7 @@ void set_viewmodel_fire(av::ViewmodelInput& view, const WeaponState& previous,
     view.muzzle_zoomed = shots.zoomed; // muzzle-port-v1
     view.muzzle_spread = shots.spread_degrees;
     view.muzzle_firing_error = shots.firing_degrees;
+    view.fire_recovery_seconds = shots.recovery_seconds; // ads-recoil-v1
     const double rate = current.zoomLevel > 0 ? weapon.zoomFireRate : weapon.fireRate;
     view.fire_interval_seconds = shots.interval_ticks > 0
         ? static_cast<float>(shots.interval_ticks * tick_seconds)
@@ -1625,6 +1633,14 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
         -std::lerp(previous_weapon_.shotRecoil.yaw, gun.shotRecoil.yaw, interp) / radians);
     model.recoil_pitch = static_cast<float>(
         std::lerp(previous_weapon_.shotRecoil.pitch, gun.shotRecoil.pitch, interp) / radians);
+    // ads-recoil-v1: ads-session.mjs hands camRecoilYawDeg = -camRecoilYaw like recoilYawDeg.
+    model.cam_recoil_yaw = static_cast<float>(
+        -std::lerp(previous_weapon_.cameraRecoil.yaw, gun.cameraRecoil.yaw, interp) / radians);
+    model.cam_recoil_pitch = static_cast<float>(
+        std::lerp(previous_weapon_.cameraRecoil.pitch, gun.cameraRecoil.pitch, interp) / radians);
+    model.view_pitch = static_cast<float>(view_.pitch);
+    model.world_fov_ratio = static_cast<float>(1.0 / std::max(1e-3, std::lerp(
+        previous_weapon_.zoomMagnification, gun.zoomMagnification, interp)));
     const auto& spray = gun.zoomLevel > 0 ? gun.zoom : gun.hip;
     const auto& spread = spray.spread;
     const double progress = spread.duration > 0 ? 1.0 - spread.remaining / spread.duration : 1.0;
@@ -1634,8 +1650,9 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
         model.fov_horizontal *= (1.f - 0.44286f * model.ads);
     } else if (gun.zoomLevel > 0) {
         const auto fov = weapon().levels.at(gun.zoomLevel - 1).viewmodelFovDegrees;
+        // ads-session.mjs viewFov: the setting scales by fov1PDegrees / 70 (BiMsX6Xn.js defaultViewFov).
         if (fov > 0) {
-            model.fov_horizontal = std::lerp(model.fov_horizontal, float(fov), model.ads);
+            model.fov_horizontal *= std::lerp(1.f, float(fov) / 70.f, model.ads);
         }
     }
     jett_neon_hands(model, seconds, std::hypot(vel.x, vel.z), current_player.grounded);

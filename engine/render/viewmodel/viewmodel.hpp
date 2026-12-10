@@ -51,6 +51,13 @@ struct ViewmodelInput {
     float recoil_yaw{};
     float recoil_pitch{};
     float firing_error{};
+    // ads-recoil-v1 (graph-runtime.mjs advance): camera recoil (deg, yaw sign as recoil_yaw), view
+    // pitch (deg), tan(worldFov/2)/tan(defaultFov/2) and the shot's recovery seconds.
+    float cam_recoil_yaw{};
+    float cam_recoil_pitch{};
+    float view_pitch{};
+    float world_fov_ratio{1};
+    float fire_recovery_seconds{};
     float run_speed{5.4f};
     bool zoomable{true};
     bool is_melee{};
@@ -96,6 +103,8 @@ public:
 
     void prepare(const ViewmodelInput& input);
     [[nodiscard]] std::optional<std::array<float, 3>> muzzle_view_position() const;
+    // ads-crosshair-follow-v1: adsReticleQ forward direction in view space (-z ahead).
+    [[nodiscard]] std::optional<std::array<float, 3>> ads_reticle_direction() const;
     [[nodiscard]] std::optional<std::array<float, 3>> knife_marker_view_position(unsigned index) const;
     [[nodiscard]] const NaruKamiSnapshot* naru_fx_snapshot() const;
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,

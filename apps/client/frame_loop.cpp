@@ -688,6 +688,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (frame.viewmodel && frame.hud.scope == 0) {
             frame.viewmodel->prepare(frame.weapon);
             muzzle_view = frame.viewmodel->muzzle_view_position();
+            // ads-crosshair-follow-v1: ads-session.mjs offsets() project(adsReticleQ, 1, world fov).
+            frame.hud.offset_x = frame.hud.offset_y = 0.f;
+            if (const auto d = frame.viewmodel->ads_reticle_direction(); d && (*d)[2] < -1e-6f) {
+                const float aspect = renderer.height() ? float(renderer.width()) / renderer.height()
+                                                       : 16.f / 9.f;
+                const float tan_h = std::tan(frame.map_camera.fov_16_9 * 3.14159265f / 360.f);
+                frame.hud.offset_x = (*d)[0] / -(*d)[2] / tan_h / 2.f;
+                frame.hud.offset_y = -(*d)[1] / -(*d)[2] / (tan_h / aspect) / 2.f;
+            }
             for (unsigned i = 0; i < 5; ++i) {
                 knife_views[i] = frame.viewmodel->knife_marker_view_position(i);
             }

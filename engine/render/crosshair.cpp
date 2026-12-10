@@ -315,7 +315,8 @@ void Crosshair::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     }
     auto& gpu = *impl_;
     Constants cb;
-    cb.center = {static_cast<float>(width / 2), static_cast<float>(height / 2)};
+    cb.center = {static_cast<float>(width / 2) + std::round(input.offset_x * width),
+                 static_cast<float>(height / 2) + std::round(input.offset_y * height)};
     const auto& scope_srv = input.tour_scope ? gpu.tour_housing
         : input.warden_scope ? gpu.warden_housing : gpu.housing;
     cb.stretch = std::clamp(input.stretch, .25f, 4.f);

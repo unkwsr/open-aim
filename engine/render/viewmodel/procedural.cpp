@@ -312,19 +312,20 @@ GunMotionTuning gun_motion_tuning(std::string_view weapon)
         GunMotionTuning tuning;
     };
     // port: app/site/aim-ads/graph-runtime.mjs (gn primarySpring, secondarySpring,
-    // fire.armsMontage blendIn/blendOut, kickDistance) @f74986c
+    // fire.armsMontage blendIn/blendOut, kickDistance, adsPop, (fireZoomed ?? fire)
+    // .adsKickBackDistance) @f74986c
     static constexpr std::array<Entry, 11> table{{
-        {"viewmodel", {600, 0.75f, 220, 0.68f, 0, 0.25f, 1}},
-        {"phantom", {600, 0.75f, 220, 0.68f, 0, 0.1f, 0.5f}},
-        {"guardian", {600, 0.7f, 775, 0.6f, 0, 0.1f, 3}},
-        {"odin", {300, 0.75f, 220, 0.65f, 0.1f, 0.1f, 2}},
-        {"ares", {200, 0.95f, 400, 0.65f, 0, 0.2f, 1.2f}},
-        {"spectre", {600, 0.8f, 400, 0.68f, 0, 0.1f, 0.8f}},
-        {"stinger", {800, 0.75f, 500, 0.7f, 0, 0.05f, 0.9f}},
-        {"bulldog", {400, 0.75f, 700, 0.68f, 0, 0.1f, 1}},
-        {"marshal", {700, 0.65f, 600, 0.45f, 0, 0.1f, 0}},
-        {"outlaw", {700, 0.65f, 600, 0.45f, 0, 0, 0}},
-        {"operator", {270, 0.65f, 450, 0.5f, 0, 0.2f, 0}},
+        {"viewmodel", {600, 0.75f, 220, 0.68f, 0, 0.25f, 1, 0.8f, 0.8f, -5}},
+        {"phantom", {600, 0.75f, 220, 0.68f, 0, 0.1f, 0.5f, 0.8f, 0.8f, -2.5f}},
+        {"guardian", {600, 0.7f, 775, 0.6f, 0, 0.1f, 3, 0.8f, 0.8f, -7.5f}},
+        {"odin", {300, 0.75f, 220, 0.65f, 0.1f, 0.1f, 2, 0.5f, 0.5f, -3}},
+        {"ares", {200, 0.95f, 400, 0.65f, 0, 0.2f, 1.2f, 0.5f, 0.5f, -1.25f}},
+        {"spectre", {600, 0.8f, 400, 0.68f, 0, 0.1f, 0.8f, 0.8f, 0.8f, -2.75f}},
+        {"stinger", {800, 0.75f, 500, 0.7f, 0, 0.05f, 0.9f, 0.8f, 0.8f, -2}},
+        {"bulldog", {400, 0.75f, 700, 0.68f, 0, 0.1f, 1, 0.8f, 0.8f, -5}},
+        {"marshal", {700, 0.65f, 600, 0.45f, 0, 0.1f, 0, 0.5f, 0.5f, 0}},
+        {"outlaw", {700, 0.65f, 600, 0.45f, 0, 0, 0, 0.3f, 0.5f, 0}},
+        {"operator", {270, 0.65f, 450, 0.5f, 0, 0.2f, 0, 0.5f, 0.5f, 0}},
     }};
     if (weapon.find("vandal") != std::string_view::npos) {
         return table[0].tuning;

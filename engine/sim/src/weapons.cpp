@@ -396,6 +396,8 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
             shots.zoomed = ads; // muzzle-port-v1
             shots.spread_degrees = static_cast<float>(result->spreadDegrees);
             shots.firing_degrees = static_cast<float>(result->firingDegrees);
+            shots.recovery_seconds = static_cast<float>(sample_weapon_curve(
+                model.hip.recovery, (ads && model.zoom ? state.zoom : state.hip).progress.target));
             if (finiteAmmo) {
                 state.magazine -= (model.knifeBurst || model.classicBurst) && input.alternate
                     ? static_cast<int>(result->pelletCount) : 1;

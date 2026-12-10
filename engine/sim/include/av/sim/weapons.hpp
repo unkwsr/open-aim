@@ -133,6 +133,9 @@ struct WeaponShotBurst {
     bool zoomed{};
     float spread_degrees{};
     float firing_degrees{};
+    // ads-recoil-v1: graph-runtime.mjs lastShotRecovery = u(gun.recovery, shadow progress target),
+    // the hip model's recovery seconds at the shot. Visual only.
+    float recovery_seconds{};
 };
 
 struct MeleeEvent {

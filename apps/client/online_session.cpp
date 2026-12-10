@@ -1313,7 +1313,8 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
     model.native_graph_frame = !model.is_melee;
     if (gun_.zoomLevel > 0) {
         const auto fov = definition.levels.at(gun_.zoomLevel - 1).viewmodelFovDegrees;
-        if (fov > 0) model.fov_horizontal = std::lerp(model.fov_horizontal, float(fov), model.ads);
+        // ads-session.mjs viewFov: the setting scales by fov1PDegrees / 70 (BiMsX6Xn.js defaultViewFov).
+        if (fov > 0) model.fov_horizontal *= std::lerp(1.f, float(fov) / 70.f, model.ads);
     }
     set_viewmodel_fire(model, previous_gun_, gun_, interp, definition);
     if (gun_.reloadEndTick) {
@@ -1338,6 +1339,14 @@ av::ViewmodelInput OnlineSession::weapon_view(double a) const
         -std::lerp(previous_gun_.shotRecoil.yaw, gun_.shotRecoil.yaw, interp) / radians);
     model.recoil_pitch = static_cast<float>(
         std::lerp(previous_gun_.shotRecoil.pitch, gun_.shotRecoil.pitch, interp) / radians);
+    // ads-recoil-v1: ads-session.mjs hands camRecoilYawDeg = -camRecoilYaw like recoilYawDeg.
+    model.cam_recoil_yaw = static_cast<float>(
+        -std::lerp(previous_gun_.cameraRecoil.yaw, gun_.cameraRecoil.yaw, interp) / radians);
+    model.cam_recoil_pitch = static_cast<float>(
+        std::lerp(previous_gun_.cameraRecoil.pitch, gun_.cameraRecoil.pitch, interp) / radians);
+    model.view_pitch = static_cast<float>(view_.pitch);
+    model.world_fov_ratio = static_cast<float>(1.0 / std::max(1e-3, std::lerp(
+        previous_gun_.zoomMagnification, gun_.zoomMagnification, interp)));
     const auto& spray = gun_.zoomLevel > 0 ? gun_.zoom : gun_.hip;
     const auto& spread = spray.spread;
     const double progress = spread.duration > 0 ? 1.0 - spread.remaining / spread.duration : 1.0;

@@ -60,7 +60,14 @@ Pixel vs_main(Vertex v) {
     float4x4 skin = bones[v.joints.x] * v.weights.x + bones[v.joints.y] * v.weights.y
         + bones[v.joints.z] * v.weights.z + bones[v.joints.w] * v.weights.w;
     Pixel o;
-    o.p = mul(skin, float4(v.p, 1)).xyz;
+    float3 pos = v.p;
+    if (armMaskInfo.w > .5) {
+        float4 baseView = mul(skin, float4(pos, 1));
+        float dist = length(baseView.xyz) * 100.0;
+        float w = lerp(armTint.x, armTint.y, saturate(dist / max(armTint.z, 1e-4)));
+        pos += normalize(v.n) * w;
+    }
+    o.p = mul(skin, float4(pos, 1)).xyz;
     o.clip = mul(projection, float4(o.p, 1));
     o.n = mul((float3x3)skin, v.n);
     o.t = float4(mul((float3x3)skin, v.tangent.xyz), v.tangent.w);
@@ -242,6 +249,9 @@ float3 gaia_blue_emission(float3 n, float3 v, float2 uv, float3 glow) {
 }
 
 float4 ps_main(Pixel i) : SV_Target {
+    if (armMaskInfo.w > .5) {
+        return float4(srgb(emissive.rgb), tint.a);
+    }
     float4 color = colorMap.Sample(materialSampler, i.uv) * tint;
     if (glowMask.x > 2.5) {
         color.a *= iridescenceMask.Sample(materialSampler, i.uv).g;
@@ -322,7 +332,7 @@ float4 ps_main(Pixel i) : SV_Target {
                           sunColor.rgb * (.10 * sunRefl);
         float bounce = clamp(dot(hemiSky / pi + sunColor.rgb * (shadow * .15), luminance),
                              .22, 1);
-        rgb += envLight * bounce * orm.r * env_brdf_approx(f0, roughness, ndv);
+        rgb += envLight * bounce * orm.r * env_brdf_approx(f0, roughness, ndv) * (1 - step(.5, skyLight.w));
         if (surface.z < .5) {
             if (iridescence.w > 1.5) {
                 glow *= blend_iridescence_grad(n, i.p);
