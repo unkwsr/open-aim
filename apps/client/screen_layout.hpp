@@ -33,11 +33,15 @@ inline constexpr double screen_aspect_16_9 = 16. / 9.;
     }
     double c = 1, l = 1;
     if (method == "letterbox") {
-        if (s < screen_aspect_16_9) l = s / screen_aspect_16_9;
-        else c = screen_aspect_16_9 / s;
+        // Requested change from the web (which bars a narrow resolution top and bottom inside
+        // a stretched 16:9 view): the resolution keeps its own shape, bars on the left and
+        // right (top and bottom for a wider one), nothing stretched.
+        a = o = 1;
+        if (s < r) c = s / r;
+        else l = r / s;
     }
     const double u = a * c, f = o * l;
-    const double A = method == "letterbox" || method == "valorant" ? screen_aspect_16_9 : s;
+    const double A = method == "valorant" ? screen_aspect_16_9 : s;
     // aim-fill-stretch-hud: Fill + Stretch to fill stretches the HUD with the world.
     const double H = r * u / f / s;
     const bool W = method == "fill" && H > 1.005;
