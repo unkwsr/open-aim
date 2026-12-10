@@ -533,6 +533,9 @@ AbilityStep ability_before_movement(AbilityState& state, const AbilityRules& rul
         const auto& neon = rules.neon;
         const auto& tuning = neon;
         const auto at_least = [&](double seconds) { return ticks_for(seconds); };
+        // neon-melee-block-v1 (web abilitiesBlocked, read before the step): a right-click while High
+        // Gear has the hands goes to the slide, never to a heavy knife attack.
+        step.blockAlternate = state.highGear || state.highGearOff >= 0;
         const bool crouchEdge = movement.crouch && !state.crouchHeld;
         state.crouchHeld = movement.crouch;
         const bool grounded = previousGrounded;

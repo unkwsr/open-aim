@@ -2866,7 +2866,7 @@ struct DrillRound::State {
         fire.meleeSwingCount = input.meleeSwingCount;
         fire.fire = input.fire && !abilityStep.blockFire;
         fire.reload = input.reload;
-        fire.alternate = input.alternate && !abilityStep.blockFire;
+        fire.alternate = input.alternate && !abilityStep.blockFire && !abilityStep.blockAlternate;
         fire.inspect = input.inspect && !abilityStep.blockFire;
         fire.inspectHeld = input.inspectHeld;
         fire.naruKami = input.naruKami;

@@ -511,6 +511,7 @@ enum class AbilityWeaponRequest : std::uint8_t { none, bladeStorm, chamberHeadhu
 struct AbilityStep {
     bool forceSlide = false;
     bool blockFire = false;
+    bool blockAlternate = false; // right-click taken by the ability this tick (Neon slide press)
     bool blockJump = false;
     bool forceCrouch = false;
     double gravityScale = 1;
