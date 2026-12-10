@@ -350,9 +350,11 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
         state.zoomUnlockTick = state.reloadEndTick - 1;
         state.zoomLevel = 0;
     };
-    if (input.reload && state.reloadEndTick == 0 && !input.blocked && !equipping
-        && weapon.reloadSeconds > 0
-        && weapon.reserveAmmo > 0 && (!finiteAmmo || state.magazine < weapon.magazineSize)) {
+    // port: OkAdunfX.js requestReload (open-aim PR 44): with unlimited ammo R always
+    // (re)starts the reload; with limited ammo it waits for a running reload or a non-full mag.
+    if (input.reload && !input.blocked && !equipping
+        && weapon.reloadSeconds > 0 && weapon.reserveAmmo > 0
+        && (!finiteAmmo || (state.reloadEndTick == 0 && state.magazine < weapon.magazineSize))) {
         // The upstream reload request runs before incrementing the simulation tick.
         reload();
         --state.reloadEndTick;

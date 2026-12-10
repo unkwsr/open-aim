@@ -47,6 +47,10 @@ struct ViewmodelInput {
     float forward_speed{};
     float right_speed{};
     float vertical_speed{};
+    // Absolute camera yaw / pitch in radians (OkAdunfX.js cameraYaw / cameraPitch = player.yaw /
+    // pitch), read by the Holo Meridian strap (vandal-runtime.mjs createVandalStrap).
+    float camera_yaw{};
+    float camera_pitch{};
     bool grounded{true};
     float crouch_alpha{};
     float land_speed{};

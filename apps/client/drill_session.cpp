@@ -1221,10 +1221,20 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         input.alternate = std::exchange(alternate_, false);
         input.inspect = std::exchange(inspect_, false);
         const auto& inspect_gun = round_.weapon_state();
-        if (audio && input.inspect && weapon().id != "melee" && !input.fire && !input.reload &&
+        const bool gun = weapon().id != "melee";
+        if (input.inspect && gun && !input.fire && !input.reload &&
             !input.alternate && !inspect_gun.reloadEndTick && !inspect_gun.zoomLevel &&
-            inspect_gun.adsAmount <= 0 && inspect_gun.tick >= inspect_gun.equipReadyTick)
-            audio->gun_inspect(weapon().id);
+            inspect_gun.adsAmount <= 0 && inspect_gun.tick >= inspect_gun.equipReadyTick) {
+            if (audio) audio->gun_inspect(weapon().id);
+            // port: OkAdunfX.js arcane-inspect (PR 44): the viewmodel plays armsInspect for packs
+            // with vandalMotion / kuronamiVandalMotion; other guns keep the sound only.
+            inspect_start_ = result().time;
+        }
+        // kuronami-vandal-inspect: a reload, ADS or zoom drops the running gun inspect. Shots
+        // after the inspect start end it in the viewmodel (fire_seconds <= inspect_seconds).
+        if (gun && inspect_start_ && (inspect_gun.reloadEndTick || inspect_gun.zoomLevel ||
+                                      inspect_gun.adsAmount > 0))
+            inspect_start_.reset();
         intent_.zoom.reset();
         // ads-after-draw-v2: port OkAdunfX.js setEquipZoomBlocked + CnrSARj_.js gP. ADS is blocked
         // for the weapon's ready time only; a held ADS (hold mode) applies the tick it unblocks.
@@ -1666,6 +1676,8 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     model.forward_speed = static_cast<float>(vel.x * fwd[0] + vel.z * fwd[2]);
     model.right_speed = static_cast<float>(vel.x * right[0] + vel.z * right[2]);
     model.vertical_speed = static_cast<float>(vel.y);
+    model.camera_yaw = static_cast<float>(view_.yaw * radians);
+    model.camera_pitch = static_cast<float>(view_.pitch * radians);
     model.grounded = current_player.grounded;
     model.crouch_alpha = static_cast<float>(
         std::lerp(previous_.crouchAmount, current_player.crouchAmount, interp));
