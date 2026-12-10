@@ -2220,7 +2220,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (!menus) {
                 break;
             }
-            if (flow_pause) {
+            // Rounds hosted by the Electron UI hand every pause (Esc, N agent, restart, focus) back
+            // to it; only standalone rounds open the built-in match overlay.
+            if (flow_pause || host) {
                 stop_render_thread();
                 if (audio) {
                     audio->mixer.stop();
