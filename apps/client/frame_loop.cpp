@@ -1384,6 +1384,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::uint64_t previous_frame_time{};
     // buy-menu-v1: web BuyMenuLayer. The buy key freezes the round and shows the shop over it.
     bool buy_open = false;
+    av::InputSample releases_only; // buy-release-v1
     std::string buy_notice, buy_hovered, buy_original_gun, buy_original_armor;
     bool buy_prev_key = false, buy_prev_esc = false, buy_prev_click = false;
     std::uint64_t round_started{}, results_started{};
@@ -2410,7 +2411,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const av::InputSample empty;
         const bool first_game_input = std::exchange(first_game_frame, false);
         const bool suppress_game_input = ui_overlay || buy_open || (first_game_input && !options.play_test);
-        const auto& game_input = suppress_game_input ? empty : sample;
+        // buy-release-v1: key releases still reach the round while the buy menu (or an overlay)
+        // holds input, or a movement key let go there stays held and the player keeps walking.
+        releases_only.edges.clear();
+        if (suppress_game_input) {
+            for (const auto& edge : sample.edges) {
+                if (!edge.down) releases_only.edges.push_back(edge);
+            }
+        }
+        const auto& game_input = !suppress_game_input ? sample
+            : releases_only.edges.empty() ? empty : releases_only;
         if (drill) {
             drill->apply_input(game_input, menus->settings(), settings);
         } else {
