@@ -43,6 +43,12 @@ public:
     {
         (void)pack(context, agent, team);
     }
+    // CnrSARj_.js vf get ready: the pack is loaded (a missing pack stays null).
+    bool ready(const std::string& agent, const std::string& team) const
+    {
+        const auto it = packs_.find(agent + "-" + team);
+        return it != packs_.end() && it->second;
+    }
 
     struct Pack;
     struct Cloud;

@@ -2519,7 +2519,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 frame.clouds.push_back({cloud.position + cloud.velocity * (alpha * av::sim::tick_seconds)
                                         + offset, .12, age, 0, true});
             }
+            // jett-shell-hide-v1: OkAdunfX.js b.apply(aimPlayerSmoke.ready ? zones [] : zones), the
+            // shell spheres only stand in while the real cloud is not loaded.
+            const bool real_cloud = agent_smoke && agent_smoke->ready("jett", "enemy");
             for (const auto& zone : cloud.zones) {
+                if (real_cloud) break;
                 const auto age = cloud_tick - zone.bornTick;
                 if (zone.bornTick < 0) continue;
                 const auto scale = av::sim::cloudburst_scale(cloud_rules, age);
