@@ -32,6 +32,8 @@ std::string normalize_agent(std::string_view agent)
 std::string UiPreferences::equipped_skin(std::string_view weapon) const
 {
     if (const auto it = skins.find(weapon); it != skins.end() && !it->second.empty()) {
+        // Holo Meridian ships as Level 2 only; an old Level 1 pick plays Level 2.
+        if (it->second == "holo-meridian") return "holo-meridian-level-2";
         return it->second;
     }
     return weapon == "vandal" ? "default-vandal" : "default";

@@ -477,6 +477,11 @@ std::optional<AnimationPack> animation_pack(const assets::Pack& pack, const File
 
 std::string graph_stem(std::string_view id)
 {
+    // Holo Meridian is a Vandal whose id has no "vandal": without this it got no fpgraph /
+    // locomotion and the gun stood still while moving.
+    if (id.starts_with("holo-meridian")) {
+        return "viewmodel";
+    }
     for (const std::string_view gun : {"vandal", "phantom", "guardian", "operator", "sheriff",
                                       "ghost"}) {
         if (id.find(gun) != std::string_view::npos) {
