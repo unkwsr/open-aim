@@ -182,8 +182,12 @@ Rig::Rig(const std::filesystem::path& file)
         head_correction_[i] = i == head_ ? 1.f : int(i) == neck ? 2.f / 3 : int(i) == chest
             ? 1.f / 3 : parents_[i] >= 0 ? head_correction_[parents_[i]] : 0;
     }
+    // port: app/site/next/js/CnrSARj_.js AIM_PITCH_BONES (the same list as the hitboxes'
+    // rig.pitchBones): each bone turns by its own share, so the head gets the full pitch and
+    // the clavicles carry the arms and gun with the chest.
     constexpr std::pair<std::string_view, float> pitch_chain[] = {
-        {"Spine2", 0.15f}, {"Spine3", 0.20f}, {"Spine4", 0.25f}, {"Neck", 0.20f}, {"Head", 0.20f}
+        {"Spine1", .12f}, {"Spine2", .14f}, {"Spine3", .17f}, {"Spine4", .17f},
+        {"Neck", .2f}, {"Head", .2f}, {"L_Clavicle", .4f}, {"R_Clavicle", .4f}
     };
     float weight_sum = 0;
     for (const auto& [bone_name, weight] : pitch_chain) {
@@ -205,9 +209,6 @@ Rig::Rig(const std::filesystem::path& file)
         pitch_bones_.push_back(std::move(pb));
     }
     if (weight_sum > 0) {
-        for (auto& pb : pitch_bones_) {
-            pb.weight /= weight_sum;
-        }
         std::ranges::sort(pitch_bones_, {}, &PitchBone::index);
     }
     std::ranges::copy(defaults, bind_.joints.begin());

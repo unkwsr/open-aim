@@ -2494,6 +2494,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             bot.body->weapon ? std::string_view(*bot.body->weapon)
                                              : std::string_view{},
                             bot.body->weaponPose == "ads"};
+                        // port: CnrSARj_.js aimLerpPitch + aimApplyBotPitch: the bot looks up or
+                        // down at you (the sim's facing pitch, eased and tick-interpolated).
+                        agent.pitch = static_cast<float>(pose.pitch);
                         agent.outline_color =
                             static_cast<unsigned>(player_settings().enemy_highlight);
                         // settings-forward-v1: web enemy highlight look (al-display-settings-v1).
