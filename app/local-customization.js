@@ -123,7 +123,7 @@
   let primordiumFireBuffer;
   const primordiumFireReady= lazyAudio(()=>fetch('/media/primordium-vandal/fire.wav').then(r=>{if(!r.ok)throw Error('Missing Primordium fire');return r.arrayBuffer();}).then(bytes=>context().decodeAudioData(bytes)).then(buffer=>{primordiumFireBuffer=buffer;}).catch(error=>console.warn('Primordium fire sound:',error)));
   const primordiumKillsReady= lazyAudio(()=>Promise.all([1,2,3,4,5].map(async stage=>{try{const response=await fetch('/media/primordium-vandal/kill'+stage+'.mp3');if(!response.ok)throw Error('Missing Primordium kill '+stage);primordiumKills.set('kill'+stage,await context().decodeAudioData(await response.arrayBuffer()));}catch(error){console.warn('Primordium kill sound:',stage,error);}})));
-  const rifleActionManifests=new Set(['default-vandal','holo-meridian','rgx-vandal-yellow','gaia-vandal-orange','prelude-vandal','vct-2025-vandal']);
+  const rifleActionManifests=new Set(['default-vandal','holo-meridian','rgx-vandal-yellow','gaia-vandal-orange','prelude-vandal','vct-2025-vandal','solarstride-vandal','singularity-vandal']);
   const rifleBuffers=new Map(),rifleLoads=new Map(),rifleVoices=new Map();/* rifle-action-audio-v1 */
   window.__aimPrepareSkinAudio=()=>prepareSelectedAudio();
   function prepareSelectedAudio(){

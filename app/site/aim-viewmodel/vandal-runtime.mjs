@@ -24,6 +24,42 @@ export function standardVandalClip(pack, key, original) {
   return {blob: pack.blob, offset: pack.manifest.offsets[key + '.anim'][0], clip};
 }
 
+export function createVandalMagazineReload(clip, rig, mainMesh, spareMesh) {
+  if (!mainMesh || !spareMesh || clip?.frames !== 177 ||
+      !['GN_Core_AK_S0_Reload', 'GN_Core_AK_Edge2_Reload'].includes(clip.source)) return null;
+  const main = rig.bones[rig.index.get('Magazine_Main')];
+  const spare = rig.bones[rig.index.get('Magazine_Extra')];
+  if (!main || !spare || main.parent !== spare.parent) return null;
+  const seatedPosition = main.position.clone();
+  const seatedRotation = main.quaternion.clone();
+  const framesPerSecond = (clip.frames - 1) / clip.duration;
+
+  return function update(reloadTime) {
+    if (reloadTime === null) {
+      mainMesh.visible = true;
+      spareMesh.visible = false;
+      return;
+    }
+
+    // The exported track parks the discarded magazine offscreen, then
+    // teleports it back when the replacement finishes entering the socket.
+    const frame = reloadTime * framesPerSecond + 1e-8;
+    const seated = frame >= 81;
+    mainMesh.visible = frame < 56 || seated;
+    spareMesh.visible = frame >= 9 && !seated;
+    if (frame >= 76 && !seated) {
+      const progress = (frame - 76) / 5;
+      const weight = progress * progress * (3 - 2 * progress);
+      spare.position.lerp(seatedPosition, weight);
+      spare.quaternion.slerp(seatedRotation, weight);
+    }
+    if (seated && frame < 82) {
+      main.position.copy(seatedPosition);
+      main.quaternion.copy(seatedRotation);
+    }
+  };
+}
+
 function clamp(value, limit) {
   return Math.max(-limit, Math.min(limit, value));
 }

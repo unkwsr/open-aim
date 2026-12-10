@@ -328,11 +328,109 @@ def pose_array(skeleton):
                            np.ones((n,3))),axis=1)[None,:,:]
 
 
-def reload_magazine(animation,skeleton):
-    spec, keys = animation
-    # Frames 9Р В Р’В Р вЂ™Р’В Р В Р’В Р Р†Р вЂљР’В Р В Р’В Р вЂ™Р’В Р В Р вЂ Р В РІР‚С™Р РЋРІвЂћСћР В Р’В Р В РІР‚В Р В Р’В Р Р†Р вЂљРЎв„ўР В Р Р‹Р РЋРІвЂћСћ80 carry the incoming magazine. At frame 81 the old track
-    # snaps back into the socket and the incoming track must disappear.
-    return dict(spec, spareWindow=[9/60,81/60]), keys
+def mesh_arrays(data, size):
+    layout = (('<f4',3),('<f4',3),('<f4',2),('u1',4),('u1',4))
+    offset = 0
+    attributes = []
+    for dtype, width in layout:
+        array = np.frombuffer(data,dtype=dtype,offset=offset,count=size*width).reshape(size,width)
+        attributes.append(array)
+        offset += array.nbytes
+    return attributes, np.frombuffer(data,dtype='<u2',offset=offset).reshape(-1,3)
+
+
+def rigid_faces(attributes, triangles, bone):
+    joints, weights = attributes[-2:]
+    influence = np.where(joints==bone,weights,0).sum(axis=1)
+    require(np.all((influence==0)|(influence==255)), f'Bone {bone} shares weights with another part')
+    rigid = influence[triangles]==255
+    require(np.all(rigid.any(axis=1)==rigid.all(axis=1)), f'Bone {bone} shares triangles with another part')
+    require(rigid.any(), f'No geometry for bone {bone}')
+    return rigid.all(axis=1)
+
+
+def primordium_magazines(out, stem):
+    manifest,data = SHARED.load_pack(VIEW/stem)
+    if 'magazineSpare' in manifest:
+        require('magazine' in manifest, f'{stem}: missing main magazine')
+        (out/(stem+'.bin')).write_bytes(data)
+        write_json(out/(stem+'.json'),manifest)
+        return
+    gun = manifest['gun']
+    skeleton = gun['skeleton']
+    main = skeleton['names'].index('Magazine_Main')
+    extra = skeleton['names'].index('Magazine_Extra')
+    attributes,triangles = mesh_arrays(block(manifest,data,'gun.mesh'),gun['verts'])
+    magazine = rigid_faces(attributes,triangles,main)
+    _,world = bind(skeleton)
+    spare_transform = world[extra] @ inverse(world[main])
+
+    def extract(mask, spare=False):
+        used,indices = np.unique(triangles[mask],return_inverse=True)
+        pos,normals,uv,joints,weights = (array[used] for array in attributes)
+        if spare:
+            rotation = spare_transform[:3,:3]
+            pos = pos @ rotation.T + spare_transform[:3,3]
+            normals = normals @ rotation.T
+            joints[joints==main] = extra
+        groups = []
+        start = 0
+        for group in gun['groups']:
+            first = group['start']//3
+            end = first + group['count']//3
+            count = 3*int(mask[first:end].sum())
+            if count:
+                groups.append(dict(group,start=start,count=count))
+                start += count
+        require(start==indices.size, f'{stem}: inconsistent material groups')
+        mesh = dict(verts=len(used),tris=indices.size//3,groups=groups)
+        packed = zip((pos,normals,uv,joints,weights,indices),('<f4','<f4','<f4','u1','u1','<u2'))
+        return mesh,b''.join(array.astype(dtype,copy=False).tobytes() for array,dtype in packed)
+
+    gun_layout,gun_data = extract(~magazine)
+    manifest['magazine'],main_data = extract(magazine)
+    manifest['magazineSpare'],extra_data = extract(magazine,spare=True)
+    gun.update(gun_layout)
+    pack = Pack()
+    for name in manifest['offsets']:
+        pack.add(name,gun_data if name=='gun.mesh' else block(manifest,data,name))
+    pack.add('magazine.mesh',main_data)
+    pack.add('magazineSpare.mesh',extra_data)
+    pack.save(out/stem,manifest)
+
+
+def meridian_reload(gun, cosmetic_source, reference, mechanical_source):
+    spec, keys = clip(cosmetic_source, gun, reference)
+    mechanical_spec, mechanical = clip(mechanical_source, gun, reference)
+    require(spec['frames'] == mechanical_spec['frames'] and abs(spec['duration'] - mechanical_spec['duration']) < 1e-5,
+            'Meridian reload layers use different clocks')
+    handle = gun['names'].index('Charging_Handle')
+    keys[:,handle] = mechanical[:,handle]
+
+    names, parents, source, _ = actorx(cosmetic_source)
+    ref_names, _, ref, _ = actorx(reference)
+    bind_local, _ = bind(gun)
+    root = gun['names'].index('Root')
+    root_reference = ref[0,ref_names.index('Root'),3:7]
+    require(abs(np.dot(root_reference,gun['q'][4*root:4*root+4])) > .9999,
+            'Meridian animated parts need the canonical Root basis')
+    for name in ('SOS_Battery','SOS_Rear_Panel','SOS_Clapper'):
+        idx, track = gun['names'].index(name), names.index(name)
+        require(gun['parents'][idx] == root and names[parents[track]] == 'Root', name)
+        rest = ref[0,ref_names.index(name)]
+        target = bind_local[idx]
+        # ActorX translates and rotates these parts in the weapon Root's axes.
+        # Blender's bone-local basis differs, so apply the delta on the parent side.
+        keys[:,idx,:3] = source[:,track,:3] - rest[:3] + target[:3,3]
+        for frame,row in enumerate(source[:,track]):
+            keys[frame,idx,3:7] = quat(qmatrix(row[3:7]) @ qmatrix(rest[3:7]).T @ target[:3,:3])
+
+    battery = gun['names'].index('SOS_Battery')
+    # The export jumps to an offscreen pose for the spent battery, then swaps
+    # to the replacement. Its rigid triangles can be hidden through the gap.
+    keys[25:39,battery,7:10] = 0
+    spec['stepFrames'] = {str(battery):[25,39]}
+    return spec, keys
 
 
 def animation_set(base, custom, arms, gun, level):
@@ -347,16 +445,11 @@ def animation_set(base, custom, arms, gun, level):
     gun_fire = custom/(HOLO_GN+'Fire_Cosmetic.psa') if level==2 else base/(BASE_GN+'Fire.psa')
     result['gunFire'] = clip(gun_fire,gun,reference)
     if level==2:
-        spec, cosmetic = clip(custom/(HOLO_GN+'Reload_Cosmetic.psa'),gun,reference)
-        _, mechanical = clip(custom/'GN_Core_AK_HypeBeast_Reload.psa',gun,reference)
-        # Cosmetic PSA leaves the charging handle fixed. The bundled
-        # mechanical track uses the same frame clock and animates it.
-        require(len(cosmetic)==len(mechanical), 'Reload layers have different clocks')
-        handle = gun['names'].index('Charging_Handle')
-        cosmetic[:,handle] = mechanical[:,handle]
-        result['gunReload'] = (spec,cosmetic)
+        result['gunReload'] = meridian_reload(gun, custom/(HOLO_GN+'Reload_Cosmetic.psa'), reference,
+                                              custom/'GN_Core_AK_HypeBeast_Reload.psa')
     else:
-        result['gunReload'] = reload_magazine(clip(base/(BASE_GN+'Reload.psa'),gun,reference),gun)
+        spec, keys = clip(base/(BASE_GN+'Reload.psa'),gun,reference)
+        result['gunReload'] = (dict(spec, spareWindow=[9/60,81/60]), keys)
     result['gunIdle'] = (dict(source='Vandal model bind',rig='gun',format='trs32',bones=list(range(len(gun['names']))),
                               hold=[],frames=1,duration=1/60),pose_array(gun))
     return result
@@ -404,6 +497,8 @@ def write_model(out, assets, base, custom, template, template_bytes, stem):
     manifest['anims'] = {name:write_clip(pack,name,animation) for name,animation in layout.items()}
     write_equip(out/(stem+'.equip'),base,custom,arms,model.skeleton)
     if stem=='holo-meridian':
+        attributes,triangles = mesh_arrays(block(dict(offsets=pack.offsets),pack.data,'gun.mesh'),manifest['gun']['verts'])
+        rigid_faces(attributes,triangles,model.skeleton['names'].index('SOS_Battery'))
         manifest['vandalMotion']['strap'] = ['SOS_Rope_Anchor','SOS_Rope_03','SOS_Rope_06','SOS_Rope_Base']
         upgraded = deepcopy(manifest)
         upgraded['skin']['id'] = 'holo-meridian-level-2'
@@ -541,7 +636,8 @@ def validate_pack(stem):
                 require(manifest['offsets'][key+suffix][1]==size,f'{stem.name}: {key}{suffix} size')
     clips = manifest.get('anims',{}) | {key:manifest[key] for key in ('arms','gun') if manifest.get(key,{}).get('format')=='trs32'}
     for k,spec in clips.items():
-        require(manifest['offsets'][spec.get('block',k+'.anim')][1]==40*spec['frames']*len(spec['bones']),f'{stem.name}: {k} track size')
+        stride = 40 if spec.get('format')=='trs32' else 28
+        require(manifest['offsets'][spec.get('block',k+'.anim')][1]==stride*spec['frames']*len(spec['bones']),f'{stem.name}: {k} track size')
 
 
 def main():
@@ -577,6 +673,9 @@ def build(site, source, ffmpeg):
         validate_pack(out/(stem+'.equip'))
         if stem=='default-vandal':
             write_shared(out,base,custom,template,clips)
+    for stem in ('primordium-vandal','primordium-vandal-cobalt'):
+        primordium_magazines(out,stem)
+        validate_pack(out/stem)
     for name in ('vandal-s0.motions','vandal-s0.equip','ak-s0.equipfast','holo-meridian-level-2.equip'):
         validate_pack(out/name)
     # The two Meridian manifests share one physical model binary.
@@ -625,7 +724,8 @@ def accent_lead(file):
 def write_audio(site, source, ffmpeg):
     media = site/'media'
     rate = (176/60)/2.5
-    for folder in ('default-vandal','rgx-vandal-yellow','gaia-vandal-orange','prelude-vandal','vct-2025-vandal'):
+    for folder in ('default-vandal','rgx-vandal-yellow','gaia-vandal-orange','prelude-vandal','vct-2025-vandal',
+                   'solarstride-vandal','singularity-vandal'):
         output = media/folder
         output.mkdir(parents=True,exist_ok=True)
         original = SITE/'media'/folder
