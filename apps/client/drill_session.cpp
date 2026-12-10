@@ -1361,7 +1361,8 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             }
         }
         if (result().playerDied) {
-            death_age_ = 0;
+            // The web ends the round at once on playerDead (OkAdunfX.js Du(zv(...)) "died"):
+            // no death camera, straight to results.
             combat_report_.active = true;
             if (!killer_id_) combat_report_.killer_player_name = "Environment";
             for (const auto& [id, row] : combat_participants_) combat_report_.opponents.push_back(row);
