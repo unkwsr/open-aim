@@ -8,6 +8,7 @@
 #include "reflex_sight.hpp"
 #include "rig.hpp"
 #include "vandal_fx.hpp"
+#include "kogitsune_sim.hpp"
 #include "vfx/system.hpp"
 
 #include "av/assets/image.hpp"
@@ -1817,6 +1818,7 @@ struct Viewmodel::Impl {
     std::optional<Champions2021State> champs2021;
     std::unique_ptr<NaruKamiFx> naru_fx;
     std::unique_ptr<VandalFx> vandal_fx;
+    std::unique_ptr<KogitsuneSim> kogitsune_sim;
     int gun_root_bone{-1};
     struct EvoriFamiliar {
         Rig rig;
@@ -1832,6 +1834,16 @@ struct Viewmodel::Impl {
     // vandal-runtime.mjs (PR 44): rifle reload clips stretched to the gameplay reload time,
     // and the standard AK reload's magazine handoff (createVandalMagazineReload).
     float reload_clip_seconds{-1};
+    // DXHU7cEs.js rifleMotion inspectBlendIn/Out; > 0 only for vandalMotion / kuronamiVandalMotion.
+    float inspect_blend_in{-1}, inspect_blend_out{-1};
+    // vandal-runtime.mjs createVandalStrap: Holo Meridian strap bones (gun rig) and spring state.
+    std::vector<int> strap_bones;
+    struct Strap {
+        bool primed{};
+        float at{}, yaw{}, pitch{}, forward{}, right{}, vertical{};
+        std::int64_t shot{-1};
+        float swing{}, twist{}, swing_speed{}, twist_speed{};
+    } strap;
     bool cosmetic_reload{};
     int mag_main{-1};
     int mag_spare{-1};
@@ -2189,8 +2201,35 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             continue;
         }
         const auto skeleton = spec.value("rig", key.starts_with("arms") ? "arms" : "gun");
-        clips.emplace(key, read_clip(spec, section(manifest, payload, key + ".anim"),
-                                     skeleton == "arms" ? arms : gun));
+        // DXHU7cEs.js activeClip: fe(K, L(spec.block ?? name + '.anim')) - Holo Meridian Level 2
+        // points armsReload / armsInspect / gunFire / gunReload at its own *Level2.anim blocks.
+        clips.emplace(key, read_clip(spec,
+            section(manifest, payload, spec.value("block", key + ".anim")),
+            skeleton == "arms" ? arms : gun));
+    }
+    // port: vandal-runtime.mjs standardVandalClip + DXHU7cEs.js activeClip (PR 44): Vandal packs
+    // without vandalMotion take the clean vandal-s0.motions export for every clip whose source
+    // matches (armsWalk also replaces the old Burst walk add).
+    if (graph_stem(id) == "viewmodel" && !manifest.contains("vandalMotion")) {
+        try {
+            if (const auto standard = animation_pack(pack, FileLayers::from_content(root),
+                                                     "aim-viewmodel/vandal-s0.motions")) {
+                const auto& own = manifest.at("anims");
+                for (const auto& [key, spec] : standard->manifest.at("anims").items()) {
+                    if (!own.contains(key) || own.at(key).at("bones").empty()) continue;
+                    const auto own_source = own.at(key).value("source", std::string{});
+                    const auto source = spec.value("source", std::string{});
+                    if (source != own_source &&
+                        !(key == "armsWalk" && own_source == "FP_Core_Burst_S0_WalkAdd")) continue;
+                    const auto rig = own.at(key).value("rig", key.starts_with("arms") ? "arms" : "gun");
+                    clips.insert_or_assign(key, read_clip(spec,
+                        section(standard->manifest, standard->bytes, key + ".anim"),
+                        rig == "arms" ? arms : gun));
+                }
+            }
+        } catch (const std::exception& error) {
+            av::log(LogLevel::warning, std::string("Vandal standard motion unavailable: ") + error.what());
+        }
     }
     {
         // port: DXHU7cEs.js (PR 44) rifleMotion / standardReload / createVandalMagazineReload.
@@ -2212,6 +2251,17 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             reload_clip_seconds = motion->at("reloadSeconds").get<float>();
         else if (standard_reload || id == "prime-guardian")
             reload_clip_seconds = 2.5f;
+        if (manifest.contains("vandalMotion") && manifest.at("vandalMotion").contains("strap")) {
+            for (const auto& name : manifest.at("vandalMotion").at("strap")) {
+                const int bone = gun.index(name.get<std::string>());
+                if (bone < 0) throw std::runtime_error("Holo Meridian strap bone is missing");
+                strap_bones.push_back(bone);
+            }
+        }
+        if (motion && anims.contains("armsInspect")) {
+            inspect_blend_in = std::max(1e-3f, motion->value("inspectBlendIn", .2f));
+            inspect_blend_out = std::max(1e-3f, motion->value("inspectBlendOut", .2f));
+        }
         cosmetic_reload = manifest.contains("vandalMotion") &&
             manifest.at("vandalMotion").value("cosmeticReload", false);
         const bool has_spare = manifest.contains("magazineSpare") && manifest.contains("magazine");
@@ -2454,6 +2504,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         ? gun.inverse[static_cast<std::size_t>(gun_root_bone)]
         : glm::mat4{1};
     vandal_fx = VandalFx::create(gpu, pack, manifest, payload, root_inv);
+    kogitsune_sim = KogitsuneSim::create(gpu, pack, manifest);
     // port: app/site/next/js/DXHU7cEs.js:5 (Nt and bo, melee montages) @91eb5be
     if (const auto motion = av::melee::motion_stem(id); !motion.empty()) {
         if (const auto source = animation_pack(pack, layers, "aim-viewmodel/" + motion)) {
@@ -3115,7 +3166,10 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         ((clips.contains("armsReload") && clips.contains("gunReload")) ||
          playing("armsReload", "gunReload", input.reload_seconds));
     const auto inspect_clip = clips.find("armsInspect");
+    // Guns inspect only with a rifle motion block (DXHU7cEs.js kuronamiInspect = rifleMotion ? ...).
+    const bool rifle_inspect = !is_melee && inspect_blend_in > 0.f;
     const bool clip_inspect = !equip && !reload && inspect_clip != clips.end() &&
+        (is_melee || (rifle_inspect && input.ads <= 0.f)) &&
         input.inspect_seconds >= 0 && input.inspect_seconds < inspect_clip->second.duration &&
         !(input.fire_seconds >= 0 && input.fire_seconds <= input.inspect_seconds);
     // port: app/site/next/js/DXHU7cEs.js:5 (br, inspecting condition) and 109 (pick) @91eb5be
@@ -3269,6 +3323,14 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
                 blend_pose(g, gun_target, weight);
             }
         }
+    } else if (inspect && rifle_inspect) {
+        // DXHU7cEs.js if(inspecting): sample over the arm base, then blend back by 1 - weight.
+        const float t = input.inspect_seconds;
+        const float weight = std::clamp(std::min(t / inspect_blend_in,
+            (inspect_clip->second.duration - t) / inspect_blend_out), 0.f, 1.f);
+        auto target = a;
+        inspect_clip->second.sample(t, false, target);
+        blend_pose(a, target, weight);
     } else if (inspect) {
         sample("armsInspect", input.inspect_seconds, false, a);
         sample("gunInspect", input.inspect_seconds, false, g);
@@ -3533,6 +3595,48 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         if (const auto evori_ads = clips.find("evoriAds"); evori_ads != clips.end()) {
             evori_ads->second.sample(
                 std::clamp(input.ads, 0.f, 1.f) * evori_ads->second.duration, false, g);
+        }
+    }
+    if (!strap_bones.empty()) {
+        // port: vandal-runtime.mjs createVandalStrap (PR 44). Camera turns, local velocity
+        // changes and shots drive a damped swing (pitch) / twist (roll) spring on the strap.
+        auto& s = strap;
+        const auto limit = [](float value, float bound) { return std::clamp(value, -bound, bound); };
+        const float dt = s.primed ? input.seconds - s.at : 0.f;
+        if (!s.primed || dt < 0.f || dt > .12f) {
+            s.swing = s.twist = s.swing_speed = s.twist_speed = 0.f;
+        } else if (dt > 0.f) {
+            const int steps = std::max(1, static_cast<int>(std::ceil(dt * 120.f)));
+            const float h = dt / static_cast<float>(steps);
+            const float yaw_delta = std::atan2(std::sin(input.camera_yaw - s.yaw),
+                                               std::cos(input.camera_yaw - s.yaw));
+            const float target_swing = limit((s.pitch - input.camera_pitch) * .016f / dt +
+                (s.forward - input.forward_speed) * .006f / dt +
+                (s.vertical - input.vertical_speed) * .002f / dt, .095f);
+            const float target_twist = limit(yaw_delta * .016f / dt +
+                (s.right - input.right_speed) * .006f / dt, .12f);
+            if (input.fire_tick != s.shot && input.fire_tick >= 0) s.swing_speed -= .64f;
+            for (int i = 0; i < steps; ++i) {
+                s.swing_speed += (140.f * (target_swing - s.swing) - 13.f * s.swing_speed) * h;
+                s.twist_speed += (128.f * (target_twist - s.twist) - 12.f * s.twist_speed) * h;
+                s.swing = limit(s.swing + s.swing_speed * h, .09f);
+                s.twist = limit(s.twist + s.twist_speed * h, .12f);
+            }
+        }
+        s.primed = true;
+        s.at = input.seconds;
+        s.yaw = input.camera_yaw;
+        s.pitch = input.camera_pitch;
+        s.forward = input.forward_speed;
+        s.right = input.right_speed;
+        s.vertical = input.vertical_speed;
+        s.shot = input.fire_tick;
+        for (std::size_t i = 0; i < strap_bones.size(); ++i) {
+            const float weight = i == 0 ? 1.f : .16f;
+            const auto q = glm::angleAxis(s.twist * weight, glm::vec3{0.f, 0.f, 1.f}) *
+                glm::angleAxis(s.swing * weight, glm::vec3{1.f, 0.f, 0.f});
+            auto& bone = g[static_cast<std::size_t>(strap_bones[i])];
+            bone.rotation = q * bone.rotation;
         }
     }
     pose.gw = gun.world(g);
@@ -4230,6 +4334,18 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                         {cb.projection, gun_mount, gun.names, gw,
                          input.seconds, input.equip_seconds, input.inspect_seconds,
                          input.fire_seconds, input.melee_heavy, input.ads, true});
+    }
+    if (kogitsune_sim && !arms_only && !input.hidden) {
+        const bool use_kayo_arms = kayo_arms && input.kayo_arms_enabled &&
+            input.team_tint >= 0 && !kaw.empty();
+        const auto& arms_rig_ref = use_kayo_arms ? kayo_arms->rig : arms;
+        const auto& arms_world_ref = use_kayo_arms ? kaw : aw;
+        kogitsune_sim->draw(context, target, depth.Get(),
+                            {cb.projection, mount, gun_mount, gun.names, gw,
+                             arms_rig_ref.names, arms_world_ref,
+                             input.seconds, input.equip_seconds, input.reload_seconds,
+                             input.inspect_seconds, input.fire_seconds,
+                             static_cast<int>(input.melee_combo), input.melee_heavy, input.is_melee, true});
     }
     if (hh_sight && is_headhunter && pose.hh_sight_fade > 1e-4f) {
         hh_sight->draw(context, target, w, h, cb.projection, pose.hh_sight_fade);
