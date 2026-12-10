@@ -1461,6 +1461,9 @@ AgentSmoke::AgentSmoke(ID3D11Device* device, const std::filesystem::path& root) 
     raster.FillMode = D3D11_FILL_SOLID;
     raster.CullMode = D3D11_CULL_BACK;
     raster.DepthClipEnable = TRUE;
+    // smoke-front-face-v1: WebGL's front faces are counter-clockwise (three.js FrontSide, and
+    // gl_FrontFacing feeds the materials' lighting and opacity masks); D3D's default is clockwise.
+    raster.FrontCounterClockwise = TRUE;
     require(device->CreateRasterizerState(&raster, &cull_back_), "raster");
     raster.CullMode = D3D11_CULL_NONE;
     require(device->CreateRasterizerState(&raster, &cull_none_), "raster");
