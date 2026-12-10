@@ -19,6 +19,7 @@
     "frenzy": "aim-viewmodel/frenzy.loco.31565e2398",
     "ghost": "aim-viewmodel/ghost.loco.387fb5576f",
     "guardian": "aim-viewmodel/guardian.loco.f03f9025b0",
+    "headhunter": "aim-viewmodel/sheriff.loco.90927b6eaf",
     "judge": "aim-viewmodel/judge.loco.1d6430b4e8",
     "marshal": "aim-viewmodel/marshal.loco.f0ab9de666",
     "odin": "aim-viewmodel/odin.loco.663c8cf0c1",
@@ -28,6 +29,7 @@
     "sheriff": "aim-viewmodel/sheriff.loco.90927b6eaf",
     "spectre": "aim-viewmodel/spectre.loco.ae8236aa1e",
     "stinger": "aim-viewmodel/stinger.loco.25762ecc12",
+    "tourdeforce": "aim-viewmodel/operator.loco.3df7cde019",
     "viewmodel": "aim-viewmodel/viewmodel.loco.400bc9e98f",
     "warden": "aim-viewmodel/bulldog.loco.f16b5a95ae"
   }
