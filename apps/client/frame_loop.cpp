@@ -823,6 +823,25 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             smoke_nodes.push_back(std::move(node));
                         }
                     }
+                    // drill-smoke-cloud-v1: the drill's smoke props (Omen and the other agents) get
+                    // the same real cloud (OkAdunfX.js y0(F.props); team pC: "ally" else "enemy").
+                    const auto& extras = drill->drill_file().doc.extras;
+                    if (const auto props = extras.find("props");
+                        props != extras.end() && props->is_array()) {
+                        for (const auto& prop : *props) {
+                            if (!prop.is_object() || prop.value("kind", std::string()) != "smoke") continue;
+                            const auto at = prop.find("position");
+                            if (at == prop.end() || !at->is_object()) continue;
+                            SmokeNode node;
+                            node.id = "prop-" + prop.value("id", std::to_string(smoke_nodes.size()));
+                            node.agent = prop.value("agent", std::string());
+                            node.team = prop.value("team", std::string()) == "ally" ? "ally" : "enemy";
+                            node.at = std::max(0.0, prop.value("at", 0.0));
+                            node.life = prop.value("life", 0.0);
+                            node.position = {at->value("x", 0.f), at->value("y", 0.f), at->value("z", 0.f)};
+                            smoke_nodes.push_back(std::move(node));
+                        }
+                    }
                     // Same clock as the zones' bornTick.
                     agent_smoke->draw(renderer.context(), target, depth, w, h, frame.map_camera,
                                       double(drill->round().tick()) * av::sim::tick_seconds,

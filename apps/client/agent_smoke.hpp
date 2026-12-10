@@ -25,6 +25,7 @@ struct SmokeNode {
     std::string team;   // "enemy" or "ally"
     double at{};        // seconds (render clock) when the smoke was cast
     std::array<float, 3> position{};  // three.js world metres
+    double life{};                     // seconds; > 0 overrides the agent's (Studio smokes)
 };
 
 class AgentSmoke {

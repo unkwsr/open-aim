@@ -1486,9 +1486,13 @@ void AgentSmoke::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
     for (const auto& node : nodes) {
         wanted.insert(node.id);
         if (clouds_.contains(node.id)) continue;
-        const auto* spec = smoke_spec(node.agent);
-        auto* p = spec ? pack(context, node.agent, node.team) : nullptr;
+        const auto* agent_spec = smoke_spec(node.agent);
+        auto* p = agent_spec ? pack(context, node.agent, node.team) : nullptr;
         if (!p) continue;
+        // CnrSARj_.js aimSmokeSpec: a Studio smoke can set its life (seconds, at most 1800).
+        auto timing = *agent_spec;
+        if (node.life > 0) timing.life = std::min(1800.0, node.life);
+        const auto* spec = &timing;
         try {
             auto cloud = std::make_unique<Cloud>();
             cloud->node = node;
