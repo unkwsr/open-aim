@@ -519,6 +519,13 @@ private:
     double multikill_seconds_{3}, last_kill_time_{-1e9};
     unsigned kill_streak_{};
     av::ViewAngles view_;
+    // iso-duel-hud-native-v1: this session's Kill Contract record (iso-duel-hud.mjs session).
+    struct IsoDuelSession {
+        int w{}, l{}, t{}, streak{}, best{};
+        std::vector<double> kills;
+        std::uint32_t seen_duel{};
+        std::string seen_result;
+    } iso_session_;
     av::sim::DrillInput intent_;
     std::bitset<257> held_;
     double tick_budget_{}, hit_feedback_{}, previous_time_{};

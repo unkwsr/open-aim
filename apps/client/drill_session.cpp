@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <format>
 #include <numbers>
 #include <stdexcept>
 #include <glm/geometric.hpp>
@@ -1223,6 +1224,33 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         }
         const auto kills = result().kills;
         round_.step(input);
+        // iso-duel-result-native-v1: each new duel after the first puts you back at the spawn,
+        // facing the spawn's way (CnrSARj_.js isoDuelStart); the result goes on the session record.
+        if (const auto duel = round_.iso_duel()) {
+            auto& rec = iso_session_;
+            if (duel->duels != rec.seen_duel) {
+                if (rec.seen_duel > 0) {
+                    view_.yaw = drill_.doc.playerSpawn.yaw / radians;
+                    view_.pitch = 0;
+                    last_spring_yaw_ = view_.yaw;
+                    last_spring_pitch_ = view_.pitch;
+                }
+                rec.seen_duel = duel->duels;
+                rec.seen_result.clear();
+            }
+            if (!duel->result.empty() && rec.seen_result.empty()) {
+                rec.seen_result = duel->result;
+                if (duel->result == "win") {
+                    ++rec.w;
+                    ++rec.streak;
+                    if (const double k = duel->resultAt - duel->dropAt; k >= 0) rec.kills.push_back(k);
+                } else {
+                    duel->result == "loss" ? ++rec.l : ++rec.t;
+                    rec.streak = 0;
+                }
+                rec.best = std::max(rec.best, rec.streak);
+            }
+        }
         // ability-equip-v1: ability guns (Chamber Headhunter / Tour de Force, Blade Storm) and putting
         // them away swap the gun inside the sim (equipCount); restart the equip clip like a slot switch.
         if (round_.equip_count() != seen_equip_count_) {
@@ -2068,6 +2096,39 @@ SessionPresentation DrillSession::presentation() const
     const double dur = df.doc.rules.duration;
     h.timer_seconds = dur > 0.0 ? std::max(0.0, dur - r.result().time) : r.result().time;
     h.waves = r.wave_state();
+    if (const auto duel = r.iso_duel()) { // iso-duel-hud-native-v1 (iso-duel-hud.mjs update)
+        const auto& rec = iso_session_;
+        IngameHudData::IsoDuelHud d;
+        const bool pre = duel->t < duel->dropAt;
+        const bool done = !duel->result.empty();
+        d.label = done ? "" : pre ? "COVERS DROP" : "DUEL";
+        d.clock = done ? "" : std::format("{:.1f}", pre ? duel->dropAt - duel->t
+                                                         : std::max(0.0, duel->timeout - duel->t));
+        std::string avg = "-";
+        if (!rec.kills.empty()) {
+            double sum = 0;
+            for (const double k : rec.kills) sum += k;
+            avg = std::format("{:.2f} s", sum / double(rec.kills.size()));
+        }
+        d.score = std::format("W {} \xc2\xb7 L {}{} \xc2\xb7 STREAK {} \xc2\xb7 BEST {} \xc2\xb7 AVG KILL {}",
+            rec.w, rec.l, rec.t ? std::format(" \xc2\xb7 T {}", rec.t) : std::string{}, rec.streak, rec.best, avg);
+        if (duel->result == "win") {
+            d.banner = "win";
+            d.title = "WIN";
+            d.sub = std::format("{:.2f} s after the drop \xc2\xb7 next duel...",
+                                std::max(0.0, duel->resultAt - duel->dropAt));
+        } else if (duel->result == "loss") {
+            d.banner = "loss";
+            d.title = "DEAD";
+            d.sub = "next duel...";
+        } else if (duel->result == "timeout") {
+            d.banner = "timeout";
+            d.title = "TIME";
+            d.sub = "both die at 13 s \xc2\xb7 next duel...";
+        }
+        h.iso_duel = std::move(d);
+        h.waves.reset(); // the wave chip is hidden on this card (iso-duel-hud-v2)
+    }
     h.left_score = static_cast<int>(r.result().kills);
     h.right_score = r.result().targetsTotal
         ? static_cast<int>(*r.result().targetsTotal)

@@ -212,6 +212,17 @@ struct IngameHudData {
 
     double timer_seconds{};
     std::optional<av::sim::DrillWaves> waves;
+    // iso-duel-hud-native-v1 (port: app/site/local/iso-duel-hud.mjs): the Kill Contract duel's
+    // countdown, session score and result banner; replaces the wave chip on that card.
+    struct IsoDuelHud {
+        std::string label;   // "COVERS DROP", "DUEL" or "" once the duel has a result
+        std::string clock;
+        std::string score;
+        std::string banner;  // "", "win", "loss" or "timeout"
+        std::string title;
+        std::string sub;
+    };
+    std::optional<IsoDuelHud> iso_duel;
     int left_score{};
     int right_score{};
     bool show_scores{};

@@ -357,6 +357,8 @@ struct Bot {
     bool hunt = false;
     HunterBotState hunter;
     HunterH2State hunter2;
+    IsoDuelBotState isoDuel; // iso-duel-bot-native-v1
+    double reactScale = 1; // iso-duel-bot-v2: replay.reactScale on the shooter's reaction
     double replayVy = 0;
     struct Smoke {
         Vec3 position{};

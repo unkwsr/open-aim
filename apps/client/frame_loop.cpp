@@ -11,6 +11,7 @@
 #include "bladestorm_vfx.hpp" // jett-ult-v1
 #include "tourdeforce_vfx.hpp" // tourdeforce-vfx-v1
 #include "contrail_vfx.hpp" // contrail-v1
+#include "iso_arena_vfx.hpp" // iso-arena-native-v1
 #include "agent_smoke.hpp"
 #include "host_link.hpp"
 #include "host_settings.hpp"
@@ -575,6 +576,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<BladeStormVfx> bladestorm_vfx; // jett-ult-v1
     std::optional<TourDeForceVfx> tourdeforce_vfx; // tourdeforce-vfx-v1
     std::optional<ContrailVfx> contrail_vfx; // contrail-v1
+    std::optional<IsoArenaVfx> iso_arena; // iso-arena-native-v1
     std::optional<AgentSmoke> agent_smoke; // agent-smoke-v1
     wall_spray::Renderer wall_spray_renderer(av::executable_folder()); // wall-spray-v1
     std::optional<KillBanner> kill_banner;
@@ -695,6 +697,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                         frame.weapon.fov_horizontal, muzzle_view, knife_views);
         }
         const float background[] = {0.035f, 0.047f, 0.060f, 1.0f};
+        // iso-arena-native-v1: Kill Contract arena while the drill runs an Iso duel (Studio only).
+        const auto iso_duel = drill && !map ? drill->round().iso_duel() : std::nullopt;
+        const bool iso_arena_on = iso_duel && iso_arena && iso_arena->ready();
         const auto draw_shapes = [&](ID3D11RenderTargetView* target,
                                      ID3D11DepthStencilView* depth, unsigned w, unsigned h) {
             scene_size = {w, h};
@@ -716,6 +721,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.agent_seconds,
                              drill ? drill->crate_occluders() : std::span<const CrateOccluder>{},
                              drill && !map ? drill->studio_light() : nullptr);
+            if (iso_arena_on) {
+                std::vector<IsoArenaCover> covers;
+                for (const auto& block : drill->drill_file().doc.blocks) {
+                    const auto it = block.extras.find("dropAt");
+                    if (it == block.extras.end() || !it->is_number() || it->get<double>() <= 0) continue;
+                    covers.push_back({{block.position.x, block.position.y, block.position.z},
+                                      {block.size.x, block.size.y, block.size.z}, block.rotationY});
+                }
+                iso_arena->draw(renderer.context(), target, depth ? depth : drill_draw->depth_view(),
+                                w, h, frame.map_camera, frame.drill_seconds, *iso_duel, covers);
+            }
             wall_spray_renderer.draw(renderer.device(), renderer.context(), target, depth, w, h,
                                      frame.map_camera, 0);
             // ability-world-fx-v1: Jett Cloudburst ball/trail/smoke in the world.
@@ -729,7 +745,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
                 // agent-world-fx-v1: Iso shield orb/bar and bot shield, Raze satchel/blast/rocket.
                 if (agent_world_fx) {
-                    agent_world_fx->draw(renderer.context(), target, depth, w, h, frame.map_camera,
+                    // iso-arena-native-v1: Studio drills test against the drill's own depth too, so the
+                    // Iso shield hides behind the Kill Contract covers.
+                    agent_world_fx->draw(renderer.context(), target,
+                                         depth ? depth : drill_draw->depth_view(), w, h, frame.map_camera,
                                          frame.drill_seconds,
                                          static_cast<std::int64_t>(drill->round().tick()),
                                          drill->round().ability_state(), drill->round().bots());
@@ -817,7 +836,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
             } else {
                 renderer.context()->ClearRenderTargetView(scene.target(), background);
             }
-            if (studio_sky && video.skybox) { // studio-sky-native-v1: Studio arena panorama
+            if (iso_arena_on) { // iso-arena-native-v1: the Kill Contract sky dome is the backdrop
+                iso_arena->draw_sky(renderer.context(), scene.target(), renderer.width(),
+                                    renderer.height(), frame.map_camera, frame.drill_seconds);
+            } else if (studio_sky && video.skybox) { // studio-sky-native-v1: Studio arena panorama
                 studio_sky->draw(renderer.context(), scene.target(), renderer.width(),
                                  renderer.height(), frame.map_camera);
             }
@@ -2236,6 +2258,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 } catch (const std::exception& e) {
                                     av::log(av::LogLevel::warning,
                                             std::string("contrail vfx off: ") + e.what());
+                                }
+                            }
+                            if (!iso_arena && drill->round().iso_duel()) { // iso-arena-native-v1
+                                try {
+                                    iso_arena.emplace(renderer.device(), root);
+                                } catch (const std::exception& e) {
+                                    av::log(av::LogLevel::warning,
+                                            std::string("iso arena off: ") + e.what());
                                 }
                             }
                             if (!agent_smoke) {

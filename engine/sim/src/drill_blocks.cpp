@@ -19,6 +19,14 @@ std::vector<Triangle> drill_blocks(const SceneDoc& doc, bool projectiles)
         if (!(projectiles ? block.stops_bullets() : block.collidable)) {
             continue;
         }
+        // iso-duel-v3 (CnrSARj_.js SI): pawnCollidable false blocks stop bullets but not the player
+        // (Kill Contract covers).
+        if (!projectiles) {
+            if (const auto it = block.extras.find("pawnCollidable");
+                it != block.extras.end() && it->is_boolean() && !it->get<bool>()) {
+                continue;
+            }
+        }
         const Vec3 position = drill_detail::point(block.position);
         const Vec3 half = drill_detail::point(block.size) / 2.0;
         const double sine = std::sin(block.rotationY);

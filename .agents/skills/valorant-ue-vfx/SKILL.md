@@ -97,3 +97,5 @@ Shader constant buffers:
 - Ports of three.js meshes to D3D11 must set `FrontCounterClockwise = TRUE` on cull states: with the D3D default, "back cull" drops the front faces, and fresnel shaders then show the full rim on every pixel (Reyna orb solid pink, Iso orb white) (`apps/client/agent_world_fx.cpp`).
 - three.js ShaderMaterials without `colorspace_fragment` write raw values; native targets are R8G8B8A8_UNORM, so port the colors as-is (no sRGB conversion).
 - Sub-parts (`magazine`) with `groups` indexing into `skinMaterials` (`materialIndex >= 1`) and no `<part>Materials` must keep `gun_materials` even if `spec.texture` is present (`engine/render/viewmodel/viewmodel.cpp`).
+- Studio drills (no map) call world effects with `depth == nullptr`; DrillDraw keeps its own depth buffer, so pass `drill_draw->depth_view()` or effects draw through walls (Iso shield through Kill Contract covers) (`apps/client/frame_loop.cpp`).
+- three.js textures loaded with `imageOrientation: 'flipY'` have uv (0, 0) at the image's bottom-left: sample at `(u, 1 - v)` in D3D11, also for world-space tiled lookups and `gl_PointCoord` sprites (`apps/client/iso_arena_vfx.cpp`).

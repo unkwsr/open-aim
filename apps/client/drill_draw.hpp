@@ -23,6 +23,8 @@ class DrillDraw {
 public:
     DrillDraw(ID3D11Device*, const std::filesystem::path& root);
     [[nodiscard]] bool has_agents() const { return agents_.available(); }
+    // iso-arena-native-v1: the depth buffer draw() used when it was given none (Studio drills).
+    [[nodiscard]] ID3D11DepthStencilView* depth_view() const { return arena_depth_.Get(); }
     void reset(std::string_view map)
     {
         agents_.reset();

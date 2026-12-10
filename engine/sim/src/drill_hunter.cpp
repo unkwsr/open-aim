@@ -1688,4 +1688,353 @@ void update_hunter(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
     }
 }
 
+
+// ---- iso-duel-bot-native-v1 ------------------------------------------------------------------------------------
+// port: app/site/local/iso-duel-bot.mjs (iso-duel-v1, iso-duel-bot-v2, iso-record-v1, iso-duel-move-v1), called
+// for replay live 3 like BiMsX6Xn.js aimReplayUpdate. Your recorded runs (duel.runs) play first; the duel brain
+// takes over at the bot's first hit or when the run ends. Collision only when the replay has solids (as the web).
+
+namespace {
+
+constexpr std::array<const char*, 9> iso_plans{"hold", "swing", "jiggle", "crouch", "delay", "swap",
+                                               "center", "early", "push"};
+constexpr double iso_hold_react = .55;
+
+double iso_base(std::string_view p)
+{
+    if (p == "hold") return 1;
+    if (p == "swing") return 1.1;
+    if (p == "jiggle") return .9;
+    if (p == "crouch") return .8;
+    if (p == "delay") return .8;
+    if (p == "swap") return .8;
+    if (p == "center") return .6;
+    if (p == "early") return .9;
+    return .8; // push
+}
+
+bool iso_smart(std::string_view p)
+{
+    return p == "swing" || p == "delay" || p == "swap" || p == "early" || p == "push";
+}
+
+// 0 (Iron) .. 1 (Radiant) from the rank's shooter reaction.
+double iso_skill(const Bot& bot)
+{
+    for (const auto& b : bot.actor->behaviors) {
+        if (const auto* sh = b.as<ShooterBehavior>()) {
+            return std::clamp((1 - (sh->reaction.min + sh->reaction.max) / 2) / .8, 0.0, 1.0);
+        }
+    }
+    return .5;
+}
+
+struct IsoPoint {
+    double x = 0;
+    double z = 0;
+};
+
+} // namespace
+
+void restart_iso_duel(Bot& bot)
+{
+    bot.isoDuel = {};
+    bot.isoDuel.hp = bot.view.health;
+    bot.isoDuel.sh = bot.view.isoShield ? 1 : 0;
+    bot.hunt = true;
+    bot.reactScale = 1;
+}
+
+void update_iso_duel(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
+{
+    const double i = tick_seconds;
+    const auto it = replay.extras.find("duel");
+    if (it == replay.extras.end() || !it->is_object()) return;
+    const auto& d = *it;
+    auto& s = bot.isoDuel;
+    auto& rng = bot.rng;
+    const std::int64_t tick = frame.tick;
+    const auto born = static_cast<std::int64_t>(bot.view.bornTick);
+    auto p = bot.view.position;
+    const auto P = frame.eye;
+    const double el = static_cast<double>(tick - born) * i;
+    const auto R = [&](double a, double b) { return a + rng.next() * (b - a); };
+    const auto T = [&](double sec) { return tick + static_cast<std::int64_t>(std::llround(sec / i)); };
+    const double dropAt = d.value("dropAt", 4.3);
+    std::vector<IsoPoint> covers;
+    if (const auto c = d.find("covers"); c != d.end() && c->is_array()) {
+        for (const auto& q : *c) covers.push_back({q.value("x", 0.0), q.value("z", 0.0)});
+    }
+    IsoPoint center{};
+    if (const auto c = d.find("center"); c != d.end() && c->is_object()) {
+        center = {c->value("x", 0.0), c->value("z", 0.0)};
+    }
+    const double radius = d.value("radius", 14.2);
+    const nlohmann::json* runs = nullptr;
+    if (const auto r = d.find("runs"); r != d.end() && r->is_array() && !r->empty()) runs = &*r;
+    const std::string forcePlan = d.value("forcePlan", std::string{});
+    const bool forced = std::ranges::find(iso_plans, forcePlan) != iso_plans.end();
+    auto* shared = frame.hunter;
+
+    if (s.ph == "init") {
+        // pick this duel's play (rank-weighted, not the last one) and its cover
+        const double skill = iso_skill(bot);
+        std::array<double, iso_plans.size()> w{};
+        for (std::size_t k = 0; k < iso_plans.size(); ++k) {
+            w[k] = iso_base(iso_plans[k]) * (iso_smart(iso_plans[k]) ? .6 + .8 * skill : 1.4 - .8 * skill);
+        }
+        if (covers.size() < 2) { w[5] = 0; w[6] = 0; } // the pulled player's side has one cover
+        const std::string last = shared ? shared->isoDuelLast : std::string{};
+        double sum = 0;
+        for (std::size_t k = 0; k < iso_plans.size(); ++k) if (iso_plans[k] != last) sum += w[k];
+        double r = rng.next() * sum;
+        s.plan = "hold";
+        for (std::size_t k = 0; k < iso_plans.size(); ++k) {
+            if (iso_plans[k] == last) continue;
+            if ((r -= w[k]) < 0) { s.plan = iso_plans[k]; break; }
+        }
+        if (forced) s.plan = forcePlan;
+        if (runs && !forced) {
+            // one of your recorded runs, not one of the last few
+            const int count = static_cast<int>(runs->size());
+            std::vector<int> recent = shared ? shared->isoRunRecent : std::vector<int>{};
+            const std::size_t keep = static_cast<std::size_t>(std::min(8, count / 2));
+            std::vector<int> free;
+            for (int k = 0; k < count; ++k) if (std::ranges::find(recent, k) == recent.end()) free.push_back(k);
+            const int pick = !free.empty() ? free[static_cast<std::size_t>(std::floor(rng.next() * free.size()))]
+                                           : static_cast<int>(std::floor(rng.next() * count));
+            recent.insert(recent.begin(), pick);
+            if (recent.size() > keep) recent.resize(keep);
+            if (shared) shared->isoRunRecent = std::move(recent);
+            s.run = pick;
+            s.mir = rng.next() < .5 ? -1 : 1;
+            s.plan = "run";
+            s.ph = "run";
+        }
+        if (shared) shared->isoDuelLast = s.plan;
+        s.dk = !covers.empty() ? static_cast<int>(std::floor(rng.next() * covers.size())) : -1;
+        s.dir = rng.next() < .5 ? -1 : 1;
+        s.at = s.plan == "early" ? R(1.2, 2.6) : s.plan == "push" ? R(.5, 1.4) : s.plan == "swap" ? dropAt - R(1.5, 1.9)
+             : s.plan == "crouch" ? dropAt - R(.2, .6) : s.plan == "swing" ? dropAt - R(.05, .2) : -1;
+        s.po = (rng.next() < .5 ? -1 : 1) * R(.5, 1.8);
+        if (s.ph != "run") s.ph = "pre";
+    }
+    if ((tick + born) % 4 == 0) {
+        const bool see = sight_clear(frame, {p.x, p.y + 1.5, p.z});
+        if (see) { s.see = 1; s.seeAt = tick; }
+        else if (tick - s.seeAt > std::llround(.3 / i)) s.see = 0;
+    }
+    const double runSpeed = replay.runSpeed.value_or(5.4) * bot.speedScale;
+    const double A = replay.accel.value_or(70);
+    const double crouchRatio = frame.settings.crouchSpeedRatio > 0 ? frame.settings.crouchSpeedRatio : .5;
+    const double dx = P.x - p.x, dz = P.z - p.z;
+    double far = std::hypot(dx, dz);
+    if (far == 0) far = 1;
+    const double ux = dx / far, uz = dz / far, px = -uz, pz = ux; // toward you, and across your view
+    double gx = p.x, gz = p.z, v = 0;
+
+    // Hit (health went down or the shield broke): move now, the other way from the last move.
+    const double hp = bot.view.health;
+    const int sh = bot.view.isoShield ? 1 : 0;
+    const bool hit = hp < s.hp - .01 || sh < s.sh;
+    s.hp = hp;
+    s.sh = sh;
+
+    const auto apply_crouch = [&] {
+        bot.crouchBorn = bot.view.bornTick;
+        bot.view.crouch = s.ca;
+        bot.crouchLow = s.ca > .5;
+        bot.crouchNext = -1;
+        bot.crouchEnd = -1;
+    };
+
+    if (s.ph == "run") {
+        const nlohmann::json* run = runs && s.run >= 0 && s.run < static_cast<int>(runs->size()) ? &(*runs)[s.run] : nullptr;
+        const nlohmann::json* f = run && run->contains("f") && (*run)["f"].is_array() ? &(*run)["f"] : nullptr;
+        const double hz = run ? run->value("hz", 30.0) : 30.0;
+        const int N = f ? static_cast<int>(f->size() / 6) : 0;
+        const double k = el * hz;
+        if (!f || N < 2 || k >= N - 1 || hit) {
+            // hand over to the duel brain: carry on from where the run left the bot
+            s.ph = "stop"; s.plan = "hold"; s.open = 1; s.phEnd = tick; s.cr = s.ca > .5 ? 1 : 0; s.upAt = -1;
+            s.dir = rng.next() < .5 ? -1 : 1;
+            if (hit) { s.dir = -s.dir; s.next.clear(); }
+        } else {
+            const int a = static_cast<int>(std::floor(k));
+            const double w = k - a;
+            const auto F = [&](int j, int c) { return (*f)[static_cast<std::size_t>(j * 6 + c)].get<double>(); };
+            const auto at = [&](int c) { // monotone cubic (Fritsch-Carlson) through the samples of column c
+                const auto y = [&](int j) { return F(std::clamp(j, 0, N - 1), c); };
+                const double y0 = y(a - 1), y1 = y(a), y2 = y(a + 1), y3 = y(a + 2);
+                const double d0 = y1 - y0, d1 = y2 - y1, d2 = y3 - y2;
+                const double m1 = d0 * d1 <= 0 ? 0 : (d0 + d1) / 2, m2 = d1 * d2 <= 0 ? 0 : (d1 + d2) / 2;
+                const double t2 = w * w, t3 = t2 * w;
+                return (2 * t3 - 3 * t2 + 1) * y1 + (t3 - 2 * t2 + w) * m1 + (-2 * t3 + 3 * t2) * y2 + (t3 - t2) * m2;
+            };
+            const double nx = at(0) * s.mir, nz = at(2), ny = F(a, 1) + (F(a + 1, 1) - F(a, 1)) * w;
+            s.vx = (nx - p.x) / i; s.vz = (nz - p.z) / i; s.vy = (ny - p.y) / i;
+            bot.view.position = {nx, ny, nz};
+            s.ca = std::clamp(F(a, 3) + (F(a + 1, 3) - F(a, 3)) * w, 0.0, 1.0);
+            s.cr = s.ca > .5 ? 1 : 0;
+            s.air = F(a, 5) != 0 || F(a + 1, 5) != 0;
+            apply_crouch();
+            bot.replayAir = s.air;
+            bot.mirrorVy = s.vy;
+            bot.reactScale = std::hypot(s.vx, s.vz) < .3 ? iso_hold_react : 1;
+            return;
+        }
+    }
+
+    const auto inArena = [&](double x, double z, double m) {
+        const double cx = x - center.x, cz = z - center.z, cr = std::hypot(cx, cz), lim = radius - m;
+        return cr > lim ? IsoPoint{center.x + cx / cr * lim, center.z + cz / cr * lim} : IsoPoint{x, z};
+    };
+    const auto goTo = [&](double x, double z) { const auto q = inArena(x, z, 1); s.fx = q.x; s.fz = q.z; };
+    const auto toSide = [&](double len) {
+        // a point len m across your view on side s.dir, kept inside the arena
+        double tx = p.x + px * s.dir * len, tz = p.z + pz * s.dir * len;
+        const double cx = tx - center.x, cz = tz - center.z, cr = std::hypot(cx, cz), lim = radius - .6;
+        if (cr > lim) { s.dir = -s.dir; tx = p.x + px * s.dir * len; tz = p.z + pz * s.dir * len; }
+        s.fx = tx; s.fz = tz;
+    };
+    // Which side of the bot your crosshair is on. Facing 0 looks along -z; yaw turns toward -x.
+    const auto aimSide = [&]() -> int {
+        const double yaw = frame.playerYaw, lx = -std::sin(yaw), lz = -std::cos(yaw);
+        if (lx * -ux + lz * -uz < .7) return 0; // not looking toward the bot at all
+        const double across = lx * px + lz * pz;
+        return std::abs(across) < .01 ? 0 : (across > 0 ? 1 : -1);
+    };
+    const auto awayFromAim = [&] { const int a = aimSide(); if (a != 0) s.dir = -a; };
+    const auto stop = [&](double a, double b, double crouchChance) {
+        s.ph = "stop"; s.phEnd = T(R(a, b)); s.upAt = -1;
+        if (rng.next() < crouchChance) { s.cr = 1; if (rng.next() < .3) s.upAt = T(R(.15, .35)); } else s.cr = 0;
+    };
+    const auto move = [&](double lenA, double lenB) {
+        const bool crouchWalk = rng.next() < .18 + .12 * (s.plan == "crouch" ? 1 : 0);
+        s.cr = crouchWalk ? 1 : 0; s.upAt = -1;
+        toSide(crouchWalk ? R(.5, 1.1) : R(lenA, lenB)); s.ph = "move"; s.phEnd = T(crouchWalk ? 1 : .7);
+    };
+    const double crouchStop = s.plan == "crouch" ? .55 : .3;
+    const bool atDrop = el >= dropAt;
+    const IsoPoint pocket = s.dk >= 0 && s.dk < static_cast<int>(covers.size()) ? covers[s.dk] : IsoPoint{p.x, p.z};
+    const auto atDropOpen = [&] {
+        if (s.open) return;
+        s.open = 1;
+        const auto plan = s.plan;
+        if (plan == "swing") { awayFromAim(); s.cr = 0; toSide(R(2.2, 3.2)); s.ph = "move"; s.phEnd = T(1); }
+        else if (plan == "jiggle") { s.cr = 0; s.jig = 2 + static_cast<int>(std::floor(rng.next() * 3)); toSide(R(.5, .9)); s.ph = "jig"; s.phEnd = T(.35); }
+        else if (plan == "delay") { s.cr = 0; s.ph = "stop"; s.phEnd = T(R(.4, .9)); s.upAt = -1; s.next = "swing"; }
+        else if (plan == "crouch") { s.cr = 1; s.ph = "stop"; s.phEnd = T(R(.7, 1.5)); s.upAt = -1; }
+        else if (plan == "swap" && s.ph == "go") { s.ph = "move"; s.phEnd = T(1.2); }
+        else if (plan == "push" && s.ph == "go") { s.ph = "stop"; s.phEnd = T(R(.35, .7)); s.cr = rng.next() < .4 ? 1 : 0; s.upAt = -1; }
+        else { const int keep = s.cr; s.ph = "stop"; s.phEnd = T(R(.6, 1.4)); s.upAt = -1; s.cr = keep || (rng.next() < .2) ? 1 : 0; }
+        if (s.ph == "move" || s.ph == "jig") { gx = s.fx; gz = s.fz; v = runSpeed; } else v = 0;
+    };
+
+    // ---- before the drop ----
+    if (s.ph == "pre" || s.ph == "go" || s.ph == "wait") {
+        if (s.ph == "pre") {
+            gx = pocket.x; gz = pocket.z; v = runSpeed;
+            if (s.plan == "crouch" && el >= s.at) s.cr = 1;
+            if (s.plan == "center" && covers.size() > 1) { s.ph = "go"; goTo((covers[0].x + covers[1].x) / 2, (covers[0].z + covers[1].z) / 2); }
+            else if (s.plan == "early" && el >= s.at) {
+                // somewhere open in its half: off to a side and a bit toward you
+                const IsoPoint c = covers.size() > 1 ? IsoPoint{(covers[0].x + covers[1].x) / 2, (covers[0].z + covers[1].z) / 2} : pocket;
+                double gx0 = c.x, gz0 = c.z;
+                for (int k = 0; k < 12; ++k) {
+                    const double fwd = R(0, 2.5), side = (rng.next() < .5 ? -1 : 1) * R(1, 5.5);
+                    gx0 = c.x + ux * fwd + px * side; gz0 = c.z + uz * fwd + pz * side;
+                    if (std::ranges::all_of(covers, [&](const IsoPoint& q) { return std::hypot(q.x - gx0, q.z - gz0) >= 1.5; })) break;
+                }
+                s.ph = "go"; goTo(gx0, gz0);
+            } else if (s.plan == "swap" && el >= s.at && covers.size() > 1) { s.dk = 1 - s.dk; s.ph = "go"; goTo(covers[s.dk].x, covers[s.dk].z); }
+            else if (s.plan == "push" && el >= s.at) s.ph = "go";
+        }
+        if (s.ph == "go" || s.ph == "wait") {
+            if (s.plan == "push") {
+                // through the walls toward you, stopping ~3 m short, a little off your line
+                goTo(P.x - ux * 3 + px * s.po, P.z - uz * 3 + pz * s.po);
+                if (far <= 3.4 || (s.see && far <= 6)) { s.ph = "wait"; s.fx = p.x; s.fz = p.z; }
+                else s.ph = "go";
+            }
+            gx = s.fx; gz = s.fz; v = s.ph == "wait" ? 0 : runSpeed;
+            if (s.ph == "go" && std::hypot(gx - p.x, gz - p.z) < .12) {
+                s.ph = "wait";
+                if (s.plan == "early" || s.plan == "center") s.cr = rng.next() < .4 ? 1 : 0;
+            }
+        }
+        if (s.plan == "swing" && el >= s.at) atDropOpen(); // the swing starts a little before the drop
+        else if (atDrop) atDropOpen();
+        // pushed through to your side: it can see you before the drop, so it fights right away
+        else if (s.plan == "push" && s.ph == "wait" && s.see) { s.open = 1; stop(.35, .7, .4); }
+    } else if (s.ph == "jig" || s.ph == "move") {
+        gx = std::isnan(s.fx) ? p.x : s.fx; gz = std::isnan(s.fz) ? p.z : s.fz; v = runSpeed;
+        const bool arrived = std::hypot(gx - p.x, gz - p.z) < .12 && std::hypot(s.vx, s.vz) < .8;
+        if (arrived || tick >= s.phEnd) {
+            if (s.ph == "jig" && s.jig > 0) { s.jig--; s.dir = -s.dir; toSide(R(.6, 1.1)); s.phEnd = T(R(.18, .32)); }
+            else stop(.35, .7, s.cr ? .6 : crouchStop);
+        }
+    } else if (s.ph == "stop") {
+        v = 0;
+        if (s.upAt >= 0 && tick >= s.upAt) { s.cr = 0; s.upAt = -1; } // stands back up mid-fight
+        if (tick >= s.phEnd || hit) {
+            if (s.next == "swing") { s.next.clear(); awayFromAim(); toSide(R(2, 3)); s.cr = 0; s.ph = "move"; s.phEnd = T(1); }
+            else { s.dir = hit || rng.next() < .7 ? -s.dir : s.dir; move(.8, 1.8); }
+            gx = s.fx; gz = s.fz; v = runSpeed;
+        }
+    }
+    if (hit && (s.ph == "stop" || s.ph == "wait" || s.ph == "pre") && s.next != "swing") {
+        s.open = 1; s.dir = -s.dir; move(1, 1.8); gx = s.fx; gz = s.fz; v = runSpeed;
+    } else if (hit && s.next == "swing") {
+        s.next.clear(); s.open = 1; awayFromAim(); toSide(R(1.5, 2.5)); s.cr = 0; s.ph = "move"; s.phEnd = T(.8);
+        gx = s.fx; gz = s.fz; v = runSpeed;
+    }
+
+    // crouch: ramp the pose (~0.12 s), crouch-walk speed
+    s.ca = s.ca + std::clamp((s.cr ? 1.0 : 0.0) - s.ca, -i / .12, i / .12);
+    apply_crouch();
+    if (s.ca > 0) v *= 1 - (1 - crouchRatio) * s.ca;
+
+    // Steering (iso-duel-move-v1): the player's own VALORANT acceleration and braking.
+    const double wx = gx - p.x, wz = gz - p.z, L = std::hypot(wx, wz), cur = std::hypot(s.vx, s.vz);
+    const auto brakeAt = [](double v0) {
+        double dist = 0, w = v0;
+        while (w > .05) { const double dv = std::min(w, (30 + 3 * w) * .005); dist += (w - dv / 2) * .005; w -= dv; }
+        return dist;
+    };
+    const double want = v <= 0 || L < .03 ? 0 : L <= brakeAt(cur) + .03 ? 0 : v;
+    const double tvx = L > 1e-6 ? wx / L * want : 0, tvz = L > 1e-6 ? wz / L * want : 0;
+    double vx = s.vx, vz = s.vz;
+    {
+        const double along = cur > 1e-6 ? (vx * tvx + vz * tvz) / cur : 0;
+        const bool speedingUp = want > 0 && along >= cur - 1e-6;
+        const double rate = speedingUp ? std::max(4.0, 24 - 3.2 * cur) * (A / 70)
+                                       : (30 + 3 * cur) * (want > 0 && along < 0 ? 1.25 : 1) * (A / 70);
+        double ddx = tvx - vx, ddz = tvz - vz;
+        const double dl = std::hypot(ddx, ddz), acc = rate * i;
+        if (dl > acc) { ddx *= acc / dl; ddz *= acc / dl; }
+        vx += ddx; vz += ddz;
+    }
+    if (want == 0 && std::hypot(vx, vz) < .3) { vx = 0; vz = 0; }
+    double nx = p.x + vx * i, nz = p.z + vz * i;
+    // arena: a circle (Kill Contract floor, radius from the game's invisible wall)
+    {
+        const double cx = nx - center.x, cz = nz - center.z, cr = std::hypot(cx, cz), lim = radius - .45;
+        if (cr > lim) { nx = center.x + cx / cr * lim; nz = center.z + cz / cr * lim; }
+    }
+    if (!replay.solids.empty()) {
+        double ox = nx, oz = nz;
+        mirror_collide(replay, nx, nz, ox, oz);
+        nx = ox; nz = oz;
+    }
+    s.vx = (nx - p.x) / i; s.vz = (nz - p.z) / i;
+    const double baseY = replay.frames.size() >= 2 ? replay.frames[1] : p.y;
+    bot.view.position = {nx, baseY, nz};
+    s.air = false; s.vy = 0;
+    bot.replayAir = false;
+    bot.mirrorVy = 0;
+    // holding an angle (standing still, not mid-move): faster reaction when you show up
+    bot.reactScale = std::hypot(s.vx, s.vz) < .3 && (s.ph == "stop" || s.ph == "wait" || s.ph == "pre") ? iso_hold_react : 1;
+}
+
 } // namespace av::sim::drill_detail

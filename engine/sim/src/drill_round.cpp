@@ -367,6 +367,10 @@ struct DrillRound::State {
         std::vector<Vec3> covers;
         Vec3 playerCover{};
         bool hasPlayerCover = false;
+        // iso-duel-result-native-v1 (CnrSARj_.js __isoRes): this duel's result and the duel count.
+        std::string result;
+        double resultAt = 0.0;
+        std::uint32_t duels = 0;
     };
     IsoDuelState isoDuel;
 
@@ -1885,22 +1889,25 @@ struct DrillRound::State {
         collect(true, dropProjectileRanges);
     }
 
+    double iso_duel_elapsed() const
+    {
+        std::uint64_t born = isoDuel.bornTick;
+        for (const auto& bot : actors) {
+            if (bot.view.alive) {
+                born = bot.view.bornTick;
+                break;
+            }
+        }
+        return born > 0 && tick >= static_cast<std::int64_t>(born)
+            ? static_cast<double>(tick - static_cast<std::int64_t>(born)) * tick_seconds
+            : 0.0;
+    }
+
     void step_drop_blocks()
     {
         if (dropCollisionRanges.empty() && dropProjectileRanges.empty()) return;
-        double el = static_cast<double>(tick) * tick_seconds;
-        if (isoDuel.enabled) {
-            std::uint64_t born = isoDuel.bornTick;
-            for (const auto& bot : actors) {
-                if (bot.view.alive) {
-                    born = bot.view.bornTick;
-                    break;
-                }
-            }
-            el = born > 0 && tick >= static_cast<std::int64_t>(born)
-                ? static_cast<double>(tick - static_cast<std::int64_t>(born)) * tick_seconds
-                : 0.0;
-        }
+        const double el = isoDuel.enabled ? iso_duel_elapsed()
+                                           : static_cast<double>(tick) * tick_seconds;
         if (ownedCollision) {
             for (auto& r : dropCollisionRanges) {
                 const bool want = el < r.dropAt;
@@ -1927,14 +1934,42 @@ struct DrillRound::State {
         for (auto& bot : actors) {
             if (!bot.view.alive) continue;
             if (isoDuel.bornTick != bot.view.bornTick) {
+                // a new duel: the bot's spawn starts the clock (iso-duel-v2)
                 isoDuel.bornTick = bot.view.bornTick;
+                isoDuel.result.clear();
+                isoDuel.resultAt = 0.0;
+                ++isoDuel.duels;
                 if (isoDuel.botShield) bot.view.isoShield = true;
+                // back to the spawn for every duel after the first (the wave refills health)
+                if (tick > 2) {
+                    respawn_player();
+                }
             }
-            const double el = static_cast<double>(tick - static_cast<std::int64_t>(bot.view.bornTick)) * tick_seconds;
-            if (isoDuel.timeout > 0.0 && el >= isoDuel.timeout) {
-                bot.view.alive = bot.view.visible = false;
-                bot.expiredTick = tick;
+        }
+        // iso-duel-result-native-v1: win (the bot died), loss (you died), timeout (both die at 13 s);
+        // the bot leaves on a loss or a timeout, so the next wave starts the next duel.
+        if (!isoDuel.result.empty() || isoDuel.bornTick == 0) return;
+        Bot* duelBot = nullptr;
+        for (auto& bot : actors) {
+            if (bot.view.bornTick == isoDuel.bornTick) {
+                duelBot = &bot;
+                break;
             }
+        }
+        if (!duelBot) return;
+        const double el = static_cast<double>(tick - static_cast<std::int64_t>(isoDuel.bornTick)) * tick_seconds;
+        if (!duelBot->view.alive && duelBot->killedTick >= static_cast<std::int64_t>(isoDuel.bornTick)) {
+            isoDuel.result = "win";
+        } else if (health <= 0.0) {
+            isoDuel.result = "loss";
+        } else if (isoDuel.timeout > 0.0 && el >= isoDuel.timeout) {
+            isoDuel.result = "timeout";
+        }
+        if (isoDuel.result.empty()) return;
+        isoDuel.resultAt = el;
+        if (isoDuel.result != "win" && duelBot->view.alive) {
+            duelBot->view.alive = duelBot->view.visible = false;
+            duelBot->expiredTick = tick;
         }
     }
 
@@ -2921,6 +2956,12 @@ std::vector<Vec3> DrillRound::intercept_satchels() const
 bool DrillRound::track_enemy_outline() const
 {
     return state_->drill.doc.rules.extras.value("trackEnemyOutline", false);
+}
+std::optional<DrillIsoDuel> DrillRound::iso_duel() const
+{
+    if (!state_->isoDuel.enabled) return std::nullopt;
+    const auto& d = state_->isoDuel;
+    return DrillIsoDuel{state_->iso_duel_elapsed(), d.dropAt, d.timeout, d.result, d.resultAt, d.duels};
 }
 bool DrillRound::has_drop_blocks() const
 {

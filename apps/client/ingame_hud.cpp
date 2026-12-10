@@ -284,6 +284,45 @@ void draw_centered_text(ImDrawList* dl, ImFont* font, float size, ImVec2 center,
     dl->AddText(font, size, pos, color, text);
 }
 
+// iso-duel-hud-native-v1 (port: app/site/local/iso-duel-hud.mjs CSS): under the score chips at
+// top 100 px a column of label (12u, #cfc4ff), clock (34u) and session score (13u on #0d0b2499);
+// the result banner (40u, win #a6ffcf / loss #ff8a94 / timeout #ffd77a) at 38% height.
+void draw_iso_duel(ImDrawList* dl, ImFont* text_font, ImFont* med, const IngameHudData::IsoDuelHud& d,
+                   float cx, float H, float u)
+{
+    float y = 100.f * H / 1080.f;
+    const float gap = 4.f * u;
+    if (!d.label.empty()) {
+        const float size = 12.f * u;
+        draw_centered_text(dl, med, size, {cx, y + size * .5f}, IM_COL32(0xcf, 0xc4, 0xff, 255), d.label.c_str());
+        y += size + gap;
+    }
+    if (!d.clock.empty()) {
+        const float size = 34.f * u;
+        draw_centered_text(dl, med, size, {cx, y + size * .5f}, IM_COL32_WHITE, d.clock.c_str());
+        y += size + gap;
+    }
+    {
+        const float size = 13.f * u;
+        const ImVec2 dim = text_font->CalcTextSizeA(size, FLT_MAX, 0.f, d.score.c_str());
+        const float padx = 10.f * u, pady = 3.f * u;
+        dl->AddRectFilled({cx - dim.x * .5f - padx, y}, {cx + dim.x * .5f + padx, y + dim.y + 2 * pady},
+                          IM_COL32(0x0d, 0x0b, 0x24, 0x99));
+        draw_centered_text(dl, text_font, size, {cx, y + pady + dim.y * .5f}, IM_COL32(0xe6, 0xe0, 0xff, 255),
+                           d.score.c_str());
+    }
+    if (!d.banner.empty()) {
+        const ImU32 color = d.banner == "win" ? IM_COL32(0xa6, 0xff, 0xcf, 255)
+                          : d.banner == "loss" ? IM_COL32(0xff, 0x8a, 0x94, 255)
+                                               : IM_COL32(0xff, 0xd7, 0x7a, 255);
+        const float size = 40.f * u, sub = 14.f * u;
+        const float top = H * .38f - (size + sub) * .5f;
+        draw_centered_text(dl, med, size, {cx, top + size * .5f}, color, d.title.c_str());
+        draw_centered_text(dl, text_font, sub, {cx, top + size + sub * .5f}, IM_COL32(255, 255, 255, 217),
+                           d.sub.c_str());
+    }
+}
+
 void draw_right_text(ImDrawList* dl, ImFont* font, float size, ImVec2 right_center,
                      ImU32 color, const char* text)
 {
@@ -1109,6 +1148,7 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
     draw_centered_text(dl, f_med, 28.f * scale, {cx, top_center_y}, IM_COL32(250, 251, 252, 250),
                        timer_str.c_str());
 
+    if (data.iso_duel) draw_iso_duel(dl, f_small, f_med, *data.iso_duel, cx, static_cast<float>(height), scale);
     if (data.waves) {
         const auto text = wave_hud_text(*data.waves);
         const bool done = data.waves->phase == av::sim::DrillWaves::Phase::done;
@@ -1619,6 +1659,7 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
         }
     }
 
+    if (data.iso_duel) draw_iso_duel(dl, f_small, f_med, *data.iso_duel, cx, H, u);
     // --- Waves panel (native wave-hud port, unchanged).
     if (data.waves) {
         const auto wt = wave_hud_text(*data.waves);
