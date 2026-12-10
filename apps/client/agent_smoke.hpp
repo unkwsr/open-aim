@@ -12,6 +12,7 @@
 
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <span>
@@ -60,6 +61,17 @@ private:
     Microsoft::WRL::ComPtr<ID3D11BlendState> translucent_, additive_, modulate_;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> depth_write_, depth_read_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> quad_uv_, quad_index_;
+
+    // smoke-hdr-v1: the web's main path (CnrSARj_.js vf render with a scene target). Translucent
+    // layers draw linear into a half-float copy of the scene, tested against a copy of the scene
+    // depth, then go back to the 8-bit scene encoded to sRGB.
+    struct Hdr;
+    // Draws the translucent layers through the HDR pass; false = not possible here (fallback).
+    bool draw_hdr(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*, unsigned width,
+                  unsigned height, const D3D11_RECT& region,
+                  const std::function<void(ID3D11ShaderResourceView* scene_depth)>& layers);
+    std::unique_ptr<Hdr> hdr_;
+    bool hdr_failed_{};
 };
 
 } // namespace aimval

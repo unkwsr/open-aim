@@ -19,6 +19,8 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
+#include <d3dcompiler.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -711,17 +713,18 @@ struct SmokeSpec {
     double delay, life, contract, telegraph, lift;
     std::vector<std::array<double, 2>> contract_curve;
     bool contract_in_telegraph;
+    double radius; // JQ radius (m); If() sizes the HDR pass region from it
 };
 
 const SmokeSpec* smoke_spec(const std::string& agent)
 {
     static const std::map<std::string, SmokeSpec> specs{
-        {"brimstone", {1, 19.25, .5, 1.5, 0, {{0, 1}, {.43, 1}, {.431, 0}, {1, 0}}, false}},
-        {"omen", {.3, 14.7, 1, 1.5, .65, {{0, 1}, {.25, 1}, {.2501, 0}, {1, 0}}, false}},
-        {"astra", {0, 15, .5, 1.5, 0, {{0, 1}, {.1, 1}, {.71, .78}, {.711, 0}, {1, 0}}, false}},
-        {"clove", {1, 13.5, .5, 1.5, .65, {{0, 1}, {.8, 1}, {.801, 0}, {1, 0}}, false}},
-        {"miks", {1, 16.25, 1, 1.5, 0, {{0, 1}, {.62, 1}, {.621, 0}, {1, 0}}, false}},
-        {"jett", {0, 2.5, 0, .75, .65, {{0, 1}, {.7, 1}, {.78, 0}, {1, 0}}, true}},
+        {"brimstone", {1, 19.25, .5, 1.5, 0, {{0, 1}, {.43, 1}, {.431, 0}, {1, 0}}, false, 4.1}},
+        {"omen", {.3, 14.7, 1, 1.5, .65, {{0, 1}, {.25, 1}, {.2501, 0}, {1, 0}}, false, 4.1}},
+        {"astra", {0, 15, .5, 1.5, 0, {{0, 1}, {.1, 1}, {.71, .78}, {.711, 0}, {1, 0}}, false, 4.75}},
+        {"clove", {1, 13.5, .5, 1.5, .65, {{0, 1}, {.8, 1}, {.801, 0}, {1, 0}}, false, 4.1}},
+        {"miks", {1, 16.25, 1, 1.5, 0, {{0, 1}, {.62, 1}, {.621, 0}, {1, 0}}, false, 4.1}},
+        {"jett", {0, 2.5, 0, .75, .65, {{0, 1}, {.7, 1}, {.78, 0}, {1, 0}}, true, 3.35}},
     };
     const auto it = specs.find(agent);
     return it == specs.end() ? nullptr : &it->second;
@@ -842,6 +845,7 @@ struct AgentSmoke::Cloud {
     Pack* pack{};
     double start{}, end{}, gone{};
     V3 center{};
+    double radius{}; // m, three.js units
     std::uint32_t seed{};
     Rng rand;
     std::vector<std::unique_ptr<System>> systems;
@@ -1260,6 +1264,144 @@ void sync_sprite(Draw& draw, const V3& camera)
 
 } // namespace
 
+// smoke-hdr-v1: port of the web's main smoke path (CnrSARj_.js vf render, Ef targets, KC/Cf/Qf
+// shaders, If region). u: copy the scene color and depth; Cf: the copy decoded to linear into a
+// half-float target; the translucent layers drawn there (u_encode 0, tested against the depth
+// copy, which is also the materials' sceneDepth); Qf: clamped and encoded back to sRGB.
+namespace {
+constexpr char hdr_shader[] = R"(
+struct V { float4 pos : SV_Position; };
+V vs(uint id : SV_VertexID) {
+  V v; float2 p = float2((id << 1) & 2, id & 2);
+  v.pos = float4(p * float2(2, -2) + float2(-1, 1), 0, 1); return v;
+}
+Texture2D<float> depth_in : register(t0);
+float ps_depth(V v) : SV_Depth { return depth_in.Load(int3(v.pos.xy, 0)); }
+Texture2DMS<float> depth_ms : register(t0);
+float ps_depth_ms(V v) : SV_Depth { return depth_ms.Load(int2(v.pos.xy), 0); }
+Texture2D<float4> src : register(t0);
+float4 ps_decode(V v) : SV_Target {
+  float3 c = src.Load(int3(v.pos.xy, 0)).rgb;
+  return float4(lerp(c / 12.92, pow((c + 0.055) / 1.055, 2.4), step(0.04045, c)), 1);
+}
+float4 ps_encode(V v) : SV_Target {
+  float3 c = saturate(src.Load(int3(v.pos.xy, 0)).rgb);
+  return float4(lerp(c * 12.92, 1.055 * pow(c, 1.0 / 2.4) - 0.055, step(0.0031308, c)), 1);
+}
+)";
+
+ComPtr<ID3DBlob> compile_hdr(const char* entry, const char* target)
+{
+    ComPtr<ID3DBlob> code, errors;
+    if (FAILED(D3DCompile(hdr_shader, sizeof(hdr_shader) - 1, "smoke hdr", nullptr, nullptr, entry, target,
+                          D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors)))
+        throw std::runtime_error(std::string("smoke hdr shader: ") +
+                                 (errors ? static_cast<const char*>(errors->GetBufferPointer()) : entry));
+    return code;
+}
+} // namespace
+
+struct AgentSmoke::Hdr {
+    ComPtr<ID3D11VertexShader> vs;
+    ComPtr<ID3D11PixelShader> depth_ps, depth_ms_ps, decode_ps, encode_ps;
+    ComPtr<ID3D11DepthStencilState> depth_always;
+    ComPtr<ID3D11RasterizerState> scissor;
+    // Sized to the scene target.
+    unsigned width{}, height{}, samples{};
+    DXGI_FORMAT depth_format{DXGI_FORMAT_UNKNOWN};
+    ComPtr<ID3D11Texture2D> color_copy, depth_copy, depth, hdr;
+    ComPtr<ID3D11ShaderResourceView> color_srv, depth_copy_srv, depth_srv, hdr_srv;
+    ComPtr<ID3D11DepthStencilView> depth_dsv, depth_read_dsv;
+    ComPtr<ID3D11RenderTargetView> hdr_rtv;
+
+    explicit Hdr(ID3D11Device* device)
+    {
+        const auto v = compile_hdr("vs", "vs_5_0");
+        require(device->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, &vs), "smoke hdr vs");
+        const auto pixel = [&](const char* entry, ComPtr<ID3D11PixelShader>& out) {
+            const auto code = compile_hdr(entry, "ps_5_0");
+            require(device->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &out), entry);
+        };
+        pixel("ps_depth", depth_ps);
+        pixel("ps_depth_ms", depth_ms_ps);
+        pixel("ps_decode", decode_ps);
+        pixel("ps_encode", encode_ps);
+        D3D11_DEPTH_STENCIL_DESC ds{};
+        ds.DepthEnable = TRUE;
+        ds.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+        ds.DepthFunc = D3D11_COMPARISON_ALWAYS;
+        require(device->CreateDepthStencilState(&ds, &depth_always), "smoke hdr depth");
+        D3D11_RASTERIZER_DESC rs{};
+        rs.FillMode = D3D11_FILL_SOLID;
+        rs.CullMode = D3D11_CULL_NONE;
+        rs.ScissorEnable = TRUE;
+        rs.DepthClipEnable = TRUE;
+        require(device->CreateRasterizerState(&rs, &scissor), "smoke hdr scissor");
+    }
+
+    // Ef: the copies match the scene target's size, sample count and depth format.
+    void size(ID3D11Device* device, const D3D11_TEXTURE2D_DESC& color, const D3D11_TEXTURE2D_DESC* scene_depth)
+    {
+        const auto format = scene_depth ? scene_depth->Format : DXGI_FORMAT_UNKNOWN;
+        if (hdr && width == color.Width && height == color.Height && samples == color.SampleDesc.Count &&
+            depth_format == format)
+            return;
+        color_copy.Reset(); depth_copy.Reset(); depth.Reset(); hdr.Reset();
+        color_srv.Reset(); depth_copy_srv.Reset(); depth_srv.Reset(); hdr_srv.Reset();
+        depth_dsv.Reset(); depth_read_dsv.Reset(); hdr_rtv.Reset();
+        width = color.Width;
+        height = color.Height;
+        samples = color.SampleDesc.Count;
+        depth_format = format;
+        D3D11_TEXTURE2D_DESC d{};
+        d.Width = width;
+        d.Height = height;
+        d.MipLevels = d.ArraySize = 1;
+        d.SampleDesc.Count = 1;
+        d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        require(device->CreateTexture2D(&d, nullptr, &color_copy), "smoke scene color copy");
+        require(device->CreateShaderResourceView(color_copy.Get(), nullptr, &color_srv), "smoke scene color view");
+        d.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+        require(device->CreateTexture2D(&d, nullptr, &hdr), "smoke hdr target");
+        require(device->CreateShaderResourceView(hdr.Get(), nullptr, &hdr_srv), "smoke hdr view");
+        require(device->CreateRenderTargetView(hdr.Get(), nullptr, &hdr_rtv), "smoke hdr rtv");
+        d.Format = DXGI_FORMAT_R32_TYPELESS;
+        d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_DEPTH_STENCIL;
+        require(device->CreateTexture2D(&d, nullptr, &depth), "smoke scene depth");
+        D3D11_SHADER_RESOURCE_VIEW_DESC sv{};
+        sv.Format = DXGI_FORMAT_R32_FLOAT;
+        sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+        sv.Texture2D.MipLevels = 1;
+        require(device->CreateShaderResourceView(depth.Get(), &sv, &depth_srv), "smoke scene depth view");
+        D3D11_DEPTH_STENCIL_VIEW_DESC dv{};
+        dv.Format = DXGI_FORMAT_D32_FLOAT;
+        dv.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+        require(device->CreateDepthStencilView(depth.Get(), &dv, &depth_dsv), "smoke scene depth dsv");
+        dv.Flags = D3D11_DSV_READ_ONLY_DEPTH;
+        require(device->CreateDepthStencilView(depth.Get(), &dv, &depth_read_dsv), "smoke scene depth read dsv");
+        if (scene_depth) {
+            // Only 32-bit float scene depth is read (the map and arena depth buffers).
+            if (format != DXGI_FORMAT_D32_FLOAT && format != DXGI_FORMAT_R32_TYPELESS)
+                throw std::runtime_error("smoke hdr: unsupported scene depth format");
+            auto c = *scene_depth;
+            c.Format = DXGI_FORMAT_R32_TYPELESS;
+            c.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            c.MiscFlags = 0;
+            c.CPUAccessFlags = 0;
+            c.Usage = D3D11_USAGE_DEFAULT;
+            require(device->CreateTexture2D(&c, nullptr, &depth_copy), "smoke depth copy");
+            D3D11_SHADER_RESOURCE_VIEW_DESC cv{};
+            cv.Format = DXGI_FORMAT_R32_FLOAT;
+            cv.ViewDimension = c.SampleDesc.Count > 1 ? D3D11_SRV_DIMENSION_TEXTURE2DMS : D3D11_SRV_DIMENSION_TEXTURE2D;
+            cv.Texture2D.MipLevels = 1;
+            require(device->CreateShaderResourceView(depth_copy.Get(), &cv, &depth_copy_srv), "smoke depth copy view");
+        }
+    }
+
+};
+
 AgentSmoke::AgentSmoke(ID3D11Device* device, const std::filesystem::path& root) : device_(device)
 {
     std::vector<std::filesystem::path> dirs;
@@ -1501,6 +1643,7 @@ void AgentSmoke::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
             cloud->end = spec->delay + spec->life;
             cloud->gone = smoke_end(*spec) + gone_pad;
             cloud->center = {node.position[0], node.position[1] + spec->lift, node.position[2]};
+            cloud->radius = spec->radius;
             cloud->seed = fnv(node.id);
             cloud->rand = Rng(cloud->seed);
             const auto i = to_ue(node.position[0], node.position[1], node.position[2]);
@@ -1676,9 +1819,45 @@ void AgentSmoke::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
     std::stable_sort(opaque.begin(), opaque.end(), by_order);
     std::stable_sort(translucent.begin(), translucent.end(), by_order);
 
+    // If: the screen box of every live cloud (radius * 1.8 + 1.5 m cube), 2 px wider; a corner at or
+    // behind the near plane takes the whole screen. No box, nothing drawn.
+    D3D11_RECT region{0, 0, LONG(width), LONG(height)};
+    {
+        const auto f = av::map_forward(camera.yaw, camera.pitch);
+        const glm::dvec3 forward{f[0], f[1], f[2]};
+        glm::dmat4 view = glm::lookAtRH(eye, eye + forward, glm::dvec3{0, 1, 0});
+        if (camera.roll != 0.f) view = glm::rotate(glm::dmat4{1}, double(camera.roll), glm::dvec3{0, 0, 1}) * view;
+        const double tan_y = std::tan(double(camera.fov_16_9) * (pi / 360)) * 9 / 16;
+        const glm::dmat4 clip = glm::perspectiveRH_ZO(std::atan(tan_y) * 2, double(width) / double(height),
+                                                      double(camera_near), double(camera_far)) * view;
+        double x0 = 1e30, y0 = 1e30, x1 = -1e30, y1 = -1e30;
+        bool whole = false;
+        for (const auto* cloud : live) {
+            const double o = cloud->radius * 1.8 + 1.5;
+            for (int k = 0; k < 8 && !whole; ++k) {
+                const glm::dvec4 at = clip * glm::dvec4{cloud->center[0] + (k & 1 ? o : -o),
+                                                        cloud->center[1] + (k & 2 ? o : -o),
+                                                        cloud->center[2] + (k & 4 ? o : -o), 1};
+                if (at.w <= camera_near) { whole = true; break; }
+                const double sx = at.x / at.w * .5 + .5, sy = at.y / at.w * .5 + .5;
+                x0 = std::min(x0, sx); y0 = std::min(y0, sy); x1 = std::max(x1, sx); y1 = std::max(y1, sy);
+            }
+        }
+        if (!whole) {
+            // GL rows count from the bottom; D3D scissor rows from the top.
+            const LONG left = std::max(0L, LONG(std::floor(x0 * width)) - 2);
+            const LONG right = std::min(LONG(width), LONG(std::ceil(x1 * width)) + 2);
+            const LONG bottom_up0 = std::max(0L, LONG(std::floor(y0 * height)) - 2);
+            const LONG bottom_up1 = std::min(LONG(height), LONG(std::ceil(y1 * height)) + 2);
+            if (right <= left || bottom_up1 <= bottom_up0) return;
+            region = {left, LONG(height) - bottom_up1, right, LONG(height) - bottom_up0};
+        }
+    }
+
     context->OMSetRenderTargets(1, &target, depth);
     const D3D11_VIEWPORT viewport{0, 0, float(width), float(height), 0, 1};
     context->RSSetViewports(1, &viewport);
+    ID3D11ShaderResourceView* scene_depth_srv = nullptr; // smoke-hdr-v1: else far_depth_ (fallback)
     const auto render = [&](Draw& d) {
         const auto& m = *d.mat;
         for (int a = 0; a < 16; ++a) {
@@ -1719,7 +1898,8 @@ void AgentSmoke::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
         context->VSSetConstantBuffers(UINT(m.host_vs), 1, host_.GetAddressOf());
         context->PSSetConstantBuffers(UINT(m.host_ps), 1, host_.GetAddressOf());
         for (std::size_t t = 0; t < m.textures.size(); ++t) {
-            ID3D11ShaderResourceView* srv = d.srvs[t].Get();
+            ID3D11ShaderResourceView* srv = scene_depth_srv && m.textures[t].kind == "sceneDepth"
+                ? scene_depth_srv : d.srvs[t].Get();
             ID3D11SamplerState* sampler = d.samplers[t].Get();
             if (m.textures[t].vs) {
                 context->VSSetShaderResources(UINT(m.textures[t].slot), 1, &srv);
@@ -1748,7 +1928,19 @@ void AgentSmoke::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
         }
     };
     for (auto* d : opaque) render(*d);
-    for (auto* d : translucent) render(*d);
+    if (!translucent.empty() && !draw_hdr(context, target, depth, width, height, region,
+                                          [&](ID3D11ShaderResourceView* scene_depth) {
+                                              scene_depth_srv = scene_depth;
+                                              const float linear[8] = {float(height), near_cm, camera_near,
+                                                                       camera_far, 0.f, 0, 0, 0};
+                                              write_dynamic(context, host_.Get(), linear, sizeof(linear));
+                                              for (auto* d : translucent) render(*d);
+                                          })) {
+        // The web's fallback (O): encoded straight into the 8-bit scene with hardware depth.
+        context->OMSetRenderTargets(1, &target, depth);
+        context->RSSetViewports(1, &viewport);
+        for (auto* d : translucent) render(*d);
+    }
 
     ID3D11Buffer* none[16]{};
     context->IASetVertexBuffers(0, 16, none, std::array<UINT, 16>{}.data(), std::array<UINT, 16>{}.data());
@@ -1758,6 +1950,85 @@ void AgentSmoke::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
     context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
     context->OMSetDepthStencilState(nullptr, 0);
     context->RSSetState(nullptr);
+}
+
+bool AgentSmoke::draw_hdr(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                          ID3D11DepthStencilView* depth, unsigned width, unsigned height,
+                          const D3D11_RECT& region,
+                          const std::function<void(ID3D11ShaderResourceView*)>& layers)
+{
+    if (hdr_failed_) return false;
+    ComPtr<ID3D11Texture2D> color_tex, depth_tex;
+    D3D11_TEXTURE2D_DESC color{}, depth_desc{};
+    try {
+        ComPtr<ID3D11Resource> resource;
+        target->GetResource(&resource);
+        if (FAILED(resource.As(&color_tex))) return false;
+        color_tex->GetDesc(&color);
+        if (color.Format != DXGI_FORMAT_R8G8B8A8_UNORM || color.Width != width || color.Height != height)
+            return false;
+        if (depth) {
+            ComPtr<ID3D11Resource> depth_resource;
+            depth->GetResource(&depth_resource);
+            if (FAILED(depth_resource.As(&depth_tex))) return false;
+            depth_tex->GetDesc(&depth_desc);
+            if (depth_desc.Width != width || depth_desc.Height != height ||
+                depth_desc.SampleDesc.Count != color.SampleDesc.Count)
+                return false;
+        }
+        if (!hdr_) hdr_ = std::make_unique<Hdr>(device_.Get());
+        hdr_->size(device_.Get(), color, depth ? &depth_desc : nullptr);
+    } catch (const std::exception& e) {
+        av::log(av::LogLevel::warning, std::string("Smoke HDR pass off (fallback path): ") + e.what());
+        hdr_failed_ = true;
+        hdr_.reset();
+        return false;
+    }
+    auto& h = *hdr_;
+    ID3D11ShaderResourceView* none[8]{};
+    const auto quad = [&](ID3D11PixelShader* ps, ID3D11ShaderResourceView* srv) {
+        context->RSSetState(h.scissor.Get());
+        context->RSSetScissorRects(1, &region);
+        context->IASetInputLayout(nullptr);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(h.vs.Get(), nullptr, 0);
+        context->PSSetShader(ps, nullptr, 0);
+        context->PSSetShaderResources(0, 1, &srv);
+        context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+        context->Draw(3, 0);
+        context->PSSetShaderResources(0, 8, none);
+    };
+    const D3D11_VIEWPORT viewport{0, 0, float(width), float(height), 0, 1};
+    context->RSSetViewports(1, &viewport);
+    // u: copy the scene color and depth (whole, like the blit's source framebuffer).
+    context->OMSetRenderTargets(0, nullptr, nullptr);
+    if (color.SampleDesc.Count > 1)
+        context->ResolveSubresource(h.color_copy.Get(), 0, color_tex.Get(), 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+    else
+        context->CopyResource(h.color_copy.Get(), color_tex.Get());
+    if (depth) {
+        context->CopyResource(h.depth_copy.Get(), depth_tex.Get());
+        context->OMSetRenderTargets(0, nullptr, h.depth_dsv.Get());
+        context->OMSetDepthStencilState(h.depth_always.Get(), 0);
+        quad(depth_desc.SampleDesc.Count > 1 ? h.depth_ms_ps.Get() : h.depth_ps.Get(), h.depth_copy_srv.Get());
+    } else {
+        context->ClearDepthStencilView(h.depth_dsv.Get(), D3D11_CLEAR_DEPTH, 1.f, 0);
+    }
+    // Cf: the scene copy, linear, into the half-float target.
+    context->OMSetRenderTargets(1, h.hdr_rtv.GetAddressOf(), nullptr);
+    context->OMSetDepthStencilState(nullptr, 0);
+    quad(h.decode_ps.Get(), h.color_srv.Get());
+    // The translucent layers, u_encode 0, behind the scene depth (gl_FragCoord.z > depth discards).
+    context->OMSetRenderTargets(1, h.hdr_rtv.GetAddressOf(), h.depth_read_dsv.Get());
+    layers(h.depth_srv.Get());
+    context->VSSetShaderResources(0, 8, none);
+    context->PSSetShaderResources(0, 8, none);
+    // Qf: clamped, encoded to sRGB, back into the scene.
+    context->OMSetRenderTargets(1, &target, nullptr);
+    context->OMSetDepthStencilState(nullptr, 0);
+    quad(h.encode_ps.Get(), h.hdr_srv.Get());
+    context->OMSetRenderTargets(1, &target, depth);
+    return true;
 }
 
 } // namespace aimval
