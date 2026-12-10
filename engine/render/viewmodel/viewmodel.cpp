@@ -212,6 +212,11 @@ struct Material {
     glm::vec4 midas_noise_p{0};
     std::vector<MidasKey> midas_scroll_curve;
     std::vector<MidasKey> midas_opacity_curve;
+    glm::vec4 recon_camo{0};
+    glm::vec4 recon_offset{0};
+    std::string sigil_env_name;
+    float sigil_env_rot{0.f};
+    ID3D11ShaderResourceView* sigil_env{nullptr};
 };
 
 struct Group {
@@ -268,6 +273,8 @@ struct Constants {
     glm::vec4 midas_params{0};
     glm::vec4 midas_noise_p{0};
     glm::vec4 midas_scroll{0};
+    glm::vec4 recon_camo{0};
+    glm::vec4 recon_offset{0};
 };
 
 void require(HRESULT status, const char* action)
@@ -863,6 +870,27 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
             const auto gain = sigil->at("emission").get<float>();
             mat.emissive = {gain, gain, gain, mat.emissive.w};
             mat.surface.y = optional_float(settings, "envMapIntensity", .45f);
+            if (sigil->contains("environment") && (*sigil)["environment"].is_string()) {
+                mat.sigil_env_name = (*sigil)["environment"].get<std::string>();
+            }
+            mat.sigil_env_rot = sigil->value("rotation", 0.f) * 2.f * std::numbers::pi_v<float>;
+        }
+        if (optional_bool(settings, "goldFinish", false)) {
+            mat.recon_camo = {3.f, 0.f, 0.f, 0.f};
+        }
+        if (const auto rc_it = settings.find("reconProjectedCamo");
+            rc_it != settings.end() && rc_it->is_object()) {
+            const auto& rc = *rc_it;
+            const auto mode = rc.value("mode", std::string{});
+            if (mode == "darkUpper") {
+                mat.recon_camo = {1.f, rc.value("lowerCm", 0.f), rc.value("upperCm", 0.f), 0.f};
+            } else {
+                mat.recon_camo = {2.f, 0.f, 0.f, 0.f};
+            }
+            if (rc.contains("offset") && rc["offset"].is_array() && rc["offset"].size() >= 3) {
+                mat.recon_offset = {rc["offset"][0].get<float>(), rc["offset"][1].get<float>(),
+                                    rc["offset"][2].get<float>(), 0.f};
+            }
         }
         const auto color = optional_string(maps, "map",
             optional_string(settings, "colorMap",
@@ -1811,6 +1839,7 @@ struct Viewmodel::Impl {
     bool hide_magazine{};
     bool hide_spare{};
     ViewTextures textures;
+    std::unordered_map<std::string, ComPtr<ID3D11ShaderResourceView>> sigil_envs;
     std::unique_ptr<vfx::System> effects;
     // muzzle-port-v1: openVaim stock muzzle particles (aimval 43c1487 + 58e0800).
     std::unique_ptr<MuzzleFlash> muzzle;
@@ -2613,6 +2642,97 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             meshes.push_back(mesh(gpu, manifest, payload, part, gun, false, parts));
             meshes.back().part = part;
         }
+    }
+    for (auto& m : gun_materials) {
+        if (m.sigil_env_name.empty()) continue;
+        const std::string hdr_name = "aim-viewmodel/vct-2026-sigil-" + m.sigil_env_name + ".hdr";
+        auto it = sigil_envs.find(hdr_name);
+        if (it == sigil_envs.end()) {
+            ComPtr<ID3D11ShaderResourceView> srv;
+            if (const auto hdr_path = layers.resolve(hdr_name)) {
+                const auto bytes = assets::read_asset_bytes(*hdr_path);
+                const std::string_view hdr_text(
+                    reinterpret_cast<const char*>(bytes.data()),
+                    std::min<std::size_t>(bytes.size(), 1024));
+                const auto y_pos = hdr_text.find("\n-Y ");
+                if (y_pos != std::string_view::npos &&
+                    hdr_text.find("FORMAT=32-bit_rle_rgbe") != std::string_view::npos) {
+                    const char* p = hdr_text.data() + y_pos + 4;
+                    char* end_h = nullptr;
+                    const unsigned h = static_cast<unsigned>(std::strtoul(p, &end_h, 10));
+                    if (end_h && std::string_view(end_h, 4) == " +X ") {
+                        char* end_w = nullptr;
+                        const unsigned w = static_cast<unsigned>(std::strtoul(end_h + 4, &end_w, 10));
+                        if (end_w && *end_w == '\n' && w > 0 && h > 0) {
+                            std::size_t cur = static_cast<std::size_t>((end_w + 1) - hdr_text.data());
+                            std::vector<float> pixels(std::size_t{w} * h * 4, 1.f);
+                            std::vector<std::uint8_t> scan(std::size_t{w} * 4);
+                            bool ok = true;
+                            for (unsigned row = 0; row < h && ok; ++row) {
+                                if (cur + 4 > bytes.size() ||
+                                    static_cast<std::uint8_t>(bytes[cur]) != 2 ||
+                                    static_cast<std::uint8_t>(bytes[cur + 1]) != 2 ||
+                                    ((static_cast<unsigned>(static_cast<std::uint8_t>(bytes[cur + 2])) << 8) |
+                                     static_cast<unsigned>(static_cast<std::uint8_t>(bytes[cur + 3]))) != w) {
+                                    ok = false;
+                                    break;
+                                }
+                                cur += 4;
+                                for (unsigned ch = 0; ch < 4 && ok; ++ch) {
+                                    unsigned written = 0;
+                                    while (written < w) {
+                                        if (cur >= bytes.size()) { ok = false; break; }
+                                        const unsigned pkt = static_cast<std::uint8_t>(bytes[cur++]);
+                                        const bool rep = pkt > 128;
+                                        const unsigned cnt = rep ? pkt - 128 : pkt;
+                                        if (!cnt || written + cnt > w ||
+                                            cur + (rep ? 1 : cnt) > bytes.size()) {
+                                            ok = false;
+                                            break;
+                                        }
+                                        if (rep) {
+                                            std::fill_n(scan.data() + ch * w + written, cnt,
+                                                        static_cast<std::uint8_t>(bytes[cur++]));
+                                        } else {
+                                            std::memcpy(scan.data() + ch * w + written,
+                                                        bytes.data() + cur, cnt);
+                                            cur += cnt;
+                                        }
+                                        written += cnt;
+                                    }
+                                }
+                                if (!ok) break;
+                                for (unsigned col = 0; col < w; ++col) {
+                                    const std::size_t out_i = (std::size_t{h - 1 - row} * w + col) * 4;
+                                    const int exp = static_cast<int>(scan[w * 3 + col]);
+                                    const float scale = exp ? std::ldexp(1.f, exp - 136) : 0.f;
+                                    for (unsigned ch = 0; ch < 3; ++ch) {
+                                        pixels[out_i + ch] = static_cast<float>(scan[ch * w + col]) * scale;
+                                    }
+                                    pixels[out_i + 3] = 1.f;
+                                }
+                            }
+                            if (ok) {
+                                D3D11_TEXTURE2D_DESC td{};
+                                td.Width = w;
+                                td.Height = h;
+                                td.MipLevels = td.ArraySize = td.SampleDesc.Count = 1;
+                                td.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+                                td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+                                td.Usage = D3D11_USAGE_IMMUTABLE;
+                                D3D11_SUBRESOURCE_DATA init{pixels.data(), w * 16, 0};
+                                ComPtr<ID3D11Texture2D> tex;
+                                if (SUCCEEDED(gpu->CreateTexture2D(&td, &init, &tex))) {
+                                    gpu->CreateShaderResourceView(tex.Get(), nullptr, &srv);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            it = sigil_envs.emplace(hdr_name, std::move(srv)).first;
+        }
+        m.sigil_env = it->second.Get();
     }
     if (id_sv == "champions-2021-karambit-mvp" &&
         gun_spec.contains("aura") && gun_spec.at("aura").is_object() &&
@@ -3751,11 +3871,16 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         cb.midas_noise_p = m.midas_noise_p;
         if (m.midas_mode.x > 2.5f) {
             const float equip_age = input.equip_seconds >= 0.f ? input.equip_seconds : 1e9f;
-            cb.midas_scroll = {sample_midas(m.midas_scroll_curve, equip_age), input.seconds, 0.f, 0.f};
+            cb.midas_scroll = {sample_midas(m.midas_scroll_curve, equip_age), input.seconds,
+                               m.sigil_env ? 1.f : 0.f, m.sigil_env_rot};
             cb.midas_mode.w = input.hidden ? 0.f : sample_midas(m.midas_opacity_curve, equip_age);
         } else {
-            cb.midas_scroll = {0.f, input.seconds, 0.f, 0.f};
+            cb.midas_scroll = {0.f, input.seconds, m.sigil_env ? 1.f : 0.f, m.sigil_env_rot};
         }
+        cb.recon_camo = m.recon_camo;
+        cb.recon_offset = m.recon_offset;
+        ID3D11ShaderResourceView* senv = m.sigil_env;
+        context->PSSetShaderResources(8, 1, &senv);
     };
     const auto apply_arm_tint_and_mask = [&](const Mesh& active_mesh, const Group& group) {
         cb.arm_tint = {0, 0, 0, 0};

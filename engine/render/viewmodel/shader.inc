@@ -38,7 +38,9 @@ cbuffer Model : register(b0) {
     float4 midasMode;      // x = 0 off, 1 bodyTrim, 2 decalTrim, 3 red, 4 shimmer; y = mainPower, z = noiseStrength, w = fade
     float4 midasParams;    // xy = speed, zw = tile
     float4 midasNoiseP;    // xy = noiseSpeed, zw = noiseTile
-    float4 midasScroll;    // x = scroll, y = time, z = 0, w = 0
+    float4 midasScroll;    // x = scroll, y = time, z = sigilEnvEnabled, w = sigilEnvRot
+    float4 reconCamo;      // x = mode (0 off, 1 darkUpper, 2 housing, 3 goldFinish), y = lowerCm, z = upperCm, w = 0
+    float4 reconOffset;    // xyz = offset, w = 0
 };
 Texture2D colorMap : register(t0);
 Texture2D normalMap : register(t1);
@@ -48,6 +50,7 @@ Texture2D iridescenceMask : register(t4);
 Texture2D iridescenceGradient : register(t5);
 Texture2D shadowMap : register(t6);
 Texture2D armMask : register(t7);
+Texture2D sigilEnv : register(t8);
 SamplerState materialSampler : register(s0);
 SamplerState clampedSampler : register(s1);
 SamplerComparisonState shadowSampler : register(s2);
@@ -362,6 +365,28 @@ float4 ps_main(Pixel i) : SV_Target {
         return float4(srgb(rgb), saturate(alpha));
     }
     float4 color = colorMap.Sample(materialSampler, i.uv) * tint;
+    if (reconCamo.x > 0.5 && reconCamo.x < 1.5) {
+        float rcUpperMask = smoothstep(reconCamo.y, reconCamo.z, i.localPos.z);
+        float3 rcNative = glowMap.Sample(materialSampler, i.uv).rgb;
+        float rcNativeLight = dot(rcNative, float3(0.2126, 0.7152, 0.0722));
+        float3 rcCharcoal = saturate(rcNativeLight * 0.22 + 0.008) * float3(0.97, 0.985, 1.0);
+        color.rgb = lerp(color.rgb, rcCharcoal, rcUpperMask);
+    } else if (reconCamo.x > 1.5 && reconCamo.x < 2.5) {
+        float3 rcP = i.localPos * 0.061 + reconOffset.xyz;
+        rcP += 0.11 * sin(rcP.zxy * 2.7 + float3(0.7, 2.1, 4.3));
+        float3 rcWeights = pow(abs(normalize(i.localNrm)), float3(6.0, 6.0, 6.0));
+        rcWeights /= max(0.001, rcWeights.x + rcWeights.y + rcWeights.z);
+        float3 rcPattern = glowMap.Sample(materialSampler, frac(rcP.yz)).rgb * rcWeights.x
+                         + glowMap.Sample(materialSampler, frac(rcP.xz)).rgb * rcWeights.y
+                         + glowMap.Sample(materialSampler, frac(rcP.xy)).rgb * rcWeights.z;
+        float rcLight = dot(color.rgb, float3(0.2126, 0.7152, 0.0722));
+        float rcMask = smoothstep(0.012, 0.065, rcLight);
+        float3 rcPaint = rcPattern * clamp(pow(max(rcLight, 0.001), 0.32) * 1.5, 0.38, 1.15);
+        color.rgb = lerp(color.rgb, rcPaint, rcMask);
+    } else if (reconCamo.x > 2.5) {
+        float tourGoldMask = smoothstep(0.01, 0.12, color.r - color.b) * smoothstep(0.0, 0.06, color.g - color.b);
+        color.rgb = lerp(color.rgb, pow(max(color.rgb, 0.0), 0.82) * float3(1.12, 1.07, 0.9), tourGoldMask);
+    }
     if (glowMask.x > 2.5) {
         color.a *= iridescenceMask.Sample(materialSampler, i.uv).g;
     }
@@ -377,6 +402,9 @@ float4 ps_main(Pixel i) : SV_Target {
     float3 n = sample_normal(i);
     float3 orm = ormMap.Sample(materialSampler, i.uv).rgb;
     float3 glow = glowMap.Sample(materialSampler, i.uv).rgb;
+    if (reconCamo.x > 0.5 && reconCamo.x < 2.5) {
+        glow = float3(0, 0, 0);
+    }
     if (surface.w > .5) {
         orm = float3(glow.r, orm.g, orm.r);
         glow = color.rgb * glow.g;
@@ -463,6 +491,13 @@ float4 ps_main(Pixel i) : SV_Target {
         float3 specSky = skyLight.rgb * max(1.0, .65 / skyLum);
         float3 envLight = specSky * (reflY >= 0 ? sky : ground) +
                           sunColor.rgb * (.10 * sunRefl);
+        if (midasScroll.z > 0.5) {
+            float cs = cos(midasScroll.w), sn = sin(midasScroll.w);
+            float3 er = float3(reflection.x * cs + reflection.z * sn, reflection.y, -reflection.x * sn + reflection.z * cs);
+            float eu = atan2(er.z, er.x) / (2.0 * pi) + 0.5;
+            float ev = acos(clamp(er.y, -1.0, 1.0)) / pi;
+            envLight = sigilEnv.Sample(materialSampler, float2(eu, ev)).rgb * surface.y;
+        }
         float bounce = clamp(dot(hemiSky / pi + sunColor.rgb * (shadow * .15), luminance),
                              .22, 1);
         float3 specEnv = envLight * bounce * orm.r * env_brdf_approx(f0, roughness, ndv) * (1 - step(.5, skyLight.w));
@@ -522,6 +557,14 @@ float4 ps_main(Pixel i) : SV_Target {
         + .32 * saturate(dot(n, normalize(float3(-.8, .2, -.6)))) * float3(.323, .468, .687);
     float3 diffuse = color.rgb * illumination * (1 - metalness) / 3.14159265;
     float3 environment = f0 * orm.r * surface.y * metalness;
+    if (midasScroll.z > 0.5) {
+        float3 refl = reflect(-v, n);
+        float cs = cos(midasScroll.w), sn = sin(midasScroll.w);
+        float3 er = float3(refl.x * cs + refl.z * sn, refl.y, -refl.x * sn + refl.z * cs);
+        float eu = atan2(er.z, er.x) / (6.2831853) + 0.5;
+        float ev = acos(clamp(er.y, -1.0, 1.0)) / 3.14159265;
+        environment = f0 * orm.r * sigilEnv.Sample(materialSampler, float2(eu, ev)).rgb * surface.y;
+    }
     float3 lit = diffuse + spec * nl + environment;
     if (surface.z < .5) {
         if (iridescence.w > 1.5) {
@@ -551,8 +594,33 @@ float4 ps_main(Pixel i) : SV_Target {
 
 float4 ps_emissive(Pixel i) : SV_Target {
     float4 color = colorMap.Sample(materialSampler, i.uv) * tint;
+    if (reconCamo.x > 0.5 && reconCamo.x < 1.5) {
+        float rcUpperMask = smoothstep(reconCamo.y, reconCamo.z, i.localPos.z);
+        float3 rcNative = glowMap.Sample(materialSampler, i.uv).rgb;
+        float rcNativeLight = dot(rcNative, float3(0.2126, 0.7152, 0.0722));
+        float3 rcCharcoal = saturate(rcNativeLight * 0.22 + 0.008) * float3(0.97, 0.985, 1.0);
+        color.rgb = lerp(color.rgb, rcCharcoal, rcUpperMask);
+    } else if (reconCamo.x > 1.5 && reconCamo.x < 2.5) {
+        float3 rcP = i.localPos * 0.061 + reconOffset.xyz;
+        rcP += 0.11 * sin(rcP.zxy * 2.7 + float3(0.7, 2.1, 4.3));
+        float3 rcWeights = pow(abs(normalize(i.localNrm)), float3(6.0, 6.0, 6.0));
+        rcWeights /= max(0.001, rcWeights.x + rcWeights.y + rcWeights.z);
+        float3 rcPattern = glowMap.Sample(materialSampler, frac(rcP.yz)).rgb * rcWeights.x
+                         + glowMap.Sample(materialSampler, frac(rcP.xz)).rgb * rcWeights.y
+                         + glowMap.Sample(materialSampler, frac(rcP.xy)).rgb * rcWeights.z;
+        float rcLight = dot(color.rgb, float3(0.2126, 0.7152, 0.0722));
+        float rcMask = smoothstep(0.012, 0.065, rcLight);
+        float3 rcPaint = rcPattern * clamp(pow(max(rcLight, 0.001), 0.32) * 1.5, 0.38, 1.15);
+        color.rgb = lerp(color.rgb, rcPaint, rcMask);
+    } else if (reconCamo.x > 2.5) {
+        float tourGoldMask = smoothstep(0.01, 0.12, color.r - color.b) * smoothstep(0.0, 0.06, color.g - color.b);
+        color.rgb = lerp(color.rgb, pow(max(color.rgb, 0.0), 0.82) * float3(1.12, 1.07, 0.9), tourGoldMask);
+    }
     clip(color.a - emissive.w);
     float3 glow = glowMap.Sample(materialSampler, i.uv).rgb;
+    if (reconCamo.x > 0.5 && reconCamo.x < 2.5) {
+        glow = float3(0, 0, 0);
+    }
     if (surface.w > .5) {
         glow = color.rgb * glow.g;
     }
