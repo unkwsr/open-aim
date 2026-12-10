@@ -487,6 +487,19 @@ Inputs Sources::viewmodel(const std::string& id) const
             }
         }
     }
+    if (av::melee::is_naru_kami(id)) {
+        const auto vm_json = read_json(require(dir + id + ".json").path);
+        if (vm_json.contains("naruKami") && vm_json["naruKami"].is_object()) {
+            const auto fx_stem = vm_json["naruKami"].value("fx", std::string{});
+            if (!fx_stem.empty()) {
+                for (const auto* extension : {".json", ".bin"}) {
+                    if (auto source = resolve(dir + fx_stem + extension)) {
+                        append(inputs, std::move(*source));
+                    }
+                }
+            }
+        }
+    }
 
     std::set<std::string> refs;
     for (const auto& file : inputs.files) {
