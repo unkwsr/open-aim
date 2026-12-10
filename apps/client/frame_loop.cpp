@@ -1285,8 +1285,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::string buy_notice, buy_hovered, buy_original_gun, buy_original_armor;
     bool buy_prev_key = false, buy_prev_esc = false, buy_prev_click = false;
     std::uint64_t round_started{}, results_started{};
-    // Hold the results 1 s after the last kill so the kill shows before the success screen.
-    std::uint64_t cleared_at{};
     // bot-ragdoll-v1: killed agent bots play their death clip (bot_ragdoll.hpp).
     BotRagdolls bot_ragdolls;
     std::uint64_t ragdoll_frame{}, ragdoll_tick{};
@@ -2338,7 +2336,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.weapon = drill->weapon_view(alpha);
 
             frame.script_target = drill->script_seeing_target();
-            frame.drill_seconds = drill->clock();
+            frame.drill_seconds = drill->result().time;
             // bot-render-pose-v1: AIMVAL_BOT_TICK_POSE=1 restores the tick clock (A/B).
             static const bool bot_tick_time = std::getenv("AIMVAL_BOT_TICK_POSE") != nullptr;
             frame.agent_seconds = bot_tick_time ? -1 : drill->render_seconds(alpha);
@@ -2802,17 +2800,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             break;
         }
         if (death_captured && !options.play_test) break;
-        const bool cleared = presentation && presentation->result &&
-            presentation->result->stats.complete && presentation->result->stats.endReason == "cleared";
-        if (!cleared) {
-            cleared_at = 0;
-        } else if (!cleared_at) {
-            cleared_at = av::monotonic_ns();
-        }
-        const bool cleared_held = !cleared || options.smoke || options.script ||
-            av::monotonic_ns() - cleared_at >= 1'000'000'000ull;
         if (presentation && presentation->result && presentation->result->stats.complete &&
-            (!presentation->death_age || presentation->fade >= 1) && cleared_held) {
+            (!presentation->death_age || presentation->fade >= 1)) {
             stop_render_thread();
             (void)input.drain(false);
             show_results(*presentation->result);

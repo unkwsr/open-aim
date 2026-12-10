@@ -411,11 +411,8 @@ public:
     // bot-render-pose-v1: session time and bot pose at render `alpha`, matching the camera.
     [[nodiscard]] double render_seconds(double alpha) const
     {
-        return previous_time_ + std::clamp(alpha, 0.0, 1.0) * (result().time - previous_time_)
-            + after_complete_;
+        return previous_time_ + std::clamp(alpha, 0.0, 1.0) * (result().time - previous_time_);
     }
-    // Round time that keeps running after the round is complete (the results hold).
-    [[nodiscard]] double clock() const { return result().time + after_complete_; }
     [[nodiscard]] av::sim::DrillBodies::Pose bot_draw_pose(const av::sim::DrillBot& bot,
                                                            double alpha) const;
     [[nodiscard]] std::span<const av::sim::DrillFlashThrow> flash_throws() const
@@ -530,7 +527,6 @@ private:
     std::uint32_t killer_id_{};
     std::optional<double> death_age_;
     std::vector<DrillKillEvent> kill_events_;
-    double after_complete_ = 0;
     std::vector<DrillBotDeath> bot_deaths_;
     double multikill_seconds_{3}, last_kill_time_{-1e9};
     unsigned kill_streak_{};
