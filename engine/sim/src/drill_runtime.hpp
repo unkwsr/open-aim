@@ -500,6 +500,7 @@ struct Dispatcher {
     SpawnGate gate;
     SceneRange interval, spawnDelay;
     std::optional<SceneRange> killDelay;
+    std::optional<SceneRange> firstDelay; // aim-dispatch-first: when the first appearance comes
     int maxAlive, total;
     bool face, repeat, wave = false;
     std::string tradeDispatcher;

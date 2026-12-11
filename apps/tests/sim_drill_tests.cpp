@@ -1834,3 +1834,29 @@ TEST_CASE("Use rides Fracture's B rope to the top (player-ropes-v1)")
     MESSAGE("top=" << top << " end=" << round.player().position.y);
     CHECK(round.player().position.y > startY + 3.5);
 }
+
+TEST_CASE("Dispatcher firstDelay holds the first appearance (aim-dispatch-first)")
+{
+    const test::DrillResources resources;
+    const auto firstSpawn = [&](std::optional<double> delay) {
+        auto file = base_drill(5);
+        file.doc.actors.push_back(sphere_actor("copy"));
+        using nlohmann::json;
+        json node{{"id", "d1"}, {"interval", {0, 0}}, {"maxAlive", 1}, {"total", 1},
+                  {"routes", json::array({{{"templateId", "copy"}, {"at", {{"x", 0}, {"y", 1}, {"z", -8}}}}})}};
+        if (delay) node["firstDelay"] = {*delay, *delay};
+        file.doc.extras["dispatchers"] = json::array({node});
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                         world.collision, world.projectiles, {.seed = 5});
+        while (round.tick() < 640) {
+            round.step({});
+            for (const auto& spawn : round.spawns()) {
+                if (spawn.templateId == "copy") return round.result().time;
+            }
+        }
+        return -1.0;
+    };
+    CHECK(firstSpawn(std::nullopt) < 0.1);
+    CHECK(firstSpawn(1.5) == doctest::Approx(1.5).epsilon(0.02));
+}

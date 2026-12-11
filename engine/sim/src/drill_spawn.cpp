@@ -270,6 +270,12 @@ void step_dispatcher(Dispatcher& node, std::vector<Bot>& bots, std::uint32_t& la
     if (!gate_open(node.gate, bots, node.id, node.time, node.spawnDelay, node.nextAt, frame)) {
         return;
     }
+    // port: BiMsX6Xn.js X8 aim-dispatch-first: firstDelay sets when the first appearance comes
+    // (a copycat with spots runs from the round start).
+    if (node.firstDelay && node.emitted == 0 && node.nextAt < 0) {
+        node.nextAt = frame.elapsed + node.time.range(*node.firstDelay);
+        return;
+    }
     if (alive >= node.maxAlive || node.emitted >= node.total || node.routes.empty()) {
         node.nextAt = -1;
         return;
@@ -376,6 +382,9 @@ std::vector<Dispatcher> make_dispatchers(const SceneDoc& doc, Random random)
         state.repeat = node.value("repeat", false);
         state.wave = node.value("wave", false);
         state.tradeDispatcher = node.value("tradeD", std::string{});
+        if (node.contains("firstDelay")) {
+            state.firstDelay = range(node.at("firstDelay"));
+        }
         if (node.contains("killDelay")) {
             state.killDelay = range(node.at("killDelay"));
         }

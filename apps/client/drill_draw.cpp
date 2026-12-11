@@ -1013,7 +1013,8 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      bool target_pulse, std::optional<av::sim::Vec3> ball_color,
                      std::span<const std::optional<BlockSurface>> block_colors,
                      double agent_seconds, std::span<const CrateOccluder> crate_occluders,
-                     const StudioLight* studio_light, double flash_seconds)
+                     const StudioLight* studio_light, double flash_seconds,
+                     std::span<const std::optional<av::sim::Vec3>> shape_colors)
 {
     studio_light_ = depth == nullptr ? studio_light : nullptr;
     if (!std::ranges::equal(crate_occluders, crate_uploaded_, [](const auto& a, const auto& b) {
@@ -1087,8 +1088,9 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         const auto& shape = shapes[shape_index];
         const Vec3 default_color = shape.zone == HitZone::head ? Vec3{1, .57, .24}
                                                                : Vec3{.87, .24, .17};
-        const Vec3 color = (ball_color && shape.kind == HitShapeKind::sphere) ? *ball_color
-                                                                               : default_color;
+        const Vec3 color = shape_index < shape_colors.size() && shape_colors[shape_index]
+            ? *shape_colors[shape_index] // studio-target-contrast-v1: the drill's own colour
+            : (ball_color && shape.kind == HitShapeKind::sphere) ? *ball_color : default_color;
         if (shape.kind == HitShapeKind::box) {
             constexpr unsigned corners[]{0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6,
                 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5};

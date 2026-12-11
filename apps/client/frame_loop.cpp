@@ -121,6 +121,9 @@ struct Frame {
     std::shared_ptr<av::Viewmodel> viewmodel;
     av::CrosshairInput hud;
     std::vector<av::sim::HitShape> shapes;
+    // studio-target-contrast-v1: per shape, the drill's own colour for targets marked
+    // studioTargetContrast (web tintable = false); nullopt keeps the player's target colour.
+    std::vector<std::optional<av::sim::Vec3>> shape_colors;
     std::vector<av::agents::Instance> agents;
     std::vector<DrillTracer> tracers;
     std::vector<DrillDecal> decals;
@@ -735,7 +738,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                    : std::span<const std::optional<BlockSurface>>{},
                              frame.agent_seconds,
                              drill ? drill->crate_occluders() : std::span<const CrateOccluder>{},
-                             drill && !map ? drill->studio_light() : nullptr, frame.drill_seconds);
+                             drill && !map ? drill->studio_light() : nullptr, frame.drill_seconds,
+                             frame.shape_colors);
             if (iso_arena_on) {
                 std::vector<IsoArenaCover> covers;
                 for (const auto& block : drill->drill_file().doc.blocks) {
@@ -2661,6 +2665,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         continue;
                     }
                     frame.shapes.insert(frame.shapes.end(), shapes.begin(), shapes.end());
+                    {
+                        std::optional<av::sim::Vec3> own;
+                        for (const auto& actor : drill->drill_file().doc.actors) {
+                            if (actor.id != bot.templateId) continue;
+                            if (actor.extras.value("studioTargetContrast", false)) own = parse_hex_rgb(actor.color);
+                            break;
+                        }
+                        frame.shape_colors.resize(frame.shapes.size() - shapes.size(), std::nullopt);
+                        frame.shape_colors.insert(frame.shape_colors.end(), shapes.size(), own);
+                    }
                 }
             }
             bot_ragdolls.emit(frame.agents);
