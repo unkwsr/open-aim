@@ -471,8 +471,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
             // An owned window without WS_EX_APPWINDOW gets no taskbar button of its own.
             const auto ex = GetWindowLongPtrW(window.handle(), GWL_EXSTYLE);
             SetWindowLongPtrW(window.handle(), GWL_EXSTYLE, ex & ~LONG_PTR(WS_EX_APPWINDOW));
-            SetWindowLongPtrW(window.handle(), GWLP_HWNDPARENT,
-                              reinterpret_cast<LONG_PTR>(host_owner));
+            // owner-after-setup-v1: the owner is set just before "hello". Owned while setup ran
+            // (~20 s, no message pump), every activation of the host window waited on this
+            // window's thread and the host showed "Not Responding" at app start.
         }
     }
     const auto host_show = [&] {
@@ -1675,6 +1676,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
         return refuse("unknown message type");
     };
     // Sent once setup is done, so the host knows messages are read from now on.
+    if (host && host_owner && IsWindow(host_owner)) { // owner-after-setup-v1
+        SetWindowLongPtrW(window.handle(), GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(host_owner));
+    }
     if (host) host->send("hello", {{"protocol", 1}});
     for (std::uint64_t id = 1; !options.frames || id <= options.frames;) {
         if (menus) {
