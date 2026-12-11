@@ -1050,7 +1050,16 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     bool zoom2_down = false;
     const bool zoom2_bound = scope_zoom_key_bound(player);
     bool inspect_down = false;
-    for (const auto& edge : sample.edges) {
+    // wheel-binds-v1: a wheel notch is a key press of WheelUp (255) / WheelDown (256), as in the web
+    // keybinds, so actions bound to the wheel (jump, weapons, abilities) fire. Press and release
+    // in the same sample, like a tap.
+    auto edges = sample.edges;
+    if (sample.wheel != 0) {
+        const unsigned wheel_key = sample.wheel > 0 ? 255u : 256u;
+        edges.push_back({wheel_key, true});
+        edges.push_back({wheel_key, false});
+    }
+    for (const auto& edge : edges) {
         if (edge.key >= held_.size()) {
             continue;
         }
