@@ -167,6 +167,9 @@ struct DrillDecal {
     std::optional<std::uint32_t> prediction;
     std::optional<av::sim::Vec3> tint;
     double duration = lifetime;
+    // melee-hits-v1: -1 = bullet hole; 0/1/2 = knife slash A / slash B / stab mark
+    // (aim-impact/knife/*.png, drawn untinted and turned to the horizontal).
+    int knife = -1;
 
     static constexpr double lifetime = 2.;
     [[nodiscard]] float opacity(double now) const;
@@ -276,6 +279,8 @@ public:
                      std::optional<av::sim::Vec3> direction, bool human, double seconds,
                      std::uint32_t actor = 0);
     void damage_from(av::sim::Vec3 origin, double seconds);
+    // melee-hits-v1: OkAdunfX.js spawnKnife (melee-wall-v1): light swings alternate slash A/B.
+    void add_knife_mark(av::sim::Vec3 point, av::sim::Vec3 normal, bool heavy, double seconds);
     [[nodiscard]] std::optional<float> damage_angle(const av::MapCamera&, double seconds) const;
     [[nodiscard]] std::span<const DrillTracer> tracers() const { return tracers_; }
     [[nodiscard]] std::span<const DrillDecal> decals() const { return decals_; }
@@ -298,6 +303,7 @@ private:
     int spray_shot_{};
     std::vector<DrillTracer> tracers_;
     std::vector<DrillDecal> decals_;
+    bool knife_slash_b_ = false;
     std::vector<DrillHitBurst> bursts_;
     std::vector<DrillHitBurst> ability_bursts_;
     std::vector<DrillHitBurst> combined_bursts_;

@@ -34,6 +34,8 @@ public:
                     bool occluded = false, bool drill = false);
     void round_cue(av::audio::Cue cue) { emit(cue, {}); }
     void melee_inspect(av::melee::NaruForm form);
+    // melee-hits-v1: knife on a surface (hit-feedback.mjs "knife" = Play_Wp_Melee_Knife_Hit).
+    void melee_wall();
     void gun_inspect(std::string_view weapon) { emit(av::audio::Cue::inspect, weapon); }
     void confirm_hit(std::string_view weapon, bool headshot);
     void confirm_kill(std::string_view weapon, std::string_view skin, unsigned stage);
@@ -138,6 +140,7 @@ private:
     float effects_volume_{1};
     float announcer_volume_{1};
     bool trace_enabled_{};
+    int previous_knife_wall_ = -1;
     AbilityTracker local_ability_{};
     std::map<std::uint64_t, AbilityTracker> remote_abilities_;
     std::array<unsigned, 51> ability_variants_{};

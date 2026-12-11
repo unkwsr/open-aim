@@ -1,4 +1,6 @@
 #include "drill_audio.hpp"
+
+#include <random>
 #include "av/audio/ability_cues.hpp"
 #include "av/core/log.hpp"
 
@@ -606,6 +608,18 @@ void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::Movemen
         gun_inspecting_ = false;
         if (!ability_weapon) emit(alternate ? Cue::alternate : Cue::fire, weapon);
         ++shots_;
+    }
+}
+
+// melee-hits-v1: port of hit-feedback.mjs knife (8 variants, no immediate repeat, gain .4).
+void DrillAudio::melee_wall()
+{
+    static std::mt19937 random{std::random_device{}()};
+    int index = std::uniform_int_distribution(0, previous_knife_wall_ >= 0 ? 6 : 7)(random);
+    if (previous_knife_wall_ >= 0 && index >= previous_knife_wall_) ++index;
+    previous_knife_wall_ = index;
+    if (const auto file = bank_.resolve("aim-audio/hit-feedback/knife" + std::to_string(index + 1) + ".wav")) {
+        mixer.play(*file, .4f, 1, std::nullopt, av::audio::VoiceGroup::general);
     }
 }
 

@@ -7,6 +7,7 @@
 #include <array>
 #include <nlohmann/json.hpp>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -70,6 +71,20 @@ struct DrillHit {
     std::uint32_t id;
     HitZone zone;
     double damage;
+};
+
+// melee-hits-v1: port of CnrSARj_.js __aimMeleeTick (melee-attacks-v1 / melee-wall-v1). A knife
+// swing lands 0.18 s after it starts: on the nearest humanoid bot in reach (actor set, point =
+// blood spot), else on a wall within reach (wall set, point = mark spot), else nothing.
+struct DrillMeleeHit {
+    bool heavy = false;
+    std::optional<std::uint32_t> actor;
+    bool wall = false;
+    Vec3 point{};
+    Vec3 normal{};
+    Vec3 direction{};
+    bool backstab = false;
+    double damage = 0;
 };
 
 // Anti-flash drills (M5.6). A cross bot throws a Phoenix curveball at a flash stop, and
@@ -402,6 +417,7 @@ public:
     bool buy_armor(std::string_view kind);
     [[nodiscard]] std::string_view armor_kind() const; // Empty when the round has no armor.
     [[nodiscard]] std::span<const DrillHit> hits() const;
+    [[nodiscard]] std::span<const DrillMeleeHit> melee_hits() const; // this tick only
     [[nodiscard]] std::span<const PelletResult> pellets() const;
     [[nodiscard]] std::span<const DrillFlash> flashes() const;
     [[nodiscard]] std::span<const DrillFlashThrow> flash_throws() const;

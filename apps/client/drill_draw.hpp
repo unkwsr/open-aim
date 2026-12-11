@@ -176,6 +176,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D11RasterizerState> raster_;
     Microsoft::WRL::ComPtr<ID3D11RasterizerState> decal_raster_;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> decal_texture_;
+    // melee-hits-v1: aim-impact/knife/slash-a, slash-b, stab.
+    std::array<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>, 3> knife_textures_;
     Microsoft::WRL::ComPtr<ID3D11BlendState> effect_blend_;
     // tracer1p-v1: Original tracer beams, tone mapped on the CPU and blended premultiplied
     // (the web's tone pass: One, OneMinusSrcAlpha), drawn after the other effects.

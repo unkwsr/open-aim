@@ -844,6 +844,12 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
     if (const auto file = layers.resolve("aim-impact/bullet-hole.png")) {
         decal_texture_ = load_sprite(device, *file);
     }
+    for (std::size_t i = 0; i < knife_textures_.size(); ++i) {
+        constexpr const char* names[] = {"slash-a", "slash-b", "stab"};
+        if (const auto file = layers.resolve(std::string("aim-impact/knife/") + names[i] + ".png")) {
+            knife_textures_[i] = load_sprite(device, *file);
+        }
+    }
     std::random_device rd;
     for (const auto& [set, dir] : {
              std::pair{&blood_headshot_, "aim-impact/val-headshot-blood"},
@@ -1879,7 +1885,7 @@ void DrillDraw::draw_impact_sprites(ID3D11DeviceContext* context, ID3D11RenderTa
                       decal_texture_ ? 0.f : 1.f};
     for (const auto& decal : decals) {
         const auto alpha = decal.opacity(seconds);
-        if (alpha <= 0 || seconds < decal.seconds) continue;
+        if (alpha <= 0 || seconds < decal.seconds || decal.knife >= 0) continue;
         const auto& point = decal.impact.point;
         const auto n = glm::normalize(decal.impact.normal);
         const auto rotation = n.z < -1. + 1e-10 ? glm::dquat{0, 0, -1, 0}
@@ -1893,6 +1899,26 @@ void DrillDraw::draw_impact_sprites(ID3D11DeviceContext* context, ID3D11RenderTa
     }
     context->RSSetState(decal_raster_.Get());
     draw_sprites(constants, decal_texture_.Get());
+    // melee-hits-v1: OkAdunfX.js spawnKnife: untinted, texture x along the wall's horizontal
+    // (up x normal) turned by up to +-0.175 rad.
+    constants.tint = {1, 1, 1, 0};
+    for (int kind = 0; kind < int(knife_textures_.size()); ++kind) {
+        if (!knife_textures_[std::size_t(kind)]) continue;
+        for (const auto& decal : decals) {
+            const auto alpha = decal.opacity(seconds);
+            if (decal.knife != kind || alpha <= 0 || seconds < decal.seconds) continue;
+            const auto n = glm::normalize(decal.impact.normal);
+            auto across = glm::cross(Vec3{0, 1, 0}, n);
+            across = glm::length(across) < 1e-2 ? Vec3{1, 0, 0} : glm::normalize(across);
+            const double hash = std::sin(glm::dot(decal.impact.point, Vec3{12.9898, 78.233, 37.719}))
+                * 43758.5453;
+            const double turn = (hash - std::floor(hash) - .5) * .35;
+            const auto x_dir = across * std::cos(turn) + glm::cross(n, across) * std::sin(turn);
+            const double extent = decal.size * .5;
+            append_quad(decal.impact.point, x_dir * extent, glm::cross(n, x_dir) * extent, alpha);
+        }
+        draw_sprites(constants, knife_textures_[std::size_t(kind)].Get());
+    }
     context->RSSetState(raster_.Get());
     constants.tint = {1, 1, 1, 0};
 

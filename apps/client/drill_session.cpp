@@ -492,6 +492,24 @@ void DrillShotEffects::add_decal(const WallImpact& impact, const Vec3& origin, d
     decals_.push_back({impact, seconds, size, prediction, bullet_hole_tint_, duration});
 }
 
+void DrillShotEffects::add_knife_mark(Vec3 point, Vec3 normal, bool heavy, double seconds)
+{
+    if (bullet_holes_ == "off" || glm::length(normal) < 1e-9) return;
+    const auto n = glm::normalize(normal);
+    int kind = 2;
+    if (!heavy) {
+        knife_slash_b_ = !knife_slash_b_;
+        kind = knife_slash_b_ ? 1 : 0;
+    }
+    const double size = (kind == 2 ? .22 : .32) * static_cast<double>(bullet_hole_scale_);
+    const double duration = std::max(
+        bullet_hole_seconds_ > 0.0 ? bullet_hole_seconds_ : DrillDecal::lifetime, 4.0);
+    DrillDecal decal{{point + n * .003, n, av::sim::ShotSurface::concrete}, seconds, size,
+                     std::nullopt, std::nullopt, duration};
+    decal.knife = kind;
+    decals_.push_back(decal);
+}
+
 void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim, double seconds,
                            bool predicted, std::span<const DrillBot> bots,
                            std::string_view weapon, std::string_view skin, std::uint32_t shot_id,
@@ -1349,6 +1367,17 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                               weapon().id, weapon().id == loadout_.active_weapon()
                                   ? std::string_view{tracer_skins_[loadout_.active()]} : std::string_view{},
                               0, av.bladeBurst, av.bladeThrowIndex);
+        }
+        // melee-hits-v1: OkAdunfX.js melee-feedback-v1: blood at the knife point on a bot,
+        // knife mark + surface sound on a wall (the body hit sound comes from round_.hits()).
+        for (const auto& melee : round_.melee_hits()) {
+            if (melee.actor) {
+                shot_effects_.confirm_hit(melee.point, HitZone::body, std::nullopt, true,
+                                          result().time, *melee.actor);
+            } else if (melee.wall) {
+                if (audio) audio->melee_wall();
+                shot_effects_.add_knife_mark(melee.point, melee.normal, melee.heavy, result().time);
+            }
         }
         const auto participant = [&](std::uint32_t id) -> CombatParticipantReport& {
             auto [entry, inserted] = combat_participants_.try_emplace(id);

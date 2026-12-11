@@ -1263,6 +1263,49 @@ TEST_CASE("High HP humanoid bot and dotBody sphere take exact hit counts")
     }
 }
 
+TEST_CASE("Knife swing hits a bot in reach 0.18 s later (melee-hits-v1)")
+{
+    const test::DrillResources resources;
+    const auto run = [&](double distance) {
+        auto file = base_drill(20);
+        file.doc.rules.weapon = "melee";
+        auto bot = sphere_actor("bot");
+        bot.body.shape = BodyShape::humanoid;
+        bot.health = 1000;
+        RespawnBehavior never;
+        never.delay = {0, 0};
+        never.mode = "never";
+        bot.behaviors.push_back({BehaviorKind::respawn, never});
+        file.doc.actors.push_back(bot);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        file.doc.spawners.push_back(fixed_spawner("only", bot, {0, 0, -distance}));
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 7});
+        for (int i = 0; i < 80; ++i) round.step({}); // past the knife draw
+        REQUIRE(round.bots().size() == 1);
+        DrillInput swing;
+        swing.fire = true;
+        round.step(swing);
+        int ticks = 0;
+        std::optional<DrillMeleeHit> hit;
+        for (; ticks < 40 && !hit; ++ticks) {
+            round.step({});
+            if (!round.melee_hits().empty()) hit = round.melee_hits().front();
+        }
+        return std::tuple{hit, ticks, round.bots()[0].health};
+    };
+    const auto [near, ticks, health] = run(1.0);
+    REQUIRE(near);
+    REQUIRE(near->actor);
+    CHECK(ticks * tick_seconds == doctest::Approx(.18).epsilon(.15));
+    CHECK(near->damage == doctest::Approx(near->backstab ? 100.0 : 50.0));
+    CHECK(health == doctest::Approx(1000.0 - near->damage));
+    const auto [far, farTicks, farHealth] = run(3.0);
+    REQUIRE(far);
+    CHECK_FALSE(far->actor);
+    CHECK(farHealth == doctest::Approx(1000.0));
+}
+
 TEST_CASE("Shield and heal kill refills follow refill-split-v1 rules")
 {
     const test::DrillResources resources;

@@ -162,6 +162,11 @@ struct DrillRound::State {
     std::vector<DrillEnemyShot> enemyShots;
     std::vector<HeldShot> heldShots;
     std::vector<DrillHit> hits;
+    // melee-hits-v1: swings waiting for their hit tick, and this tick's knife hits.
+    struct QueuedMelee { std::int64_t at; bool heavy; };
+    std::vector<QueuedMelee> meleeQueue;
+    std::int64_t meleeQueuedTick = -1;
+    std::vector<DrillMeleeHit> meleeHits;
     // round-record-v1
     record::Recorder recorder;
     std::vector<std::uint32_t> tickKills;
@@ -1283,6 +1288,103 @@ struct DrillRound::State {
         best->eyeHp = miss <= middle ? 0 : best->eyeHp - weapon_damage(*weapon, HitZone::body, bestT);
         if (!(best->eyeHp > 0)) best->brokenAt = now;
         return bestT;
+    }
+
+    // melee-hits-v1: port of app/site/next/js/CnrSARj_.js queueMelee + __aimMeleeTick
+    // (melee-attacks-v1, melee-wall-v1). A light/heavy swing queues a hit 0.18 s later; at that
+    // tick, with the knife still out, the nearest humanoid bot whose body (0.1..1.85 m x scale)
+    // lies within reach of the view line takes 50/75 damage (100/150 from behind), else a wall
+    // within reach gets a knife mark.
+    void melee_step(Vec3 eye)
+    {
+        const bool knife = weapon && weapon->id == "melee" && !abilityWeaponActive;
+        const auto& swing = gun.melee;
+        if (knife && swing.tick >= 0 && swing.tick != meleeQueuedTick && swing.tick == gun.tick
+            && !swing.inspect && !swing.transform) {
+            meleeQueuedTick = swing.tick;
+            meleeQueue.push_back({swing.tick + std::llround(.18 / tick_seconds), swing.heavy});
+            if (meleeQueue.size() > 4) meleeQueue.erase(meleeQueue.begin());
+        }
+        const bool invincible = drill.doc.rules.extras.value("targetsInvincible", false);
+        while (!meleeQueue.empty() && meleeQueue.front().at <= tick) {
+            const auto queued = meleeQueue.front();
+            meleeQueue.erase(meleeQueue.begin());
+            if (!knife) continue;
+            const double reach = queued.heavy ? 1.25 : 1.35, radius = queued.heavy ? .3 : .4;
+            const double front = queued.heavy ? 75 : 50, back = queued.heavy ? 150 : 100;
+            const Vec3 e = eye;
+            const Vec3 d = direction(player.view);
+            Bot* best = nullptr;
+            double bestK = 0, bestX = 0, bestZ = 0, bestY = 0;
+            for (auto& bot : actors) {
+                const auto& v = bot.view;
+                if (!v.alive || !v.visible || v.ccDismiss || !v.body
+                    || v.body->shape != BodyShape::humanoid) {
+                    continue;
+                }
+                const double s = std::isfinite(v.scale) ? v.scale : 1.0;
+                const double bx = v.position.x + v.offset.x, bz = v.position.z + v.offset.z;
+                const double b0 = v.position.y + v.offset.y + .1 * s;
+                const double b1 = v.position.y + v.offset.y + 1.85 * s;
+                const double h2 = d.x * d.x + d.z * d.z;
+                double k = h2 > 1e-9 ? ((bx - e.x) * d.x + (bz - e.z) * d.z) / h2 : 0.0;
+                k = std::clamp(k, 0.0, reach);
+                const Vec3 p = e + d * k;
+                const double cy = std::min(b1, std::max(b0, p.y));
+                const double gap = std::sqrt((p.x - bx) * (p.x - bx) + (p.y - cy) * (p.y - cy)
+                                             + (p.z - bz) * (p.z - bz));
+                if (gap > radius + .2 * s) continue;
+                const Vec3 w{bx - e.x, cy - e.y, bz - e.z};
+                const double j = glm::length(w);
+                if (j > 1e-6) {
+                    const auto blocked = projectiles.first_sight_hit(e, w / j, j - .05);
+                    if (blocked && blocked->distance < j - .25) continue;
+                }
+                if (!best || k < bestK) {
+                    best = &bot;
+                    bestK = k;
+                    bestX = bx;
+                    bestZ = bz;
+                    bestY = cy;
+                }
+            }
+            DrillMeleeHit hit;
+            hit.heavy = queued.heavy;
+            hit.direction = d;
+            if (!best) {
+                if (const auto wall = projectiles.first_sight_hit(e, d, reach);
+                    wall && wall->distance < reach) {
+                    hit.wall = true;
+                    hit.point = e + d * wall->distance;
+                    hit.normal = glm::dot(wall->normal, d) > 0 ? -wall->normal : wall->normal;
+                }
+                meleeHits.push_back(hit);
+                continue;
+            }
+            auto& v = best->view;
+            const double f = std::isfinite(v.yaw) ? v.yaw : 0.0;
+            hit.backstab = std::sin(f) * (player.position.x - bestX)
+                + std::cos(f) * (player.position.z - bestZ) < 0;
+            hit.damage = hit.backstab ? back : front;
+            hit.actor = v.id;
+            {
+                const double s = std::isfinite(v.scale) ? v.scale : 1.0;
+                const double hx = e.x - bestX, hz = e.z - bestZ;
+                double hl = std::sqrt(hx * hx + hz * hz);
+                if (hl == 0) hl = 1;
+                hit.point = {bestX + hx / hl * .2 * s, bestY, bestZ + hz / hl * .2 * s};
+            }
+            meleeHits.push_back(hit);
+            hits.push_back({v.id, HitZone::body, hit.damage});
+            if (invincible) continue;
+            v.health -= hit.damage;
+            if (v.health <= 0) {
+                killed(*best);
+            } else if (best->actor->hitSlow.value_or(false) && tuning.tag[0][1] <= tag_scale(*best, tuning)) {
+                best->tagType = 0;
+                best->tagTime = 0;
+            }
+        }
     }
 
     // port: app/site/next/js/CnrSARj_.js (beautified 2653-2678) @f74986c
@@ -2742,6 +2844,7 @@ struct DrillRound::State {
         spawns.clear();
         enemyShots.clear();
         hits.clear();
+        meleeHits.clear();
         tickKills.clear();
         flashes.clear();
         flashThrows.clear();
@@ -2983,6 +3086,7 @@ struct DrillRound::State {
                 if (misses > 0) --misses;
             }
         }
+        melee_step(eye);
         apply_enemy_shots(eye);
         flush_kill_refills(static_cast<int>(result.kills - killsBefore));
 
@@ -3180,6 +3284,7 @@ bool DrillRound::buy_armor(std::string_view kind) { return state_->buy_armor(kin
 std::string_view DrillRound::armor_kind() const { return state_->armorKind; }
 std::span<const PelletResult> DrillRound::pellets() const { return state_->resolved.pellets; }
 std::span<const DrillHit> DrillRound::hits() const { return state_->hits; }
+std::span<const DrillMeleeHit> DrillRound::melee_hits() const { return state_->meleeHits; }
 std::span<const DrillFlash> DrillRound::flashes() const { return state_->flashes; }
 std::span<const DrillFlashThrow> DrillRound::flash_throws() const { return state_->flashThrows; }
 const DrillBlind& DrillRound::blind() const { return state_->blind; }
