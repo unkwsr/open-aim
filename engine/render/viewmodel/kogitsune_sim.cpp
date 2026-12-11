@@ -1268,8 +1268,6 @@ void KogitsuneSim::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* ta
             const int idx = ((frame.melee_combo % 3) + 3) % 3 + 1;
             consider("attack" + std::to_string(idx), frame.fire_seconds);
         }
-    } else {
-        consider("fire", frame.fire_seconds);
     }
 
     if (best) {
