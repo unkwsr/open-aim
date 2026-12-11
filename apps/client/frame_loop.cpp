@@ -667,10 +667,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                         std::floor((renderer.height() - frame_h) / 2),
                                         frame_w, frame_h, 0, 1};
         if (!options.stretched) {
+            // graphics-preset-v1: the render scale (Graphics preset) also scales a chosen
+            // resolution; the web ignores it there, but then the preset did nothing.
+            const double scale = clamp_render_scale(menus ? menus->settings().render_scale
+                                                          : render_scale_default);
             const double scene_h = fixed_resolution
-                ? draw_settings.resolution_height * screen.height
-                : frame_h * clamp_render_scale(menus ? menus->settings().render_scale
-                                                     : render_scale_default);
+                ? draw_settings.resolution_height * screen.height * scale
+                : frame_h * scale;
             layout.scene_height = std::max(1u, unsigned(std::lround(scene_h)));
             layout.scene_width = std::max(1u, unsigned(std::lround(scene_h * screen.camera_aspect)));
         }
