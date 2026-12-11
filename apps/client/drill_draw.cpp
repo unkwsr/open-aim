@@ -1013,7 +1013,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      bool target_pulse, std::optional<av::sim::Vec3> ball_color,
                      std::span<const std::optional<BlockSurface>> block_colors,
                      double agent_seconds, std::span<const CrateOccluder> crate_occluders,
-                     const StudioLight* studio_light)
+                     const StudioLight* studio_light, double flash_seconds)
 {
     studio_light_ = depth == nullptr ? studio_light : nullptr;
     if (!std::ranges::equal(crate_occluders, crate_uploaded_, [](const auto& a, const auto& b) {
@@ -1493,8 +1493,8 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     beam_begin_ = static_cast<std::size_t>(-1);
     // flash-fx-v1: the phoenix trail ribbon (ih Ct), in the world pass with the scene depth.
     if (flash_fx_) {
-        flash_fx_->draw_trail(context, target, depth, width, height, camera, seconds, flash_throws,
-                              flashRules);
+        flash_fx_->draw_trail(context, target, depth, width, height, camera,
+                              flash_seconds >= 0 ? flash_seconds : seconds, flash_throws, flashRules);
     }
     draw_impact_sprites(context, target, depth, width, height, camera, seconds, decals,
                         active_bursts);

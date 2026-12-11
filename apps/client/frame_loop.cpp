@@ -144,6 +144,7 @@ struct Frame {
     std::shared_ptr<const std::vector<HeadWallLine>> head_wall_lines;
     double player_floor{};
     double drill_seconds{};
+    double fx_seconds{}; // hold-dot-fx-v1: never held by the Studio hold dot
     double agent_seconds{-1}; // bot-render-pose-v1
     unsigned visible_bots{};
     bool script_target{};
@@ -721,7 +722,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             drill_draw->draw(renderer.context(), target, depth, w, h, frame.map_camera,
                              map_environment, drill ? std::span<const av::sim::Triangle>(drill->blocks())
                                                     : std::span<const av::sim::Triangle>{}, frame.shapes,
-                             frame.drill_seconds, frame.agents, frame.tracers, frame.decals,
+                             frame.fx_seconds, frame.agents, frame.tracers, frame.decals,
                              frame.flash_throws,
                              frame.flash_rules ? *frame.flash_rules : empty_flash, frame.blind,
                              frame.bursts, video.anisotropy, video.ssao, map != nullptr,
@@ -734,7 +735,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                    : std::span<const std::optional<BlockSurface>>{},
                              frame.agent_seconds,
                              drill ? drill->crate_occluders() : std::span<const CrateOccluder>{},
-                             drill && !map ? drill->studio_light() : nullptr);
+                             drill && !map ? drill->studio_light() : nullptr, frame.drill_seconds);
             if (iso_arena_on) {
                 std::vector<IsoArenaCover> covers;
                 for (const auto& block : drill->drill_file().doc.blocks) {
@@ -978,7 +979,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         if (kill_banner && frame.kill_banner && !frame.combat_report && frame.fade < 1) {
             kill_banner->draw(renderer.context(), hud_target, hud_w,
-                              hud_h, frame.kills, frame.drill_seconds,
+                              hud_h, frame.kills, frame.fx_seconds,
                               frame.kill_skin);
         }
         if (barred) {
@@ -2551,6 +2552,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
 
             frame.script_target = drill->script_seeing_target();
             frame.drill_seconds = drill->result().time;
+            frame.fx_seconds = drill->fx_time();
             // bot-render-pose-v1: AIMVAL_BOT_TICK_POSE=1 restores the tick clock (A/B).
             static const bool bot_tick_time = std::getenv("AIMVAL_BOT_TICK_POSE") != nullptr;
             frame.agent_seconds = bot_tick_time ? -1 : drill->render_seconds(alpha);
@@ -2825,7 +2827,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 // hud-parity-v1: web damage arc. Direction is fixed at the hit
                 // (web ov(): 0 = ahead, + = right) and fades out over 1.2 s.
                 const auto hits = drill->result().enemyShotsHit;
-                const double now = drill->result().time;
+                const double now = drill->fx_time();
                 if (hits < damage_arc_hits || now < damage_arc_at) {
                     damage_arc_yaw.reset();
                 }

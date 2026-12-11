@@ -417,7 +417,13 @@ public:
     // bot-render-pose-v1: session time and bot pose at render `alpha`, matching the camera.
     [[nodiscard]] double render_seconds(double alpha) const
     {
-        return previous_time_ + std::clamp(alpha, 0.0, 1.0) * (result().time - previous_time_);
+        return previous_time_ + std::clamp(alpha, 0.0, 1.0) * (fx_time() - previous_time_);
+    }
+    // hold-dot-fx-v1: effects clock. The Studio hold dot stops result().time (the drill clock)
+    // while the dot is red; tracers, bursts, deaths and gun animations keep running on ticks.
+    [[nodiscard]] double fx_time() const
+    {
+        return static_cast<double>(round_.tick()) * av::sim::tick_seconds;
     }
     [[nodiscard]] av::sim::DrillBodies::Pose bot_draw_pose(const av::sim::DrillBot& bot,
                                                            double alpha) const;
