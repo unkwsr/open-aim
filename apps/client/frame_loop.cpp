@@ -2708,6 +2708,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
                 frame.ingame_hud.arena_tag = std::move(tag);
             }
+            // ability-key-labels-v1: the ability bar shows the bound keys (agent keybinds from the
+            // host map onto ability1..ultimate), not fixed C/Q/E/X.
+            if (menus) {
+                const auto& binds = menus->settings().binds;
+                constexpr std::array<std::pair<const char*, const char*>, 4> slots{{
+                    {"ability1", "C"}, {"ability2", "Q"}, {"ability3", "E"}, {"ultimate", "X"}}};
+                for (std::size_t i = 0; i < slots.size() && i < frame.ingame_hud.abilities.size(); ++i) {
+                    frame.ingame_hud.abilities[i].key = hud_keybind_label(binds, slots[i].first, slots[i].second);
+                }
+            }
             // player-ropes-v1: web iM() rope prompt text.
             if (menus && drill) {
                 if (const auto rope = drill->round().rope_hint()) {
