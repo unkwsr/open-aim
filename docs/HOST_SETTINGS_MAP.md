@@ -51,7 +51,7 @@ The `ready` message lists `settingsApplied` and `settingsInvalid` keys.
 | Web key / field | Why |
 |---|---|
 | `al-display-settings-v1` `startCountdown` | No native countdown setting. |
-| `al-display-settings-v1` `renderScale`, `resolution`, `aspectMethod`, `screenScaling`, `frameMode`, `maxFps`, `lowLatency`, `shadows` | Native has its own video pipeline and frame pacing; web values do not translate 1:1. |
+| `al-display-settings-v1` `resolution`, `aspectMethod`, `screenScaling`, `frameMode`, `maxFps`, `lowLatency` (`renderScale` and `shadows` map to `render_scale` and `sun_shadows` since graphics-preset-v1) | Native has its own video pipeline and frame pacing; web values do not translate 1:1. |
 | `al-audio-settings-v1` `fireKit`, `hitKit`, `killKit` | Procedural WebAudio filter/oscillator synths (`Dc2Dm9E6.js`), not WAV files on disk; `av::audio::Bank` cannot load them without a synth port. |
 | `al-keybinds-v1` `wallSpray`, `restart` | Parsed into `binds` and `default-binds.json`, but native has no wall-spray decal or in-round `restart` trigger yet (`frame_loop.cpp` request logged). |
 | `al-preaim-assist-v1` | Legacy web key superseded by `al-aim-aids-v1` (forced off in `preload.js` and `OkAdunfX.js`). |

@@ -271,6 +271,16 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             };
             positive("adsSensitivity", settings.ads);
             positive("scopedSensitivity", settings.scope);
+            // graphics-preset-v1: Video > Graphics preset (BiMsX6Xn.js: Compatibility .5, Performance
+            // .75, Balanced 1, Quality 1.25 + shadows). Same steps as native render_scale_options.
+            // aim-native-video-v1 sunShadows (below) still wins when the player set it.
+            if (d.contains("renderScale") && d["renderScale"].is_number() &&
+                valid_render_scale(d["renderScale"].get<double>())) {
+                settings.render_scale = d["renderScale"].get<double>();
+            }
+            if (d.contains("shadows") && d["shadows"].is_boolean()) {
+                settings.sun_shadows = d["shadows"].get<bool>();
+            }
             // port: app/site/next/js/BiMsX6Xn.js (R_ aspectMethod/screenScaling/resolution, vA)
             if (d.contains("aspectMethod") && d["aspectMethod"].is_string()) {
                 const auto m = d["aspectMethod"].get<std::string>();
