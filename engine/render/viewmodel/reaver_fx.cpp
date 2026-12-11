@@ -117,7 +117,7 @@ float4 ps_main(PsIn i) : SV_TARGET {
         // Matches GLSL mat2(c, -s, s, c) * d
         float2 r = float2(c * d.x + s * d.y, -s * d.x + c * d.y) + 0.5;
         float nr = uNoise.Sample(wrap_sampler, r * tiles.xy + tiles.zw * tint_and_time.w).r;
-        n = pow(max(nr, 0.0), max(flags.z, 0.35));
+        n = nr > 0.0 ? pow(nr, max(flags.z, 0.35)) : 0.0;
     }
 
     float m = shape_sample(uMask, i.uv * mask_and_scroll.xy + float2(mask_and_scroll.z, 0.0));

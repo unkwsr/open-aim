@@ -100,7 +100,11 @@ Pixel vs_main(Vertex v) {
             o.fade = 1.0;
         } else {
             float3 sx = mul(world, float4(side, 0.0, 0.0, 0.0)).xyz;
-            o.fade = smoothstep(-0.1, 0.35, dot(normalize(sx), -normalize(mv.xyz)));
+            float sl = length(sx);
+            float ml = length(mv.xyz);
+            o.fade = (sl > 1e-6 && ml > 1e-6)
+                ? smoothstep(-0.1, 0.35, dot(sx / sl, -mv.xyz / ml))
+                : 1.0;
         }
         float k = length(float3(world[0][0], world[1][0], world[2][0]));
         float2 q = v.p.xy * uSprite.xy * k;
@@ -112,7 +116,10 @@ Pixel vs_main(Vertex v) {
             float c = cos(uSprite.z), s = sin(uSprite.z);
             mv.xy += float2(c * q.x - s * q.y, s * q.x + c * q.y);
         }
-        mv.xyz -= normalize(mv.xyz) * uSprite2.w * k;
+        float ml = length(mv.xyz);
+        if (ml > 1e-6) {
+            mv.xyz -= (mv.xyz / ml) * uSprite2.w * k;
+        }
         o.clip = mul(projection, mv);
     } else {
         o.uv = v.uv;
@@ -138,16 +145,24 @@ float4 ps_main(Pixel i) : SV_Target {
     if (uHas2.x > 0.5) {
         uv += (uDistort.Sample(sDistort, i.uv + uDistNoise.xy * uParams2.x).r - 0.5) * uParams1.z;
     }
-    float rim = uFresRamp.x > 0.0
-        ? clamp(pow(1.0 - abs(dot(normalize(i.normal), normalize(i.view_dir))), uFresRamp.x) * max(uFresRamp.y, 1.0), 0.0, 1.0)
-        : win(i.uv);
+    float rim = win(i.uv);
+    if (uFresRamp.x > 0.0) {
+        float nl = length(i.normal);
+        float vl = length(i.view_dir);
+        if (nl > 1e-6 && vl > 1e-6) {
+            float fres = max(1.0 - abs(dot(i.normal / nl, i.view_dir / vl)), 1e-5);
+            rim = clamp(pow(fres, uFresRamp.x) * max(uFresRamp.y, 1.0), 0.0, 1.0);
+        } else {
+            rim = 0.0;
+        }
+    }
     float4 st = uShape.Sample(sShape, uv * uTilePan.xy + uOffsets.xy + uDyn.yz);
     float shape = uHas.x > 0.5 ? lerp(st.r, st.a, uHas2.z) : rim;
     float glow = uHas.y > 0.5 ? uShape2.Sample(sShape2, uv + uOffsets.zw + uTilePan.zw * uParams2.x).r : 1.0;
     if (uHas.z > 0.5) {
         shape *= uMask.Sample(sMask, uv).r;
     }
-    shape = pow(clamp(shape, 0.0, 1.0), max(uParams1.x, 0.05));
+    shape = shape > 0.0 ? pow(min(shape, 1.0), max(uParams1.x, 0.05)) : 0.0;
     float a = shape;
     float edge = 0.0;
     if (uHas.w > 0.5) {
@@ -173,9 +188,11 @@ float4 ps_main(Pixel i) : SV_Target {
     a *= i.fade;
 
     bool smoky = (uParams2.y > 0.5) || (uParams2.z > 0.5);
+    float sg = max(shape * glow, 0.0);
+    float sg_pow = sg > 0.0 ? pow(sg, max(uParams1.y, 0.05)) : 0.0;
     float g = lerp(uFresRamp.z, uFresRamp.w,
         smoky ? clamp(0.5 * edge + (uParams2.y > 0.5 ? 0.3 * (1.0 - uv.y) : 0.15), 0.0, 1.0)
-              : clamp(pow(max(shape * glow, 0.0), max(uParams1.y, 0.05)) + 0.35 * edge, 0.0, 1.0));
+              : clamp(sg_pow + 0.35 * edge, 0.0, 1.0));
     float3 hue = uHas2.y > 0.5 ? uLut.Sample(sLut, float2(g, (uParams0.x + 0.5) / 4.0)).rgb : float3(1.0, 1.0, 1.0);
     float3 rgb = hue * lerp(float3(1.0, 1.0, 1.0), uColor.rgb, uParams2.w) * uDyn.w * uParams1.w;
     float peak = max(rgb.r, max(rgb.g, rgb.b));
