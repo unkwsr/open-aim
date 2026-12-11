@@ -184,24 +184,65 @@ const BRAND_NAME_JS = fs.readFileSync(path.join(__dirname, "brand-name.js"), "ut
 // game's English lines to that language, and i18n/runtime.js swaps them in on the page. Game
 // pages load both at the top of their <head> (LANG_HEAD), before the game starts.
 const LANGUAGE_JS = fs.readFileSync(path.join(__dirname, "language.js"), "utf-8");
-const LANG_CODES = ["en", "ko", "ja", "zh"];
+const LANG_CODES = ["en", "ko", "ja", "zh", "ru"];
 const LANG_PACK = "/_aim_lang/";
 const LANG_DIR = path.join(__dirname, "i18n");
 const LANG_RUNTIME = fs.readFileSync(path.join(LANG_DIR, "runtime.js"), "utf-8");
-const langScripts = new Map();
-function langScript(code) {
-  if (!langScripts.has(code)) {
+const langStrings = new Map();
+function stringsFor(code) {
+  if (!langStrings.has(code)) {
     let strings = {};
     try { strings = JSON.parse(fs.readFileSync(path.join(LANG_DIR, `${code}.json`), "utf-8")); }
     catch (err) { console.log(`LANGUAGE ${code}: ${err.message}`); }
-    const pack = JSON.stringify({ code, strings }).replace(/</g, "\\u003c");
+    langStrings.set(code, strings);
+  }
+  return langStrings.get(code);
+}
+const langScripts = new Map();
+function langScript(code) {
+  if (!langScripts.has(code)) {
+    let stockDrills;
+    if (code === "ru") {
+      // The shipped target tasks are in the original site files, not training-set.json.
+      let targets = [];
+      try { targets = JSON.parse(fs.readFileSync(resolve(WORKSHOP_LIST)[1], "utf-8")).data || []; } catch {}
+      stockDrills = Object.fromEntries([...targets, ...trainingSet.items].map(item => [item.shareCode, item.name]));
+    }
+    const pack = JSON.stringify({ code, strings: stringsFor(code), stockDrills }).replace(/</g, "\\u003c");
     langScripts.set(code, Buffer.from(`window.__aimLangPack = ${pack};\n${LANG_RUNTIME}`, "utf-8"));
   }
   return langScripts.get(code);
 }
-const LANG_HEAD = `<script>(() => { let c = "en"; try { c = localStorage.getItem("aim-ui-lang") || "en"; } catch {}
-if (c !== "en" && ${JSON.stringify(LANG_CODES)}.includes(c)) document.documentElement.lang = c === "zh" ? "zh-CN" : c;
-if (c !== "en" && ${JSON.stringify(LANG_CODES)}.includes(c)) document.write('<script src="${LANG_PACK}' + c + '.js"><\\/script>');
+// The bundled game uses the same round UI for stock and player-authored scenes. Keep the
+// author's title there even if it happens to be an exact dictionary key, such as "Tracking".
+const RUN_VIEW_FILE = "/next/js/Hwnlm6zD.js";
+function markSceneTitles(source) {
+  for (const [tag, props, title, brief] of [
+    ["div", "Kl", "cf['value']['name']", "cf['value']"],
+    ["h1", "null", "cf['value']['name']", "cf['value']"],
+    ["h2", "null", "cA['value']", "cd['value']"],
+  ]) {
+    const attrs = `{...${props},'data-aim-no-translate':window.__aimLang?.sceneTitleAttr?.(${brief})}`;
+    source = source.replace(`bz('${tag}',${props},bC(${title}),0x1)`,
+      `bz('${tag}',${attrs},bC(${title}),0x9,['data-aim-no-translate'])`);
+  }
+  return source;
+}
+// Electron's insertCSS styles aren't exposed through document.styleSheets, so translate their
+// literal pseudo-element labels before injecting the theme. Selectors and media rules stay intact.
+let russianTheme;
+function themeFor(code) {
+  if (code !== "ru") return THEME_CSS;
+  const strings = stringsFor(code);
+  return russianTheme ??= THEME_CSS.replace(/(\bcontent:\s*)"([^"\\\r\n]+)"/g, (rule, prefix, label) => {
+    const text = label.trim();
+    return Object.hasOwn(strings, text) ? prefix + JSON.stringify(label.replace(text, () => strings[text])) : rule;
+  });
+}
+const LANG_HEAD = `<script>(() => { let c = "en";
+try { const saved = localStorage.getItem("aim-ui-lang"); if (${JSON.stringify(LANG_CODES)}.includes(saved)) c = saved; } catch {}
+document.documentElement.lang = c === "zh" ? "zh-CN" : c;
+if (c !== "en") document.write('<script src="${LANG_PACK}' + c + '.js"><\\/script>');
 else window.__aimLang = { ready: true, code: "en", t: s => s, protect() {} }; })();</script>`;
 // One executeJavaScript call avoids Electron registering a did-stop-loading
 // listener for each UI script while the page is still loading.
@@ -1066,7 +1107,9 @@ async function handle(req, res) {
   }
   const mod = safeJoin(MODS, requested, ""); // path-guard-v1
   if (mod && isFile(mod)) {
-    const body = fs.readFileSync(mod);
+    const body = requested.endsWith(RUN_VIEW_FILE)
+      ? Buffer.from(markSceneTitles(fs.readFileSync(mod, "utf-8")), "utf-8")
+      : fs.readFileSync(mod);
     res.writeHead(200, {
       "Content-Type": MIME[path.extname(mod).toLowerCase()] || "application/octet-stream",
       "Content-Length": body.length,
@@ -1150,7 +1193,8 @@ function createWindow(url) {
     Promise.all([
       win.webContents.insertCSS(HIDE_CSS),
       win.webContents.insertCSS(UI_CSS),
-      win.webContents.insertCSS(THEME_CSS),
+      win.webContents.mainFrame.executeJavaScript("window.__aimLang?.code")
+        .catch(() => "en").then(code => win.webContents.insertCSS(themeFor(code))),
       win.webContents.insertCSS(OFFLINE_CSS),
       win.webContents.insertCSS(VALORANT_IMPORT_CSS),
       win.webContents.insertCSS(RELEASE_UPDATES_CSS),
@@ -1316,10 +1360,11 @@ ipcMain.handle("aim:workshop:logout", () => {
 const HIT_SOUND_DIR = path.join(app.getPath("userData"), "custom-sounds");
 const HIT_SOUND_META = path.join(HIT_SOUND_DIR, "hit.json");
 const HIT_SOUND_TYPES = { ".ogg": "audio/ogg", ".mp3": "audio/mpeg", ".wav": "audio/wav" };
-ipcMain.handle("aim:hitsound:pick", async (event) => {
+ipcMain.handle("aim:hitsound:pick", async (event, locale) => {
+  const ru = locale === "ru";
   const owner = BrowserWindow.fromWebContents(event.sender) || undefined;
-  const picked = await dialog.showOpenDialog(owner, { title: "Choose a hit sound", properties: ["openFile"],
-    filters: [{ name: "Sound files", extensions: ["ogg", "mp3", "wav"] }] });
+  const picked = await dialog.showOpenDialog(owner, { title: ru ? "Выберите звук попадания" : "Choose a hit sound",
+    properties: ["openFile"], filters: [{ name: ru ? "Аудиофайлы" : "Sound files", extensions: ["ogg", "mp3", "wav"] }] });
   if (picked.canceled || !picked.filePaths[0]) return { canceled: true };
   const source = picked.filePaths[0], ext = path.extname(source).toLowerCase();
   if (!HIT_SOUND_TYPES[ext]) return { error: "Use an .ogg, .mp3 or .wav file" };

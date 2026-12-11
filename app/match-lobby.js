@@ -83,7 +83,8 @@
   // ---- Data: read from the game's own cards ----
   let groups = [], byKey = new Map(), root = null, signature = "", menu = "", full = false;
 
-  const text = (el) => (el ? el.textContent.trim() : "");
+  const russian = window.__aimLang?.code === "ru";
+  const text = el => (russian ? window.__aimLang.sourceText(el) : el?.textContent || "").trim();
   const plays = (s) => { const m = /([\d.]+)\s*([KM]?)/i.exec(s.replace(/,/g, "")); return m ? Number(m[1]) * ({ K: 1e3, M: 1e6 }[m[2].toUpperCase()] || 1) : 0; };
   let runsRaw = null, lastRun = new Map();
   function readRuns() {
@@ -102,7 +103,8 @@
       const code = card.dataset.shareCode;
       if (seen.has(code)) continue;
       seen.add(code);
-      const full = (text(card.querySelector(".al-wk-body h3")) || text(card.querySelector("h3"))).replace(/^(Easy|Hard)-(?=\S)/, ""); // a renamed pair keeps its prefix
+      const name = text(card.querySelector(".al-wk-body h3")) || text(card.querySelector("h3"));
+      const full = name.replace(/^(Easy|Hard)-(?=\S)/, ""); // a renamed pair keeps its prefix
       const old = byCode.get(code);
       if (!full && !old) continue;
       const img = card.querySelector(".al-wk-art img");
@@ -111,6 +113,7 @@
       const mapId = (/aim-maps\/([a-z0-9]+)\.cover/.exec(src || "") || [])[1] || "range";
       const v = back ? old : {
         code, full, src, mapId,
+        authored: russian && !window.__aimLang.isStockDrill(code, name),
         pos: img ? img.style.objectPosition : "",
         map: DL.has(code) ? MINE : /^aimrush/.test(mapId) || /^Aim Rush\b/i.test(full) ? "Aim Rush" : mapId === "fastreflex" ? "Aim Reflex" : DUELS.has(code) || /^(ISO|RAZE)\b/.test(full) ? "Agent duels" : mapId === "range" ? MINE : text(card.querySelector(".al-wk-card-map")), // my-drills-cover-v1: no map = made in the Creator on the empty arena
         type: text(card.querySelector(".al-wk-type")),
@@ -164,6 +167,11 @@
     const names = new Map();
     for (const g of out) { const k = `${g.v.map}|${g.name.toLowerCase()}`; names.set(k, (names.get(k) || 0) + 1); }
     for (const g of out) if (names.get(`${g.v.map}|${g.name.toLowerCase()}`) > 1) { const full = g.v.full.replace(/^[^—]{2,24} — /, ""); if (full.length > g.name.length) g.name = full; }
+    if (russian) for (const g of out) {
+      if (g.v.authored) { g.name = g.v.full; continue; }
+      const translated = T(g.v.full), prefix = T(g.v.map) + " — ";
+      if (translated !== g.v.full) g.name = translated.startsWith(prefix) ? translated.slice(prefix.length) : translated;
+    }
     groups = out;
     byKey = new Map(out.map((g) => [g.key, g]));
   }
@@ -175,7 +183,7 @@
     const q = S.q.trim().toLowerCase();
     let list = groups.filter((g) => (!S.map || g.v.map === S.map) && (skipType || !S.type || g.v.type === S.type)
       && (S.only !== "fav" || g.fav) && (S.only !== "new" || !g.played)
-      && (!q || `${g.name} ${g.v.full} ${g.v.map} ${g.v.type}`.toLowerCase().includes(q)));
+      && (!q || `${g.name} ${g.v.full} ${g.v.map} ${g.v.type}${russian ? ` ${T(g.v.map)} ${T(g.v.type)}` : ""}`.toLowerCase().includes(q)));
     const by = { pop: (a, b) => b.plays - a.plays, az: (a, b) => a.name.localeCompare(b.name) }[S.sort];
     if (by) return list.slice().sort(by);
     const now = Date.now(), recent = (g) => (g.last && now - g.last < RECENT ? g.last : 0);
@@ -383,7 +391,7 @@
       const sub = el("p");
       if (!S.map) sub.append(el("span", "", g.v.map));
       sub.append(el("span", "", g.v.type));
-      who.append(el("h3", "", g.name), sub);
+      who.append(groupName("h3", g), sub);
       b.append(who);
       if (g.v.best) b.append(el("b", "", g.v.best));
       else if (rank.cards?.get(g.code)?.isNew) b.append(el("em", "es-ml-new", "NEW"));
@@ -720,16 +728,27 @@
     if (had) line.querySelector(`[data-act="${had}"]`)?.focus({ preventScroll: true });
   }
 
+  function groupName(tag, g) {
+    const title = el(tag, "", g.name);
+    if (g.v.authored) title.setAttribute("data-aim-no-translate", "");
+    return title;
+  }
+
   function paintStage() {
     if (S.map === PL) { PLX().stage(root.querySelector(".es-ml-plan"), root.querySelector(".es-ml-foot")); return; } // playlist-v3
     const foot = root.querySelector(".es-ml-foot"), g = sel();
     if (!g) { foot.replaceChildren(); root.querySelector(".es-ml-plan").replaceChildren(); return; }
-    const who = el("div", "es-ml-who"), title = el("h1", "", g.name);
+    const who = el("div", "es-ml-who"), title = groupName("h1", g);
     title.title = desc(g.v);
     who.append(title);
     // description-v1 (3 Dec 2026): My scenarios (downloaded workshop drills, Creator drills) show their creator's description
     // under the name, one line; the whole text on hover.
-    if (g.v.map === MINE && desc(g.v)) { const d = el("p", "es-ml-desc", desc(g.v)); d.title = desc(g.v); who.append(d); }
+    if (g.v.map === MINE && desc(g.v)) {
+      const d = el("p", "es-ml-desc", desc(g.v));
+      d.title = desc(g.v);
+      if (g.v.authored) d.setAttribute("data-aim-no-translate", "");
+      who.append(d);
+    }
     who.append(el("div", "es-ml-facts"));
     foot.replaceChildren(who, controls(g));
     paintPlan();
@@ -781,7 +800,7 @@
     const shownRuns = Math.min(SHOWN, runs.length);
     const played = window.__aimHours?.get().codes?.[g.code] || 0; // hours-played-v1
     const sub = !runs.length ? "No runs yet" : shownRuns === 1 ? "1 run" : `Last ${shownRuns} runs`;
-    pan.append(el("h2", "", g.name), el("p", "", played >= 60 ? `${sub} · ${window.__aimHours.say(played)} played` : sub), x);
+    pan.append(groupName("h2", g), el("p", "", played >= 60 ? `${sub} · ${window.__aimHours.say(played)} played` : sub), x);
     if (runs.length) { const vals = runs.map((r) => (timed ? r.seconds : r.score)); pan.append(chart(runs, timed, timed ? Math.min(...vals) : Math.max(...vals))); }
     wrap.append(pan);
     const close = () => { wrap.remove(); document.removeEventListener("keydown", keys, true); from?.focus?.({ preventScroll: true }); };

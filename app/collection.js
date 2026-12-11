@@ -277,7 +277,7 @@
     const nav = document.querySelector(".hall-topnav .hall-tabs");
     if (!nav) return;
     if (tabButton && tabButton.isConnected) return;
-    const settings = [...nav.querySelectorAll(".hall-tab")].find((b) => /settings/i.test(b.textContent));
+    const settings = [...nav.querySelectorAll(".hall-tab")].find((b) => /settings/i.test(window.__aimLang?.sourceText?.(b) ?? b.textContent));
     tabButton = document.createElement("button");
     tabButton.type = "button";
     tabButton.className = "hall-tab es-col-tab";
