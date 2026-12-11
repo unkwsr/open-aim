@@ -2863,8 +2863,8 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         outline.scroll = texture("vct-2026-sigil-outline-scroll.png", false, {255, 255, 255, 255}).legacy.Get();
         static constexpr char outline_hlsl[] = R"HLSL(
 cbuffer Outline : register(b0) {
-    row_major float4x4 modelView;
-    row_major float4x4 projection;
+    float4x4 modelView;
+    float4x4 projection;
     float4 colorOpacity;
     float4 params;
 };
@@ -2891,7 +2891,7 @@ float4 ps_main(Pixel i) : SV_Target {
     float smoke = smokeMap.Sample(wrapSampler, i.uv + drift).r;
     float scroll = scrollMap.Sample(wrapSampler, i.uv - drift).r;
     float a = colorOpacity.a * lerp(.25, 1.0, max(smoke, scroll));
-    return float4(srgb(colorOpacity.rgb), a);
+    return float4(colorOpacity.rgb, a);
 }
 )HLSL";
         const auto ovs = compile_source(outline_hlsl, sizeof(outline_hlsl) - 1, "vs_main", "vs_5_0");
