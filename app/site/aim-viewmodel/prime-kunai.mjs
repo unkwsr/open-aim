@@ -5,9 +5,11 @@
 // Parts on Root / Ro_jiont_A / Ro_jiont_B follow the knife; VFX_Camera parts hang off the arms rig's VFX_Camera bone.
 // Additive, unlit, static shapes: a reconstruction of the Cascade systems for this renderer.
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial,
+  AdditiveBlending, NormalBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial,
   RepeatWrapping, Sprite, SpriteMaterial, SRGBColorSpace, TextureLoader
 } from '/studio/vendor/three.module.js';
+import { createReaverFx } from '/aim-viewmodel/reaver-fx-material.mjs';
+import { createKogitsuneSim } from '/aim-viewmodel/kogitsune-sim.mjs'; /* kogitsune-v7 */
 
 const packs = new Map();
 const loadPack = stem => {
@@ -58,15 +60,15 @@ export function createPrimeKunai({ gun, manifest }) {
   if (!spec || !bones) return null;
   const chroma = spec.chroma ?? 'standard';
   const byName = n => bones.find(b => b.name === n);
-  const knifeBones = { Root: byName('Root'), Ro_jiont_A: byName('Ro_jiont_A'), Ro_jiont_B: byName('Ro_jiont_B') };
+  const knifeBones = { Root: byName('Root'), Ro_jiont_A: byName('Ro_jiont_A'), Ro_jiont_B: byName('Ro_jiont_B'), Blade_Rotate: byName('Blade_Rotate'), MasterWeapon: byName('Skeleton')?.parent ?? byName('Root') }; /* prime-karambit-v1 */
   const armBone = name => {
     let top = null;
     for (let o = gun.parent; o; o = o.parent) if (o.isBone) top = o;
     return top?.getObjectByName(name) ?? top;
   };
-  const loader = new TextureLoader(), radial = radialTexture(), soft = softTexture(), textures = new Map(), geometries = new Map();
+  const loader = new TextureLoader(), radial = radialTexture(), soft = softTexture(), textures = new Map(), geometries = new Map(), reaverFx = createReaverFx(soft), kogitsuneSim = createKogitsuneSim();
   const sets = {};
-  let data = null, bin = null, disposed = false, active = null, idleOn = false;
+  let data = null, bin = null, disposed = false, active = null, idleOn = false, fading = [];
 
   const texture = file => {
     if (!file) return radial;
@@ -90,15 +92,25 @@ export function createPrimeKunai({ gun, manifest }) {
   };
   const build = name => {
     if (sets[name] || !data?.sets[name]) return sets[name];
-    sets[name] = data.sets[name].map(part => {
+    sets[name] = data.sets[name].map((part, index, all) => {
+      if (part.sim) {
+        const pivot = new Group();
+        pivot.position.fromArray(part.spawnOffset);
+        pivot.quaternion.fromArray(part.spawnRotation);
+        (part.owner === 'weapon' ? knifeBones[part.attach] ?? byName(part.attach) ?? knifeBones.Root : armBone(part.attach))?.add(pivot);
+        const sim = kogitsuneSim.emitter(part, all, pivot, part.kind === 'mesh' ? geometry(part) : null, data.textures, gun);
+        return { object: sim.root, pivot, part, sim, material: { opacity: 0, dispose() {} }, map: null };
+      }
+
       const color = new Color().setRGB(...(part.color[chroma] ?? part.color.standard));
       let object, material, map = null;
-      if (part.kind === 'mesh') {
+      if (part.fx && part.kind === 'mesh') { material = reaverFx.material(part); object = new Mesh(geometry(part), material); }
+      else if (part.kind === 'mesh') {
         map = part.texture ? texture(part.texture).clone() : part.soft ? soft : null;
         if (map && map !== soft) { map.needsUpdate = true; map.wrapS = map.wrapT = RepeatWrapping; }
         // alphaMap = the same texture (green channel): shapes stored as grey in RGB with no alpha stay shapes, not slabs
         material = new MeshBasicMaterial({ color, map, alphaMap: map, transparent: true, opacity: 0, depthWrite: false,
-          blending: AdditiveBlending, side: DoubleSide, toneMapped: false });
+          blending: part.dark ? NormalBlending : AdditiveBlending, side: DoubleSide, toneMapped: false });
         object = new Mesh(geometry(part), material);
       } else {
         if (part.subUV && part.texture) { map = texture(part.texture).clone(); map.needsUpdate = true; map.repeat.set(1 / part.subUV[0], 1 / part.subUV[1]); }
@@ -117,7 +129,7 @@ export function createPrimeKunai({ gun, manifest }) {
       pivot.position.fromArray(part.spawnOffset);
       pivot.quaternion.fromArray(part.spawnRotation);
       pivot.add(object);
-      (part.owner === 'weapon' ? knifeBones[part.attach] ?? knifeBones.Root : armBone(part.attach))?.add(pivot);
+      (part.owner === 'weapon' ? knifeBones[part.attach] ?? byName(part.attach) ?? knifeBones.Root : armBone(part.attach))?.add(pivot);
       return { object, pivot, part, material, map };
     });
     return sets[name];
@@ -129,6 +141,7 @@ export function createPrimeKunai({ gun, manifest }) {
   const play = (list, t, loop = false) => {
     let pending = false;
     for (const e of list ?? []) {
+      if (e.sim) { if (e.sim.update(t, loop || e.part.loop)) pending = true; continue; }
       const life = Math.max(.001, e.part.life);
       let local = t - e.part.delay;
       if ((loop || e.part.loop) && local > life) local %= life;
@@ -138,8 +151,9 @@ export function createPrimeKunai({ gun, manifest }) {
       if (!on) continue;
       pending = true;
       const u = local / life;
+      if (e.part.fx) { reaverFx.update(e.material, e.part, u, local); continue; }
       e.material.opacity = loop || e.part.loop ? .55 : Math.min(1, u / .12) * Math.min(1, (1 - u) / .35);
-      if (e.part.soft) e.material.opacity *= .5;
+      if (e.part.soft) e.material.opacity *= .5; if (e.part.opacity != null) e.material.opacity *= e.part.opacity; /* reaver-karambit-v3 */
       if (e.map && e.map !== soft && e.part.trail) e.map.offset.set(0, -u);
     }
     return pending;
@@ -156,8 +170,14 @@ export function createPrimeKunai({ gun, manifest }) {
       let start = null;
       if (snapshot.equipAt != null && now >= snapshot.equipAt) start = { at: snapshot.equipAt, set: 'equip' };
       if (last && now >= last.at && (!start || last.at >= start.at)) start = { at: last.at, set: primeKunaiSet(last, spec.combo ?? 4) };
-      if (!visible || !start) { if (active) { hide(sets[active.set]); active = null; } return; }
-      if (active?.at !== start.at || active?.set !== start.set) { if (active) hide(sets[active.set]); active = start; }
+      const shot = snapshot.shots?.[snapshot.shots.length - 1]; /* ayakashi-phantom-v1 */
+      if (sets.fire && shot != null && now >= shot && (!start || shot >= start.at)) start = { at: shot, set: 'fire' };
+      // reload start rounded: seconds - reloadSince is recomputed every frame and must not restart the set
+      const reloadAt = snapshot.reloadSince != null && snapshot.reloadSince >= 0 ? Math.round((now - snapshot.reloadSince) * 100) / 100 : null;
+      if (sets.reload && reloadAt != null && (!start || reloadAt >= start.at)) start = { at: reloadAt, set: 'reload' };
+      if (!visible || !start) { for (const f of fading) hide(sets[f.set]); fading = []; if (active) { hide(sets[active.set]); active = null; } return; }
+      if (active?.at !== start.at || active?.set !== start.set) { if (active) { if (active.set !== start.set && sets[active.set]?.every(e => e.sim)) fading.push(active); else hide(sets[active.set]); } fading = fading.filter(f => f.set !== start.set); active = start; }
+      fading = fading.filter(f => play(sets[f.set], now - f.at) || (hide(sets[f.set]), false)); // earlier swings play out instead of vanishing
       if (!play(sets[active.set], now - active.at)) hide(sets[active.set]);
     },
     dispose() {
@@ -165,7 +185,7 @@ export function createPrimeKunai({ gun, manifest }) {
       for (const list of Object.values(sets)) for (const e of list ?? []) { e.pivot.removeFromParent(); e.material.dispose(); if (e.map !== soft) e.map?.dispose(); }
       for (const g of geometries.values()) g.dispose();
       for (const t of textures.values()) t.dispose();
-      radial.dispose(); soft.dispose();
+      radial.dispose(); soft.dispose(); reaverFx.dispose(); kogitsuneSim.dispose();
     }
   };
 }
