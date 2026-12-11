@@ -55,7 +55,7 @@
   PATTERNS.sort((a, b) => b[0].source.length - a[0].source.length);
 
   // Lines that are already in their own language (language names, the Language panel).
-  const PROTECT = new Set(["English", "한국어", "日本語", "中文"]);
+  const PROTECT = new Set(["English", "한국어", "日本語", "中文", "Português"]);
   const missing = (window.__aimMissing = new Set());
   const cache = new Map();
 
