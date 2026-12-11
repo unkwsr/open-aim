@@ -4,9 +4,11 @@
   if (window.__aimLocalAudio) return;
   window.__aimPlayerModel = localStorage.getItem('es-player-model') || 'jett';
   const SKIN = 'es-vandal-skin';
+  const meridian = /^holo-meridian(?:-level-2)?(?:-v[123])?$/;
+  const meridianLevel2 = /^holo-meridian-level-2(?:-v[123])?$/;
   const savedVandal = localStorage.getItem(SKIN);
   if (['kuronami-vandal-white', 'kuronami-vandal-purple'].includes(savedVandal)) localStorage.setItem(SKIN, 'kuronami-vandal-standard');
-  else if(savedVandal&&!['default-vandal','black-market-vandal','holo-meridian','holo-meridian-level-2','champions-vandal','champions-vandal-mvp','vct-2025-vandal','rgx-vandal-yellow','rgx-vandal-blue','gaia-vandal-orange','gaia-vandal-white','gaia-vandal-blue','primordium-vandal','primordium-vandal-cobalt','kuronami-vandal-standard','kuronami-vandal-black-red','prime-vandal','prime-vandal-orange','prime-vandal-blue','prime-vandal-yellow','singularity-vandal','rogue-vandal','rogue-vandal-white','evori-vandal-pink','solarstride-vandal-blue','solarstride-vandal-purple','prelude-vandal'/* rogue-vandal-v1 rogue-vandal-white-v1 evori-vandal-v1 solarstride-vandal-v1 prelude-vandal-v1 */].includes(savedVandal))localStorage.setItem(SKIN,'default-vandal');
+  else if(savedVandal&&!meridian.test(savedVandal)&&!['default-vandal','black-market-vandal','holo-meridian','holo-meridian-level-2','champions-vandal','champions-vandal-mvp','vct-2025-vandal','rgx-vandal-yellow','rgx-vandal-blue','gaia-vandal-orange','gaia-vandal-white','gaia-vandal-blue','primordium-vandal','primordium-vandal-cobalt','kuronami-vandal-standard','kuronami-vandal-black-red','prime-vandal','prime-vandal-orange','prime-vandal-blue','prime-vandal-yellow','singularity-vandal','rogue-vandal','rogue-vandal-white','evori-vandal-pink','solarstride-vandal-blue','solarstride-vandal-purple','prelude-vandal'/* rogue-vandal-v1 rogue-vandal-white-v1 evori-vandal-v1 solarstride-vandal-v1 prelude-vandal-v1 */].includes(savedVandal))localStorage.setItem(SKIN,'default-vandal');
   const savedMelee = localStorage.getItem('es-melee-skin');
   if (['silkleaf-fan', 'orange-butterfly'].includes(savedMelee)) localStorage.setItem('es-melee-skin', 'default');
   window.__aimMeleeSkin = localStorage.getItem('es-melee-skin') || 'default';
@@ -128,7 +130,6 @@
   function prepareSelectedAudio(){
     const jobs=[tourReady,buckyAltReady,defaultKillsReady,rifleReady('default-vandal')];
     const vandal=window.__aimVandalSkin,phantom=window.__aimPhantomSkin,sheriff=window.__aimSheriffSkin,operator=window.__aimOperatorSkin;
-    if(vandal==='holo-meridian')jobs.push(rifleReady('holo-meridian'));
     if(vandal?.startsWith('rgx-vandal-'))jobs.push(rgxReady);
     if(vandal?.startsWith('gaia-vandal-'))jobs.push(skinReady,gaiaKillsReady);
     if(vandal==='champions-vandal'||vandal==='champions-vandal-mvp')jobs.push(championsReady,championsActions.then(m=>m.ready(context)));
@@ -210,7 +211,7 @@
     if(weapon==='operator')return window.__aimOperatorSkin==='rogue-operator'?'rogue-operator':'default-operator';
     if(weapon!=='vandal')return null;
     const s=window.__aimVandalSkin||'';
-    if(s==='holo-meridian-level-2')return 'holo-meridian';
+    if(meridianLevel2.test(s))return 'holo-meridian';
     if(/^champions-vandal(?:-mvp)?$/.test(s))return null;
     for(const [prefix,folder] of [['rgx-vandal-','rgx-vandal-yellow'],['gaia-vandal-','gaia-vandal-orange'],['primordium-vandal','primordium-vandal'],['kuronami-vandal-','kuronami-vandal-white'],['prime-vandal','prime-vandal'],['rogue-vandal','rogue-vandal'],['evori-vandal','evori-vandal'],['solarstride-vandal-','solarstride-vandal']])if(s.startsWith(prefix))return folder;
     return ['vct-2025-vandal','singularity-vandal','prelude-vandal'].includes(s)?s:'default-vandal';
@@ -314,7 +315,7 @@
         return play('midas-' + take, ctx, destination, false, midasBuffers.get(take), 0.75);
       }
       if(weapon==='vandal'&&/^champions-vandal(?:-mvp)?$/.test(window.__aimVandalSkin||''))championsActions.then(m=>m.stopInspect());
-      if(weapon==='vandal'&&(window.__aimVandalSkin==='holo-meridian'||window.__aimVandalSkin==='holo-meridian-level-2'))return window.__aimVandalAudio?.fire(ctx,destination)??false;
+      if(weapon==='vandal'&&meridianLevel2.test(window.__aimVandalSkin))return window.__aimVandalAudio?.fire(ctx,destination)??false;
       if(weapon==='bucky-alt')return play('bucky-alt-fire',ctx,destination,false,buckyAltBuffers[buckyAltIndex++%3],.5);if(weapon==='vandal'&&window.__aimVandalSkin?.startsWith('kuronami-vandal-'))return play('kuronami-fire',ctx,destination,false,kuronamiFireBuffers[kuronamiFireIndex++%5],0.8);return weapon==='vandal'&&window.__aimVandalSkin?.startsWith('primordium-vandal') ? play('primordium-fire',ctx,destination,false,primordiumFireBuffer,.65) : weapon==='sheriff'&&window.__aimSheriffSkin==='arcane-sheriff' ? (window.__aimArcaneAudio?.playFire(ctx,destination)??false) : weapon==='tourdeforce' ? play('tour-de-force-fire',ctx,destination,false,tourFireBuffers[tourFireIndex++%5],.85) : weapon==='vandal'&&window.__aimVandalSkin?.startsWith('gaia-vandal-') ? play('gaia-fire',ctx,destination,false,gaiaFireBuffer,0.55) : weapon==='vandal'&&window.__aimVandalSkin?.startsWith('rgx-vandal-') ? play('rgx-fire',ctx,destination,false,rgxBuffers.get('fire'),RGX_VOLUME) : weapon==='vandal'&&(window.__aimVandalSkin==='champions-vandal'||window.__aimVandalSkin==='champions-vandal-mvp') ? play('champions-fire',ctx,destination,false,championsBuffers.get('fire'),0.75) : weapon==='phantom'&&window.__aimPhantomSkin==='blastx-phantom' ? play('blastx-fire',ctx,destination,false,blastBuffers.get('fire'),1) : weapon==='phantom'&&window.__aimPhantomSkin==='helix-phantom-purple' ? play('helix-fire',ctx,destination,false,helixFireBuffer,1) : weapon==='phantom'&&window.__aimPhantomSkin?.startsWith('ayakashi-phantom') ? play('ayakashi-fire',ctx,destination,false,ayakashiFire[ayakashiIndex++%5],1) : weapon==='phantom'&&window.__aimPhantomSkin?.startsWith('mystbloom-phantom') ? play('mystbloom-fire',ctx,destination,false,mystbloomFire[mystbloomIndex++%5],1) : weapon==='sheriff'&&window.__aimSheriffSkin==='singularity-sheriff' ? play('singularity-fire',ctx,destination,false,singularityBuffers.get('fire'),1) : weapon==='operator'&&window.__aimOperatorSkin==='rogue-operator' ? play('rogue-fire',ctx,destination,false,rogueBuffers.get('fire'),1.15) : weapon==='guardian'&&window.__aimGuardianSkin==='prime-guardian' ? playGuardian('fire',ctx,destination) : false;},
     playAyakashiFinisher: audio => { ayakashiFinisherReady.then(() => { const out = audio?.ensure(); if (out) play('ayakashi-finisher', out.context, out.master, false, ayakashiFinisher, 0.65); }); return true; },
     playSkinKill: (ctx,destination,count,weapon) => {
@@ -331,7 +332,7 @@
         return play('midas-' + slot, ctx, destination, true, midasBuffers.get(slot), 0.65);
       }
       if(weapon==='sheriff'&&window.__aimSheriffSkin==='arcane-sheriff')return play('arcane-'+slot,ctx,destination,true,arcaneKills.get(slot),.65);
-      if(weapon==='vandal'&&window.__aimVandalSkin==='holo-meridian-level-2'){
+      if(weapon==='vandal'&&meridianLevel2.test(window.__aimVandalSkin)){
         const custom=window.__aimVandalAudio?.buffer('holo-meridian',slot);
         if(custom)return play('holo-meridian-'+slot,ctx,destination,true,custom,.65);
       }
@@ -440,7 +441,7 @@
       for(const a of native.attributes) if(a.name.startsWith('data-v-'))row.setAttribute(a.name,'');
       row.innerHTML='<span class="hall-field-text"><b>Vandal skin</b><small>Applied the next time you enter a scene.</small></span><div class="es-skin-select" role="radiogroup" aria-label="Weapon skin"></div>';
       let selected=localStorage.getItem(SKIN)||'default-vandal';
-      for(const [id,label] of [['default-vandal','Default'],['black-market-vandal','Black Market'],['holo-meridian','Holo Meridian Level 1'],['holo-meridian-level-2','Holo Meridian Level 2'],['champions-vandal','Champions 2021 (Normal)'],['champions-vandal-mvp','Champions 2021 (MVP)'],['vct-2025-vandal','VCT 2025'],['rgx-vandal-yellow','RGX Yellow'],['rgx-vandal-blue','RGX Blue'],['gaia-vandal-orange','Gaia Orange'],['gaia-vandal-white','Gaia White'],['gaia-vandal-blue','Gaia Blue'],['primordium-vandal','Primordium'],['primordium-vandal-cobalt','Primordium Cobalt'],['kuronami-vandal-standard','Kuronami Standard'],['kuronami-vandal-black-red','Kuronami Black'],['prime-vandal','Prime'],['prime-vandal-orange','Prime Orange'],['prime-vandal-blue','Prime Blue'],['prime-vandal-yellow','Prime Yellow'],['singularity-vandal','Singularity'],['rogue-vandal-white','Rogue White'],['rogue-vandal','Rogue Standard'],['evori-vandal-pink','Evori Pink'],['solarstride-vandal-blue','Solarstride Blue'],['solarstride-vandal-purple','Solarstride Purple'],['prelude-vandal','Prelude to Chaos']]) {
+      for(const [id,label] of [['default-vandal','Default'],['black-market-vandal','Black Market'],...['','-v1','-v2','-v3'].flatMap((suffix,i)=>[1,2].map(level=>['holo-meridian'+(level===2?'-level-2':'')+suffix,'Holo Meridian Level '+level+(i?' v'+i:'')])),['champions-vandal','Champions 2021 (Normal)'],['champions-vandal-mvp','Champions 2021 (MVP)'],['vct-2025-vandal','VCT 2025'],['rgx-vandal-yellow','RGX Yellow'],['rgx-vandal-blue','RGX Blue'],['gaia-vandal-orange','Gaia Orange'],['gaia-vandal-white','Gaia White'],['gaia-vandal-blue','Gaia Blue'],['primordium-vandal','Primordium'],['primordium-vandal-cobalt','Primordium Cobalt'],['kuronami-vandal-standard','Kuronami Standard'],['kuronami-vandal-black-red','Kuronami Black'],['prime-vandal','Prime'],['prime-vandal-orange','Prime Orange'],['prime-vandal-blue','Prime Blue'],['prime-vandal-yellow','Prime Yellow'],['singularity-vandal','Singularity'],['rogue-vandal-white','Rogue White'],['rogue-vandal','Rogue Standard'],['evori-vandal-pink','Evori Pink'],['solarstride-vandal-blue','Solarstride Blue'],['solarstride-vandal-purple','Solarstride Purple'],['prelude-vandal','Prelude to Chaos']]) {
         const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('role','radio');
         const update=()=>{for(const item of row.querySelectorAll('button')){const on=item===b;item.classList.toggle('is-active',on);item.setAttribute('aria-checked',String(on));}};
         b.classList.toggle('is-active',selected===id);b.setAttribute('aria-checked',String(selected===id));

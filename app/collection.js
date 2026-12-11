@@ -7,7 +7,14 @@
   if (window.__aimCollection) return;
   window.__aimCollection = true;
 
-  const IMG = (weapon, id) => `/aim-ui/collection/${weapon}--${id}.${(id === 'phaseguard-ghost' /* mystbloom-cards-v2: oni + mystbloom use fitted webp */ || id.startsWith('kuronami-sheriff-')) ? 'png' : 'webp'}`;
+  const IMG = (weapon, id) => `/aim-ui/collection/${weapon}--${id.replace(/^holo-meridian-level-2(?=-v[123]$|$)/, 'holo-meridian')}.${(id === 'phaseguard-ghost' /* mystbloom-cards-v2: oni + mystbloom use fitted webp */ || id.startsWith('kuronami-sheriff-')) ? 'png' : 'webp'}`;
+  const meridian = ['', '-v1', '-v2', '-v3'].flatMap((suffix, index) => [1, 2].map(level => ({
+    id: 'holo-meridian' + (level === 2 ? '-level-2' : '') + suffix,
+    name: 'Holo Meridian', family: 'holo-meridian', level, chroma: index,
+    variant: ['Base', 'v1 · Yellow', 'v2 · White', 'v3 · Orange'][index],
+    swatch: ['#323445', '#e4bc4a', '#e3e1da', '#de6736'][index],
+    swatchImage: 'vandal--holo-meridian' + suffix + '-swatch.webp',
+  })));
   // family: skins shown as one tile with a variant picker
   const WEAPONS = [
     { id: "ghost", label: "Ghost", key: "es-ghost-skin", global: "__aimGhostSkin", fallback: "default", skins: [
@@ -25,8 +32,7 @@
     { id: "vandal", label: "Vandal", key: "es-vandal-skin", global: "__aimVandalSkin", fallback: "default-vandal", skins: [
       { id: "default-vandal", name: "Vandal" },
       { id: "black-market-vandal", name: "Black Market" },
-      { id: "holo-meridian", name: "Holo Meridian", family: "holo-meridian", variant: "Level 1" },
-      { id: "holo-meridian-level-2", name: "Holo Meridian", family: "holo-meridian", variant: "Level 2", swatchImage: "vandal--holo-meridian-swatch.webp" },
+      ...meridian,
       /* champions-vandal-2021-v1 */{ id: "champions-vandal", name: "Champions 2021 Vandal", family: "champions-vandal", variant: "Normal" },
       { id: "champions-vandal-mvp", name: "Champions 2021 Vandal", family: "champions-vandal", variant: "MVP" },
       { id: "vct-2025-vandal", name: "VCT 2025 Vandal" },
@@ -222,6 +228,8 @@
     const cur = w.skins.find((s) => s.id === state.preview) || w.skins.find((s) => s.id === on);
     state.preview = cur.id;
     const fam = cur.family ? w.skins.filter((s) => s.family === cur.family) : [];
+    const levelVariants = cur.level ? fam.filter(s => s.chroma === cur.chroma) : [];
+    const swatches = cur.level ? fam.filter(s => s.level === cur.level) : fam;
     const isOn = cur.id === on;
     page.innerHTML = `
       <div class="es-col-head"><span class="es-col-kicker">Collection</span><h1>${w.label}</h1>
@@ -229,7 +237,8 @@
       <div class="es-col-stage"><img class="es-col-hero" alt="" src="${IMG(w.id, cur.id)}" decoding="async"></div>
       <div class="es-col-info">
         <b>${cur.name}</b>
-        ${fam.length ? `<small>Variant · ${cur.variant}</small><div class="es-col-swatches" role="radiogroup" aria-label="Variant">${fam.map((s) => `<button type="button" role="radio" aria-checked="${s.id === cur.id}" class="${s.id === cur.id ? "is-on " : ""}${s.swatch ? "" : "es-col-variant-text"}" data-skin="${s.id}" title="${s.variant}"${s.swatch ? ` style="--sw:${s.swatch}"` : ""}>${s.swatchImage ? `<img alt="" src="/aim-ui/collection/${s.swatchImage}" width="14" height="14"> ` : ""}${s.swatch ? "" : s.variant}</button>`).join("")}</div>` : `<small>${isOn ? "Equipped" : "Not equipped"}</small>`}
+        ${levelVariants.length ? `<div class="es-col-swatches" role="radiogroup" aria-label="Level">${levelVariants.map(s => `<button type="button" role="radio" aria-checked="${s.id === cur.id}" class="es-col-variant-text${s.id === cur.id ? ' is-on' : ''}" data-skin="${s.id}">Level ${s.level}</button>`).join('')}</div>` : ''}
+        ${fam.length ? `<small>Variant · ${cur.variant}</small><div class="es-col-swatches" role="radiogroup" aria-label="Variant">${swatches.map((s) => `<button type="button" role="radio" aria-label="${s.variant}" aria-checked="${s.id === cur.id}" class="${s.id === cur.id ? "is-on " : ""}${s.swatch ? "" : "es-col-variant-text"}" data-skin="${s.id}" title="${s.variant}"${s.swatch ? ` style="--sw:${s.swatch}"` : ""}>${s.swatchImage ? `<img alt="" src="/aim-ui/collection/${s.swatchImage}" width="14" height="14"> ` : ""}${s.swatch ? "" : s.variant}</button>`).join("")}</div>` : `<small>${isOn ? "Equipped" : "Not equipped"}</small>`}
         <button type="button" class="es-col-equip${isOn ? " is-equipped" : ""}" ${isOn ? "disabled" : ""}>${isOn ? "Equipped" : "Equip"}</button>
       </div>
       <div class="es-col-strip">
@@ -238,7 +247,8 @@
           const show = group.find((s) => s.id === cur.id) || group.find((s) => s.id === on) || group[0];
           const sel = group.some((s) => s.id === cur.id), eq = group.some((s) => s.id === on);
           const label = group[0].family ? group[0].name : show.name;
-          return `<button type="button" class="es-col-tile${sel ? " is-on" : ""}${eq ? " is-eq" : ""}" data-skin="${show.id}"><img alt="" draggable="false" loading="lazy" decoding="async" src="${IMG(w.id, show.id)}"><span>${label}</span>${group.length > 1 ? `<i>${group.length} variants</i>` : ""}</button>`;
+          const variants = show.level ? group.filter(s => s.level === show.level).length : group.length;
+          return `<button type="button" class="es-col-tile${sel ? " is-on" : ""}${eq ? " is-eq" : ""}" data-skin="${show.id}"><img alt="" draggable="false" loading="lazy" decoding="async" src="${IMG(w.id, show.id)}"><span>${label}</span>${variants > 1 ? `<i>${variants} variants</i>` : ""}</button>`;
         }).join("")}</div>
       </div>`;
     const row = page.querySelector(".es-col-row");
