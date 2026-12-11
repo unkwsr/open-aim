@@ -1485,6 +1485,31 @@ nlohmann::json run(const Options& options, const Settings& settings,
     const PlayerSettings host_base_settings = host_base_settings_store.value_or(PlayerSettings{});
     const UiPreferences host_base_prefs = host_base_prefs_store.value_or(UiPreferences{});
     HostSettingsReport host_settings_report;
+    // Base settings + the host's storage snapshot (+ minimap). Used by "load" and, since
+    // live-settings-v1, by "resume", so changes made in the host's pause menu apply at once.
+    const auto host_apply_storage = [&](const nlohmann::json& storage, PlayerSettings& player,
+                                        UiPreferences& prefs) {
+        host_minimap = {};
+        host_settings_report = apply_host_storage(storage, player, prefs);
+        host_minimap.vision_cones = player.minimap_vision_cones; // settings-forward-v1
+        host_minimap.region_names = player.minimap_region_names;
+        // web-hud-v1: minimap size/zoom/rotate/centre (web ranges: 140..320, 1..5).
+        if (storage.is_object() && storage.contains("al-display-settings-v1") &&
+            storage["al-display-settings-v1"].is_string()) {
+            const auto d = nlohmann::json::parse(
+                storage["al-display-settings-v1"].get<std::string>(), nullptr, false);
+            if (d.is_object()) {
+                if (d.contains("minimapSize") && d["minimapSize"].is_number())
+                    host_minimap.size = std::clamp(d["minimapSize"].get<int>(), 140, 320);
+                if (d.contains("minimapZoom") && d["minimapZoom"].is_number())
+                    host_minimap.zoom = std::clamp(d["minimapZoom"].get<double>(), 1.0, 5.0);
+                if (d.contains("minimapRotates") && d["minimapRotates"].is_boolean())
+                    host_minimap.rotates = d["minimapRotates"].get<bool>();
+                if (d.contains("minimapCentered") && d["minimapCentered"].is_boolean())
+                    host_minimap.centered = d["minimapCentered"].get<bool>();
+            }
+        }
+    };
     // One host message per call; returns the menu action it stands for.
     const auto host_step = [&]() -> MenuAction {
         if (!host->connected()) {
@@ -1569,26 +1594,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 auto prefs = host_base_prefs;
                 host_minimap = {};
                 if (message->contains("storage")) {
-                    host_settings_report = apply_host_storage(message->at("storage"), player, prefs);
-                    host_minimap.vision_cones = player.minimap_vision_cones; // settings-forward-v1
-                    host_minimap.region_names = player.minimap_region_names;
-                    // web-hud-v1: minimap size/zoom/rotate/centre (web ranges: 140..320, 1..5).
-                    const auto& storage = message->at("storage");
-                    if (storage.is_object() && storage.contains("al-display-settings-v1") &&
-                        storage["al-display-settings-v1"].is_string()) {
-                        const auto d = nlohmann::json::parse(
-                            storage["al-display-settings-v1"].get<std::string>(), nullptr, false);
-                        if (d.is_object()) {
-                            if (d.contains("minimapSize") && d["minimapSize"].is_number())
-                                host_minimap.size = std::clamp(d["minimapSize"].get<int>(), 140, 320);
-                            if (d.contains("minimapZoom") && d["minimapZoom"].is_number())
-                                host_minimap.zoom = std::clamp(d["minimapZoom"].get<double>(), 1.0, 5.0);
-                            if (d.contains("minimapRotates") && d["minimapRotates"].is_boolean())
-                                host_minimap.rotates = d["minimapRotates"].get<bool>();
-                            if (d.contains("minimapCentered") && d["minimapCentered"].is_boolean())
-                                host_minimap.centered = d["minimapCentered"].get<bool>();
-                        }
-                    }
+                    host_apply_storage(message->at("storage"), player, prefs);
                 } else {
                     host_settings_report = {};
                 }
@@ -1621,6 +1627,27 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (host_phase != wanted || !drill) {
                 return refuse(type == "start" ? "no loaded round to start"
                                               : "no paused round to resume");
+            }
+            // live-settings-v1: the host's pause menu may have changed settings (binds, FPS,
+            // sensitivity, crosshair...). Re-apply its snapshot on the base, keep the round's rank.
+            if (type == "resume" && message->contains("storage")) {
+                try {
+                    auto player = host_base_settings;
+                    auto prefs = host_base_prefs;
+                    host_apply_storage(message->at("storage"), player, prefs);
+                    player.rank = menus->settings().rank;
+                    if (const auto mode = static_cast<av::ReflexMode>(player.reflex);
+                        mode != reflex_mode) {
+                        reflex_mode = mode;
+                        pacing_configured = false;
+                    }
+                    if (render_thread) render_thread->flush(); // no draw reads settings mid-swap
+                    menus->use_host_settings(std::move(player), std::move(prefs));
+                    update_audio_volume();
+                } catch (const std::exception& error) {
+                    av::log(av::LogLevel::warning,
+                            std::format("resume settings not applied: {}", error.what()));
+                }
             }
             restart_hold = false;
             host_show();
