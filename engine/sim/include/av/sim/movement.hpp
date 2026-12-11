@@ -116,6 +116,10 @@ public:
     // same stance and jump values (drill bot tuning uses the selected ruleset).
     [[nodiscard]] const nlohmann::json& document() const { return *document_; }
     [[nodiscard]] const Capsule& capsule() const { return capsule_; }
+    // player-ropes-v1: values the rope ride needs (web runSpeed, jumpLaunchSpeed, crouchTransitionSec).
+    [[nodiscard]] double run_speed() const { return base_.maxSpeed * run_.maxSpeed; }
+    [[nodiscard]] double jump_launch_speed() const { return launch_; }
+    [[nodiscard]] double crouch_transition() const { return crouchTransition_; }
     [[nodiscard]] ViewAngles mouse_look(ViewAngles view, double dx, double dy,
                                         double sensitivity) const;
     void step(PlayerState& player, const MovementInput& input, const CollisionWorld& world,

@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <limits>
 #include <optional>
+#include <string>
 #include <span>
 #include <vector>
 
@@ -23,6 +24,17 @@ struct DrillMapWorlds;
 struct MapRope {
     std::vector<Vec3> points;
     double runSpeed = 675.0;
+    // player-ropes-v1: the rest of the rope's tuning (cm, cm/s, seconds as in the sidecar).
+    std::string label;
+    double walkSpeed = 345.0, accelerationForce = 3500.0, brakingForce = 3500.0;
+    double lateralForce = 10000.0, minimumAttachTime = 0.6, minimumDetachTime = 0.6;
+    double useDistance = 800.0;
+    bool allowDetachAnywhere = true;
+    // Oriented box the player capsule must touch before Use works (Pearl), and the
+    // line the crosshair is tested against instead of the cable.
+    struct Volume { Vec3 center{}; std::array<Vec3, 3> axes{}; Vec3 half{}; };
+    std::optional<Volume> attachVolume;
+    std::vector<Vec3> interactionPoints;
 };
 
 struct Capsule {

@@ -1793,3 +1793,39 @@ TEST_CASE("Tracking counters record covered, coveredHead, trackPct, and trackMs"
     CHECK(msRes.score == doctest::Approx(
         std::round(static_cast<double>(msRes.coveredHead * 2) / 128.0 * 1000.0)));
 }
+
+TEST_CASE("Use rides Fracture's B rope to the top (player-ropes-v1)")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(30);
+    file.doc.blocks.clear();
+    file.doc.environment.map = "canyon";
+    file.doc.rules.playerMovable = true;
+    // B-site ascender bottom point (capsule centre) is (-51.808, 6.3861, -100.7684).
+    file.doc.playerSpawn.position = {-51.2, 6.3861 - 0.98, -100.7684};
+    file.doc.playerSpawn.yaw = std::numbers::pi / 2; // facing -x, at the rope
+    if (!std::filesystem::is_regular_file(test::upstream() / "app/site/aim-maps/canyon.ropes.json")) return;
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    REQUIRE_FALSE(world.collision.ropes().empty());
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles, {.seed = 7});
+    DrillInput look;
+    look.movement.view = {std::numbers::pi / 2, 0};
+    for (int i = 0; i < 64; ++i) round.step(look);
+    const double startY = round.player().position.y;
+    auto use = look;
+    use.use = true;
+    round.step(use);
+    auto climb = look;
+    climb.movement.view.pitch = 1.0;
+    climb.movement.forward = 1;
+    double top = startY;
+    for (int i = 0; i < 128 * 3; ++i) {
+        round.step(climb);
+        top = std::max(top, round.player().position.y);
+    }
+    CHECK(top > startY + 3.5); // rope rises ~4.9 m
+    for (int i = 0; i < 256; ++i) round.step(climb); // walk off the top onto B's upper floor
+    MESSAGE("top=" << top << " end=" << round.player().position.y);
+    CHECK(round.player().position.y > startY + 3.5);
+}

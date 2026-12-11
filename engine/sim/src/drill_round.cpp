@@ -655,6 +655,8 @@ struct DrillRound::State {
     void respawn_player()
     {
         reset_player();
+        ropeIndex = -1; // player-ropes-v1
+        ropeTicks.reset();
         player.grounded = false;
     }
 
@@ -2605,6 +2607,254 @@ struct DrillRound::State {
         }
     }
 
+    // player-ropes-v1: port of the web rope ride (CnrSARj_.js uP, dQ, OP, $g, TP; rope-attachment.mjs).
+    // Points are the capsule centre, so the path is lowered by the capsule half height to the feet.
+    struct RopePath {
+        const MapRope* source = nullptr;
+        std::vector<Vec3> points;
+        std::vector<double> segStart, segLen;
+        double total = 0;
+    };
+    std::vector<RopePath> ropePaths, ropeUsePaths;
+    bool ropePathsBuilt = false;
+    int ropeIndex = -1;
+    double ropeT = 0, ropeSpeed = 0, ropePull = 0;
+    std::optional<std::uint64_t> ropeTicks; // ticks since the last attach or detach (web: unset = forever)
+    Vec3 ropeOffset{};
+
+    static RopePath make_rope_path(const MapRope* source, std::span<const Vec3> pts, double drop)
+    {
+        RopePath r;
+        r.source = source;
+        for (const auto& p : pts) r.points.push_back({p.x, p.y - drop, p.z});
+        for (std::size_t i = 0; i + 1 < r.points.size(); ++i) {
+            const double len = glm::length(r.points[i + 1] - r.points[i]);
+            r.segStart.push_back(r.total);
+            r.segLen.push_back(len);
+            r.total += len;
+        }
+        return r;
+    }
+    void build_rope_paths()
+    {
+        ropePathsBuilt = true;
+        const double drop = movement.capsule().halfHeight;
+        for (const auto& rope : collision.ropes()) {
+            auto path = make_rope_path(&rope, rope.points, drop);
+            if (path.points.size() < 2 || !(path.total > 0)) continue;
+            RopePath use;
+            if (rope.interactionPoints.size() > 1) use = make_rope_path(&rope, rope.interactionPoints, drop);
+            ropePaths.push_back(std::move(path));
+            ropeUsePaths.push_back(std::move(use));
+        }
+    }
+    static std::size_t rope_segment(const RopePath& r, double t)
+    {
+        for (std::size_t d = r.segStart.size() - 1; d > 0; --d) {
+            if (t >= r.segStart[d]) return d;
+        }
+        return 0;
+    }
+    static Vec3 rope_point(const RopePath& r, double t)
+    {
+        const auto d = rope_segment(r, t);
+        const double len = r.segLen[d];
+        const double q = len > 0 ? std::clamp((t - r.segStart[d]) / len, 0.0, 1.0) : 0.0;
+        return r.points[d] + (r.points[d + 1] - r.points[d]) * q;
+    }
+    static Vec3 rope_dir(const RopePath& r, double t)
+    {
+        const auto d = rope_segment(r, t);
+        const double len = r.segLen[d] > 0 ? r.segLen[d] : 1.0;
+        return (r.points[d + 1] - r.points[d]) / len;
+    }
+    static double rope_closest_t(const RopePath& r, Vec3 g)
+    {
+        double bestT = 0, bestD = std::numeric_limits<double>::infinity();
+        for (std::size_t w = 0; w < r.segLen.size(); ++w) {
+            const double q = r.segLen[w];
+            if (q <= 0) continue;
+            const Vec3 b = r.points[w], dir = (r.points[w + 1] - b) / q;
+            const double o = std::clamp(glm::dot(g - b, dir), 0.0, q);
+            const double f = glm::length(b + dir * o - g);
+            if (f < bestD) { bestD = f; bestT = r.segStart[w] + o; }
+        }
+        return bestT;
+    }
+    // web JP: closest approach between the view ray (length up to maxAlong) and the rope.
+    static std::pair<double, double> rope_ray(const RopePath& r, Vec3 g, Vec3 dv, double maxAlong)
+    {
+        double bestDist = std::numeric_limits<double>::infinity(), bestAlong = 0;
+        for (std::size_t c = 0; c < r.segLen.size(); ++c) {
+            const Vec3 q = r.points[c], e = r.points[c + 1] - q, f = g - q;
+            const double m = glm::dot(dv, dv), sv = glm::dot(dv, e), y = glm::dot(e, e);
+            const double l = glm::dot(dv, f), k = glm::dot(e, f), n = m * y - sv * sv;
+            double along = n > 1e-12 ? (sv * k - y * l) / n : 0;
+            along = std::clamp(along, 0.0, maxAlong);
+            double x = y > 0 ? (sv * along + k) / y : 0;
+            if (x < 0 || x > 1) {
+                x = std::clamp(x, 0.0, 1.0);
+                along = std::clamp((sv * x - l) / m, 0.0, maxAlong);
+            }
+            const double u = glm::length(g + dv * along - (q + e * x));
+            if (u < bestDist) { bestDist = u; bestAlong = along; }
+        }
+        return {bestDist, bestAlong};
+    }
+    // rope-attachment.mjs capsuleOverlapsRopeVolume: capsule segment to oriented box distance.
+    bool capsule_touches(const MapRope::Volume& v) const
+    {
+        const auto& cap = movement.capsule();
+        const double radius = cap.radius, segment = std::max(0.0, cap.halfHeight - radius);
+        const Vec3 delta{player.position.x - v.center.x, player.position.y + cap.halfHeight - v.center.y,
+                         player.position.z - v.center.z};
+        std::array<double, 3> a{}, d{}, h{v.half.x, v.half.y, v.half.z};
+        for (int i = 0; i < 3; ++i) {
+            a[i] = glm::dot(v.axes[i], delta) - v.axes[i].y * segment;
+            d[i] = 2 * v.axes[i].y * segment;
+        }
+        std::vector<double> cuts{0, 1};
+        for (int i = 0; i < 3; ++i) {
+            if (std::abs(d[i]) <= 1e-12) continue;
+            for (const double edge : {-h[i], h[i]}) {
+                const double t = (edge - a[i]) / d[i];
+                if (t > 0 && t < 1) cuts.push_back(t);
+            }
+        }
+        std::ranges::sort(cuts);
+        const auto distance = [&](double t) {
+            double sum = 0;
+            for (int i = 0; i < 3; ++i) {
+                const double gap = std::max(0.0, std::abs(a[i] + d[i] * t) - h[i]);
+                sum += gap * gap;
+            }
+            return sum;
+        };
+        double best = std::min(distance(0), distance(1));
+        for (std::size_t j = 1; j < cuts.size(); ++j) {
+            const double lo = cuts[j - 1], hi = cuts[j], mid = (lo + hi) / 2;
+            double num = 0, den = 0;
+            for (int i = 0; i < 3; ++i) {
+                const double val = a[i] + d[i] * mid;
+                if (val > h[i] || val < -h[i]) {
+                    const double edge = val > 0 ? h[i] : -h[i];
+                    num += d[i] * (a[i] - edge);
+                    den += d[i] * d[i];
+                }
+            }
+            const double t = den ? std::clamp(-num / den, lo, hi) : mid;
+            best = std::min(best, distance(t));
+        }
+        return best <= radius * radius + 1e-10;
+    }
+    // web dQ: the rope the crosshair points at, within reach and not behind a wall.
+    int rope_in_view() const
+    {
+        constexpr double kReach = .5, kBack = .3; // web RP, xP
+        const Vec3 eye = movement.interpolate(player, player, 1).eye;
+        const Vec3 dv = direction(player.view);
+        const Vec3 origin{eye.x, eye.y - movement.capsule().halfHeight, eye.z};
+        int best = -1;
+        double bestDist = std::numeric_limits<double>::infinity();
+        for (std::size_t p = 0; p < ropePaths.size(); ++p) {
+            const auto& src = *ropePaths[p].source;
+            if (src.attachVolume && !capsule_touches(*src.attachVolume)) continue;
+            const auto& path = ropeUsePaths[p].points.size() > 1 ? ropeUsePaths[p] : ropePaths[p];
+            const auto [dist, along] = rope_ray(path, origin, dv, src.useDistance / 100.0);
+            if (dist > kReach || dist >= bestDist) continue;
+            const double reach = along - kBack;
+            if (reach > 0 && !projectiles.sight_clear(eye, eye + dv * reach, 0)) continue;
+            best = static_cast<int>(p);
+            bestDist = dist;
+        }
+        return best;
+    }
+    std::uint64_t rope_ticks(double seconds) const { return static_cast<std::uint64_t>(std::llround(seconds * 128.0)); }
+    void rope_detach(double vx, double vy, double vz)
+    {
+        ropeIndex = -1;
+        ropeTicks = 0;
+        ropeSpeed = ropePull = 0;
+        ropeOffset = {};
+        player.velocity = {vx, vy, vz};
+        player.grounded = false;
+    }
+    static double approach(double value, double target, double step)
+    {
+        return value < target ? std::min(target, value + step) : std::max(target, value - step);
+    }
+    // Returns true while the player rides a rope this tick (the normal movement step is skipped).
+    bool step_rope(const MovementInput& move, bool usePressed, bool movable)
+    {
+        if (!ropePathsBuilt) build_rope_paths();
+        if (ropePaths.empty()) return false;
+        const double dt = tick_seconds;
+        if (ropeIndex < 0) {
+            if (ropeTicks) ++*ropeTicks;
+            if (!usePressed || !movable) return false;
+            const int r = rope_in_view();
+            if (r < 0) return false;
+            if (ropeTicks && *ropeTicks < rope_ticks(ropePaths[r].source->minimumDetachTime)) return false;
+            const auto& path = ropePaths[r];
+            ropeIndex = r;
+            ropeT = rope_closest_t(path, player.position);
+            ropeSpeed = ropePull = 0;
+            ropeTicks = 0;
+            ropeOffset = player.position - rope_point(path, ropeT);
+            player.velocity = {};
+            player.grounded = false;
+            usePressed = false; // the attaching press does not also detach (web uQ / XQ order)
+        }
+        const auto& path = ropePaths[ropeIndex];
+        const auto& src = *path.source;
+        if (!movable) { rope_detach(0, 0, 0); return false; }
+        ++*ropeTicks;
+        player.crouchAmount = approach(player.crouchAmount, 0, dt / std::max(.01, movement.crouch_transition()));
+        const double t0 = ropeT, speed0 = ropeSpeed;
+        const Vec3 along0 = rope_dir(path, t0);
+        if (move.jump) {
+            const double fx = -std::sin(player.view.yaw), fz = -std::cos(player.view.yaw);
+            const double run = movement.run_speed();
+            rope_detach(fx * run + along0.x * speed0, movement.jump_launch_speed(), fz * run + along0.z * speed0);
+            return false;
+        }
+        const bool canDetach = src.allowDetachAnywhere && *ropeTicks >= rope_ticks(src.minimumAttachTime);
+        if (usePressed && canDetach) {
+            rope_detach(along0.x * speed0, along0.y * speed0, along0.z * speed0);
+            return false;
+        }
+        const Vec3 e = direction(player.view);
+        const double cy = std::cos(player.view.yaw), sy = -std::sin(player.view.yaw);
+        const double wx = e.x * move.forward + cy * move.strafe;
+        const double wy = e.y * move.forward;
+        const double wz = e.z * move.forward + sy * move.strafe;
+        const double push = wx * along0.x + wy * along0.y + wz * along0.z + std::sin(30.0 * std::numbers::pi / 180) * move.forward;
+        const double maxSpeed = (move.walk ? src.walkSpeed : src.runSpeed) / 100.0;
+        const double target = push > 1e-12 ? maxSpeed : push < -1e-12 ? -maxSpeed : 0.0;
+        const double force = (target == 0 ? src.brakingForce : src.accelerationForce) / 100.0;
+        const double speed = approach(speed0, target, force * dt);
+        const double t = std::clamp(t0 + speed * dt, 0.0, path.total);
+        const double off = glm::length(ropeOffset);
+        if (off > 0) {
+            ropePull = std::min(6.75, ropePull + src.lateralForce / 100.0 * dt);
+            const double pull = ropePull * dt;
+            if (off <= pull + 1e-4) { ropeOffset = {}; ropePull = 0; }
+            else ropeOffset *= (off - pull) / off;
+        }
+        player.position = rope_point(path, t) + ropeOffset;
+        const Vec3 along = rope_dir(path, t);
+        player.velocity = along * speed;
+        player.grounded = false;
+        player.hitWall = false;
+        player.inKillVolume = false;
+        ropeT = t;
+        ropeSpeed = speed;
+        player.stationaryTicks = speed != 0 ? 0 : player.stationaryTicks + 1;
+        if (speed > 0 && t >= path.total - 1e-6) rope_detach(along.x * speed, 0, along.z * speed);
+        else if (speed < 0 && t <= 1e-6) rope_detach(0, 0, 0);
+        return true;
+    }
+
     void step(const DrillInput& input)
     {
         if (result.complete) {
@@ -2779,7 +3029,10 @@ struct DrillRound::State {
             }
         }
         modifiers.blockers = blockers;
-        movement.step(player, move, collision, modifiers);
+        // player-ropes-v1: on a rope the ride replaces the movement step (web TP before the mover).
+        if (!step_rope(move, input.use, movable)) {
+            movement.step(player, move, collision, modifiers);
+        }
         
         // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
         // Record position history for move-dodge system.

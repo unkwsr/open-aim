@@ -335,6 +335,7 @@ struct DrillInput {
     bool ultimate = false; // X
     bool glide = false;
     bool weaponSelect = false; // 1, 2 or 3 pressed.
+    bool use = false; // player-ropes-v1: Use (F) pressed.
 };
 
 // port: app/site/next/js/CnrSARj_.js:14 @91eb5be

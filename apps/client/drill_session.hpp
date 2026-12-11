@@ -564,6 +564,7 @@ private:
     double scope_opened_at_{-1e9};
     bool crouch_last_pressed_{}, crouch_toggled_{};
     std::array<bool, 5> ability_edge_{}; // C, Q, E, X, weapon select.
+    bool use_edge_{}; // player-ropes-v1
     std::uint64_t previous_shots_{};
     bool script_fire_{}, script_walk_{};
     std::optional<double> script_target_since_;

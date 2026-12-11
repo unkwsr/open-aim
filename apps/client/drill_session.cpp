@@ -1007,6 +1007,7 @@ void DrillSession::resume()
     zoom2_held_ = false;
     crouch_last_pressed_ = crouch_toggled_ = false;
     ability_edge_.fill(false);
+    use_edge_ = false;
     pending_slot_.reset();
     inspect_start_.reset();
     intent_.inspectHeld = false;
@@ -1072,6 +1073,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
                 ability_edge_[1] = ability_edge_[1] || bound("ability2", edge.key);
                 ability_edge_[2] = ability_edge_[2] || bound("ability3", edge.key);
                 ability_edge_[3] = ability_edge_[3] || bound("ultimate", edge.key);
+                use_edge_ = use_edge_ || bound("use", edge.key);
                 for (const auto slot : {DrillWeaponSlot::primary, DrillWeaponSlot::secondary,
                                         DrillWeaponSlot::melee}) {
                     ability_edge_[4] = ability_edge_[4] || bound(equip_action(slot), edge.key);
@@ -1233,6 +1235,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         input.ability3 = std::exchange(ability_edge_[2], false);
         input.ultimate = std::exchange(ability_edge_[3], false);
         input.weaponSelect = std::exchange(ability_edge_[4], false);
+        input.use = std::exchange(use_edge_, false);
         input.fire = !release_fire_ && (click_ || intent_.fire);
         input.movement.jump = std::exchange(jump_, false);
         input.reload = std::exchange(reload_, false);

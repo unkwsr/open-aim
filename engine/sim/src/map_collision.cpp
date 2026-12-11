@@ -189,7 +189,33 @@ CollisionWorld CollisionWorld::load(const std::filesystem::path& file, const jso
                     }
                 }
                 if (entry.contains("tuning") && entry["tuning"].is_object()) {
-                    rope.runSpeed = entry["tuning"].value("runSpeed", 675.0);
+                    const auto& t = entry["tuning"];
+                    rope.runSpeed = t.value("runSpeed", 675.0);
+                    rope.walkSpeed = t.value("walkSpeed", 345.0);
+                    rope.accelerationForce = t.value("accelerationForce", 3500.0);
+                    rope.brakingForce = t.value("brakingForce", 3500.0);
+                    rope.lateralForce = t.value("lateralForce", 10000.0);
+                    rope.minimumAttachTime = t.value("minimumAttachTime", 0.6);
+                    rope.minimumDetachTime = t.value("minimumDetachTime", 0.6);
+                    rope.useDistance = t.value("useDistance", 800.0);
+                    rope.allowDetachAnywhere = t.value("allowDetachAnywhere", true);
+                }
+                // player-ropes-v1
+                rope.label = entry.value("label", entry.value("name", std::string{}));
+                const auto vec = [](const nlohmann::json& v) {
+                    return Vec3{v.at(0).get<double>(), v.at(1).get<double>(), v.at(2).get<double>()};
+                };
+                if (const auto it = entry.find("attachVolume"); it != entry.end() && it->is_object()) {
+                    MapRope::Volume vol;
+                    vol.center = vec(it->at("center"));
+                    vol.half = vec(it->at("half"));
+                    for (std::size_t a = 0; a < 3; ++a) vol.axes[a] = vec(it->at("axes").at(a));
+                    rope.attachVolume = vol;
+                }
+                if (const auto it = entry.find("interactionPoints"); it != entry.end() && it->is_array()) {
+                    for (const auto& pt : *it) {
+                        if (pt.is_array() && pt.size() >= 3) rope.interactionPoints.push_back(vec(pt));
+                    }
                 }
                 if (rope.points.size() >= 2) {
                     world.ropes_.push_back(std::move(rope));
