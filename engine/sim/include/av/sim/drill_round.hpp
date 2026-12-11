@@ -419,6 +419,9 @@ public:
     [[nodiscard]] std::string_view armor_kind() const; // Empty when the round has no armor.
     [[nodiscard]] std::span<const DrillHit> hits() const;
     [[nodiscard]] std::span<const DrillMeleeHit> melee_hits() const; // this tick only
+    // player-ropes-v1: web snapshot.rope (yP): a rope you can grab, or the one you ride.
+    struct RopeHint { bool attached = false; bool canDetach = false; };
+    [[nodiscard]] std::optional<RopeHint> rope_hint() const;
     [[nodiscard]] std::span<const PelletResult> pellets() const;
     [[nodiscard]] std::span<const DrillFlash> flashes() const;
     [[nodiscard]] std::span<const DrillFlashThrow> flash_throws() const;

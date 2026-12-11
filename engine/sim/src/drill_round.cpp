@@ -2783,6 +2783,19 @@ struct DrillRound::State {
     {
         return value < target ? std::min(target, value + step) : std::max(target, value - step);
     }
+    // web yP: what the rope prompt shows after this tick.
+    std::optional<DrillRound::RopeHint> rope_hint() const
+    {
+        if (ropePaths.empty() || !drill.doc.rules.playerMovable || result.complete) return std::nullopt;
+        if (ropeIndex >= 0) {
+            const auto& src = *ropePaths[ropeIndex].source;
+            return DrillRound::RopeHint{true, src.allowDetachAnywhere && ropeTicks
+                && *ropeTicks >= rope_ticks(src.minimumAttachTime)};
+        }
+        const int r = rope_in_view();
+        if (r < 0 || (ropeTicks && *ropeTicks < rope_ticks(ropePaths[r].source->minimumDetachTime))) return std::nullopt;
+        return DrillRound::RopeHint{};
+    }
     // Returns true while the player rides a rope this tick (the normal movement step is skipped).
     bool step_rope(const MovementInput& move, bool usePressed, bool movable)
     {
@@ -3538,6 +3551,7 @@ std::string_view DrillRound::armor_kind() const { return state_->armorKind; }
 std::span<const PelletResult> DrillRound::pellets() const { return state_->resolved.pellets; }
 std::span<const DrillHit> DrillRound::hits() const { return state_->hits; }
 std::span<const DrillMeleeHit> DrillRound::melee_hits() const { return state_->meleeHits; }
+std::optional<DrillRound::RopeHint> DrillRound::rope_hint() const { return state_->rope_hint(); }
 std::span<const DrillFlash> DrillRound::flashes() const { return state_->flashes; }
 std::span<const DrillFlashThrow> DrillRound::flash_throws() const { return state_->flashThrows; }
 const DrillBlind& DrillRound::blind() const { return state_->blind; }

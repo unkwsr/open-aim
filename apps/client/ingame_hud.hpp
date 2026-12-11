@@ -260,6 +260,8 @@ struct IngameHudData {
     // web-hud-v1: the arena hint under the minimap, ".al-arena-tag" (theme): e.g.
     // "N change agent · B buy menu". Empty draws nothing.
     std::string arena_tag;
+    // player-ropes-v1: web RopeHint ("Press F to grab the rope"). Empty draws nothing.
+    std::string rope_hint;
 };
 
 // In-game HUD: top-left rotating minimap (from content/maps/<id>.pack), top-center

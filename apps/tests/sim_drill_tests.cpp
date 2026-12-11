@@ -1813,9 +1813,14 @@ TEST_CASE("Use rides Fracture's B rope to the top (player-ropes-v1)")
     look.movement.view = {std::numbers::pi / 2, 0};
     for (int i = 0; i < 64; ++i) round.step(look);
     const double startY = round.player().position.y;
+    REQUIRE(round.rope_hint());
+    CHECK_FALSE(round.rope_hint()->attached);
     auto use = look;
     use.use = true;
     round.step(use);
+    REQUIRE(round.rope_hint());
+    CHECK(round.rope_hint()->attached);
+    CHECK_FALSE(round.rope_hint()->canDetach); // F only lets go after 0.6 s
     auto climb = look;
     climb.movement.view.pitch = 1.0;
     climb.movement.forward = 1;

@@ -1619,6 +1619,16 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                   tag_px * .12f, true, 120);
     }
 
+    // --- Rope prompt (player-ropes-v1): centred under the crosshair, dark pill.
+    if (!data.rope_hint.empty()) {
+        constexpr float px = 13.f;
+        const float w = text.width(px, data.rope_hint);
+        const ImVec2 at{std::floor((W - w) * .5f), std::floor(H * .5f + 64.f)};
+        dl->AddRectFilled({at.x - 12.f, at.y - 7.f}, {at.x + w + 12.f, at.y + px + 7.f},
+                          web_rgba(0, 0, 0, .55f), 4.f);
+        text.draw(px, at, web_rgba(255, 255, 255, .92f), data.rope_hint, 0.f, true, 120);
+    }
+
     // --- Top chips (.al-hud-top / .al-hud-chip + theme): Score | Time | Hit rate.
     if (data.web_chips) {
         const auto& ch = *data.web_chips;

@@ -2708,6 +2708,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
                 frame.ingame_hud.arena_tag = std::move(tag);
             }
+            // player-ropes-v1: web iM() rope prompt text.
+            if (menus && drill) {
+                if (const auto rope = drill->round().rope_hint()) {
+                    const auto& binds = menus->settings().binds;
+                    const auto use = hud_keybind_label(binds, "use", "F");
+                    const auto jump = hud_keybind_label(binds, "jump", "Space");
+                    frame.ingame_hud.rope_hint = !rope->attached ? "Press " + use + " to grab the rope"
+                        : rope->canDetach ? "Press " + use + " to let go \xc2\xb7 " + jump + " to jump off"
+                        : jump + " to jump off";
+                }
+            }
             {
                 // screen-fx-v1 (brief 7): fill the 2D ability screen effects. Reads the sim state
                 // as it is; no new sim field was needed.
