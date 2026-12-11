@@ -27,12 +27,13 @@ try {
   }
 } catch (error) { console.warn("New player defaults:", error); }
 
+const dialogLocale = () => document.documentElement.lang === "ru" ? "ru" : "en";
 contextBridge.exposeInMainWorld("__aimDesktop", {
   // From release 1.3.0: in-app updater (release-updates.js) and VALORANT settings import (valorant-import-ipc.js).
   updates: {
     state: () => ipcRenderer.invoke("aim:updates:state"),
     check: () => ipcRenderer.invoke("aim:updates:check"),
-    directory: () => ipcRenderer.invoke("aim:updates:directory"),
+    directory: () => ipcRenderer.invoke("aim:updates:directory", dialogLocale()),
     install: () => ipcRenderer.invoke("aim:updates:install"),
     cancel: () => ipcRenderer.invoke("aim:updates:cancel"),
     releases: () => ipcRenderer.invoke("aim:updates:releases"),
@@ -43,7 +44,7 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     },
   },
   valorant: {
-    choose: () => ipcRenderer.invoke("aim:valorant:choose"),
+    choose: () => ipcRenderer.invoke("aim:valorant:choose", dialogLocale()),
     setVsync: on => ipcRenderer.invoke("aim:valorant:vsync", on),
   },
   fullscreen: () => ipcRenderer.send("aim:fullscreen"),
@@ -54,8 +55,8 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     list: () => ipcRenderer.invoke("aim:backups:list"),
     create: () => ipcRenderer.invoke("aim:backups:create"),
     restore: (id) => ipcRenderer.invoke("aim:backups:restore", id),
-    exportTo: (id) => ipcRenderer.invoke("aim:backups:export", id),
-    importFrom: () => ipcRenderer.invoke("aim:backups:import"),
+    exportTo: (id) => ipcRenderer.invoke("aim:backups:export", id, dialogLocale()),
+    importFrom: () => ipcRenderer.invoke("aim:backups:import", dialogLocale()),
     openFolder: () => ipcRenderer.invoke("aim:backups:open"),
   },
   // Studio drills, also listed in VALORANT Training (studio-store.js).
@@ -78,7 +79,7 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     removeBot: (id) => ipcRenderer.invoke("aim:studio:removeBot", id),
   },
   hitSound: {
-    pick: () => ipcRenderer.invoke("aim:hitsound:pick"),
+    pick: () => ipcRenderer.invoke("aim:hitsound:pick", dialogLocale()),
     read: () => ipcRenderer.invoke("aim:hitsound:read"),
   },
   workshop: {

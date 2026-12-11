@@ -13,6 +13,9 @@
   const LIST_JOIN = { ja: "、", zh: "、" }[CODE] ?? ", ";
 
   const norm = text => text.trim().replace(/\s+/g, " ");
+  const drillTitle = text => norm(text).replace(/^(Easy|Hard)-(?=\S)/, "");
+  const isStockDrill = (code, name) => typeof name === "string" && Object.hasOwn(PACK.stockDrills || {}, code)
+    && drillTitle(PACK.stockDrills[code]) === drillTitle(name);
   const keep = (value, out) => value.match(/^\s*/)[0] + out + value.match(/\s*$/)[0];
   const LETTERS = /[A-Za-z]{2}/;
   const NUMBER = /[-+]?\d+(?:[.,:]\d+)*/g;
@@ -55,9 +58,24 @@
   PATTERNS.sort((a, b) => b[0].source.length - a[0].source.length);
 
   // Lines that are already in their own language (language names, the Language panel).
-  const PROTECT = new Set(["English", "한국어", "日本語", "中文"]);
+  const PROTECT = new Set(["English", "한국어", "日本語", "中文", "Русский", "TIẾNG VIỆT"]);
   const missing = (window.__aimMissing = new Set());
   const cache = new Map();
+  const shown = new WeakMap(); // text node -> its original text and what we displayed
+
+  function sourceText(element) {
+    if (!element) return "";
+    const original = node => {
+      const last = shown.get(node);
+      return last?.out === node.data ? last.value : node.data;
+    };
+    if (element.nodeType === 3) return original(element);
+    if (element.childNodes.length === 1 && element.firstChild.nodeType === 3) return original(element.firstChild);
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let text = "";
+    for (let node; (node = walker.nextNode());) text += original(node);
+    return text;
+  }
 
   function lookup(text) {
     if (EXACT.has(text)) return EXACT.get(text);
@@ -107,9 +125,8 @@
     const out = [];
     for (const part of parts) {
       // Already translated (the game sometimes adds a sentence to text shown earlier).
-      // A part in Korean / Japanese / Chinese counts as translated even with a Latin word in it
-      // ("…bot 会还击。" in zh card text).
-      if (!LETTERS.test(part) || /[぀-ヿ㐀-鿿가-힯]/.test(part)) { out.push(part); continue; }
+      // A part with CJK or Cyrillic text can already be translated even with a Latin word in it.
+      if (!LETTERS.test(part) || /[぀-ヿ㐀-鿿가-힯\p{Script=Cyrillic}]/u.test(part)) { out.push(part); continue; }
       const t = lookup(part);
       if (t === null) return null;
       out.push(t);
@@ -118,7 +135,14 @@
   }
 
   function translate(value) {
-    if (typeof value !== "string" || !LETTERS.test(value)) return value;
+    if (typeof value !== "string") return value;
+    if (!LETTERS.test(value)) {
+      const text = value.trim();
+      if (CODE === "ru" && /^(?:[-+]?\d[\d.,×\s]*)?[sm](?:\s*·\s*[\d.,]+%)?$/.test(text)) {
+        return keep(value, text.replace(/[sm]/, unit => unit === "s" ? "с" : "м"));
+      }
+      return value;
+    }
     const text = norm(value);
     if (PROTECT.has(text)) return value;
     let out = cache.get(text);
@@ -138,6 +162,10 @@
     ready: true,
     code: CODE,
     t: translate,
+    sourceText,
+    isStockDrill,
+    sceneTitleAttr: brief => CODE === "ru" && brief?.name && brief.source !== "plaza"
+      && (brief.source !== "workshop" || !isStockDrill(brief.workshop?.shareCode, brief.name)) ? "" : null,
     protect: (...list) => { for (const s of list) if (s) PROTECT.add(norm(String(s))); },
   };
   if (CODE === "en") return;
@@ -145,25 +173,39 @@
   document.documentElement.dataset.aimLang = CODE;
 
   // ---- page text ----
-  const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "TEXTAREA", "CODE", "PRE", "NOSCRIPT", "SVG"]);
+  const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "CODE", "PRE", "NOSCRIPT", "SVG"]);
   const SKIP_SELECTOR = "[data-aim-no-translate], .aim-lang-panel, [contenteditable=''], [contenteditable='true']";
+  // These are fields supplied by authors, not interface strings. For the native cards,
+  // compare with the catalog so renamed stock drills are also left as written.
+  const AUTHOR_FIELDS = ".pw-card h4, .pw-card-mk, .pw-dr-title, .pw-desc, .pw-maker > b, .es-byline b, .es-wl-eyebrow, .es-wl-desc, .es-wl-coach-by b";
   const ATTRS = ["title", "placeholder", "aria-label", "alt"];
-  const shown = new WeakMap(); // text node -> the text we last put there
 
   const skipped = el => !el || SKIP_TAGS.has(el.tagName) || !!el.closest?.(SKIP_SELECTOR);
+  function authored(el) {
+    if (CODE !== "ru") return false;
+    if (el.closest(AUTHOR_FIELDS)) return true;
+    const field = el.closest(".al-wk-body h3, .al-wk-body p");
+    const card = field?.closest(".al-wk-card[data-share-code]");
+    if (!card) return false;
+    const code = card.dataset.shareCode;
+    if (field.tagName === "P") return !Object.hasOwn(PACK.stockDrills || {}, code);
+    return !window.__aimLang.isStockDrill(code, sourceText(field));
+  }
 
   function doText(node) {
     const value = node.data;
-    if (shown.get(node) === value || skipped(node.parentElement)) return;
+    // A textarea's placeholder is interface text; its contents belong to the player.
+    const parent = node.parentElement;
+    if (shown.get(node)?.out === value || parent?.tagName === "TEXTAREA" || skipped(parent) || authored(parent)) return;
     const out = translate(value);
-    shown.set(node, out);
+    shown.set(node, { value, out });
     if (out !== value) node.data = out;
   }
 
   const shownAttr = new WeakMap(); // element -> { attribute: text we put there }
   function doAttr(el, name) {
     const value = el.getAttribute(name);
-    if (value == null || skipped(el)) return;
+    if (value == null || skipped(el) || authored(el)) return;
     const seen = shownAttr.get(el) || {};
     if (seen[name] === value) return;
     const out = translate(value);

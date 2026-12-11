@@ -8,13 +8,14 @@ function register(getWindow, saveVsync) {
     const window = getWindow();
     if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error("Import is only available in the trainer window.");
   }
-  ipcMain.handle("aim:valorant:choose", async event => {
+  ipcMain.handle("aim:valorant:choose", async (event, locale) => {
     check(event);
+    const ru = locale === "ru";
     const selection = await dialog.showOpenDialog(getWindow(), {
-      title: "Choose VALORANT settings from one account",
+      title: ru ? "Выберите файлы настроек одного аккаунта VALORANT" : "Choose VALORANT settings from one account",
       defaultPath: path.join(process.env.LOCALAPPDATA || path.join(app.getPath("home"), "AppData", "Local"), "VALORANT", "Saved", "Config"),
       properties: ["openFile", "multiSelections"],
-      filters: [{ name: "VALORANT settings", extensions: ["ini", "json"] }],
+      filters: [{ name: ru ? "Настройки VALORANT" : "VALORANT settings", extensions: ["ini", "json"] }],
     });
     if (selection.canceled) return null;
     if (selection.filePaths.length > 3) throw new Error("Choose up to three settings files from one account.");

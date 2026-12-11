@@ -43,7 +43,8 @@
   lsSet(potatoKey,null);lsSet(potatoByPresetKey,null);lsSet(potatoPrevKey,null);}
  // Graphics preset buttons are the game's own (Vue); this runs after them, so the preset values are already set.
  document.addEventListener('click',event=>{
-  const button=event.target.closest?.('[data-setting="qualityPreset"] button');if(!button)return;const label=button.textContent.trim();
+   const button=event.target.closest?.('[data-setting="qualityPreset"] button');if(!button)return;
+   const label=(window.__aimLang?.sourceText?.(button)??button.textContent).trim();
   if(/^Compatibility/i.test(label))setCompat(true);
   else if(/^(Performance|Balanced|Quality)/i.test(label))setCompat(false);
  });
