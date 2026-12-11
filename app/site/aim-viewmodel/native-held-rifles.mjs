@@ -4,6 +4,7 @@ async function load(){
  return shared;
 }
 export async function applyNativeRifleHold(stem,pack){
+ if(pack.manifest.vandalMotion)return pack;
  const family=stem==='viewmodel'?'vandal':stem==='phantom'?'phantom':null;if(!family)return pack;
  // Skins with their own authored idle grip (Rogue Vandal Lv3, Recon's vertical foregrip) keep it.
  const own=pack.manifest.anims?.armsIdle?.source;if(own&&own!==(family==='vandal'?'FP_Core_AK_S0_IdlePose':'FP_Core_Carbine_S0_IdlePose'))return pack;

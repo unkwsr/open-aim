@@ -7,10 +7,20 @@ Players can update now, skip that version, or snooze automatic checks for seven 
 ## Publishing a compatible release
 
 1. Bump `app/package.json` and its lockfile to the new `major.minor.patch` version before building. The release tag must match that version, optionally prefixed with `v`.
-2. Run the normal Windows build and publish a non-draft, non-prerelease GitHub release with `AimTrainer-Setup.exe` attached. The portable `AimTrainer.exe` can be attached too.
+2. Run the normal Windows build and publish a non-draft, non-prerelease GitHub release with `openVaim-Setup.exe` attached. The portable `openVaim.exe` can be attached too.
 3. GitHub's release asset API must report its SHA-256 `digest`. The app requires this digest, the exact installer name and an official repository download URL. Missing or incomplete assets produce a recoverable error instead of executing an unverified download. No update server, token or `latest.yml` is needed.
 
+To build in CI, run **Actions → Windows installer → Run workflow** on the release branch.
+The workflow builds the x64 NSIS installer and attaches it to a draft using the app version.
+The workflow summary links to the draft for review and manual publication.
+
 Users on versions predating this feature must install a release containing it manually once.
+
+For quick updates, generate the manifest and packs with `scripts/build-update-pack.mjs` and upload
+them alongside `openVaim-Setup.exe`. Format 2 sends older updaters through the full installer once
+so they receive the recovery code. Before switching `app.asar`, the helper records the transaction
+on disk. If it is interrupted, the next launch restores the previous resources or keeps the new
+release when the archive switch already completed.
 
 ## Installation behavior
 
@@ -26,4 +36,7 @@ The custom uninstall page defaults to keeping settings and training data for a f
 
 ## Checks
 
-Run `npm run test:updates` from `app/` for release selection, persistent preferences, cancellation/retry, download verification, safe directory selection and installer handoff tests. The handoff tests inject a fake launcher and never replace the installed application. Run the normal Windows NSIS build to compile the custom installer and uninstaller pages.
+Run `npm test` from `app/` on Windows with Node.js 24 and the Electron runtime installed
+(`node node_modules/electron/install.js` after `npm ci`). The suite checks scenarios and exercises
+installer handoff and quick-update recovery using temporary installations. Run the normal Windows
+NSIS build to compile the custom installer and uninstaller pages.

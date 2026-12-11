@@ -12,7 +12,10 @@ const { app, dialog, session, shell } = require("electron");
 const fs = require("fs");
 const path = require("path");
 
-const DATA_DIRS = ["Local Storage", "IndexedDB", "WebStorage", "my-scenarios", "studio-drills"];
+const PROFILE_ENTRIES = [
+  "Local Storage", "IndexedDB", "WebStorage", "my-scenarios", "studio-drills",
+  "studio-runs", "studio-bots", "shell-settings.json",
+];
 const KEEP_LAUNCH = 10;
 const PENDING = "restore-pending.json";
 
@@ -40,7 +43,7 @@ function copyInto(from, reason) {
   for (let i = 2; fs.existsSync(path.join(root(), id)); i++) id = `${stamp()} ${reason} ${i}`;
   const dest = path.join(root(), id);
   fs.mkdirSync(dest);
-  for (const name of DATA_DIRS) {
+  for (const name of PROFILE_ENTRIES) {
     const src = path.join(from, name);
     if (fs.existsSync(src)) fs.cpSync(src, path.join(dest, name), { recursive: true });
   }
@@ -75,7 +78,7 @@ function pruneLaunchBackups() {
 function swapIn(from) {
   const ud = userData();
   const tag = `.restore-${Date.now()}`;
-  const names = DATA_DIRS.filter((name) => fs.existsSync(path.join(from, name)));
+  const names = PROFILE_ENTRIES.filter((name) => fs.existsSync(path.join(from, name)));
   for (const name of names) fs.cpSync(path.join(from, name), path.join(ud, name + tag + ".new"), { recursive: true });
   const done = [];
   try {

@@ -5,6 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { createUpdater, parseRelease, newer, installerArguments } = require('../app/release-updates');
+const { releaseSource } = require('../app/update-release-source.cjs');
 const payload = Buffer.from('a test installer, never executed');
 function release(tag = 'v1.2.0') {
   return { tag_name: tag, draft: false, prerelease: false, assets: [{ name: 'AimTrainer-Setup.exe', state: 'uploaded', size: payload.length,
@@ -33,6 +34,14 @@ test('stable versions and official uploaded installer with SHA-256 only', () => 
   for (const change of [{ digest: null }, { size: 0 }, { browser_download_url: 'https://example.com/setup.exe' }]) {
     const r = release(); Object.assign(r.assets[0], change); assert.throws(() => parseRelease(r, '1.1.1'), /verified Windows installer/);
   }
+});
+test('a configured fork accepts its release assets and rejects upstream URLs', () => {
+  const source = releaseSource('yamixdev/open-aim');
+  const r = release();
+  assert.throws(() => parseRelease(r, '1.1.1', source), /verified Windows installer/);
+  r.assets[0].browser_download_url = source.assets + 'v1.2.0/AimTrainer-Setup.exe';
+  assert.equal(parseRelease(r, '1.1.1', source).url, r.assets[0].browser_download_url);
+  assert.throws(() => releaseSource('yamixdev/..'), /Invalid openVaim release repository/);
 });
 // update-prompt-v1: no remind / skip any more. Old saved snooze / skip prefs must not hide the update.
 test('every launch offers the update; old snooze and skip prefs are ignored', async t => {

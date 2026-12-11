@@ -4,12 +4,13 @@
   if (window.__aimLocalAudio) return;
   window.__aimPlayerModel = localStorage.getItem('es-player-model') || 'jett';
   const SKIN = 'es-vandal-skin';
+  const meridian = /^holo-meridian(?:-level-2)?(?:-v[123])?$/;
+  const meridianLevel2 = /^holo-meridian-level-2(?:-v[123])?$/;
   const savedVandal = localStorage.getItem(SKIN);
   if (['kuronami-vandal-white', 'kuronami-vandal-purple'].includes(savedVandal)) localStorage.setItem(SKIN, 'kuronami-vandal-standard');
-  else if(savedVandal&&!['default-vandal','champions-vandal','champions-vandal-mvp','vct-2025-vandal','rgx-vandal-yellow','rgx-vandal-blue','gaia-vandal-orange','gaia-vandal-white','gaia-vandal-blue','primordium-vandal','primordium-vandal-cobalt','kuronami-vandal-standard','kuronami-vandal-black-red','prime-vandal','prime-vandal-orange','prime-vandal-blue','prime-vandal-yellow','singularity-vandal','rogue-vandal','rogue-vandal-white','evori-vandal-pink','solarstride-vandal-blue','solarstride-vandal-purple','prelude-vandal'/* rogue-vandal-v1 rogue-vandal-white-v1 evori-vandal-v1 solarstride-vandal-v1 prelude-vandal-v1 */].includes(savedVandal))localStorage.setItem(SKIN,'default-vandal');
+  else if(savedVandal&&!meridian.test(savedVandal)&&!['default-vandal','black-market-vandal','holo-meridian','holo-meridian-level-2','champions-vandal','champions-vandal-mvp','vct-2025-vandal','rgx-vandal-yellow','rgx-vandal-blue','gaia-vandal-orange','gaia-vandal-white','gaia-vandal-blue','primordium-vandal','primordium-vandal-cobalt','kuronami-vandal-standard','kuronami-vandal-black-red','prime-vandal','prime-vandal-orange','prime-vandal-blue','prime-vandal-yellow','singularity-vandal','rogue-vandal','rogue-vandal-white','evori-vandal-pink','solarstride-vandal-blue','solarstride-vandal-purple','prelude-vandal'/* rogue-vandal-v1 rogue-vandal-white-v1 evori-vandal-v1 solarstride-vandal-v1 prelude-vandal-v1 */].includes(savedVandal))localStorage.setItem(SKIN,'default-vandal');
   const savedMelee = localStorage.getItem('es-melee-skin');
-  if (savedMelee === 'reaver-karambit') localStorage.setItem('es-melee-skin', 'damascus-karambit');
-  else if (['silkleaf-fan', 'orange-butterfly'].includes(savedMelee)) localStorage.setItem('es-melee-skin', 'default');
+  if (['silkleaf-fan', 'orange-butterfly'].includes(savedMelee)) localStorage.setItem('es-melee-skin', 'default');
   window.__aimMeleeSkin = localStorage.getItem('es-melee-skin') || 'default';
   function restoreSkin(weapon, choices, fallback = 'default', missing = fallback) {
     const key = 'es-' + weapon + '-skin';
@@ -27,7 +28,7 @@
   window.__aimClassicSkin = 'default';
   window.__aimGhostSkin = restoreSkin('ghost', ['default', 'smite-ghost', 'phaseguard-ghost'] /* phaseguard-ghost-v1 */);
   localStorage.removeItem('es-frenzy-skin');
-  window.__aimVandalSkin = localStorage.getItem(SKIN) || 'rgx-vandal-yellow';
+  window.__aimVandalSkin = localStorage.getItem(SKIN) || 'default-vandal';
   const primordiumReady=import('/local/primordium-audio.mjs').then(module=>window.__aimPrimordiumAudio=module);
   let decoder, killVoice, gaiaFireBuffer;
   const voices = new Set(), blastBuffers = new Map(), singularityBuffers = new Map(), rgxBuffers = new Map(), gaiaKills = new Map();
@@ -123,10 +124,11 @@
   let primordiumFireBuffer;
   const primordiumFireReady= lazyAudio(()=>fetch('/media/primordium-vandal/fire.wav').then(r=>{if(!r.ok)throw Error('Missing Primordium fire');return r.arrayBuffer();}).then(bytes=>context().decodeAudioData(bytes)).then(buffer=>{primordiumFireBuffer=buffer;}).catch(error=>console.warn('Primordium fire sound:',error)));
   const primordiumKillsReady= lazyAudio(()=>Promise.all([1,2,3,4,5].map(async stage=>{try{const response=await fetch('/media/primordium-vandal/kill'+stage+'.mp3');if(!response.ok)throw Error('Missing Primordium kill '+stage);primordiumKills.set('kill'+stage,await context().decodeAudioData(await response.arrayBuffer()));}catch(error){console.warn('Primordium kill sound:',stage,error);}})));
+  const rifleActionManifests=new Set(['default-vandal','holo-meridian','rgx-vandal-yellow','gaia-vandal-orange','prelude-vandal','vct-2025-vandal','solarstride-vandal','singularity-vandal']);
   const rifleBuffers=new Map(),rifleLoads=new Map(),rifleVoices=new Map();/* rifle-action-audio-v1 */
   window.__aimPrepareSkinAudio=()=>prepareSelectedAudio();
   function prepareSelectedAudio(){
-    const jobs=[tourReady,buckyAltReady,defaultKillsReady];
+    const jobs=[tourReady,buckyAltReady,defaultKillsReady,rifleReady('default-vandal')];
     const vandal=window.__aimVandalSkin,phantom=window.__aimPhantomSkin,sheriff=window.__aimSheriffSkin,operator=window.__aimOperatorSkin;
     if(vandal?.startsWith('rgx-vandal-'))jobs.push(rgxReady);
     if(vandal?.startsWith('gaia-vandal-'))jobs.push(skinReady,gaiaKillsReady);
@@ -209,28 +211,57 @@
     if(weapon==='operator')return window.__aimOperatorSkin==='rogue-operator'?'rogue-operator':'default-operator';
     if(weapon!=='vandal')return null;
     const s=window.__aimVandalSkin||'';
+    if(meridianLevel2.test(s))return 'holo-meridian';
     if(/^champions-vandal(?:-mvp)?$/.test(s))return null;
     for(const [prefix,folder] of [['rgx-vandal-','rgx-vandal-yellow'],['gaia-vandal-','gaia-vandal-orange'],['primordium-vandal','primordium-vandal'],['kuronami-vandal-','kuronami-vandal-white'],['prime-vandal','prime-vandal'],['rogue-vandal','rogue-vandal'],['evori-vandal','evori-vandal'],['solarstride-vandal-','solarstride-vandal']])if(s.startsWith(prefix))return folder;
     return ['vct-2025-vandal','singularity-vandal','prelude-vandal'].includes(s)?s:'default-vandal';
   }
-  function rifleReady(folder){if(!folder)return Promise.resolve();let p=rifleLoads.get(folder);if(!p){p=Promise.all((folder==='ayakashi-phantom'?['equip','reload','inspect']:['equip','reload']).map(async name=>{try{const r=await fetch('/media/'+folder+'/'+name+'.wav');if(!r.ok)throw Error('Missing '+folder+' '+name);rifleBuffers.set(folder+'/'+name,await context().decodeAudioData(await r.arrayBuffer()));}catch(e){console.warn('Rifle action audio:',e);}}));rifleLoads.set(folder,p);}return p;}
-  function stopRifleAction(name){const v=rifleVoices.get(name);if(!v)return;rifleVoices.delete(name);try{v.source.stop();}catch{}v.source.disconnect();v.gain.disconnect();}
+  function rifleReady(folder){if(!folder)return Promise.resolve();if(rifleActionManifests.has(folder)){
+    const custom=window.__aimVandalAudio;
+    return custom?.load(folder)??Promise.resolve();
+  }let p=rifleLoads.get(folder);if(!p){p=Promise.all((folder==='ayakashi-phantom'?['equip','reload','inspect']:['equip','reload']).map(async name=>{try{const r=await fetch('/media/'+folder+'/'+name+'.wav');if(!r.ok)throw Error('Missing '+folder+' '+name);rifleBuffers.set(folder+'/'+name,await context().decodeAudioData(await r.arrayBuffer()));}catch(e){console.warn('Rifle action audio:',e);}}));rifleLoads.set(folder,p);}return p;}
+  function stopRifleAction(name){const v=rifleVoices.get(name);if(!v)return;rifleVoices.delete(name);
+    if(v.folder==='holo-meridian'){
+      const now=v.source.context.currentTime;
+      v.gain.gain.setTargetAtTime(0,now,.006);
+      try{v.source.stop(now+.025);return;}catch{}
+    }else{try{v.source.stop();}catch{}}
+    v.source.disconnect();v.gain.disconnect();
+  }
   function stopRifleActions(){stopRifleAction('equip');stopRifleAction('reload');stopRifleAction('inspect');}
-  function playRifleAction(folder,name,audio,elapsed){const buffer=rifleBuffers.get(folder+'/'+name);if(!buffer){rifleReady(folder);return false;}if(elapsed<0||elapsed>=buffer.duration)return true;const output=audio?.ensure();if(!output)return true;
-    stopRifleAction(name);const source=output.context.createBufferSource(),gain=output.context.createGain();source.__aimSlot='rifle-'+folder+'-'+name;source.buffer=buffer;gain.gain.value=.8;source.connect(gain);gain.connect(output.master);const voice={source,gain,folder};rifleVoices.set(name,voice);source.onended=()=>{if(rifleVoices.get(name)===voice)rifleVoices.delete(name);source.disconnect();gain.disconnect();};source.start(0,elapsed);return true;}
-  let rifleInspect=null,rifleWeapon=null,rifleEquip=null,rifleReloadStart=null,rifleReloadLast=null,rifleSeconds=-Infinity;
-  function updateRifleActions(weapon,seconds,equipAt,reloadSince,audio,phase='running',events=null){
+  function playRifleAction(folder,name,audio,elapsed,action=name){const buffer=window.__aimVandalAudio?.buffer(folder,action)??rifleBuffers.get(folder+'/'+action);if(!buffer){rifleReady(folder);return false;}if(elapsed<0||elapsed>=buffer.duration)return true;const output=audio?.ensure();if(!output)return true;
+    stopRifleAction(name);const source=output.context.createBufferSource(),gain=output.context.createGain();source.__aimSlot='rifle-'+folder+'-'+action;source.buffer=buffer;gain.gain.value=.8;source.connect(gain);gain.connect(output.master);const voice={source,gain,folder};rifleVoices.set(name,voice);source.onended=()=>{if(rifleVoices.get(name)===voice)rifleVoices.delete(name);source.disconnect();gain.disconnect();};source.start(0,elapsed);return true;}
+  let rifleWeapon=null,rifleSoundPack=null,rifleEquip=null,rifleReloadStart=null,rifleReloadLast=null,rifleInspect=-Infinity,rifleSeconds=-Infinity;
+  function updateRifleActions(weapon,seconds,equipAt,reloadSince,audio,phase='running',events,ads=0,equipRate=1){
     const folder=rifleFolder(weapon),settings=audio?.settings?.current,muted=settings&&(settings.enabled===false||settings.volume<=0),rewound=seconds<rifleSeconds;
     rifleSeconds=seconds;
-    if(!folder||phase!=='running'||muted||rewound){stopRifleActions();rifleWeapon=null;rifleEquip=null;rifleReloadStart=null;rifleReloadLast=null;return;}
-    if(weapon!==rifleWeapon){stopRifleActions();rifleWeapon=weapon;rifleEquip=null;rifleReloadStart=null;rifleReloadLast=null;}
+    if(!folder||phase!=='running'||muted||rewound){stopRifleActions();rifleWeapon=rifleSoundPack=null;rifleEquip=null;rifleReloadStart=null;rifleReloadLast=null;rifleInspect=-Infinity;return;}
+    if(weapon!==rifleWeapon||folder!==rifleSoundPack){stopRifleActions();rifleWeapon=weapon;rifleSoundPack=folder;rifleEquip=null;rifleReloadStart=null;rifleReloadLast=null;rifleInspect=-Infinity;}
     const reloading=reloadSince!=null&&reloadSince>=0;
     // Reload cleared before it was done (fired, cancelled): cut the sound. A finished reload keeps its tail.
     if(!reloading&&rifleReloadLast!=null&&rifleReloadLast<RIFLE_RELOAD_TIME[weapon]*.94)stopRifleAction('reload');
     if(!reloading){rifleReloadStart=null;rifleReloadLast=null;}
-    if(equipAt!=null&&equipAt!==rifleEquip){stopRifleActions();if(playRifleAction(folder,'equip',audio,seconds-equipAt))rifleEquip=equipAt;}
+    if(equipAt!=null&&equipAt!==rifleEquip){
+      stopRifleActions();
+      const fast=weapon==='vandal'&&equipRate>1;
+      if(playRifleAction(fast?'default-vandal':folder,'equip',audio,seconds-equipAt,fast?'equipFast':'equip'))rifleEquip=equipAt;
+    }
+    if(folder==='holo-meridian'){
+      const event=events?.at(-1);
+      if(reloading||ads>0||!event?.inspect)stopRifleAction('inspect');
+      else if(event.at!==rifleInspect&&seconds>=event.at&&seconds-event.at<.2){
+        if(playRifleAction(folder,'inspect',audio,seconds-event.at)){rifleInspect=event.at;stopRifleAction('equip');}
+      }
+    }
     if(reloading){const start=seconds-reloadSince;rifleReloadLast=reloadSince;
-      if(folder!=='primordium-vandal'&&(rifleReloadStart==null||Math.abs(start-rifleReloadStart)>.02)){stopRifleAction('equip');if(playRifleAction(folder,'reload',audio,reloadSince))rifleReloadStart=start;}}if(folder==='ayakashi-phantom'){if(reloading)stopRifleAction('inspect');else{const inspect=(events||[]).filter(e=>e.inspect&&e.at<=seconds).at(-1)?.at??null;if(inspect!=null&&inspect!==rifleInspect){stopRifleAction('inspect');if(playRifleAction(folder,'inspect',audio,seconds-inspect))rifleInspect=inspect;}}}
+      if(folder!=='primordium-vandal'&&(rifleReloadStart==null||Math.abs(start-rifleReloadStart)>.02)){stopRifleAction('equip');if(playRifleAction(folder,'reload',audio,reloadSince))rifleReloadStart=start;}}
+    if(folder==='ayakashi-phantom'){
+      if(reloading)stopRifleAction('inspect');
+      else{
+        const inspect=events?.filter(e=>e.inspect&&e.at<=seconds).at(-1)?.at;
+        if(inspect!=null&&inspect!==rifleInspect&&playRifleAction(folder,'inspect',audio,seconds-inspect))rifleInspect=inspect;
+      }
+    }
   }
   addEventListener('pagehide',stopRifleActions);
   function play(id, ctx, destination, isKill, buffer, volume) {
@@ -284,6 +315,7 @@
         return play('midas-' + take, ctx, destination, false, midasBuffers.get(take), 0.75);
       }
       if(weapon==='vandal'&&/^champions-vandal(?:-mvp)?$/.test(window.__aimVandalSkin||''))championsActions.then(m=>m.stopInspect());
+      if(weapon==='vandal'&&meridianLevel2.test(window.__aimVandalSkin))return window.__aimVandalAudio?.fire(ctx,destination)??false;
       if(weapon==='bucky-alt')return play('bucky-alt-fire',ctx,destination,false,buckyAltBuffers[buckyAltIndex++%3],.5);if(weapon==='vandal'&&window.__aimVandalSkin?.startsWith('kuronami-vandal-'))return play('kuronami-fire',ctx,destination,false,kuronamiFireBuffers[kuronamiFireIndex++%5],0.8);return weapon==='vandal'&&window.__aimVandalSkin?.startsWith('primordium-vandal') ? play('primordium-fire',ctx,destination,false,primordiumFireBuffer,.65) : weapon==='sheriff'&&window.__aimSheriffSkin==='arcane-sheriff' ? (window.__aimArcaneAudio?.playFire(ctx,destination)??false) : weapon==='tourdeforce' ? play('tour-de-force-fire',ctx,destination,false,tourFireBuffers[tourFireIndex++%5],.85) : weapon==='vandal'&&window.__aimVandalSkin?.startsWith('gaia-vandal-') ? play('gaia-fire',ctx,destination,false,gaiaFireBuffer,0.55) : weapon==='vandal'&&window.__aimVandalSkin?.startsWith('rgx-vandal-') ? play('rgx-fire',ctx,destination,false,rgxBuffers.get('fire'),RGX_VOLUME) : weapon==='vandal'&&(window.__aimVandalSkin==='champions-vandal'||window.__aimVandalSkin==='champions-vandal-mvp') ? play('champions-fire',ctx,destination,false,championsBuffers.get('fire'),0.75) : weapon==='phantom'&&window.__aimPhantomSkin==='blastx-phantom' ? play('blastx-fire',ctx,destination,false,blastBuffers.get('fire'),1) : weapon==='phantom'&&window.__aimPhantomSkin==='helix-phantom-purple' ? play('helix-fire',ctx,destination,false,helixFireBuffer,1) : weapon==='phantom'&&window.__aimPhantomSkin?.startsWith('ayakashi-phantom') ? play('ayakashi-fire',ctx,destination,false,ayakashiFire[ayakashiIndex++%5],1) : weapon==='phantom'&&window.__aimPhantomSkin?.startsWith('mystbloom-phantom') ? play('mystbloom-fire',ctx,destination,false,mystbloomFire[mystbloomIndex++%5],1) : weapon==='sheriff'&&window.__aimSheriffSkin==='singularity-sheriff' ? play('singularity-fire',ctx,destination,false,singularityBuffers.get('fire'),1) : weapon==='operator'&&window.__aimOperatorSkin==='rogue-operator' ? play('rogue-fire',ctx,destination,false,rogueBuffers.get('fire'),1.15) : weapon==='guardian'&&window.__aimGuardianSkin==='prime-guardian' ? playGuardian('fire',ctx,destination) : false;},
     playAyakashiFinisher: audio => { ayakashiFinisherReady.then(() => { const out = audio?.ensure(); if (out) play('ayakashi-finisher', out.context, out.master, false, ayakashiFinisher, 0.65); }); return true; },
     playSkinKill: (ctx,destination,count,weapon) => {
@@ -300,6 +332,10 @@
         return play('midas-' + slot, ctx, destination, true, midasBuffers.get(slot), 0.65);
       }
       if(weapon==='sheriff'&&window.__aimSheriffSkin==='arcane-sheriff')return play('arcane-'+slot,ctx,destination,true,arcaneKills.get(slot),.65);
+      if(weapon==='vandal'&&meridianLevel2.test(window.__aimVandalSkin)){
+        const custom=window.__aimVandalAudio?.buffer('holo-meridian',slot);
+        if(custom)return play('holo-meridian-'+slot,ctx,destination,true,custom,.65);
+      }
       if(weapon==='vandal'&&window.__aimVandalSkin?.startsWith('primordium-vandal'))return play('primordium-'+slot,ctx,destination,true,primordiumKills.get(slot),.65);
       if(weapon==='vandal'&&window.__aimVandalSkin?.startsWith('gaia-vandal-'))return play('gaia-'+slot,ctx,destination,true,gaiaKills.get(slot),.65);
       if(weapon==='guardian'&&window.__aimGuardianSkin==='prime-guardian')return playGuardian(slot,ctx,destination);
@@ -327,7 +363,7 @@
     const row=document.createElement('div');row.className='hall-field hall-choice es-melee-row';
     for(const a of anchor.attributes)if(a.name.startsWith('data-v-'))row.setAttribute(a.name,a.value);
     row.innerHTML='<span class="hall-field-text"><b>Melee skin</b><small>Existing agent arms. Equip, attacks and inspect (Y). Applied when entering a scene.</small></span><div class="es-skin-select" role="radiogroup" aria-label="Melee skin"></div>';
-    for(const [id,label]of [['default','Default knife'],['blackmarket-butterfly','Black Market Butterfly'],['prime-axe','Prime Axe'],['soulstrife','Soulstrife Scythe'],['kuronami','Kuronami no Yaiba'],['champions-2024-blade','Champions 2024 Blade'],['half-life-crowbar','Half Life Crowbar'],/* xenohunter-knife */['xenohunter-knife','Xenohunter Knife'],['damascus-karambit','Champions 2021 Karambit'],['champions-2021-karambit-mvp','Champions 2021 Karambit (MVP)'],/* phaseguard-splitter-v1 */['phaseguard-splitter','Phaseguard Splitter (Orange)'],['phaseguard-splitter-blue','Phaseguard Splitter (Blue)'],['phaseguard-splitter-black','Phaseguard Splitter (Black)'],['phaseguard-splitter-gold','Phaseguard Splitter (Gold)'],/* reaver-karambit-v3 */['reaver-karambit','Reaver Karambit (Purple)'],['reaver-karambit-red','Reaver Karambit (Red)'],['reaver-karambit-black','Reaver Karambit (Black)'],['reaver-karambit-white','Reaver Karambit (White)'],['reaver-karambit-lv1','Reaver Karambit (Level 1)'],/* prime-karambit-v1 */['prime-karambit','Prime Karambit (Level 2)'],['prime-karambit-lv1','Prime Karambit (Level 1)'],/* kogitsune-v7 */['kogitsune','Kogitsune (Standard)'],['kogitsune-red','Kogitsune (Red)'],['kogitsune-pink','Kogitsune (Pink)'],['kogitsune-blue','Kogitsune (Blue)'],['kogitsune-red-lv1','Kogitsune (Red Lv1 (No VFX))'],/* prime-kunai-v1 */['prime-kunai','Prime Kunai (Blue)'],['prime-kunai-orange','Prime Kunai (Orange)'],['prime-kunai-cyan','Prime Kunai (Cyan)'],['prime-kunai-yellow','Prime Kunai (Yellow)'],/* naru-kami-v1 */['naru-kami','Kuronami Naru-Kami (Standard)'],['naru-kami-purple','Kuronami Naru-Kami (Purple)'],['naru-kami-white','Kuronami Naru-Kami (White)'],['naru-kami-black','Kuronami Naru-Kami (Black)'],/* vct-2025-karambit-v1 */...[["standard","Standard"],["cn","CN"],["pacific","Pacific"],["americas","Americas"],["emea","EMEA"]].flatMap(([color,label])=>[['vct-2025-karambit-'+color,'VCT 2025 Karambit ('+label+')'],['vct-2025-karambit-'+color+'-mvp','VCT 2025 Karambit ('+label+' MVP)']]),...[
+    for(const [id,label]of [['default','Default knife'],['blackmarket-butterfly','Black Market Butterfly'],['prime-axe','Prime Axe'],['soulstrife','Soulstrife Scythe'],['kuronami','Kuronami no Yaiba'],['champions-2024-blade','Champions 2024 Blade'],['half-life-crowbar','Half Life Crowbar'],/* xenohunter-knife */['xenohunter-knife','Xenohunter Knife'],['holoflare','Holoflare'],['damascus-karambit','Champions 2021 Karambit'],['champions-2021-karambit-mvp','Champions 2021 Karambit (MVP)'],/* phaseguard-splitter-v1 */['phaseguard-splitter','Phaseguard Splitter (Orange)'],['phaseguard-splitter-blue','Phaseguard Splitter (Blue)'],['phaseguard-splitter-black','Phaseguard Splitter (Black)'],['phaseguard-splitter-gold','Phaseguard Splitter (Gold)'],/* reaver-karambit-v3 */['reaver-karambit','Reaver Karambit (Purple)'],['reaver-karambit-red','Reaver Karambit (Red)'],['reaver-karambit-black','Reaver Karambit (Black)'],['reaver-karambit-white','Reaver Karambit (White)'],['reaver-karambit-lv1','Reaver Karambit (Level 1)'],/* prime-karambit-v1 */['prime-karambit','Prime Karambit (Level 2)'],['prime-karambit-lv1','Prime Karambit (Level 1)'],/* kogitsune-v7 */['kogitsune','Kogitsune (Standard)'],['kogitsune-red','Kogitsune (Red)'],['kogitsune-pink','Kogitsune (Pink)'],['kogitsune-blue','Kogitsune (Blue)'],['kogitsune-red-lv1','Kogitsune (Red Lv1 (No VFX))'],/* prime-kunai-v1 */['prime-kunai','Prime Kunai (Blue)'],['prime-kunai-orange','Prime Kunai (Orange)'],['prime-kunai-cyan','Prime Kunai (Cyan)'],['prime-kunai-yellow','Prime Kunai (Yellow)'],/* naru-kami-v1 */['naru-kami','Kuronami Naru-Kami (Standard)'],['naru-kami-purple','Kuronami Naru-Kami (Purple)'],['naru-kami-white','Kuronami Naru-Kami (White)'],['naru-kami-black','Kuronami Naru-Kami (Black)'],/* vct-2025-karambit-v1 */...[["standard","Standard"],["cn","CN"],["pacific","Pacific"],["americas","Americas"],["emea","EMEA"]].flatMap(([color,label])=>[['vct-2025-karambit-'+color,'VCT 2025 Karambit ('+label+')'],['vct-2025-karambit-'+color+'-mvp','VCT 2025 Karambit ('+label+' MVP)']]),...[
       ['standard','Standard'], ['purple-red','CN'], ['pacific','Pacific'], ['americas','Americas'], ['green','EMEA']
     ].flatMap(([color, label]) => {
       const id = 'vct-2026-sigil-' + color;
@@ -404,8 +440,8 @@
       const row=document.createElement('div'); row.className='hall-field hall-choice es-vandal-row';
       for(const a of native.attributes) if(a.name.startsWith('data-v-'))row.setAttribute(a.name,'');
       row.innerHTML='<span class="hall-field-text"><b>Vandal skin</b><small>Applied the next time you enter a scene.</small></span><div class="es-skin-select" role="radiogroup" aria-label="Weapon skin"></div>';
-      let selected=localStorage.getItem(SKIN)||'rgx-vandal-yellow';
-      for(const [id,label] of [['default-vandal','Default'],['champions-vandal','Champions 2021 (Normal)'],['champions-vandal-mvp','Champions 2021 (MVP)'],['vct-2025-vandal','VCT 2025'],['rgx-vandal-yellow','RGX Yellow'],['rgx-vandal-blue','RGX Blue'],['gaia-vandal-orange','Gaia Orange'],['gaia-vandal-white','Gaia White'],['gaia-vandal-blue','Gaia Blue'],['primordium-vandal','Primordium'],['primordium-vandal-cobalt','Primordium Cobalt'],['kuronami-vandal-standard','Kuronami Standard'],['kuronami-vandal-black-red','Kuronami Black'],['prime-vandal','Prime'],['prime-vandal-orange','Prime Orange'],['prime-vandal-blue','Prime Blue'],['prime-vandal-yellow','Prime Yellow'],['singularity-vandal','Singularity'],['rogue-vandal-white','Rogue White'],['rogue-vandal','Rogue Standard'],['evori-vandal-pink','Evori Pink'],['solarstride-vandal-blue','Solarstride Blue'],['solarstride-vandal-purple','Solarstride Purple'],['prelude-vandal','Prelude to Chaos']]) {
+      let selected=localStorage.getItem(SKIN)||'default-vandal';
+      for(const [id,label] of [['default-vandal','Default'],['black-market-vandal','Black Market'],...['','-v1','-v2','-v3'].flatMap((suffix,i)=>[1,2].map(level=>['holo-meridian'+(level===2?'-level-2':'')+suffix,'Holo Meridian Level '+level+(i?' v'+i:'')])),['champions-vandal','Champions 2021 (Normal)'],['champions-vandal-mvp','Champions 2021 (MVP)'],['vct-2025-vandal','VCT 2025'],['rgx-vandal-yellow','RGX Yellow'],['rgx-vandal-blue','RGX Blue'],['gaia-vandal-orange','Gaia Orange'],['gaia-vandal-white','Gaia White'],['gaia-vandal-blue','Gaia Blue'],['primordium-vandal','Primordium'],['primordium-vandal-cobalt','Primordium Cobalt'],['kuronami-vandal-standard','Kuronami Standard'],['kuronami-vandal-black-red','Kuronami Black'],['prime-vandal','Prime'],['prime-vandal-orange','Prime Orange'],['prime-vandal-blue','Prime Blue'],['prime-vandal-yellow','Prime Yellow'],['singularity-vandal','Singularity'],['rogue-vandal-white','Rogue White'],['rogue-vandal','Rogue Standard'],['evori-vandal-pink','Evori Pink'],['solarstride-vandal-blue','Solarstride Blue'],['solarstride-vandal-purple','Solarstride Purple'],['prelude-vandal','Prelude to Chaos']]) {
         const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('role','radio');
         const update=()=>{for(const item of row.querySelectorAll('button')){const on=item===b;item.classList.toggle('is-active',on);item.setAttribute('aria-checked',String(on));}};
         b.classList.toggle('is-active',selected===id);b.setAttribute('aria-checked',String(selected===id));
