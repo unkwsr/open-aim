@@ -66,6 +66,28 @@ std::optional<SurfaceCrossing> intersect_triangle(Vec3 origin, Vec3 direction, d
                            normal / std::sqrt(collision_math::square_length(normal))};
 }
 
+// corrode-sheets-v1, port: app/site/next/js/map-collision-fixes.mjs isPartitionSheet. Corrode's
+// projectile set has 16 invisible SuperGrid_Box sheets (4.7 m up, ~85 m tall, < 0.5 m thick) along
+// the building lines; they stop head-height shots and leave bullet holes in the air.
+bool corrode_partition_sheet(const json& primitive, const double* m,
+                             const std::vector<double>& vertices)
+{
+    if (primitive.value("name", std::string{}) != "SuperGrid_Box" || vertices.empty()) {
+        return false;
+    }
+    std::array<double, 3> lo{1e300, 1e300, 1e300}, hi{-1e300, -1e300, -1e300};
+    for (std::size_t v = 0; v + 2 < vertices.size(); v += 3) {
+        for (int k = 0; k < 3; ++k) {
+            const auto* row = m + k * 4;
+            const double w = row[0] * vertices[v] + row[1] * vertices[v + 1]
+                + row[2] * vertices[v + 2] + row[3];
+            lo[k] = std::min(lo[k], w);
+            hi[k] = std::max(hi[k], w);
+        }
+    }
+    return hi[1] - lo[1] > 40.0 && std::min(hi[0] - lo[0], hi[2] - lo[2]) < 0.5;
+}
+
 // port: app/site/next/js/BiMsX6Xn.js (beautified 42145-42215, 7210-7235) @f74986c
 void append_collision_set(std::vector<ProjectileTriangle>& output, const json& map,
                           const json& set, std::span<const ShotSurface> surfaces,
@@ -78,6 +100,8 @@ void append_collision_set(std::vector<ProjectileTriangle>& output, const json& m
         throw std::runtime_error("Invalid projectile collision set");
     }
     const auto begin = output.size();
+    const bool drop_sheets = isVolume && map.value("map", std::string{}) == "rook";
+    std::size_t dropped = 0;
     for (std::size_t instance = 0; instance < indices.size(); ++instance) {
         const auto& primitive = map.at("prims").at(indices[instance]);
         const auto vertices = primitive.at("pos").get<std::vector<double>>();
@@ -87,6 +111,10 @@ void append_collision_set(std::vector<ProjectileTriangle>& output, const json& m
             throw std::runtime_error("Invalid projectile collision primitive");
         }
         const auto* m = matrices.data() + instance * 12;
+        if (drop_sheets && corrode_partition_sheet(primitive, m, vertices)) {
+            dropped += triangles.size() / 3;
+            continue;
+        }
         const double det = m[0] * (m[5] * m[10] - m[6] * m[9])
             - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]);
         const std::array<std::size_t, 3> winding{0, det > 0 ? 2u : 1u, det > 0 ? 1u : 2u};
@@ -108,7 +136,7 @@ void append_collision_set(std::vector<ProjectileTriangle>& output, const json& m
             output.push_back({triangle, surface, isVolume});
         }
     }
-    if (output.size() - begin != set.at("tris").get<std::size_t>()) {
+    if (output.size() - begin + dropped != set.at("tris").get<std::size_t>()) {
         throw std::runtime_error("Projectile collision triangle count mismatch");
     }
 }
