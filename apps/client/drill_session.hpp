@@ -383,12 +383,32 @@ public:
     [[nodiscard]] bool fired() const { return result().shots != previous_shots_; }
     [[nodiscard]] bool hit_feedback() const { return hit_feedback_ > 0; }
     [[nodiscard]] bool track_enemy_outline() const { return round_.track_enemy_outline(); }
+    // bot-tracking-v1: no-gun tracking drill (rules.trackNoFire): no viewmodel, no ADS, and the
+    // enemy outline is off unless rules.trackEnemyOutline.
+    [[nodiscard]] bool track_no_fire() const { return track_no_fire_; }
+    // bot-tracking-glow-v1: the part glow on the bot you track (alpha 1, fades .035 s after .1 s off).
+    struct TrackGlow {
+        std::uint32_t id = 0;
+        bool head = false;
+        float alpha = 0;
+    };
+    [[nodiscard]] std::optional<TrackGlow> track_glow() const
+    {
+        if (!track_no_fire_ || track_last_tick_ < 0 || static_cast<double>(round_.tick()) < track_last_tick_) return std::nullopt;
+        const double g = (static_cast<double>(round_.tick()) - track_last_tick_) * av::sim::tick_seconds;
+        const double a = g <= .1 ? 1.0 : std::max(0.0, 1 - (g - .1) / .035);
+        if (a <= 0) return std::nullopt;
+        return TrackGlow{track_last_.id, track_last_.head, static_cast<float>(a)};
+    }
+    // studio-take-native-v1: copycat recording rows since the last call (Studio "Record my movement").
+    [[nodiscard]] std::optional<nlohmann::json> take_drain() { return round_.take_drain(); }
     [[nodiscard]] const av::sim::DrillResult& result() const { return round_.result(); }
     [[nodiscard]] const av::sim::MovementRules& movement() const { return movement_; }
     [[nodiscard]] const std::string& id() const { return drill_.item.shareCode; }
     [[nodiscard]] const av::sim::DrillFile& drill_file() const { return drill_; }
     [[nodiscard]] const av::sim::DrillRound& round() const { return round_; }
     void advance_angle_aids(const PlayerSettings&, bool running = false);
+    void set_easy_aids(std::optional<bool> easy) { easy_aids_ = easy; }
     void apply_angle_aids(IngameHudData&, const av::MapCamera&, float aspect);
     [[nodiscard]] const AngleAidSettings& angle_aids() const noexcept { return angle_aids_; }
     // port: app/site/next/js/OkAdunfX.js:948 (next-bot-xray-v1) @91eb5be
@@ -506,6 +526,8 @@ private:
     av::sim::CollisionWorld collision_;
     av::sim::ProjectileWorld projectiles_, ground_;
     AngleAidSettings active_angle_aids(const PlayerSettings&) const;
+    bool easy_aids() const;
+    std::optional<bool> easy_aids_;
     bool advance_route_session(bool running);
     AngleAidSettings angle_aids_;
     bool minimap_bots_gated_ = false;
@@ -517,6 +539,12 @@ private:
     void write_minimap_markers(std::vector<MinimapMarker>& markers, bool with_order) const;
     std::string agent_;
     av::sim::DrillRound round_;
+    // bot-tracking-v1 (OkAdunfX.js av __tnf): tracking scoring + rules.trackNoFire.
+    bool track_no_fire_ = drill_.doc.rules.scoring == "tracking" && drill_.doc.rules.extras.value("trackNoFire", false);
+    bool blip_was_ = false;
+    double blip_next_ = 0;
+    double track_last_tick_ = -1;
+    av::sim::DrillRound::TrackOn track_last_{};
     DrillLoadout loadout_;
     std::optional<int> pending_slot_;
     double equip_start_{}, equip_ready_{};

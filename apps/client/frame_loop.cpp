@@ -1,5 +1,6 @@
 #include "client.hpp"
 #include "av/render/scene_target.hpp"
+#include "av/sim/lobby_data.hpp"
 #include "av/sim/scene_doc.hpp"
 #include "combat_report.hpp"
 #include "bot_ragdoll.hpp"
@@ -153,6 +154,9 @@ struct Frame {
     bool script_target{};
     OverlayNetworkStats network_stats;
     std::vector<std::filesystem::path> script_shots;
+    // start-preview-v1: the one frame drawn for the host's start screen picture: world and gun
+    // only (the page draws its own HUD, crosshair and FPS counter over it).
+    bool preview_shot{};
 };
 
 void place_agent_head(av::agents::Instance& agent, std::span<const av::sim::HitShape> shapes,
@@ -458,6 +462,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // Host rounds: the host's scene already carries its enemy rank (openVaim's server applies it), so
     // the round plays the scene as sent unless `load` names a rank (off, iron..radiant).
     std::optional<std::string> host_rank_id;
+    std::optional<bool> host_easy_aids; // aim-aids-native-v1: the page's Easy test for this round
     std::chrono::steady_clock::time_point host_load_started{};
     nlohmann::json host_timings = nlohmann::json::object();
     bool host_shutdown = false;
@@ -467,6 +472,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
     bool host_had_focus = false;
     const char* host_pause_reason = "escape";
     nlohmann::json host_pause_detail = nlohmann::json::object();
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> host_last_frame;
+    // start-preview-v1: a loaded host round draws one frozen spawn frame before "ready".
+    bool host_ready_shot = false;
+    nlohmann::json host_ready_payload;
+    UINT host_last_frame_w{};
+    UINT host_last_frame_h{};
     const HWND host_owner = reinterpret_cast<HWND>(options.owner_hwnd);
     if (options.host_pipe) {
         host.emplace(*options.host_pipe);
@@ -966,7 +977,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                        draw_settings.flash_soft_luma, frame.blind.agent);
             }
         }
-        if (crosshair && !frame.combat_report && frame.fade == 0) {
+        if (crosshair && !frame.combat_report && frame.fade == 0 && !frame.preview_shot) {
             auto hud = frame.hud;
             hud.stretch = static_cast<float>(screen.stretch_x);
             hud.movement_error_px *= hud_h;
@@ -974,7 +985,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             crosshair->draw(renderer.context(), hud_target, hud_w,
                             hud_h, profile, hud);
         }
-        if (ingame_hud && frame.ingame_hud.active && frame.fade < 1) {
+        if (ingame_hud && frame.ingame_hud.active && frame.fade < 1 && !frame.preview_shot) {
             ingame_hud->draw(renderer.context(), hud_target, hud_w,
                              hud_h, frame.ingame_hud);
         }
@@ -996,10 +1007,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 frame_texture.Get(), 0, nullptr);
         }
         // S42 performance counter: player choice, shown only while a round runs.
-        const int frame_meter = menus ? menus->settings().performance_counter : 1;
+        const int frame_meter = frame.preview_shot ? 0 : menus ? menus->settings().performance_counter : 1;
         overlay.draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy,
                      frame.network_stats, frame.damage_angle, frame_meter,
-                     frame.ingame_hud.active);
+                     // web-frame-meter-v1: minimap bottom in CSS px (.al-minimap top 30 + size).
+                     frame.ingame_hud.active && !frame.ingame_hud.blinded
+                         ? 30.f + static_cast<float>(std::clamp(frame.ingame_hud.web_minimap.size, 140, 320))
+                         : 0.f);
         if (match_overlay_visible) {
             menus->draw_match_overlay(renderer, settings.fov_16_9, latency.available());
         } else if (buy_menu_visible) {
@@ -1033,6 +1047,29 @@ nlohmann::json run(const Options& options, const Settings& settings,
             temporary += L".tmp";
             save_render_target_png(temporary, renderer.device(), renderer.context(), renderer.target());
             std::filesystem::rename(temporary, shot_path);
+        }
+        if (host && renderer.target()) {
+            Microsoft::WRL::ComPtr<ID3D11Resource> back;
+            renderer.target()->GetResource(&back);
+            Microsoft::WRL::ComPtr<ID3D11Texture2D> back_tex;
+            if (SUCCEEDED(back.As(&back_tex))) {
+                D3D11_TEXTURE2D_DESC desc{};
+                back_tex->GetDesc(&desc);
+                if (!host_last_frame || host_last_frame_w != desc.Width || host_last_frame_h != desc.Height) {
+                    host_last_frame.Reset();
+                    desc.Usage = D3D11_USAGE_DEFAULT;
+                    desc.BindFlags = 0;
+                    desc.CPUAccessFlags = 0;
+                    desc.MiscFlags = 0;
+                    if (SUCCEEDED(renderer.device()->CreateTexture2D(&desc, nullptr, &host_last_frame))) {
+                        host_last_frame_w = desc.Width;
+                        host_last_frame_h = desc.Height;
+                    }
+                }
+                if (host_last_frame) {
+                    renderer.context()->CopyResource(host_last_frame.Get(), back_tex.Get());
+                }
+            }
         }
         marker(frame, FrameStep::render_submit_end, LatencyMarker::render_submit_end);
         marker(frame, FrameStep::present_start, LatencyMarker::present_start);
@@ -1495,6 +1532,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     const PlayerSettings host_base_settings = host_base_settings_store.value_or(PlayerSettings{});
     const UiPreferences host_base_prefs = host_base_prefs_store.value_or(UiPreferences{});
     HostSettingsReport host_settings_report;
+    std::optional<DrillLaunchConfig> host_launch;
     // Base settings + the host's storage snapshot (+ minimap). Used by "load" and, since
     // live-settings-v1, by "resume", so changes made in the host's pause menu apply at once.
     const auto host_apply_storage = [&](const nlohmann::json& storage, PlayerSettings& player,
@@ -1532,6 +1570,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 restart_hold = true;
                 restart_since = av::monotonic_ns();
             } else {
+                if (host_last_frame) {
+                    try {
+                        const auto shot = std::filesystem::temp_directory_path() /
+                            ("aimval-pause-" + std::to_string(GetCurrentProcessId()) + ".jpg");
+                        save_texture_jpeg(shot, renderer.device(), renderer.context(), host_last_frame.Get());
+                        const auto u8 = shot.u8string();
+                        host_pause_detail["frame"] = std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+                    } catch (...) {
+                    }
+                }
                 host_hide(std::string_view(host_pause_reason) != "focus");
             }
             host_phase = HostPhase::paused;
@@ -1609,6 +1657,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     host_settings_report = {};
                 }
                 host_rank_id.reset();
+                host_easy_aids.reset();
+                if (message->contains("easyAids") && message->at("easyAids").is_boolean()) {
+                    host_easy_aids = message->at("easyAids").get<bool>();
+                }
                 if (message->contains("rank")) {
                     const auto& value = message->at("rank");
                     if (value.is_string() && value.get<std::string>() == "off") {
@@ -1625,6 +1677,52 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     pacing_configured = false;
                 }
                 menus->use_host_settings(std::move(player), std::move(prefs));
+                host_launch.reset();
+                if (host && message->contains("storage") && message->contains("drill")) {
+                    const auto& d = message->at("drill");
+                    const std::string code = d.contains("item") && d["item"].contains("shareCode") &&
+                            d["item"]["shareCode"].is_string()
+                        ? d["item"]["shareCode"].get<std::string>()
+                        : std::string{};
+                    bool buy_menu = true;
+                    if (d.contains("scene") && d["scene"].contains("doc") &&
+                        d["scene"]["doc"].contains("rules") &&
+                        d["scene"]["doc"]["rules"].contains("buyMenu") &&
+                        d["scene"]["doc"]["rules"]["buyMenu"].is_boolean()) {
+                        buy_menu = d["scene"]["doc"]["rules"]["buyMenu"].get<bool>();
+                    }
+                    const auto& storage = message->at("storage");
+                    const auto chosen = menus->selected();
+                    if (!code.empty() && buy_menu && chosen.weapon != "melee" &&
+                        storage.contains("al-workshop-loadout-v1") &&
+                        storage["al-workshop-loadout-v1"].is_string()) {
+                        try {
+                            const auto root_json = nlohmann::json::parse(
+                                storage["al-workshop-loadout-v1"].get<std::string>());
+                            if (root_json.is_object() && root_json.contains("projects") &&
+                                root_json["projects"].is_object() &&
+                                root_json["projects"].contains(code)) {
+                                const auto& e = root_json["projects"][code];
+                                if (e.is_object()) {
+                                    av::sim::DrillLoadoutPick pick;
+                                    if (e.contains("gun") && e["gun"].is_string())
+                                        pick.gun = e["gun"].get<std::string>();
+                                    if (e.contains("other") && e["other"].is_string())
+                                        pick.other = e["other"].get<std::string>();
+                                    if (e.contains("hold") && e["hold"].is_string())
+                                        pick.hold = e["hold"].get<std::string>();
+                                    const auto guns = av::sim::resolve_start_guns(chosen.weapon, pick);
+                                    DrillLaunchConfig cfg;
+                                    cfg.start_weapon = guns.first;
+                                    cfg.secondary_weapon = guns.side;
+                                    if (guns.main) cfg.primary_weapon = *guns.main;
+                                    host_launch = std::move(cfg);
+                                }
+                            }
+                        } catch (...) {
+                        }
+                    }
+                }
             } catch (const std::exception& error) {
                 return refuse(error.what());
             }
@@ -1653,6 +1751,52 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     }
                     if (render_thread) render_thread->flush(); // no draw reads settings mid-swap
                     menus->use_host_settings(std::move(player), std::move(prefs));
+                host_launch.reset();
+                if (host && message->contains("storage") && message->contains("drill")) {
+                    const auto& d = message->at("drill");
+                    const std::string code = d.contains("item") && d["item"].contains("shareCode") &&
+                            d["item"]["shareCode"].is_string()
+                        ? d["item"]["shareCode"].get<std::string>()
+                        : std::string{};
+                    bool buy_menu = true;
+                    if (d.contains("scene") && d["scene"].contains("doc") &&
+                        d["scene"]["doc"].contains("rules") &&
+                        d["scene"]["doc"]["rules"].contains("buyMenu") &&
+                        d["scene"]["doc"]["rules"]["buyMenu"].is_boolean()) {
+                        buy_menu = d["scene"]["doc"]["rules"]["buyMenu"].get<bool>();
+                    }
+                    const auto& storage = message->at("storage");
+                    const auto chosen = menus->selected();
+                    if (!code.empty() && buy_menu && chosen.weapon != "melee" &&
+                        storage.contains("al-workshop-loadout-v1") &&
+                        storage["al-workshop-loadout-v1"].is_string()) {
+                        try {
+                            const auto root_json = nlohmann::json::parse(
+                                storage["al-workshop-loadout-v1"].get<std::string>());
+                            if (root_json.is_object() && root_json.contains("projects") &&
+                                root_json["projects"].is_object() &&
+                                root_json["projects"].contains(code)) {
+                                const auto& e = root_json["projects"][code];
+                                if (e.is_object()) {
+                                    av::sim::DrillLoadoutPick pick;
+                                    if (e.contains("gun") && e["gun"].is_string())
+                                        pick.gun = e["gun"].get<std::string>();
+                                    if (e.contains("other") && e["other"].is_string())
+                                        pick.other = e["other"].get<std::string>();
+                                    if (e.contains("hold") && e["hold"].is_string())
+                                        pick.hold = e["hold"].get<std::string>();
+                                    const auto guns = av::sim::resolve_start_guns(chosen.weapon, pick);
+                                    DrillLaunchConfig cfg;
+                                    cfg.start_weapon = guns.first;
+                                    cfg.secondary_weapon = guns.side;
+                                    if (guns.main) cfg.primary_weapon = *guns.main;
+                                    host_launch = std::move(cfg);
+                                }
+                            }
+                        } catch (...) {
+                        }
+                    }
+                }
                     update_audio_volume();
                 } catch (const std::exception& error) {
                     av::log(av::LogLevel::warning,
@@ -1897,7 +2041,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     if (action == MenuAction::start) {
                         if (!host) menus->draw_loading(renderer);
                         const auto chosen = menus->selected();
-                        const auto launch = menus->drill_launch_config();
+                        const auto launch = host_launch.value_or(menus->drill_launch_config());
                         const auto effective_weapon_utf8 = !launch.start_weapon.empty()
                             ? launch.start_weapon : chosen.weapon;
                         const auto map_id = std::wstring(chosen.map.begin(), chosen.map.end());
@@ -1996,7 +2140,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     }
                     if (action == MenuAction::start) {
                         const auto chosen = menus->selected();
-                        const auto launch = menus->drill_launch_config();
+                        const auto launch = host_launch.value_or(menus->drill_launch_config());
                         const int rank = menus->settings().rank;
                         DrillLaunchOptions session_launch{
                             launch.start_weapon,
@@ -2018,6 +2162,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             const auto slots_stage = std::chrono::steady_clock::now();
                             host_timings["sessionMs"] = std::chrono::duration<double, std::milli>(
                                 slots_stage - drill_stage).count();
+                            if (host) drill->set_easy_aids(host_easy_aids);
                             preload_viewmodels(*drill);
                             host_timings["slotViewmodelsMs"] = std::chrono::duration<double, std::milli>(
                                 std::chrono::steady_clock::now() - slots_stage).count();
@@ -2173,17 +2318,18 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     wall_spray_renderer.clear(); // a new round starts without a spray
                     if (host && host_phase == HostPhase::loading) {
                         // Loaded but frozen, like a pause, until the host sends "start".
+                        // start-preview-v1: first one frozen frame of the spawn view is drawn
+                        // (synchronously, so it can be read back) and saved for the page's start
+                        // screen; finish_host_ready() after that draw sends "ready" with it.
                         stop_render_thread();
-                        if (audio) audio->mixer.stop();
-                        menus->set_screen(Screen::pause);
-                        host_phase = HostPhase::ready;
-                        host->send("ready", {{"drill", drill->id()}, {"map", menus->selected().map},
+                        host_ready_shot = true;
+                        host_ready_payload = nlohmann::json{{"drill", drill->id()}, {"map", menus->selected().map},
                             {"rank", menus->settings().rank},
                             {"settingsApplied", host_settings_report.applied},
                             {"settingsInvalid", host_settings_report.invalid},
                             {"loadMs", std::chrono::duration<double, std::milli>(
                                 std::chrono::steady_clock::now() - host_load_started).count()},
-                            {"timings", host_timings}});
+                            {"timings", host_timings}};
                     }
                 } catch (const std::exception& error) {
                     if (options.menu_flow || options.play_test) {
@@ -2366,6 +2512,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         if (av::sniper_scope(bought)) crosshair.emplace(renderer.device(), root, true);
                     }
                     (void)before_slot;
+                    if (host) {
+                        host->send("loadout", {{"primary", drill->slot_weapon(0)},
+                                               {"secondary", drill->slot_weapon(1)},
+                                               {"active", drill->active_slot()}});
+                    }
                     close = true;
                 }
             }
@@ -2490,7 +2641,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         frame.trace.record(FrameStep::apply_look);
         const av::InputSample empty;
         const bool first_game_input = std::exchange(first_game_frame, false);
-        const bool suppress_game_input = ui_overlay || buy_open || (first_game_input && !options.play_test);
+        const bool suppress_game_input = ui_overlay || buy_open || host_ready_shot || (first_game_input && !options.play_test);
         // buy-release-v1: key releases still reach the round while the buy menu (or an overlay)
         // holds input, or a movement key let go there stays held and the player keeps walking.
         releases_only.edges.clear();
@@ -2530,12 +2681,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 const bool fast_test = options.play_test && !options.smoke &&
                                        now - round_started > 2'500'000'000;
                 // buy-menu-v1: the drill buy menu freezes the round.
-                const auto elapsed = buy_open ? 0.0
+                const auto elapsed = buy_open || host_ready_shot ? 0.0
                     : options.play_test_fixed_step || options.switch_test
                     ? av::sim::tick_seconds
                     : fast_test ? .1
                     : std::min(.1, static_cast<double>(now - previous_frame_time) / 1e9);
                 drill->advance(elapsed, audio ? &*audio : nullptr);
+                // studio-take-native-v1: a Studio recording round streams its take to the page
+                // (native-round.js -> native-game-bridge.mjs -> window.__aimStudioTake).
+                if (host) {
+                    if (auto chunk = drill->take_drain()) host->send("studio-take", std::move(*chunk));
+                }
                 fired = drill->fired();
                 if (options.switch_test && previous_slot != drill->active_slot()) {
                     switch_timings.push_back({{"slot", drill->active_slot()},
@@ -2640,6 +2796,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         // port: CnrSARj_.js aimLerpPitch + aimApplyBotPitch: the bot looks up or
                         // down at you (the sim's facing pitch, eased and tick-interpolated).
                         agent.pitch = static_cast<float>(pose.pitch);
+                        // bot-air-anim-v1: jump / fall / land clips from the sim's air phase.
+                        agent.air_phase = pose.airPhase;
+                        agent.air_time = pose.airTime;
+                        // copycat-anim-native-v1: slide / dash / Updraft / glide / satchel clips.
+                        agent.cc_ms = bot.ccMs;
+                        agent.cc_mst = bot.ccMst;
+                        // bot-red-display-v1: BOT TRACKING's grey bot with red lights.
+                        agent.red_display = drill->drill_file().doc.rules.extras.value("botLook", std::string{}) == "red-display";
                         agent.outline_color =
                             static_cast<unsigned>(player_settings().enemy_highlight);
                         // settings-forward-v1: web enemy highlight look (al-display-settings-v1).
@@ -2647,6 +2811,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             const auto& ps = player_settings();
                             const bool drill_outline = drill && drill->track_enemy_outline();
                             agent.outline = ps.enemy_highlight_enabled || drill_outline;
+                            // bot-tracking-glow-v1: no-gun tracking drills hide the enemy outline
+                            // (strength 0) unless rules.trackEnemyOutline keeps it.
+                            if (drill && drill->track_no_fire() && !drill_outline) agent.outline = false;
+                            if (const auto glow = drill ? drill->track_glow() : std::nullopt;
+                                glow && glow->id == bot.id) {
+                                agent.track_part = glow->head ? 2 : 1;
+                                agent.track_alpha = glow->alpha;
+                            }
                             agent.outline_width = ps.enemy_highlight_width;
                             agent.outline_strength = (drill_outline && ps.enemy_highlight_strength <= 0.f)
                                 ? 1.0f : ps.enemy_highlight_strength;
@@ -2703,6 +2875,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         active_skin = drill->weapon().id;
                     }
                 }
+                // bot-tracking-nogun-v1 (DXHU7cEs.js __aimNoGun): no-gun tracking drills draw no gun.
+                if (drill->track_no_fire()) frame.viewmodel = nullptr;
             }
             frame.kill_skin = active_skin;
             frame.hud = p.crosshair;
@@ -3051,10 +3225,31 @@ nlohmann::json run(const Options& options, const Settings& settings,
             marker(frame, FrameStep::trigger_flash, LatencyMarker::trigger_flash);
         }
         marker(frame, FrameStep::simulation_end, LatencyMarker::simulation_end);
+        const bool preview_frame = host_ready_shot && host && !render_thread;
+        frame.preview_shot = preview_frame;
         if (render_thread) {
             render_thread->submit(std::move(frame));
         } else {
             draw(frame);
+        }
+        if (preview_frame) {
+            // start-preview-v1: save the frozen spawn frame (world + gun, no native HUD) and send
+            // "ready" with its path; the page shows it behind its start screen.
+            host_ready_shot = false;
+            if (host_last_frame) {
+                try {
+                    const auto shot = std::filesystem::temp_directory_path() /
+                        ("aimval-start-" + std::to_string(GetCurrentProcessId()) + ".jpg");
+                    save_texture_jpeg(shot, renderer.device(), renderer.context(), host_last_frame.Get());
+                    const auto u8 = shot.u8string();
+                    host_ready_payload["frame"] = std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+                } catch (...) {
+                }
+            }
+            if (audio) audio->mixer.stop();
+            menus->set_screen(Screen::pause);
+            host_phase = HostPhase::ready;
+            host->send("ready", std::exchange(host_ready_payload, nlohmann::json{}));
         }
         ++id;
         if (script_runner && script_now && script_runner->should_end(*script_now)) {

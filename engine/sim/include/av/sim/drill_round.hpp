@@ -35,6 +35,11 @@ struct DrillBot {
     bool hasWalkVelocity = false;
     int airPhase = 0;
     double airTime = 0;
+    // copycat-anim-native-v1 (BiMsX6Xn.js aimReplayMoves): recorded movement state of a copycat
+    // (1 Neon sprint, 2 slide, 3 Jett dash, 4 Updraft, 5 glide, 6 satchel launch, 7 shift-walk,
+    // 8 Dismiss, 9 Dismiss end, 10 Iso cast) and seconds since it started; 0 = none.
+    int ccMs = 0;
+    double ccMst = 0;
     // copycat-reyna-iso-native-v1
     bool ccDismiss = false;
     bool isoShield = false;
@@ -406,6 +411,17 @@ public:
     [[nodiscard]] std::vector<Vec3> intercept_satchels() const;
     [[nodiscard]] bool track_enemy_outline() const;
     [[nodiscard]] bool has_drop_blocks() const;
+    // studio-take-native-v1: rows recorded since the last call while the scene has
+    // rules.studioRecord, in the web worker's "studio-take" message shape
+    // ({dt, last, reset, rows:[tick,row,...], smokes:[tick,[x,y,z]|null,...]}); nullopt when none.
+    [[nodiscard]] std::optional<nlohmann::json> take_drain();
+    // bot-tracking-v1: the bot and part the crosshair held on the last tick of a tracking drill
+    // while firing (OkAdunfX.js av: R = f(E)); nullopt when off target or not firing.
+    struct TrackOn {
+        std::uint32_t id = 0;
+        bool head = false;
+    };
+    [[nodiscard]] std::optional<TrackOn> track_on() const;
     [[nodiscard]] std::vector<std::pair<std::size_t, std::size_t>> hidden_block_ranges() const;
     [[nodiscard]] std::vector<std::pair<std::size_t, std::size_t>> hidden_projectile_block_ranges() const;
     [[nodiscard]] std::span<const DrillBot> bots() const;

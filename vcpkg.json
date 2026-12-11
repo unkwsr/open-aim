@@ -7,7 +7,7 @@
     "doctest",
     "fastgltf",
     "glm",
-    { "name": "imgui", "features": ["dx11-binding", "win32-binding"], "platform": "windows" },
+    { "name": "imgui", "features": ["dx11-binding", "freetype", "win32-binding"], "platform": "windows" },
     { "name": "libavif", "features": ["dav1d"], "platform": "windows" },
     { "name": "libwebp", "platform": "windows" },
     "meshoptimizer",

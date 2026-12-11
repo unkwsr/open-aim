@@ -259,6 +259,28 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
         else bad("es-mouse-dpi");
     }
 
+    // web-frame-meter-v1: app/frame-meter.js: aim-frame-meter-v2 "1"/"0" (on when unset),
+    // aim-frame-meter-mode "details" else "on". Native: 0 off, 1 compact, 2 details.
+    {
+        const auto* on = text(storage, "aim-frame-meter-v2");
+        const auto* mode = text(storage, "aim-frame-meter-mode");
+        if (on || mode) {
+            const bool enabled = !on || *on == "1";
+            settings.performance_counter = !enabled ? 0 : (mode && *mode == "details") ? 2 : 1;
+            ok("aim-frame-meter-v2");
+        }
+    }
+    // web-shot-graph-v1: app/shooting-error.js es-shot-graph "off" | "graph" | "numbers".
+    if (const auto* v = text(storage, "es-shot-graph")) {
+        const auto found = std::ranges::find(shot_graph_mode_names, *v);
+        if (found != shot_graph_mode_names.end()) {
+            settings.shot_graph = static_cast<ShotGraphMode>(found - shot_graph_mode_names.begin());
+            ok("es-shot-graph");
+        } else {
+            bad("es-shot-graph");
+        }
+    }
+
     // One JSON object for the Settings > Video/Controls/General pages.
     if (const auto* v = text(storage, "al-display-settings-v1")) {
         if (const auto display = object(*v)) {

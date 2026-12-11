@@ -184,6 +184,29 @@ std::vector<float> render_hit_kit(std::string_view kit)
 }
 } // namespace
 
+void DrillAudio::track_blip()
+{
+    static std::optional<std::filesystem::path> file;
+    static bool looked = false;
+    if (!looked) {
+        looked = true;
+        std::vector<std::filesystem::path> starts;
+        if (const char* upstream = std::getenv("AIMVAL_UPSTREAM"); upstream && *upstream) {
+            const auto p = std::filesystem::path(upstream) / "app" / "site" / "aim-audio" / "track-blip" / "blip.wav";
+            std::error_code ec;
+            if (std::filesystem::is_regular_file(p, ec)) file = p;
+        }
+        std::error_code ec;
+        for (auto dir = std::filesystem::current_path(ec); !file && !dir.empty(); dir = dir.parent_path()) {
+            const auto p = dir / "original" / "app" / "site" / "aim-audio" / "track-blip" / "blip.wav";
+            if (std::filesystem::is_regular_file(p, ec)) file = p;
+            if (dir == dir.root_path()) break;
+        }
+        if (!file) av::log(av::LogLevel::warning, "BOT TRACKING blip.wav not found");
+    }
+    if (file) mixer.play(*file, .45f, 1, std::nullopt, av::audio::VoiceGroup::feedback);
+}
+
 void DrillAudio::play_hit_kit()
 {
     static std::map<std::string, std::filesystem::path, std::less<>> files;

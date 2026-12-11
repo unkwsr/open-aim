@@ -85,6 +85,15 @@ float4 ps(Pixel input) : SV_TARGET {
     float3 base = albedoSample.rgb;
     float3 packed = orm.Sample(atlas, input.uv).rgb;
     if (actorOptions.z > 0 && albedoSample.a < actorOptions.w) discard;
+    // bot-red-display-v1 (port: CnrSARj_.js __aimRdInject): grey body, the cyan lights go dark here
+    // and red after tone mapping.
+    float rdL = 0, rdLed = 0;
+    if (outlineParams.w > 0) {
+        rdL = dot(base, float3(.2126, .7152, .0722));
+        float rdC = max(max(base.r, base.g), base.b) - min(min(base.r, base.g), base.b);
+        rdLed = smoothstep(.10, .24, rdC) * smoothstep(.03, .12, min(base.g, base.b) - base.r);
+        base = lerp((float3)lerp(.045, 1.0, smoothstep(.02, .45, rdL)), (float3).05, rdLed);
+    }
     float emissiveMask = 0;
     float armorMask = 0;
     float accentMask = 0;
@@ -169,6 +178,7 @@ float4 ps(Pixel input) : SV_TARGET {
         color += outlineRgb.rgb * saturate(alpha) * actorOptions.w;
     }
     color = environmentSky.w > 0 || hdrOutline ? aces(color) : saturate(color);
+    if (outlineParams.w > 0) color = lerp(color, float3(1, .018, .012) * (.8 + .9 * rdL), rdLed);
     if (actorOptions.x > 0 && !hdrOutline) {
         float3 highlight = actorOptions.w > 0 ? outlineRgb.rgb :
             lerp(float3(1, .0109601, 0), float3(1, .838799, .00091), saturate(actorOptions.z));
@@ -207,6 +217,39 @@ float4 ps_face(Pixel input) : SV_TARGET {
     color *= teamTint.z;
     color = environmentSky.w > 0 ? aces(color) : saturate(color);
     return float4(srgb(color), sampleColor.a);
+}
+
+// bot-tracking-glow-v1 (port: CnrSARj_.js __aimTrOlMaterial / __aimTrOlSplit): back faces pushed
+// 3.6/viewport out along the screen normal, flat cyan. outlineRgb = head-bone mask bits,
+// contact = (part 1 torso / 2 head, viewport w, h), teamTint = (colour, alpha).
+struct GlowPixel {
+    float4 position : SV_POSITION;
+    float head : TEXCOORD0;
+};
+GlowPixel vs_glow(Vtx input) {
+    float3 p = 0;
+    float3 n = 0;
+    float h = 0;
+    const uint mask[4] = {asuint(outlineRgb.x), asuint(outlineRgb.y), asuint(outlineRgb.z), asuint(outlineRgb.w)};
+    [unroll] for (uint i = 0; i < 4; ++i) {
+        p += mul(bones[input.joints[i]], float4(input.position, 1)).xyz * input.weights[i];
+        n += mul((float3x3)bones[input.joints[i]], input.normal) * input.weights[i];
+        const uint j = input.joints[i];
+        if (input.weights[i] > 0 && ((mask[j >> 5] >> (j & 31)) & 1)) h += input.weights[i];
+    }
+    float3 world = mul(model, float4(p, 1)).xyz;
+    float3 worldNormal = mul((float3x3)model, n);
+    GlowPixel output;
+    output.position = mul(float4(world, 1), viewProjection);
+    float2 vp = max(contact.yz, 1);
+    float2 d = mul(float4(worldNormal, 0), viewProjection).xy * vp;
+    output.position.xy += d / max(length(d), .0001) * (3.6 / vp) * output.position.w;
+    output.head = h;
+    return output;
+}
+float4 ps_glow(GlowPixel input) : SV_TARGET {
+    if ((input.head >= .5) != (contact.x > 1.5)) discard;
+    return float4(srgb(teamTint.rgb), teamTint.w);
 }
 
 // port: app/site/next/js/CnrSARj_.js:260 (next-bot-xray-v1) @91eb5be

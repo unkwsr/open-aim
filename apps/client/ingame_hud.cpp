@@ -2,6 +2,7 @@
 #define NOMINMAX
 #endif
 #include "ingame_hud.hpp"
+#include "font_sizes.hpp"
 #include "../installer_common/theme.hpp"
 
 #include "av/assets/image.hpp"
@@ -60,53 +61,62 @@ void draw_shot_error(ImDrawList& draw, ImFont* font, const IngameHudData& data,
 {
     if (data.shot_graph_mode == ShotGraphMode::off) return;
     // app/shooting-error.js:21-26,66-116 and app/theme-esports.css:554-563 at 91eb5be.
+    // web-shot-graph-v1: exact port of app/shooting-error.js paint() + theme-esports.css
+    // .es-shotgraph (fixed, right 16px, top 120px). CSS px 1:1 like the web (no 1080p scale);
+    // canvas fillText y is the text baseline.
+    (void)scale;
     const auto& graph = data.shot_errors;
     const bool numbers = data.shot_graph_mode == ShotGraphMode::numbers;
-    constexpr float axis = 30, plot_width = 91, plot_height = 34;
-    const float x = width - (16 + axis + plot_width + (numbers ? 40 : 2)) * scale;
-    const auto point = [&](float dx, float dy) {
-        return ImVec2{x + dx * scale, (120 + dy) * scale};
-    };
-    const auto label = [&](float dx, float dy, float size, ImU32 color,
+    constexpr float axis = 30, plot_width = 30 * 3 + 1, plot_height = 34, title_h = 15;
+    const float x = std::round(width - 16.f - (axis + plot_width + (numbers ? 40.f : 2.f)));
+    constexpr float y = 120.f;
+    const auto label = [&](float dx, float baseline, float px, bool bold, ImU32 color,
                            const std::string& text, bool right = false) {
-        auto at = point(dx, dy);
-        if (right) at.x -= font->CalcTextSizeA(size * scale, FLT_MAX, 0, text.c_str()).x;
-        draw.AddText(font, size * scale, {at.x + scale, at.y + scale},
-                     hud_color(theme::background, 204), text.c_str());
-        draw.AddText(font, size * scale, at, color, text.c_str());
+        auto* f = pick_font(font, px, bold);
+        const float sz = snap_px(f, px);
+        float tx = x + dx;
+        if (right) tx -= f->CalcTextSizeA(sz, FLT_MAX, 0, text.c_str()).x;
+        const ImVec2 at{std::round(tx), std::round(y + baseline - f->Ascent * sz / f->FontSize)};
+        draw.AddText(f, sz, {at.x + 1.f, at.y + 1.f}, IM_COL32(0, 0, 0, 204), text.c_str());
+        draw.AddText(f, sz, at, color, text.c_str());
     };
-    constexpr float top = 15, bottom = top + plot_height;
-    const auto firing = hud_color(theme::amber);
-    const auto movement = hud_color(theme::platinum);
-    draw.AddRectFilled(point(axis, top), point(axis + plot_width, bottom),
-                       hud_color(theme::background, 160));
-    draw.AddRect(point(axis, top), point(axis + plot_width, bottom),
-                 hud_color(theme::amber, 192), 0, 0, scale);
-    draw.AddLine(point(axis, top + plot_height / 2), point(axis + plot_width, top + plot_height / 2),
-                 hud_color(theme::text, 32), scale);
-    label(0, 0, 11, hud_color(theme::text), "Shooting error");
+    const auto rect = [&](float rx, float ry, float rw, float rh, ImU32 color) {
+        if (rw > 0 && rh > 0) draw.AddRectFilled({x + rx, y + ry}, {x + rx + rw, y + ry + rh}, color);
+    };
+    const ImU32 firing = IM_COL32(0xff, 0xd2, 0x5a, 255), movement = IM_COL32(0x5c, 0xe1, 0xe6, 255);
+    label(0, 10, 11, true, IM_COL32_WHITE, "Shooting Error");
+    constexpr float top = title_h, bottom = top + plot_height;
+    rect(axis, top, plot_width, plot_height, IM_COL32(0, 0, 0, 89));
+    // strokeRect(left + .5, top + .5, w - 1, h - 1), 1px rgba(255,210,90,.75).
+    const ImU32 frame = IM_COL32(255, 210, 90, 191);
+    rect(axis, top, plot_width, 1, frame);
+    rect(axis, bottom - 1, plot_width, 1, frame);
+    rect(axis, top + 1, 1, plot_height - 2, frame);
+    rect(axis + plot_width - 1, top + 1, 1, plot_height - 2, frame);
+    rect(axis + 1, std::round(top + plot_height / 2), plot_width - 2, 1, IM_COL32(255, 255, 255, 31));
     const double limit = graph.scale();
     const int digits = limit < 1 ? 2 : 1;
-    label(axis - 3, top, 9, hud_color(theme::muted), std::format("{:.{}f}\xc2\xb0", limit, digits), true);
-    label(axis - 3, top + plot_height / 2 - 5, 9, hud_color(theme::muted),
+    const ImU32 axis_text = IM_COL32(0xc9, 0xce, 0xd6, 255);
+    label(axis - 3, top + 8, 9, false, axis_text, std::format("{:.{}f}\xc2\xb0", limit, digits), true);
+    label(axis - 3, top + plot_height / 2 + 3, 9, false, axis_text,
           std::format("{:.{}f}\xc2\xb0", limit / 2, digits), true);
+    constexpr float area = plot_height - 2, base = bottom - 1;
     const auto bar = [&](double degrees) {
-        return degrees > 0 ? std::max(1.f, std::round(float(degrees / limit) * (plot_height - 2))) : 0.f;
+        return degrees > 0 ? std::max(1.f, std::round(float(degrees / limit) * area)) : 0.f;
     };
     for (std::size_t i = 0; i < graph.count; ++i) {
         const auto& shot = graph.at(i);
         const float left = axis + 1 + float(ShotErrorGraph::capacity - graph.count + i) * 3;
         const float fire = bar(shot.firing);
-        const float move = shot.movement > .01 ? std::min(plot_height - 2 - fire, bar(shot.movement)) : 0;
-        constexpr float base = bottom - 1;
-        draw.AddRectFilled(point(left, base - fire), point(left + 2, base), firing);
-        draw.AddRectFilled(point(left, base - fire - move), point(left + 2, base - fire), movement);
+        const float move = shot.movement > .01 ? std::min(area - fire, bar(shot.movement)) : 0;
+        rect(left, base - fire, 2, fire, firing);
+        rect(left, base - fire - move, 2, move, movement);
     }
     if (numbers) {
         const auto* shot = graph.count ? &graph.at(graph.count - 1) : nullptr;
-        label(axis + plot_width + 4, top + 3, 10, movement,
+        label(axis + plot_width + 4, top + 12, 10, true, movement,
               shot ? std::format("{:.2f}\xc2\xb0", shot->movement) : "-");
-        label(axis + plot_width + 4, top + 18, 10, firing,
+        label(axis + plot_width + 4, top + 27, 10, true, firing,
               shot ? std::format("{:.2f}\xc2\xb0", shot->firing) : "-");
     }
 }
@@ -278,10 +288,10 @@ ImU32 rgba_u32(float r, float g, float b, float a)
 void draw_centered_text(ImDrawList* dl, ImFont* font, float size, ImVec2 center,
                         ImU32 color, const char* text)
 {
-    const ImVec2 dim = font->CalcTextSizeA(size, FLT_MAX, 0.f, text);
+    const ImVec2 dim = pick_font(font, size)->CalcTextSizeA(snap_px(pick_font(font, size), size), FLT_MAX, 0.f, text);
     const ImVec2 pos(center.x - dim.x * 0.5f, center.y - dim.y * 0.5f);
-    dl->AddText(font, size, {pos.x + 1.f, pos.y + 1.f}, IM_COL32(0, 0, 0, 175), text);
-    dl->AddText(font, size, pos, color, text);
+    dl->AddText(pick_font(font, size), snap_px(pick_font(font, size), size), {pos.x + 1.f, pos.y + 1.f}, IM_COL32(0, 0, 0, 175), text);
+    dl->AddText(pick_font(font, size), snap_px(pick_font(font, size), size), pos, color, text);
 }
 
 // iso-duel-hud-native-v1 (port: app/site/local/iso-duel-hud.mjs CSS): under the score chips at
@@ -304,7 +314,7 @@ void draw_iso_duel(ImDrawList* dl, ImFont* text_font, ImFont* med, const IngameH
     }
     {
         const float size = 13.f * u;
-        const ImVec2 dim = text_font->CalcTextSizeA(size, FLT_MAX, 0.f, d.score.c_str());
+        const ImVec2 dim = pick_font(text_font, size)->CalcTextSizeA(snap_px(pick_font(text_font, size), size), FLT_MAX, 0.f, d.score.c_str());
         const float padx = 10.f * u, pady = 3.f * u;
         dl->AddRectFilled({cx - dim.x * .5f - padx, y}, {cx + dim.x * .5f + padx, y + dim.y + 2 * pady},
                           IM_COL32(0x0d, 0x0b, 0x24, 0x99));
@@ -326,10 +336,10 @@ void draw_iso_duel(ImDrawList* dl, ImFont* text_font, ImFont* med, const IngameH
 void draw_right_text(ImDrawList* dl, ImFont* font, float size, ImVec2 right_center,
                      ImU32 color, const char* text)
 {
-    const ImVec2 dim = font->CalcTextSizeA(size, FLT_MAX, 0.f, text);
+    const ImVec2 dim = pick_font(font, size)->CalcTextSizeA(snap_px(pick_font(font, size), size), FLT_MAX, 0.f, text);
     const ImVec2 pos(right_center.x - dim.x, right_center.y - dim.y * 0.5f);
-    dl->AddText(font, size, {pos.x + 1.f, pos.y + 1.f}, IM_COL32(0, 0, 0, 175), text);
-    dl->AddText(font, size, pos, color, text);
+    dl->AddText(pick_font(font, size), snap_px(pick_font(font, size), size), {pos.x + 1.f, pos.y + 1.f}, IM_COL32(0, 0, 0, 175), text);
+    dl->AddText(pick_font(font, size), snap_px(pick_font(font, size), size), pos, color, text);
 }
 
 std::string upper_ascii(std::string_view text)
@@ -459,14 +469,10 @@ IngameHud::IngameHud(ID3D11Device* device, const std::filesystem::path& root)
         if (std::filesystem::exists(font_path)) {
             // Latin-1 plus general punctuation (web HUD em dash placeholder, en dash ranges, multiply sign).
             static constexpr ImWchar ranges[]{0x0020, 0x00FF, 0x2010, 0x2027, 0};
-            const auto add = [&](float px) {
-                return io.Fonts->AddFontFromFileTTF(font_path.string().c_str(), px, nullptr, ranges);
-            };
-            font_big_ = add(48.f);
-            font_med_ = add(32.f);
-            font_small_ = add(18.f);
+            // crisp-text-v1: one family baked at many sizes; every draw picks its own size.
             // web-hud-v1: the web theme sets every HUD font to Bahnschrift (--es-head).
-            font_web_ = add(64.f);
+            font_web_ = add_font_sizes(*io.Fonts, font_path, ranges);
+            font_big_ = font_med_ = font_small_ = font_web_;
         }
     }
     ComPtr<ID3D11DeviceContext> ctx;
@@ -1364,42 +1370,47 @@ struct WebText {
     ImDrawList* dl;
     ImFont* font;
 
-    [[nodiscard]] float width(float size, std::string_view s, float spacing = 0.f) const
+    [[nodiscard]] float width(float size, std::string_view s, float spacing = 0.f, bool bold = false) const
     {
         if (s.empty()) return 0.f;
+        auto* f = pick_font(font, size, bold);
+        const float px = snap_px(f, size);
         if (spacing == 0.f) {
             const std::string t(s);
-            return font->CalcTextSizeA(size, FLT_MAX, 0.f, t.c_str()).x;
+            return f->CalcTextSizeA(px, FLT_MAX, 0.f, t.c_str()).x;
         }
         float w = 0.f;
         for (std::size_t i = 0; i < s.size();) {
             const std::size_t n = utf8_len(s, i);
             const std::string one(s.substr(i, n));
-            w += font->CalcTextSizeA(size, FLT_MAX, 0.f, one.c_str()).x + spacing;
+            w += f->CalcTextSizeA(px, FLT_MAX, 0.f, one.c_str()).x + spacing;
             i += n;
         }
         return w - spacing;
     }
-    // Top of the text box; CSS weights >= 600 get a faux-bold second pass (the variable
-    // Bahnschrift loads at its regular instance).
+    // Top of the text box. crisp-text-v2: CSS weights >= 600 use the FreeType bold bake, text
+    // draws at its bake size on whole pixels; the faux-bold second pass is only the stb fallback.
     void draw(float size, ImVec2 at, ImU32 color, std::string_view s, float spacing = 0.f,
               bool bold = false, int shadow_alpha = 0) const
     {
-        const float bold_dx = std::max(.5f, size * .02f);
+        auto* f = pick_font(font, size, bold);
+        const float px = snap_px(f, size);
+        const bool faux = bold && !has_bold_bake(font);
         const auto run = [&](ImVec2 p, ImU32 c) {
+            p = {std::round(p.x), std::round(p.y)};
             if (spacing == 0.f) {
                 const std::string t(s);
-                dl->AddText(font, size, p, c, t.c_str());
-                if (bold) dl->AddText(font, size, {p.x + bold_dx, p.y}, c, t.c_str());
+                dl->AddText(f, px, p, c, t.c_str());
+                if (faux) dl->AddText(f, px, {p.x + 1.f, p.y}, c, t.c_str());
                 return;
             }
             float x = p.x;
             for (std::size_t i = 0; i < s.size();) {
                 const std::size_t n = utf8_len(s, i);
                 const std::string one(s.substr(i, n));
-                dl->AddText(font, size, {x, p.y}, c, one.c_str());
-                if (bold) dl->AddText(font, size, {x + bold_dx, p.y}, c, one.c_str());
-                x += font->CalcTextSizeA(size, FLT_MAX, 0.f, one.c_str()).x + spacing;
+                dl->AddText(f, px, {std::round(x), p.y}, c, one.c_str());
+                if (faux) dl->AddText(f, px, {std::round(x) + 1.f, p.y}, c, one.c_str());
+                x += f->CalcTextSizeA(px, FLT_MAX, 0.f, one.c_str()).x + spacing;
                 i += n;
             }
         };
@@ -1978,7 +1989,7 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                 text.draw(key_px, {kx + 7.f * u, py + 3.f * u}, IM_COL32_WHITE, ab.key, 0.f, true);
             }
             if (agent_idx == 3 && data.reyna_orbs > 0) {
-                const auto orb_txt = std::format("{} SOUL ORB{} · {:.1f}s",
+                const auto orb_txt = std::format("{} SOUL ORB{} Â· {:.1f}s",
                     data.reyna_orbs, data.reyna_orbs == 1 ? "" : "S", data.reyna_soonest_orb);
                 const float ow = text.width(13.f * u, orb_txt);
                 text.draw(13.f * u, {cx - ow * .5f, top - 24.f * u},

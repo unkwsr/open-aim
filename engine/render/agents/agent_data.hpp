@@ -59,6 +59,11 @@ public:
     [[nodiscard]] std::string clip(std::string_view motion, bool armed, bool ads) const;
     [[nodiscard]] Pose pose(std::string_view clip, double seconds, float crouch) const;
     [[nodiscard]] bool has_clip(std::string_view name) const { return clips_.contains(name); }
+    [[nodiscard]] double duration(std::string_view name) const
+    {
+        const auto found = clips_.find(name);
+        return found != clips_.end() ? found->second.duration : 0.0;
+    }
     // Adds a bot clip in the web's runtime format ({base:{t,q}, moving, t, q, frames, duration}).
     void add_clip(const std::string& name, const nlohmann::json& clip, float ground);
     [[nodiscard]] Pose blend(const Pose& from, Pose to, float amount) const;
@@ -67,6 +72,17 @@ public:
     void align_head(const glm::mat4& model, std::span<glm::mat4> joints,
                     std::span<const HeadCapsule> volumes) const;
     [[nodiscard]] unsigned head() const { return head_; }
+    // bot-tracking-outline-v2 (__aimTrOlSplit): bit i set when bone i is the Head bone or under it.
+    [[nodiscard]] std::array<std::uint32_t, 4> head_mask() const
+    {
+        std::array<std::uint32_t, 4> mask{};
+        for (std::size_t i = 0; i < parents_.size() && i < 128; ++i) {
+            for (int b = static_cast<int>(i); b >= 0 && b < static_cast<int>(parents_.size()); b = parents_[b]) {
+                if (static_cast<unsigned>(b) == head_) { mask[i >> 5] |= 1u << (i & 31); break; }
+            }
+        }
+        return mask;
+    }
     [[nodiscard]] unsigned weapon_bone() const { return weapon_bone_; }
 
 private:

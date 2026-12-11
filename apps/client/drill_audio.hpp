@@ -29,6 +29,8 @@ public:
     void set_hit_kit(std::string_view kit) { hit_kit_ = kit; }
     // hit-kit-v1: the web hit kit sound for a target that is neither a dot nor a humanoid bot.
     void play_hit_kit();
+    // bot-tracking-blip-v2: BOT TRACKING on-target tick (app/site/aim-audio/track-blip/blip.wav, gain .45).
+    void track_blip();
     void set_announcer_volume(float volume);
     bool announcer(std::string_view event);
     void listen(const av::sim::MovementPose&);

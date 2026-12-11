@@ -763,7 +763,60 @@ void place_replay(Bot& bot, const ReplayBehavior& replay)
     };
     const bool back = replay.playback == "pingpong" && length > 0
         && std::fmod(std::max(0.0, bot.replayClock), 2 * length) > length;
-    bot.view.position = {value(0), value(1), value(2)};
+    // copycat-smooth-v1 (aimReplaySmooth): x and z follow a monotone Hermite curve through the samples.
+    const auto smooth = [&](std::size_t i) {
+        const auto& f = replay.frames;
+        const double p0 = f[(first > 0 ? first - 1 : 0) * 6 + i], p1 = f[first * 6 + i];
+        const double p2 = f[next * 6 + i], p3 = f[std::min(count - 1, next + 1) * 6 + i];
+        const double d0 = p1 - p0, d1 = p2 - p1, d2 = p3 - p2;
+        const double m1 = d0 * d1 > 0 ? 2 * d0 * d1 / (d0 + d1) : 0;
+        const double m2 = d1 * d2 > 0 ? 2 * d1 * d2 / (d1 + d2) : 0;
+        const double w = weight, w2 = w * w, w3 = w2 * w;
+        return (2 * w3 - 3 * w2 + 1) * p1 + (w3 - 2 * w2 + w) * m1 + (-2 * w3 + 3 * w2) * p2 + (w3 - w2) * m2;
+    };
+    Vec3 at{smooth(0), value(1), smooth(2)};
+    // copycat-record-ms-v1 (aimReplayMoves / aimReplayKink).
+    if (bot.replayMovesOf != &replay) {
+        bot.replayMovesOf = &replay;
+        bot.replayMoves.clear();
+        if (const auto it = replay.extras.find("moves"); it != replay.extras.end() && it->is_array()) {
+            for (const auto& v : *it) bot.replayMoves.push_back(v.is_number() ? v.get<double>() : 0.0);
+        }
+    }
+    const auto& M = bot.replayMoves;
+    const bool mv = !M.empty() && M.size() == count * 4;
+    bot.view.ccMs = 0;
+    bot.view.ccMst = time;
+    if (mv) {
+        const double hz = replay.hz;
+        const double ta = static_cast<double>(first) / hz, tb = static_cast<double>(next) / hz;
+        // Slide (2), dash (3), satchel launch (6) start with a jump in speed: keep the old motion
+        // up to the start tick, then go straight to the next sample.
+        const int c = static_cast<int>(M[next * 4]);
+        const double t0k = tb - M[next * 4 + 1] - 1.0 / 128;
+        if (next > first && (c == 2 || c == 3 || c == 6) && t0k >= ta - 1e-4 && t0k < tb - 1e-4) {
+            const auto& f = replay.frames;
+            const std::size_t A = first * 6, B = next * 6, P = (first > 0 ? first - 1 : 0) * 6;
+            const double u = t0k > ta ? t0k : ta;
+            double k[3];
+            for (int i = 0; i < 3; ++i) {
+                const double va = first > 0 ? (f[A + i] - f[P + i]) * hz : 0;
+                const double k0 = f[A + i] + va * (u - ta);
+                k[i] = time < u ? f[A + i] + va * (time - ta) : k0 + (f[B + i] - k0) * (time - u) / (tb - u);
+            }
+            at = {k[0], k[1], k[2]};
+        }
+        std::size_t idx = first;
+        double mst = M[first * 4 + 1] + (time - ta);
+        const double t0 = tb - M[next * 4 + 1];
+        if (next > first && t0 > ta + 1e-4 && time >= t0 - .002) {
+            idx = next;
+            mst = time - t0;
+        }
+        bot.view.ccMs = static_cast<int>(M[idx * 4]);
+        bot.view.ccMst = mst > 0 ? mst : 0;
+    }
+    bot.view.position = at;
     bot.view.crouch = std::clamp(value(3), 0.0, 1.0);
     bot.replayFire = replay.fireWhen != "mine" || flag(4);
     bot.replayAir = flag(5);
@@ -1276,6 +1329,19 @@ void update_bot(Bot& bot, const Frame& frame)
 // port: app/site/next/js/CnrSARj_.js (1005-1022, 3300-3343) @91eb5be
 void update_facing(Bot& bot, const Frame& frame)
 {
+    if (frame.faceAlways) {
+        // bot-face-v1: rules.trackNoFire bots look straight at you every tick.
+        const auto position = bot.view.position + bot.view.offset;
+        bot.view.yaw = std::atan2(frame.eye.x - position.x, frame.eye.z - position.z);
+        bot.facing = true;
+        bot.heldYaw.reset();
+        const double dx = frame.eye.x - position.x;
+        const double dz = frame.eye.z - position.z;
+        const double dy = frame.eye.y - (position.y + (1.85 - 0.43 * bot.view.crouch) * bot.view.scale);
+        bot.view.pitch = std::clamp(std::atan2(dy, std::hypot(dx, dz)), -1.0471975511965976, 1.0471975511965976);
+        bot.hasPitch = true;
+        return;
+    }
     if (!bot.face) {
         return;
     }

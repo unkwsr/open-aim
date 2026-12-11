@@ -176,7 +176,7 @@ public:
     void draw(const av::D3D11Renderer& renderer, const av::Latency& latency,
               double frame_ms, std::int64_t dx, std::int64_t dy,
               const OverlayNetworkStats& network, std::optional<float> damage_angle = {},
-              int frame_meter = 1, bool minimap = false);
+              int frame_meter = 1, float minimap_bottom = 0.f);
 
 private:
     ImGuiContext* context_{};
@@ -186,9 +186,10 @@ private:
     // (app/frame-meter.js:26-51 at 91eb5be).
     int frame_meter_mode_{1};
     double metrics_clock_ms_{};
-    bool minimap_{};
+    float minimap_bottom_{}; // web-frame-meter-v1: CSS px bottom of the minimap, 0 = none
     // web-hud-v1: web compact frame meter (.aim-frame-meter.is-compact) uses Segoe UI 400/600.
     ImFont* web_label_font_{};
+    ImFont* web_head_font_{}; // web-frame-meter-v1: Bahnschrift (.aim-frame-meter font-family)
     ImFont* web_value_font_{};
     std::vector<float> history_;
     unsigned next_{};

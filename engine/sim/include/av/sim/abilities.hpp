@@ -407,6 +407,7 @@ struct AbilityState {
     std::int64_t rzRocketBoomTick = -1;
     std::optional<Vec3> rzSatchelBoom;
     std::int64_t rzSatchelBoomTick = -1;
+    bool rzSatchelBoomArmed = false; // studio-take-native-v1: armed state of the last satchel blast.
 };
 
 enum class AbilityEventType : std::uint8_t {

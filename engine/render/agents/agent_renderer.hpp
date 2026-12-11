@@ -43,6 +43,20 @@ struct Instance {
     bool face_vfx{true};
     std::string_view stock_weapon;
     bool snapshot_gait{true};
+    // bot-air-anim-v1: drill bot jump state from the sim (DrillBot airPhase/airTime):
+    // 0 grounded, 1 rising (jump), 2 falling (fall), 3 landing (land). Same clip choice and
+    // clip time as the bot's hitboxes (engine/sim/src/drill_body.cpp).
+    int air_phase{0};
+    double air_time{0};
+    // copycat-anim-native-v1: recorded movement state of a copycat bot (DrillBot ccMs/ccMst).
+    int cc_ms{0};
+    // bot-red-display-v1: BOT TRACKING's rules.botLook "red-display" (grey body, red lights).
+    bool red_display{false};
+    // bot-tracking-glow-v1 (CnrSARj_.js __aimTrOlSet): cyan shell on the part you track,
+    // 0 none, 1 torso, 2 head; alpha fades it out.
+    int track_part{0};
+    float track_alpha{0};
+    double cc_mst{0};
     bool aim_pitch_enabled{true};
     std::array<HeadCapsule, 3> head{};
     float death_roll{};

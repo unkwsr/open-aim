@@ -360,6 +360,9 @@ struct Bot {
     IsoDuelBotState isoDuel; // iso-duel-bot-native-v1
     double reactScale = 1; // iso-duel-bot-v2: replay.reactScale on the shooter's reaction
     double replayVy = 0;
+    // copycat-anim-native-v1: replay.moves ([ms, age, look, dir] per frame) read once per behavior.
+    const void* replayMovesOf = nullptr;
+    std::vector<double> replayMoves;
     struct Smoke {
         Vec3 position{};
         std::int64_t tick = -1;
@@ -452,6 +455,8 @@ struct Frame {
     const MirrorHistory* mirror = nullptr;
     double playerYaw = 0.0;
     HunterSharedState* hunter = nullptr;
+    // bot-face-v1 (CnrSARj_.js): no-gun tracking drills turn every bot straight at you.
+    bool faceAlways = false;
 };
 
 void initialize(Bot& bot, const Frame& frame);

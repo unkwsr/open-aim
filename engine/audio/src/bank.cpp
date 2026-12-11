@@ -1059,8 +1059,10 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         }
         if (const auto folder = rifle_folder(weapon, skin); !position && !folder.empty())
             return emit({"media/" + folder + "/equip.wav", .8f});
+        // no-jett-equip-v1: the stock equip clip is Jett's equip-weapon sound, so the player's own
+        // guns without an equip clip stay silent (web parity); only remote actors use it.
         return (weapon == "headhunter" && emit({headhunter_equip})) ||
-            ((position || (weapon != "sheriff" && weapon != "guardian" && weapon != "ghost")) && stock_actions && stock_actions_enabled_ && emit(fallback));
+            (position && stock_actions && stock_actions_enabled_ && emit(fallback));
     }
     if (cue == Cue::reload) {
         if (local && !local->reload.empty()) {

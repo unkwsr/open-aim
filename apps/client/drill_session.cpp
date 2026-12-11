@@ -1034,7 +1034,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     // app/site/next/js/OkAdunfX.js:950 at 91eb5be.
     angle_aids_ = active_angle_aids(player);
     minimap_bots_gated_ = player.minimap_bots_configured;
-    used_unranked_aids_ |= !drill_.source.ends_with("-easy.json") && angle_aids_.any();
+    used_unranked_aids_ |= !easy_aids() && angle_aids_.any();
     const auto& binds = player.binds;
     slot_keys_ = {
         hud_keybind_label(binds, "equipPrimary", "1"),
@@ -1220,6 +1220,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
     while (!result().complete && (tick_budget_ >= tick_seconds || urgent)) {
         // port: app/site/local/weapon-loadout.mjs (select) @f74986c
         // port: app/site/next/js/CnrSARj_.js (switch request at the tick boundary) @f74986c
+        if (track_no_fire_) pending_slot_.reset(); // bot-tracking-nogun-v1: no weapon switch
         if (const auto requested = std::exchange(pending_slot_, std::nullopt)) {
             round_.cancel_ability_weapon();
             if (auto selection = loadout_.select(*requested, round_.weapon_state())) {
@@ -1253,6 +1254,13 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         input.reload = std::exchange(reload_, false);
         input.alternate = std::exchange(alternate_, false);
         input.inspect = std::exchange(inspect_, false);
+        if (track_no_fire_) {
+            // bot-tracking-nogun-v1: no abilities, weapon switch, reload, alt fire or inspect.
+            input.ability1 = input.ability2 = input.ability3 = input.ultimate = false;
+            input.weaponSelect = false;
+            input.reload = input.alternate = input.inspect = false;
+            pending_slot_.reset();
+        }
         const auto& inspect_gun = round_.weapon_state();
         const bool gun = weapon().id != "melee";
         if (input.inspect && gun && !input.fire && !input.reload &&
@@ -1307,6 +1315,8 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             previous_bot_poses_.emplace(bot.id, av::sim::bot_pose(bot));
         }
         const auto kills = result().kills;
+        // bot-tracking-nogun-v1: no gun means no ADS (setEquipZoomBlocked(__aimNoGun)).
+        if (track_no_fire_) input.zoom = 0;
         round_.step(input);
         // iso-duel-result-native-v1: each new duel after the first puts you back at the spawn,
         // facing the spawn's way (CnrSARj_.js isoDuelStart); the result goes on the session record.
@@ -1443,6 +1453,23 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             if (!killer_id_) combat_report_.killer_player_name = "Environment";
             for (const auto& [id, row] : combat_participants_) combat_report_.opponents.push_back(row);
             std::ranges::stable_sort(combat_report_.opponents, std::greater{}, &CombatParticipantReport::is_killer);
+        }
+        // bot-tracking-blip-v2 / bot-tracking-glow-v1 (OkAdunfX.js av, track-blip.mjs): only in
+        // no-gun tracking drills (rules.trackNoFire).
+        if (track_no_fire_) {
+            const auto on = round_.track_on();
+            const double now = static_cast<double>(round_.tick()) * av::sim::tick_seconds;
+            if (!on) {
+                blip_was_ = false;
+            } else {
+                if (!(blip_was_ && now < blip_next_)) {
+                    blip_was_ = true;
+                    blip_next_ = now + .14;
+                    if (audio) audio->track_blip();
+                }
+                track_last_tick_ = static_cast<double>(round_.tick());
+                track_last_ = *on;
+            }
         }
         if (audio) {
             audio->step(round_, input.alternate);
@@ -1948,13 +1975,26 @@ void DrillSession::write_minimap_markers(std::vector<MinimapMarker>& markers, bo
     }
 }
 
+bool DrillSession::easy_aids() const
+{
+    // aim-aids-native-v1: Electron rounds get the page's own answer; otherwise the name test.
+    if (easy_aids_) return *easy_aids_;
+    std::string_view name = drill_.item.name;
+    while (!name.empty() && std::isspace(static_cast<unsigned char>(name.front()))) name.remove_prefix(1);
+    return drill_.source.ends_with("-easy.json") ||
+        (name.size() > 5 && name.starts_with("Easy-") && !std::isspace(static_cast<unsigned char>(name[5])));
+}
+
 AngleAidSettings DrillSession::active_angle_aids(const PlayerSettings& player) const
 {
-    if (drill_.item.type != DrillType::aim) {
-        return {};
-    }
-    const bool easy = drill_.source.ends_with("-easy.json");
-    return easy ? player.easy_angle_aids : player.angle_aids;
+    // aim-aids-rules-v1 (port: OkAdunfX.js ng / Dr / tg): the easy side is used when the drill's
+    // name has the Easy difficulty ("Easy-<title>", data-labels.mjs difficultyPrefix level 1);
+    // aim drills get every aid, the other drill types only "Bots on minimap".
+    const auto& side = easy_aids() ? player.easy_angle_aids : player.angle_aids;
+    if (drill_.item.type == DrillType::aim) return side;
+    AngleAidSettings only{};
+    only.minimap_bots = side.minimap_bots;
+    return only;
 }
 
 bool DrillSession::advance_route_session(bool running)
@@ -2005,7 +2045,9 @@ void DrillSession::apply_angle_aids(
         hud.height_tick.reset();
         hud.guide_ndc.reset();
         hud.guide_alpha = 0.f;
-        write_minimap_markers(hud.markers, false);
+        // aim-aids-rules-v1: bots on the minimap only while "Bots on minimap" is on.
+        if (angle_aids_.minimap_bots) write_minimap_markers(hud.markers, false);
+        else hud.markers.clear();
     };
 
     const bool has_map = drill_.doc.environment.map.has_value() &&
@@ -2128,7 +2170,8 @@ void DrillSession::apply_angle_aids(
         }
     }
 
-    write_minimap_markers(hud.markers, route_out.ready && angle_aids_.kill_order);
+    if (angle_aids_.minimap_bots) write_minimap_markers(hud.markers, route_out.ready && angle_aids_.kill_order);
+    else hud.markers.clear(); // aim-aids-rules-v1
 }
 
 std::shared_ptr<const std::vector<HeadWallLine>> DrillSession::head_wall_lines()
@@ -2348,7 +2391,9 @@ SessionPresentation DrillSession::presentation() const
         h.raze_ult_seconds = av.razeUltSeconds;
         h.raze_satchel_active = av.razeSatchelActive;
     }
-    const bool show_minimap_bots = !minimap_bots_gated_ || drill_.item.type != DrillType::aim || angle_aids_.minimap_bots;
+    // aim-aids-rules-v1: the minimap shows bots only while "Bots on minimap" is on (Hwnlm6zD.js
+    // show-bots = workshopBotsShown, the aid for this drill), in every drill type.
+    const bool show_minimap_bots = angle_aids_.minimap_bots;
     if (show_minimap_bots) {
         const bool show_minimap_order = route_session_ && route_session_->ready() &&
             angle_aids_.kill_order && !result().complete && !result().playerDied;

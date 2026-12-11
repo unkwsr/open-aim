@@ -16,6 +16,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -68,6 +69,12 @@ struct Model {
     bool double_sided{};
 };
 
+// copycat-anim-native-v1: the web's copycat clips, registered in the rig on first use.
+struct CopycatClips {
+    bool tried{};
+    std::unordered_map<std::string, double> length; // clip name -> track length (s)
+};
+
 struct Animation {
     GaitState gait;
     FaceRuntime face;
@@ -75,6 +82,7 @@ struct Animation {
     std::uint64_t born{};
     std::string clip;
     Pose current, previous;
+    double fixed_seconds{-1}; // copycat-anim-native-v1: clip time set by the copycat state
 };
 
 void require(HRESULT status, const char* action)
@@ -131,9 +139,24 @@ ComPtr<ID3D11ShaderResourceView> texture(ID3D11Device* device, ID3D11DeviceConte
 std::string advance(Animation& state, const Instance& actor, double seconds, const Rig& rig,
                     std::string_view weapon)
 {
-    return advance_gait(state.gait, actor.position, actor.velocity, actor.has_velocity,
+    auto gait = advance_gait(state.gait, actor.position, actor.velocity, actor.has_velocity,
         actor.grounded, actor.yaw, actor.crouch, actor.motion, weapon,
         actor.ads || actor.scoped, actor.snapshot_gait, actor.born, actor.id, seconds, rig);
+    if (actor.air_phase == 0) return gait;
+    // bot-air-anim-v1: drill_body.cpp pose(): low = crouched or a crouch template motion.
+    const bool low = actor.crouch > .5f || actor.motion.starts_with("crouch");
+    const std::string_view name = actor.air_phase == 1 ? (low ? "crouchJump" : "jump")
+        : actor.air_phase == 2 ? (low ? "crouchFall" : "fall") : "land";
+    return rig.clip(name, !weapon.empty() && weapon != "melee", actor.ads || actor.scoped);
+}
+
+// bot-air-anim-v1: clip time for an air phase, as drill_body.cpp: airTime (+ .05 s jump lead),
+// held on the last frame for jump and land; fall loops.
+double air_clip_seconds(const Instance& actor, const Rig& rig, std::string_view clip)
+{
+    double t = actor.air_time + (actor.air_phase == 1 ? .05 : 0.0);
+    if (actor.air_phase != 2) t = std::min(t, std::max(0.0, rig.duration(clip) - 1e-3));
+    return t;
 }
 
 // port: app/site/next/js/CnrSARj_.js (beautified 5630-5703, 5745-5780) @f74986c
@@ -152,7 +175,12 @@ const Pose& animate(Animation& state, const Instance& actor, std::string clip,
         state.previous = state.current;
         state.fade_start = seconds;
     }
-    state.current = rig.pose(clip, state.gait.clock, actor.crouch);
+    // bot-air-anim-v1: air clips play on the sim's air time with no crouch blend (drill_body.cpp
+    // sets crouchBlend 0 in the air; the low variant is already picked by name).
+    state.current = state.fixed_seconds >= 0 ? rig.pose(clip, state.fixed_seconds, 0.f)
+        : actor.air_phase != 0
+        ? rig.pose(clip, air_clip_seconds(actor, rig, clip), 0.f)
+        : rig.pose(clip, state.gait.clock, actor.crouch);
     if (state.fade_start >= 0) {
         const auto t = float((seconds - state.fade_start) / .15);
         if (t < 1) {
@@ -284,6 +312,9 @@ struct Renderer::Data {
     ComPtr<ID3D11PixelShader> ps;
     ComPtr<ID3D11PixelShader> face_ps;
     ComPtr<ID3D11PixelShader> xray_ps;
+    ComPtr<ID3D11VertexShader> glow_vs; // bot-tracking-glow-v1
+    ComPtr<ID3D11PixelShader> glow_ps;
+    ComPtr<ID3D11RasterizerState> glow_raster;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11SamplerState> sampler;
     ComPtr<ID3D11SamplerState> gun_sampler;
@@ -319,6 +350,8 @@ struct Renderer::Data {
     };
     std::vector<PreparedXray> xray_cache;
     ActorConstants actor{};
+    // copycat-anim-native-v1: app/site/local/copycat-anims/body-clips.mjs, loaded on first use.
+    CopycatClips cc;
     // bot-ragdoll-v1: app/site/local/bot-death-clips.json, loaded on first use.
     std::optional<nlohmann::json> death_pack;
     bool death_pack_tried{};
@@ -353,6 +386,12 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
     const auto pixel = compile("ps", "ps_5_0");
     const auto face_pixel = compile("ps_face", "ps_5_0");
     const auto xray_pixel = compile("ps_xray", "ps_5_0");
+    const auto glow_vertex = compile("vs_glow", "vs_5_0");
+    const auto glow_pixel = compile("ps_glow", "ps_5_0");
+    require(gpu->CreateVertexShader(glow_vertex->GetBufferPointer(), glow_vertex->GetBufferSize(),
+                                   nullptr, &glow_vs), "Create agent glow vertex shader");
+    require(gpu->CreatePixelShader(glow_pixel->GetBufferPointer(), glow_pixel->GetBufferSize(),
+                                  nullptr, &glow_ps), "Create agent glow pixel shader");
     require(gpu->CreateVertexShader(vertex->GetBufferPointer(), vertex->GetBufferSize(),
                                    nullptr, &vs), "Create agent vertex shader");
     require(gpu->CreatePixelShader(pixel->GetBufferPointer(), pixel->GetBufferSize(),
@@ -384,6 +423,9 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
     state.DepthClipEnable = TRUE;
     state.MultisampleEnable = TRUE;
     require(gpu->CreateRasterizerState(&state, &raster), "Create agent rasterizer");
+    state.CullMode = D3D11_CULL_FRONT; // bot-tracking-glow-v1: BackSide shell
+    require(gpu->CreateRasterizerState(&state, &glow_raster), "Create agent glow rasterizer");
+    state.CullMode = D3D11_CULL_BACK;
     state.CullMode = D3D11_CULL_NONE;
     require(gpu->CreateRasterizerState(&state, &gun_raster), "Create agent weapon rasterizer");
     // The local visor mesh keeps its source winding, so it draws both sides without bias.
@@ -594,6 +636,116 @@ std::optional<glm::vec3> Renderer::muzzle(unsigned id) const
     return it == data_->muzzles.end() ? std::nullopt : std::optional(it->second);
 }
 
+// copycat-anim-native-v1 (port: CnrSARj_.js aimCopycatMotion, copycat-anim-v1/v2, copycat-reyna-iso-v1..v3):
+// the VALORANT clip for a copycat's recorded movement state and its clip time. Clips come from the web's
+// app/site/local/copycat-anims/body-clips.mjs (registered like the web: entry base + track, ground -.02).
+// The web blends the two nearest direction clips; here the nearer one plays.
+std::optional<std::pair<std::string, double>> copycat_clip(Rig& rig, const fs::path& root, CopycatClips& cc, const Instance& bot,
+                                                           glm::vec2 velocity, bool moving, double clock,
+                                                           bool armed)
+{
+    if (!cc.tried) {
+        cc.tried = true;
+        std::vector<fs::path> candidates;
+        if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
+            candidates.push_back(fs::path(upstream) / "app" / "site" / "local" / "copycat-anims" / "body-clips.mjs");
+        }
+        for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
+            candidates.push_back(dir / "original" / "app" / "site" / "local" / "copycat-anims" / "body-clips.mjs");
+            if (dir == dir.root_path()) break;
+        }
+        for (const auto& file : candidates) {
+            std::error_code error;
+            if (!fs::is_regular_file(file, error)) continue;
+            try {
+                std::ifstream in(file, std::ios::binary);
+                std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                const auto open = text.find('{', text.find("copycatAnimClips"));
+                const auto close = text.rfind('}');
+                if (open == std::string::npos || close == std::string::npos || close < open) break;
+                const auto pack = nlohmann::json::parse(text.substr(open, close - open + 1));
+                const auto& tracks = pack.at("tracks");
+                for (const auto& [name, entry] : pack.at("entries").items()) {
+                    const auto& track = tracks.at(entry.at("track").get<std::string>());
+                    nlohmann::json clip{{"base", entry.at("base")}, {"moving", track.at("moving")},
+                                        {"t", track.at("t")}, {"q", track.at("q")},
+                                        {"frames", track.at("frames")}, {"duration", track.at("duration")}};
+                    rig.add_clip(name, clip, -.02f);
+                    cc.length[name] = track.value("length", track.at("duration").get<double>());
+                }
+            } catch (const std::exception& e) {
+                av::log(av::LogLevel::warning, std::string("Copycat clips: ") + e.what());
+            }
+            break;
+        }
+    }
+    if (cc.length.empty()) return std::nullopt;
+    const int ms = bot.cc_ms;
+    if (ms < 1 || ms > 10 || ms == 7) return std::nullopt;
+    const double mst = std::max(0.0, bot.cc_mst);
+    const float sp = glm::length(velocity);
+    const double yaw = bot.yaw, sn = std::sin(yaw), cs = std::cos(yaw);
+    const double angle = sp > .3f ? std::atan2(velocity.y * sn - velocity.x * cs, velocity.x * sn + velocity.y * cs) : 0.0;
+    constexpr double pi = std::numbers::pi;
+    static const std::vector<std::pair<double, const char*>> dir8{{-pi, "S"}, {-pi * .75, "SW"}, {-pi * .5, "W"},
+        {-pi * .25, "NW"}, {0, ""}, {pi * .25, "NE"}, {pi * .5, "E"}, {pi * .75, "SE"}, {pi, "S"}};
+    static const std::vector<std::pair<double, const char*>> dir4{{-pi, "S"}, {-pi * .5, "W"}, {0, ""},
+        {pi * .5, "E"}, {pi, "S"}};
+    const auto named = [&](const std::string& key) -> std::string {
+        if (armed && cc.length.contains(key + ":vandal")) return key + ":vandal";
+        return key;
+    };
+    const auto pick = [&](const char* fam, const std::vector<std::pair<double, const char*>>& dirs) {
+        std::size_t j = 0;
+        while (j < dirs.size() - 2 && angle > dirs[j + 1].first) ++j;
+        const auto& a = dirs[j];
+        const auto& b = dirs[j + 1];
+        const double w = (angle - a.first) / (b.first - a.first);
+        return named(std::string(fam) + (w < .5 ? a.second : b.second));
+    };
+    const auto end = [&](const std::string& name) {
+        const auto it = cc.length.find(name);
+        return std::max(0.0, (it != cc.length.end() ? it->second : 0.0) - 1e-4);
+    };
+    std::string clip;
+    double t = 0;
+    if (ms == 1) {
+        if (sp < 1 || !moving) return std::nullopt;
+        clip = pick("ccSprint", dir8);
+        t = clock * 5.4 / 7.8;
+    } else if (ms == 2) {
+        clip = pick("ccSlide", dir8);
+        t = std::min({mst, .75, end(clip)});
+    } else if (ms == 3) {
+        clip = pick("ccDash", dir8);
+        t = std::min(mst, end(clip));
+    } else if (ms == 4) {
+        clip = named("ccUpdraft");
+        t = std::min(mst, end(clip));
+    } else if (ms == 5) {
+        clip = named(bot.crouch >= .5f ? "ccCrouchGlide" : "ccGlide");
+        t = mst;
+    } else if (ms == 6) {
+        clip = pick("ccJump", dir4);
+        t = std::min(mst + .05, end(clip));
+    } else if (ms == 8) {
+        const auto s0it = cc.length.find("ccDismissStart");
+        const double s0 = s0it != cc.length.end() ? s0it->second : 1.43;
+        if (sp > 1.5f) { clip = pick("ccDismiss", dir4); t = std::min(mst, end(clip)); }
+        else if (mst < s0) { clip = named("ccDismissStart"); t = mst; }
+        else { clip = named("ccDismissIdle"); t = mst - s0; }
+    } else if (ms == 9) {
+        clip = named("ccDismissEnd");
+        t = std::min(mst, end(clip));
+    } else if (ms == 10) {
+        if (sp > 1) return std::nullopt;
+        clip = named("ccIsoCast");
+        t = std::min(mst, end(clip));
+    }
+    if (clip.empty() || !rig.has_clip(clip)) return std::nullopt;
+    return std::pair{clip, t};
+}
+
 // port: app/site/local/bot-ragdoll.mjs (loadPack, pickDeathClip, clipKey)
 std::optional<DeathClip> Renderer::death_clip(std::string_view region, std::string_view side,
                                               double damage)
@@ -761,8 +913,24 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
             animation.gait.clock = bot.death_seconds;
             animation.gait.at = seconds;
         } else {
-            clip = advance(animation, bot, seconds, d.rig,
-                           resolve_weapon_pack(d.weapons, bot.weapon, bot.stock_weapon));
+            const auto weapon = resolve_weapon_pack(d.weapons, bot.weapon, bot.stock_weapon);
+            const glm::vec3 last_position = animation.gait.position;
+            const double last_at = animation.gait.at;
+            const bool same_life = animation.gait.born == bot.born;
+            clip = advance(animation, bot, seconds, d.rig, weapon);
+            animation.fixed_seconds = -1;
+            if (bot.cc_ms != 0) {
+                glm::vec2 velocity{};
+                if (bot.has_velocity) velocity = {bot.velocity.x, bot.velocity.z};
+                else if (same_life && seconds > last_at && seconds - last_at < .25)
+                    velocity = glm::vec2(bot.position.x - last_position.x, bot.position.z - last_position.z)
+                        / float(seconds - last_at);
+                if (auto cc = copycat_clip(d.rig, d.root, d.cc, bot, velocity, animation.gait.moving, animation.gait.clock,
+                                           !weapon.empty() && weapon != "melee")) {
+                    clip = std::move(cc->first);
+                    animation.fixed_seconds = cc->second;
+                }
+            }
         }
         // port: app/site/next/js/CnrSARj_.js (beautified 6388-6389, 6722-6744) @f74986c
         const BoundingSphere bounds{{bot.position.x, bot.position.y + bot.scale, bot.position.z},
@@ -785,7 +953,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         }
         out_actor.options = {bot.outline ? 1.f : 0.f, 0, float(bot.outline_color), 0};
         out_actor.outline_params = {bot.outline_width, bot.outline_strength,
-                                    bot.outline_far_widen ? 1.f : 0.f, 0.f};
+                                    bot.outline_far_widen ? 1.f : 0.f, bot.red_display ? 1.f : 0.f};
         out_actor.outline_rgb = {0, 0, 0, 0};
         if (bot.outline_color_rgb) {
             out_actor.outline_rgb = {bot.outline_color_rgb->r, bot.outline_color_rgb->g,
@@ -861,6 +1029,28 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
         context->PSSetSamplers(0, 1, d.sampler.GetAddressOf());
         draw_model(context, model);
+        if (bot.track_part != 0 && bot.track_alpha > 0) {
+            // bot-tracking-glow-v1: cyan shell on the tracked part (34, 244, 239).
+            auto glow = d.actor;
+            const auto mask = d.rig.head_mask();
+            glow.outline_rgb = {std::bit_cast<float>(mask[0]), std::bit_cast<float>(mask[1]),
+                                std::bit_cast<float>(mask[2]), std::bit_cast<float>(mask[3])};
+            glow.contact = {float(bot.track_part), float(width), float(height), 0};
+            glow.team_tint = {34.f / 255, 244.f / 255, 239.f / 255, bot.track_alpha};
+            context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &glow, 0, 0);
+            context->RSSetState(d.glow_raster.Get());
+            context->OMSetDepthStencilState(d.face_depth.Get(), 0);
+            context->OMSetBlendState(d.face_blend.Get(), nullptr, UINT_MAX);
+            context->VSSetShader(d.glow_vs.Get(), nullptr, 0);
+            context->PSSetShader(d.glow_ps.Get(), nullptr, 0);
+            draw_model(context, model);
+            context->VSSetShader(d.vs.Get(), nullptr, 0);
+            context->PSSetShader(d.ps.Get(), nullptr, 0);
+            context->RSSetState(d.raster.Get());
+            context->OMSetDepthStencilState(nullptr, 0);
+            context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+            context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
+        }
         if (bot.look == "kayo" && face_vfx_enabled(bot.face_vfx)) {
             // The local visor mesh plays the VALORANT flipbooks; the stock helmet gets the
             // generated face projected onto its visor triangles.

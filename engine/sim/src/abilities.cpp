@@ -1466,6 +1466,7 @@ void step_raze(AbilityState& state, const AbilityRules& rules, std::int64_t tick
         }
         state.rzSatchelBoom = at;
         state.rzSatchelBoomTick = tick;
+        state.rzSatchelBoomArmed = s.armed;
         events.push_back({AbilityEventType::end, AbilitySlot::q, reach ? 1 : 0, "razeSatchelBoom"});
         state.rzSat.reset();
         state.rzBoomAt = tick;

@@ -311,6 +311,173 @@ struct DrillRound::State {
     };
     std::unordered_map<std::uint32_t, CopycatState> copycats;
 
+    // studio-take-native-v1 (port: CnrSARj_.js aimStudioRecord / aimStudioMoveState /
+    // aimStudioRazeEvents / aimStudioJettEvents, copycat-record-ms-v1/v2, copycat-raze-arms-v1,
+    // copycat-jett-arms-v1). While the scene has rules.studioRecord every tick of the player is kept,
+    // keyed by tick, and handed out in the worker's "studio-take" message shape.
+    struct StudioTake {
+        bool active = false;
+        double dt = 0;
+        std::int64_t last = 0;
+        std::map<std::int64_t, std::vector<double>> rows;
+        std::map<std::int64_t, std::int64_t> rq;
+        std::map<std::int64_t, std::array<std::int64_t, 6>> rzs;
+        std::map<std::int64_t, std::array<std::int64_t, 4>> jts;
+        std::map<std::int64_t, Vec3> smokes;
+        nlohmann::json out = nlohmann::json::array();
+        nlohmann::json outSmokes = nlohmann::json::array();
+        bool sendReset = false;
+    };
+    StudioTake take;
+    std::optional<DrillRound::TrackOn> trackOn;
+    std::int64_t takeKnifeTick = -1;
+    bool takeKnifeBurst = false;
+    int takeKnifeBefore = 5;
+
+    bool noGun() const
+    {
+        return drill.doc.rules.scoring == "tracking" && drill.doc.rules.extras.value("trackNoFire", false);
+    }
+
+    int take_agent_code() const
+    {
+        if (!ability.enabled) return 0;
+        switch (ability.agent) {
+        case AgentId::neon: return 2;
+        case AgentId::raze: return 3;
+        case AgentId::reyna: return 4;
+        case AgentId::iso: return 5;
+        case AgentId::chamber: return 6;
+        case AgentId::jett: return 1;
+        default: return 0;
+        }
+    }
+
+    void studio_record(const MovementInput& move, bool fire)
+    {
+        if (!drill.doc.rules.extras.value("studioRecord", false)) return;
+        const auto t = static_cast<std::int64_t>(tick);
+        if (!take.active || t <= 1) {
+            take = StudioTake{};
+            take.active = true;
+            take.dt = tick_seconds;
+            take.sendReset = true;
+        }
+        const auto& p = player;
+        const auto& A = ability;
+        std::vector<double> row{p.position.x, p.position.y, p.position.z, p.crouchAmount,
+                                fire ? 1.0 : 0.0, p.grounded ? 0.0 : 1.0};
+        // aimStudioMoveState
+        const auto prevIt = take.rows.find(t - 1);
+        const std::vector<double>* prev = prevIt != take.rows.end() ? &prevIt->second : nullptr;
+        std::int64_t q = -1;
+        if (!p.grounded) {
+            for (const auto& m : A.rzMods) if (!m.ult && m.at == t) q = t;
+            if (q < 0) {
+                const auto it = take.rq.find(t - 1);
+                q = it != take.rq.end() ? it->second : -1;
+            }
+        }
+        take.rq[t] = q;
+        int ms = 0;
+        std::int64_t at = -1;
+        const bool reyna = A.enabled && A.agent == AgentId::reyna;
+        if (reyna && A.reDismissUntil > t) { ms = 8; at = A.reDismissAt >= 0 ? A.reDismissAt : t; }
+        else if (reyna && A.reRecoveryUntil > t) { ms = 9; at = A.reDismissUntil; }
+        else if (A.isoCastUntil > t) { ms = 10; at = A.isoFocusAt >= 0 ? A.isoFocusAt : t; }
+        else if (A.slideAt >= 0) { ms = 2; at = A.slideAt; }
+        else if (A.gliding) ms = 5;
+        else {
+            if (A.tailwindPhase == 3) { ms = 3; at = A.tailwindSince; }
+            if (A.updraftAt >= 0 && t < A.updraftUntil && A.updraftAt >= at) { ms = 4; at = A.updraftAt; }
+            if (q >= 0 && q >= at) { ms = 6; at = q; }
+            if (ms == 0 && A.highGear) { ms = 1; at = A.highGearAt; }
+            if (ms == 0 && move.walk && p.grounded) ms = 7;
+        }
+        if (at < 0) at = prev && prev->size() > 7 && (*prev)[6] == ms ? static_cast<std::int64_t>((*prev)[7]) : t;
+        const double yaw = p.view.yaw;
+        const double sp = std::hypot(p.velocity.x, p.velocity.z);
+        const double dir = ms == 2 && (A.slideDirX != 0 || A.slideDirZ != 0) ? std::atan2(-A.slideDirX, -A.slideDirZ)
+            : ms == 3 && (A.tailwindDirX != 0 || A.tailwindDirZ != 0) ? std::atan2(-A.tailwindDirX, -A.tailwindDirZ)
+            : sp > .1 ? std::atan2(-p.velocity.x, -p.velocity.z) : yaw;
+        const auto r4 = [](double v) { return std::round(v * 1e4) / 1e4; };
+        const auto r3 = [](double v) { return std::round(v * 1e3) / 1e3; };
+        row.insert(row.end(), {double(ms), double(at), r4(yaw), r4(dir), double(take_agent_code())});
+        // aimStudioRazeEvents
+        if (A.enabled && A.agent == AgentId::raze) {
+            const auto bIt = take.rzs.find(t - 1);
+            const std::array<std::int64_t, 6> b = bIt != take.rzs.end() ? bIt->second
+                : std::array<std::int64_t, 6>{-1, -1, -1, -1, -1, -1};
+            const auto& s = A.rzSat;
+            const std::array<std::int64_t, 6> now{A.rzThrowAt, s && s->stuck ? std::int64_t(s->id) : -1,
+                A.rzSatchelBoomTick, A.rzEquipAt, A.rzFireAt, A.rzRocketBoom ? A.rzRocketBoomTick : -1};
+            take.rzs[t] = now;
+            const auto ev = [&](int k, double a = 0, double b2 = 0, double c = 0, double d = 0, double e = 0, double f = 0) {
+                row.insert(row.end(), {double(k), r3(a), r3(b2), r3(c), r3(d), r3(e), r3(f)});
+            };
+            if (now[2] != b[2] && now[2] == t && A.rzSatchelBoom)
+                ev(3, A.rzSatchelBoom->x, A.rzSatchelBoom->y, A.rzSatchelBoom->z, A.rzSatchelBoomArmed ? 1 : 0);
+            if (now[0] != b[0] && now[0] == t && s && s->born == t)
+                ev(1, s->position.x, s->position.y, s->position.z, s->velocity.x, s->velocity.y, s->velocity.z);
+            if (now[1] != b[1] && now[1] >= 0)
+                ev(2, s->position.x, s->position.y, s->position.z, s->normal.x, s->normal.y, s->normal.z);
+            if (now[3] != b[3] && now[3] == t) ev(4, A.rzQuick ? 1 : 0);
+            if (now[4] != b[4] && now[4] == t && A.rzRocket)
+                ev(5, A.rzRocket->position.x, A.rzRocket->position.y, A.rzRocket->position.z,
+                   A.rzRocket->direction.x, A.rzRocket->direction.y, A.rzRocket->direction.z);
+            if (now[5] != b[5] && now[5] == t && A.rzRocketBoom)
+                ev(6, A.rzRocketBoom->x, A.rzRocketBoom->y, A.rzRocketBoom->z);
+            if (b[3] >= 0 && now[3] < 0 && now[4] < 0 && b[4] < 0 && now[0] != t) ev(7);
+        }
+        // aimStudioJettEvents
+        if (A.enabled && A.agent == AgentId::jett) {
+            const auto bIt = take.jts.find(t - 1);
+            const std::array<std::int64_t, 4> b = bIt != take.jts.end() ? bIt->second
+                : std::array<std::int64_t, 4>{0, -1, 5, -1};
+            const std::array<std::int64_t, 4> now{A.bladestormActive ? 1 : 0, takeKnifeTick,
+                A.blades, A.cloudburst.phase == 1 ? A.cloudburst.since : -1};
+            take.jts[t] = now;
+            const auto ev = [&](int k, double a = 0, double b2 = 0, double c = 0, double d = 0, double e = 0, double f = 0) {
+                row.insert(row.end(), {double(k), r4(a), r4(b2), r4(c), r4(d), r4(e), r4(f)});
+            };
+            if (now[0] && !b[0]) ev(8);
+            const bool burst = takeKnifeTick == t && takeKnifeBurst;
+            if (now[0] && (burst || (b[0] && (now[1] != b[1] || now[2] < b[2])))) {
+                const double x = p.view.pitch, c = std::cos(x);
+                ev(9, -std::sin(yaw) * c, std::sin(x), -std::cos(yaw) * c,
+                   burst ? std::max(1, takeKnifeBefore) : 1, burst ? 1 : 0);
+            }
+            if (!now[0] && b[0]) ev(11);
+            if (now[3] == t && b[3] != t) ev(12);
+        }
+        take.rows[t] = row;
+        // Smokes: the tick a Cloudburst lands.
+        std::optional<Vec3> smoke;
+        for (const auto& z : A.cloudburst.zones) {
+            if (z.bornTick == t) { smoke = z.position; break; }
+        }
+        const bool had = take.smokes.contains(t);
+        if (smoke) take.smokes[t] = *smoke;
+        else if (had) take.smokes.erase(t);
+        take.last = t;
+        take.out.push_back(t);
+        take.out.push_back(row);
+        if (smoke || had) {
+            take.outSmokes.push_back(t);
+            take.outSmokes.push_back(smoke ? nlohmann::json{smoke->x, smoke->y, smoke->z} : nlohmann::json(nullptr));
+        }
+    }
+
+    std::optional<nlohmann::json> take_drain()
+    {
+        if (!take.active || take.out.empty()) return std::nullopt;
+        nlohmann::json m{{"dt", take.dt}, {"last", take.last}, {"reset", take.sendReset},
+                         {"rows", std::exchange(take.out, nlohmann::json::array())},
+                         {"smokes", std::exchange(take.outSmokes, nlohmann::json::array())}};
+        take.sendReset = false;
+        return m;
+    }
+
     // safeSpawn / sight (port: BiMsX6Xn.js aimSafeSpawn)
     struct SafeSpawnConfig {
         std::vector<Vec3> spots;
@@ -3106,6 +3273,7 @@ struct DrillRound::State {
         Frame frame{tick, drillElapsed, eye, tuning, collision,
                     projectiles, botGround, weapons, {}, hasSmokes, propSmokes,
                     &mirrorHistory, player.view.yaw, &hunterState};
+        frame.faceAlways = noGun();
 
         spawns.clear();
         enemyShots.clear();
@@ -3246,11 +3414,27 @@ struct DrillRound::State {
         fire.movable = movable;
         fire.blocked = abilityStep.blockFire;
         fire.crouchHeld = move.crouch;
+        // bot-tracking-nogun-v1 (CnrSARj_.js GD = !trackNoFire && canFire): no gun at all, so no
+        // shot, recoil, sound, tracer, reload or inspect. Holding fire still scores the tracking.
+        if (noGun()) {
+            fire.fire = false;
+            fire.alternate = false;
+            fire.inspect = false;
+            fire.reload = false;
+        }
+        // fire-window-v1 (port: CnrSARj_.js rules.fireWindowSec): the gun does not fire once you
+        // have stood still that long (the web plays a jam click; no shot, no ammo, no recoil).
+        if (const auto it = scene.extras.find("fireWindowSec"); it != scene.extras.end() && it->is_number()
+            && static_cast<double>(player.stationaryTicks) * tick_seconds >= it->get<double>()) {
+            fire.fire = false;
+            fire.alternate = false;
+        }
         const auto killsBefore = result.kills;
         const auto shot = step_weapon(gun, *weapon, fire, player, eye, random);
         if ((tracking && input.fire) || shot) {
             make_targets();
         }
+        trackOn.reset(); // bot-tracking-v1: which bot / part the crosshair holds this tick
         if (tracking && input.fire) {
             ++recorder.out.frames;
             const ViewAngles aim{player.view.yaw + gun.shotRecoil.yaw,
@@ -3258,16 +3442,19 @@ struct DrillRound::State {
             const auto ray = direction(aim);
             double nearest = std::numeric_limits<double>::infinity();
             HitZone hitZone = HitZone::body;
+            std::uint32_t hitId = 0;
             for (const auto& target : targets) {
                 for (const auto& shape : target.shapes) {
                     const auto distance = ray_hit_shape(eye, ray, shape);
                     if (distance && *distance < nearest) {
                         nearest = *distance;
                         hitZone = shape.zone;
+                        hitId = target.id;
                     }
                 }
             }
             if (std::isfinite(nearest)) {
+                trackOn = DrillRound::TrackOn{hitId, hitZone == HitZone::head};
                 ++result.covered;
                 if (trackingZones && hitZone == HitZone::head) {
                     ++result.coveredHead;
@@ -3284,6 +3471,9 @@ struct DrillRound::State {
                     ? (ability.bladeThrowIndex % 5) + 1
                     : std::clamp(6 - beforeBlades, 1, 5);
                 ability.bladeBurst = shot->knifeBurst;
+                takeKnifeTick = static_cast<std::int64_t>(tick); // studio-take-native-v1
+                takeKnifeBurst = shot->knifeBurst;
+                takeKnifeBefore = beforeBlades;
             }
             hunterState.playerShotTick = tick;
             player_shot(*shot);
@@ -3399,6 +3589,7 @@ struct DrillRound::State {
             result.score = std::max(
                 0.0, killScore + std::round(reactionScore) - expired * expiredPenalty);
         }
+        studio_record(move, input.fire); // studio-take-native-v1
         if (result.complete) {
             recorder.finish(record_input(eye, shot.has_value()));
         }
@@ -3517,6 +3708,9 @@ std::optional<DrillIsoDuel> DrillRound::iso_duel() const
     const auto& d = state_->isoDuel;
     return DrillIsoDuel{state_->iso_duel_elapsed(), d.dropAt, d.timeout, d.result, d.resultAt, d.duels};
 }
+std::optional<nlohmann::json> DrillRound::take_drain() { return state_->take_drain(); }
+std::optional<DrillRound::TrackOn> DrillRound::track_on() const { return state_->trackOn; }
+
 bool DrillRound::has_drop_blocks() const
 {
     return !state_->dropCollisionRanges.empty() || !state_->dropProjectileRanges.empty();
