@@ -74,6 +74,7 @@ struct MapDrawStats {
     unsigned drawn{};
     unsigned pvs_hidden{};
     unsigned frustum_hidden{};
+    unsigned tiny_hidden{};
     unsigned triangles{};
     unsigned shadow_passes{};
 };

@@ -729,6 +729,8 @@ struct StaticMap::Impl {
     ComPtr<ID3D11PixelShader> ao_ps;
     SsaoTargets ao;
     std::vector<unsigned> visible_opaque;
+    // Per batch hysteresis for tiny-object culling (web tiny-cull-v1).
+    std::vector<uint8_t> tiny_hidden;
     unsigned pvs_names{};
     unsigned pvs_missing{};
     ComPtr<ID3D11InputLayout> layout;
@@ -1656,6 +1658,20 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     m.transparent.clear();
     m.visible_opaque.clear();
     const auto mask = use_pvs ? m.pvs->mask(camera.eye) : std::span<const unsigned char>{};
+    // openVaim tiny-cull-v1 (app/site/local/map-instance-visibility.mjs): skip batches under
+    // 5 px on screen; show again at 6.5 px. Main camera only, so shadow casters are untouched.
+    const bool tiny_cull = use_pvs && video.map_culling;
+    m.tiny_hidden.resize(m.batches.size());
+    const float tiny_scale = static_cast<float>(h) * XMVectorGetY(projection.r[1]);
+    const auto is_tiny = [&](unsigned i) {
+        const auto& box = m.batches[i].box;
+        const float radius = XMVectorGetX(XMVector3Length(XMLoadFloat3(&box.Extents)));
+        const float distance = XMVectorGetX(XMVector3Length(XMLoadFloat3(&box.Center) - eye));
+        const float px = radius * tiny_scale / std::max(0.1f, distance - radius);
+        auto& hidden = m.tiny_hidden[i];
+        hidden = hidden ? (px < 6.5f) : (px < 5.0f);
+        return hidden != 0;
+    };
     unsigned previous = UINT_MAX;
     const auto draw_batch = [&](unsigned i, bool depth_only) {
         const auto material = m.material_index(i);
@@ -1688,6 +1704,8 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
             ++stats.pvs_hidden;
         } else if (!frustum.Intersects(batch.box)) {
             ++stats.frustum_hidden;
+        } else if (tiny_cull && static_cast<int>(i) != extra_batch && is_tiny(i)) {
+            ++stats.tiny_hidden;
         } else if (m.materials[m.material_index(i)].blend) {
             const auto distance = XMVector3Dot(XMLoadFloat3(&batch.box.Center) - eye, forward);
             m.transparent.emplace_back(XMVectorGetX(distance), i);

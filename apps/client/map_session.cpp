@@ -219,7 +219,8 @@ std::vector<MapPose> map_poses(const fs::path& data, const std::wstring& map, do
 nlohmann::json draw_counts(const av::MapDrawStats& counts)
 {
     return {{"drawn", counts.drawn}, {"pvs_hidden", counts.pvs_hidden},
-            {"frustum_hidden", counts.frustum_hidden}, {"triangles", counts.triangles}};
+            {"frustum_hidden", counts.frustum_hidden}, {"tiny_hidden", counts.tiny_hidden},
+            {"triangles", counts.triangles}};
 }
 
 FreeCamera::FreeCamera(const fs::path& data, const nlohmann::json& binds,
