@@ -141,6 +141,8 @@ struct PlayerSettings {
     bool minimap_vision_cones{true};
     bool minimap_region_names{true};
     bool hit_sound{true};
+    // hit-kit-v1: al-audio-settings-v1 hitKit (ding, thud, double, chirp).
+    std::string hit_kit{"ding"};
     bool kill_sound{true};
     bool killBanner{true};
     TracerSettings tracers;

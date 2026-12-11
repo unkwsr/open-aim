@@ -515,6 +515,9 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             if (audio->contains("hitSound") && (*audio)["hitSound"].is_boolean()) {
                 settings.hit_sound = (*audio)["hitSound"].get<bool>();
             }
+            if (audio->contains("hitKit") && (*audio)["hitKit"].is_string()) {
+                settings.hit_kit = (*audio)["hitKit"].get<std::string>();
+            }
             if (audio->contains("killSound") && (*audio)["killSound"].is_boolean()) {
                 settings.kill_sound = (*audio)["killSound"].get<bool>();
             }

@@ -10,7 +10,9 @@
 #include <cstdlib>
 #include <format>
 #include <glm/geometric.hpp>
+#include <filesystem>
 #include <map>
+#include <vector>
 
 namespace aimval {
 namespace {
@@ -134,6 +136,69 @@ void DrillAudio::confirm_hit(std::string_view weapon, bool headshot)
 {
     if (!hit_sound_) return;
     emit(headshot ? av::audio::Cue::head : av::audio::Cue::body, weapon);
+}
+
+namespace {
+// hit-kit-v1: Dc2Dm9E6.js ca{} / de(): oscillator with an exponential pitch sweep from..to over
+// decay, gain 0.0001 -> gain in 4 ms -> 0.0001 at decay, stopped 20 ms after.
+struct KitTone { int type; double from, to, gain, decay, offset; }; // 0 sine, 1 triangle, 2 saw
+
+std::vector<KitTone> hit_kit_tones(std::string_view kit)
+{
+    if (kit == "thud") return {{0, 200, 80, .3, .14, 0}};
+    if (kit == "double") return {{1, 1250, 1050, .12, .035, 0}, {1, 1250, 1050, .12, .035, .05}};
+    if (kit == "chirp") return {{2, 520, 1600, .12, .07, 0}};
+    return {{1, 1400, 820, .16, .07, 0}, {0, 260, 180, .1, .05, 0}}; // ding (default)
+}
+
+std::vector<float> render_hit_kit(std::string_view kit)
+{
+    constexpr double rate = av::audio::Mixer::sample_rate;
+    const auto tones = hit_kit_tones(kit);
+    double length = 0;
+    for (const auto& t : tones) length = std::max(length, t.offset + t.decay + .02);
+    const auto frames = static_cast<std::size_t>(length * rate) + 1;
+    std::vector<float> mono(frames, 0.f);
+    for (const auto& t : tones) {
+        double phase = 0;
+        const auto start = static_cast<std::size_t>(t.offset * rate);
+        const auto stop = std::min(frames, static_cast<std::size_t>((t.offset + t.decay + .02) * rate));
+        for (auto i = start; i < stop; ++i) {
+            const double at = (i - start) / rate;
+            const double freq = at < t.decay ? t.from * std::pow(t.to / t.from, at / t.decay) : t.to;
+            double gain;
+            if (at < .004) gain = 1e-4 * std::pow(t.gain / 1e-4, at / .004);
+            else if (at < t.decay) gain = t.gain * std::pow(1e-4 / t.gain, (at - .004) / (t.decay - .004));
+            else gain = 1e-4;
+            const double wave = t.type == 0 ? std::sin(phase * 2 * 3.141592653589793)
+                : t.type == 1 ? 1 - 4 * std::abs(phase - .5)
+                : 2 * phase - 1;
+            mono[i] += static_cast<float>(wave * gain);
+            phase = std::fmod(phase + freq / rate, 1.0);
+        }
+    }
+    std::vector<float> out(frames * av::audio::Mixer::channels);
+    for (std::size_t i = 0; i < frames; ++i)
+        for (unsigned c = 0; c < av::audio::Mixer::channels; ++c) out[i * av::audio::Mixer::channels + c] = mono[i];
+    return out;
+}
+} // namespace
+
+void DrillAudio::play_hit_kit()
+{
+    static std::map<std::string, std::filesystem::path, std::less<>> files;
+    auto found = files.find(hit_kit_);
+    if (found == files.end()) {
+        std::error_code ec;
+        const auto dir = std::filesystem::temp_directory_path(ec) / "aimval-hit-kits";
+        std::filesystem::create_directories(dir, ec);
+        const std::string_view name = hit_kit_ == "thud" || hit_kit_ == "double" ||
+            hit_kit_ == "chirp" ? std::string_view(hit_kit_) : "ding";
+        const auto path = dir / std::format("{}.wav", name);
+        if (!std::filesystem::exists(path, ec)) av::audio::write_wave(path, render_hit_kit(hit_kit_));
+        found = files.emplace(hit_kit_, path).first;
+    }
+    mixer.play(found->second, 1, 1, std::nullopt, av::audio::VoiceGroup::feedback);
 }
 
 void DrillAudio::confirm_kill(std::string_view weapon, std::string_view skin, unsigned stage)
@@ -862,6 +927,7 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
     };
     std::map<std::uint32_t, bool> hit_parts;
     bool grid = false;
+    bool shape_hit = false;
     for (const auto& hit : round.hits()) {
         const auto bot = bot_for(hit.id);
         if (bot == round.bots().end()) {
@@ -869,6 +935,9 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
         }
         if (bot->body->shape == BodyShape::sphere) {
             grid = true;
+        } else if (bot->body->shape != BodyShape::humanoid) {
+            // OkAdunfX.js: a kill plays the kill sound instead of the hit sound.
+            shape_hit = shape_hit || bot->alive;
         } else {
             hit_parts[hit.id] |= hit.zone == HitZone::head;
         }
@@ -876,6 +945,7 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
     if (grid && hit_sound_) {
         emit(Cue::grid, weapon.id);
     }
+    if (shape_hit && hit_sound_) play_hit_kit();
     if (hit_sound_) {
         for (const auto [id, head] : hit_parts) {
             if (!head || bot_for(id)->alive) {

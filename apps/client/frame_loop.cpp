@@ -1085,7 +1085,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
     const auto update_audio_volume = [&] {
         if (audio) {
             audio->set_volume(player_settings().volume, menus ? menus->ui_prefs().sfx_volume : 1.0f);
-            audio->set_feedback_sounds(player_settings().hit_sound, player_settings().kill_sound); // settings-forward-v1
+            audio->set_feedback_sounds(player_settings().hit_sound, player_settings().kill_sound);
+            audio->set_hit_kit(player_settings().hit_kit); // hit-kit-v1 // settings-forward-v1
         }
     };
     audio.emplace(root, playback);

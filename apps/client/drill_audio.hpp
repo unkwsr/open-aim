@@ -26,6 +26,9 @@ public:
     void preload(std::string_view weapon, std::string skin);
     void set_volume(float master, float effects);
     void set_feedback_sounds(bool hit_sound, bool kill_sound);
+    void set_hit_kit(std::string_view kit) { hit_kit_ = kit; }
+    // hit-kit-v1: the web hit kit sound for a target that is neither a dot nor a humanoid bot.
+    void play_hit_kit();
     void set_announcer_volume(float volume);
     bool announcer(std::string_view event);
     void listen(const av::sim::MovementPose&);
@@ -59,6 +62,7 @@ public:
     std::uint64_t equip_cues{};
     bool hit_sound_{true};
     bool kill_sound_{true};
+    std::string hit_kit_{"ding"};
 
 private:
     struct AbilityTracker {
