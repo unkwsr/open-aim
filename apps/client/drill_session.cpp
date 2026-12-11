@@ -528,6 +528,9 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
             const auto bot = std::ranges::find(bots, *hit.actor, &DrillBot::id);
             if (bot != bots.end() && bot->body) {
                 human = bot->body->shape == BodyShape::humanoid;
+                // dot-no-fx-v1: OkAdunfX.js __aimIsGridTargetActor: dots (sphere targets) get no
+                // blood or hit burst.
+                if (bot->body->shape == BodyShape::sphere) return;
             }
         }
         confirm_hit(hit.point, *hit.zone, direction, human, seconds, *hit.actor);
