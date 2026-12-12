@@ -41,6 +41,7 @@ let catalog = [];
 fetch("/local-api/maps").then((r) => r.json()).then((c) => (catalog = c.maps || [])).catch(() => {});
 
 // ---------- tiny DOM helpers ----------
+const ruText = text => window.__aimLang?.code === "ru" ? window.__aimLang.t(text) : text;
 function h(tag, props = {}, ...kids) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -498,7 +499,7 @@ async function showLibrary({ fromEditor = false } = {}) {
 function runCard(run) {
   return h("article", { class: "card run-card" },
     h("div", { class: "art run-art" }, runThumb(run.track, 220, 96), h("span", { class: "place" }, placeLabel(run.place))),
-    h("div", { class: "body" }, h("h3", {}, run.name), h("p", {}, runSummary(run.track))),
+    h("div", { class: "body" }, h("h3", { "data-aim-no-translate": true }, run.name), h("p", {}, runSummary(run.track))),
     h("div", { class: "actions" },
       h("button", { class: "btn small", onclick: () => renameRun(run) }, ic("edit"), "Rename"),
       h("div", { class: "grow" }),
@@ -523,7 +524,7 @@ function drillCard(entry) {
   return h("article", { class: "card drill-card" },
     h("div", { class: "art" + (map ? "" : " range"), style: map ? `background-image:url(/aim-maps/${d.place}.cover.webp)` : "" },
       h("span", { class: "place" }, map ? mapLabel(d.place) : "Training range")),
-    h("div", { class: "body" }, h("h3", {}, entry.name), h("p", {}, summary(d))),
+    h("div", { class: "body" }, h("h3", { "data-aim-no-translate": true }, entry.name), h("p", {}, summary(d))),
     h("div", { class: "actions" },
       h("div", { class: "drill-main-actions" },
         h("button", { class: "btn primary small", onclick: () => play(entry.code) }, ic("play"), "Play"),
@@ -644,7 +645,7 @@ async function copyDrill(d) {
   const revision = screenRevision;
   const copy = JSON.parse(JSON.stringify(d));
   delete copy.code;
-  copy.name = `${d.name} (copy)`.slice(0, 60);
+  copy.name = `${d.name} ${ruText("(copy)")}`.slice(0, 60);
   await saveDrill(copy, { quietOk: true });
   if (revision !== screenRevision || S.screen !== 'library') return;
   toast("Copied.");
@@ -753,7 +754,9 @@ function newDrillDialog() {
   };
   const create = () => {
     close();
-    openDrill(starterDrill(place, starter), true);
+    const drill = starterDrill(place, starter);
+    drill.name = ruText(drill.name);
+    openDrill(drill, true);
   };
   const scrim = h("div", { class: "scrim", onclick: (e) => e.target === scrim && close() },
     h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-label": "New drill" },

@@ -292,10 +292,10 @@ function register(getWindow) {
     quit: () => app.quit(),
   });
   function handle(name, callback) {
-    ipcMain.handle("aim:updates:" + name, async event => {
+    ipcMain.handle("aim:updates:" + name, async (event, ...args) => {
       const win = getWindow();
       if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) throw new Error("Update request rejected.");
-      return callback(win);
+      return callback(win, ...args);
     });
   }
   handle("state", () => updater.snapshot());
@@ -303,8 +303,8 @@ function register(getWindow) {
   handle("cancel", () => updater.cancel());
   handle("install", () => updater.install());
   handle("releases", () => shell.openExternal(RELEASES));
-  handle("directory", async win => {
-    const result = await dialog.showOpenDialog(win, { title: "Choose the openVaim installation folder",
+  handle("directory", async (win, locale) => {
+    const result = await dialog.showOpenDialog(win, { title: locale === "ru" ? "Выберите папку установки openVaim" : "Choose the openVaim installation folder",
       defaultPath: updater.snapshot().directory, properties: ["openDirectory", "createDirectory"] });
     return result.canceled ? updater.snapshot() : updater.selectDirectory(result.filePaths[0]);
   });

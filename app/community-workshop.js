@@ -5,6 +5,7 @@
   window.__aimCommunityControls = true;
   const api = window.__aimDesktop?.workshop;
   if (!api) return;
+  const sourceText = node => window.__aimLang?.sourceText?.(node) ?? node?.textContent ?? "";
   let identity = null, checking = false, queued = false, sortOutsideBound = false;
   // Errors from the desktop side arrive wrapped ("Error invoking remote method '…': Error: …");
   // show only the part written for the player.
@@ -100,19 +101,19 @@
   }
   function active() {
     return [...document.querySelectorAll(".hall-tab")].some((tab) =>
-      tab.classList.contains("is-active") && /community workshop/i.test(tab.textContent));
+      tab.classList.contains("is-active") && /community workshop/i.test(sourceText(tab)));
   }
 
   function heading() {
     return [...document.querySelectorAll("h1,h2")].find((node) =>
-      node.textContent.trim().toUpperCase() === "COMMUNITY WORKSHOP");
+      sourceText(node).trim().toUpperCase() === "COMMUNITY WORKSHOP");
   }
 
   function syncSortMenu() {
     const filters = document.querySelector(".pw .pw-filters");
     if (!filters || !active()) return;
     const select = [...filters.querySelectorAll(".pw-drop select")].find((node) =>
-      [...node.options].some((option) => /popular this week/i.test(option.textContent)));
+      [...node.options].some((option) => /popular this week/i.test(sourceText(option))));
     if (!select) return;
     const wrap = select.closest(".pw-drop");
     if (wrap.querySelector(".es-sort-trigger")) return;
@@ -1043,11 +1044,11 @@
     delete badge.dataset.busy;
   }
   function drawerCode(drawer) {
-    return (/Share code ([0-9a-f]{16})/i.exec(drawer.textContent || "") || [])[1]?.toLowerCase() || null;
+    return (/Share code ([0-9a-f]{16})/i.exec(sourceText(drawer)) || [])[1]?.toLowerCase() || null;
   }
   function likeCountNode(drawer) {
     return [...drawer.querySelectorAll("span")].find((node) => node.children.length === 1 &&
-      node.firstElementChild.tagName === "B" && /^\s*\S+\s+likes\s*$/.test(node.textContent) && !/Last 7 days/.test(node.textContent));
+      node.firstElementChild.tagName === "B" && /^\s*\S+\s+likes\s*$/.test(sourceText(node)) && !/Last 7 days/.test(sourceText(node)));
   }
   const el2 = (tag, text) => { const node = document.createElement(tag); node.textContent = text; return node; };
   function syncShare(drawer, code) {
@@ -1058,7 +1059,7 @@
       button._esTimer = setTimeout(() => { button.querySelector(".es-share-word").textContent = label; button.classList.remove("is-flash"); }, 1800);
     };
     // Header line "NO.5BDF31 · Share code 5bdf…" stays hidden (the Share button copies the code).
-    const line = [...drawer.querySelectorAll("*")].find((node) => node.children.length === 0 && /Share code/i.test(node.textContent));
+    const line = [...drawer.querySelectorAll("*")].find((node) => node.children.length === 0 && /Share code/i.test(sourceText(node)));
     if (line) line.classList.add("es-code-line");
     // Bottom row: "Copy link" (an address that only works on this computer) becomes Share (copies the code).
     const copy = [...drawer.querySelectorAll(".pw-gbtn")].find((node) => !node.hasAttribute("aria-pressed") && !node.classList.contains("es-like"));
@@ -1165,7 +1166,7 @@
     const title = drawer.querySelector(".pw-dr-title");
     if (maker && title) {
       const name = maker.querySelector(":scope > b")?.textContent.trim() || "";
-      const works = Number((/(\d+)\s+creations?/i.exec(maker.querySelector(":scope > small")?.textContent || "") || [])[1]) || 0;
+      const works = Number((/(\d+)\s+creations?/i.exec(sourceText(maker.querySelector(":scope > small"))) || [])[1]) || 0;
       const byline = document.createElement("div");
       byline.className = "es-byline";
       const pic = document.createElement("img");
@@ -1182,7 +1183,7 @@
     const facts = grid?.querySelector(".pw-facts");
     if (grid && facts) {
       const value = (label) => {
-        const dt = [...facts.querySelectorAll("dt")].find((node) => node.textContent.trim().toLowerCase() === label);
+        const dt = [...facts.querySelectorAll("dt")].find((node) => sourceText(node).trim().toLowerCase() === label);
         return dt?.nextElementSibling?.textContent.trim() || "";
       };
       const split = document.createElement("div");
