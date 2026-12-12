@@ -594,6 +594,15 @@ const VSYNC = shellSettings.vsync === true;
 // Above the refresh rate, the game's own "Unlimited" frame mode takes over.
 if (!VSYNC) app.commandLine.appendSwitch("disable-gpu-vsync");
 app.commandLine.appendSwitch("force_high_performance_gpu");
+// Run Chromium's GPU thread inside the main window's process so Windows / NVIDIA
+// drivers (e.g. "Background Application Max Frame Rate") recognize it as the
+// foreground app instead of throttling a separate windowless GPU process to ~20 FPS.
+// Disable DirectComposition with in-process-gpu so Windows DWM presents the swapchain
+// visibly instead of leaving the physical window blank.
+if (process.env.AIM_OUT_OF_PROCESS_GPU !== "1") {
+  app.commandLine.appendSwitch("in-process-gpu");
+  app.commandLine.appendSwitch("disable-direct-composition");
+}
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
