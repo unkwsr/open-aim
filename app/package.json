@@ -59,7 +59,7 @@
       }
     ],
     "linux": {
-      "maintainer": "unkwsr <unkwsr@github.com>"
+      "maintainer": "unkwsr <unkwsr@github.com>",
       "target": ["AppImage", "deb"],
       "category": "Game",
       "icon": "build/icon.png"
