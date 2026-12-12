@@ -1,0 +1,507 @@
+{
+  "skin": "/Game/Equippables/Melee/VCT26Season/Levels/Melee_VCT26Season_Lv3_Skin",
+  "actions": {
+    "equip": {
+      "fxc": "FXC_Melee_VCT26Season_Assassin_Equip_Lv2",
+      "montages": [
+        "FP_Core_Melee_VCT26Season_Equip_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_WP_Melee_Vct26_Equip_Lv2",
+          "WP_Melee_Vct26_Equip_1",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_WP_Melee_Vct26_Equip_Lv2",
+          "WP_Melee_Vct26_Equip_Ele_01",
+          "FXC"
+        ],
+        [
+          0.3381,
+          "Play_WP_Melee_Vct26_Grab_A",
+          "WP_Melee_Vct26_Grab_A_1",
+          "FP_Core_Melee_VCT26Season_Equip_Montage.0"
+        ]
+      ],
+      "seconds": 0.611,
+      "peak": 0.398
+    },
+    "inspect": {
+      "fxc": "FXC_Melee_VCT26Season_Assassin_Inspect_Lv2",
+      "montages": [
+        "FP_Core_Melee_VCT26Season_Inspect_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0319,
+          "Play_WP_Melee_Vct26_Inspect_smallwhoosh",
+          "WP_Melee_Vct26_Inspect_smallwhoosh_1",
+          "FP_Core_Melee_VCT26Season_Inspect_Lv2_Montage.0"
+        ],
+        [
+          0.033,
+          "Play_WP_Melee_Vct26_Inspect_Ele_A",
+          "WP_Melee_Vct26_Inspect_Ele_A_01",
+          "FP_Core_Melee_VCT26Season_Inspect_Lv2_Montage.0"
+        ],
+        [
+          0.593,
+          "Play_WP_Melee_Vct26_Inspect_smallwhoosh",
+          "WP_Melee_Vct26_Inspect_smallwhoosh_1",
+          "FP_Core_Melee_VCT26Season_Inspect_Lv2_Montage.0"
+        ],
+        [
+          0.61,
+          "Play_WP_Melee_Vct26_Inspect_Ele_A",
+          "WP_Melee_Vct26_Inspect_Ele_A_01",
+          "FP_Core_Melee_VCT26Season_Inspect_Lv2_Montage.0"
+        ],
+        [
+          1.05,
+          "Play_WP_Melee_Vct26_Grab_B",
+          "WP_Melee_Vct26_Grab_B_1",
+          "FP_Core_Melee_VCT26Season_Inspect_Lv2_Montage.0"
+        ],
+        [
+          1.05,
+          "Play_WP_Melee_Vct26_Inspect_Ele_B",
+          "WP_Melee_Vct26_Inspect_Ele_B_01",
+          "FP_Core_Melee_VCT26Season_Inspect_Lv2_Montage.0"
+        ],
+        [
+          1.3428,
+          "Play_WP_Melee_Vct26_Inspect_Shing",
+          "WP_Melee_Vct26_Inspect_Shing_1",
+          "FP_Core_Melee_VCT26Season_Inspect_Lv2_Montage.0"
+        ],
+        [
+          2.6414,
+          "Play_WP_Melee_Vct26_Return_C_Whoosh",
+          "WP_Melee_Vct26_Return_C_Whoosh_1",
+          "FP_Core_Melee_VCT26Season_Inspect_Lv2_Montage.0"
+        ],
+        [
+          2.66,
+          "Play_WP_Melee_Vct26_Inspect_Ele_C",
+          "WP_Melee_Vct26_Inspect_Ele_C_01",
+          "FP_Core_Melee_VCT26Season_Inspect_Lv2_Montage.0"
+        ],
+        [
+          3.0486,
+          "Play_WP_Melee_Vct26_Grab_A",
+          "WP_Melee_Vct26_Grab_A_1",
+          "FP_Core_Melee_VCT26Season_Inspect_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 3.281,
+      "peak": 0.35
+    },
+    "heavy": {
+      "fxc": "FXC_Melee_VCT26Season_Assassin_Attack_Alt_Lv2",
+      "montages": [
+        "FP_Core_Melee_VCT26Season_Attack_Alt_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Heavy_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Heavy_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Heavy_Slash_Lv2",
+          "WP_Melee_Vct26_HeavySlash_Ele_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Heavy_Slash_Lv2",
+          "WP_Melee_Vct26_HeavySlash_Filp_1",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Heavy_Slash_Lv2",
+          "WP_Melee_Vct26_HeavySlash_Shing_1",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Heavy_Slash_Lv2",
+          "WP_Melee_Vct26_HeavySlash_Whoosh_1",
+          "FXC"
+        ],
+        [
+          0.1258,
+          "Play_WP_Melee_Vct26_Grab_B",
+          "WP_Melee_Vct26_Grab_B_1",
+          "FP_Core_Melee_VCT26Season_Attack_Alt_Lv2_Montage.0"
+        ],
+        [
+          0.5999,
+          "Play_WP_Melee_Vct26_Return_E_Whoosh",
+          "WP_Melee_Vct26_Return_E_Whoosh_1",
+          "FP_Core_Melee_VCT26Season_Attack_Alt_Lv2_Montage.0"
+        ],
+        [
+          0.788,
+          "Play_WP_Melee_Vct26_Return_Ele_E",
+          "WP_Melee_Vct26_Return_Ele_E_01",
+          "FP_Core_Melee_VCT26Season_Attack_Alt_Lv2_Montage.0"
+        ],
+        [
+          1.2868,
+          "Play_WP_Melee_Vct26_Grab_A",
+          "WP_Melee_Vct26_Grab_A_1",
+          "FP_Core_Melee_VCT26Season_Attack_Alt_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 1.485,
+      "peak": 0.608
+    },
+    "attack1": {
+      "fxc": "FXC_Melee_VCT26Season_Assassin_Attack_Lv2",
+      "montages": [
+        "FP_Core_Melee_VCT26Season_Attack1_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Ele_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Shing_1",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Whoosh_1",
+          "FXC"
+        ],
+        [
+          0.7191,
+          "Play_WP_Melee_Vct26_Return_Ele_A",
+          "WP_Melee_Vct26_Return_Ele_A_01",
+          "FP_Core_Melee_VCT26Season_Attack1_Lv2_Montage.0"
+        ],
+        [
+          0.7191,
+          "Play_WP_Melee_Vct26_Return_A_Whoosh",
+          "WP_Melee_Vct26_Return_A_Whoosh_1",
+          "FP_Core_Melee_VCT26Season_Attack1_Lv2_Montage.0"
+        ],
+        [
+          0.9392,
+          "Play_WP_Melee_Vct26_Grab_B",
+          "WP_Melee_Vct26_Grab_B_1",
+          "FP_Core_Melee_VCT26Season_Attack1_Lv2_Montage.0"
+        ],
+        [
+          1.2189,
+          "Play_WP_Melee_Vct26_Return_A_Whoosh",
+          "WP_Melee_Vct26_Return_A_Whoosh_1",
+          "FP_Core_Melee_VCT26Season_Attack1_Lv2_Montage.0"
+        ],
+        [
+          1.2189,
+          "Play_WP_Melee_Vct26_Return_Ele_A",
+          "WP_Melee_Vct26_Return_Ele_A_01",
+          "FP_Core_Melee_VCT26Season_Attack1_Lv2_Montage.0"
+        ],
+        [
+          1.4438,
+          "Play_WP_Melee_Vct26_Grab_B",
+          "WP_Melee_Vct26_Grab_B_1",
+          "FP_Core_Melee_VCT26Season_Attack1_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 1.645,
+      "peak": 0.639
+    },
+    "attack2": {
+      "fxc": "FXC_Melee_VCT26Season_Assassin_Attack_2_Lv2",
+      "montages": [
+        "FP_Core_Melee_VCT26Season_Attack2_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Ele_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Shing_2",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Whoosh_2",
+          "FXC"
+        ],
+        [
+          0.7731,
+          "Play_WP_Melee_Vct26_Return_B_Whoosh",
+          "WP_Melee_Vct26_Return_B_Whoosh_2",
+          "FP_Core_Melee_VCT26Season_Attack2_Lv2_Montage.0"
+        ],
+        [
+          0.79,
+          "Play_WP_Melee_Vct26_Return_Ele_B",
+          "WP_Melee_Vct26_Return_Ele_B_01",
+          "FP_Core_Melee_VCT26Season_Attack2_Lv2_Montage.0"
+        ],
+        [
+          1.1446,
+          "Play_WP_Melee_Vct26_Grab_A",
+          "WP_Melee_Vct26_Grab_A_2",
+          "FP_Core_Melee_VCT26Season_Attack2_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 1.351,
+      "peak": 0.568
+    },
+    "attack3": {
+      "fxc": "FXC_Melee_VCT26Season_Assassin_Attack_3_Lv2",
+      "montages": [
+        "FP_Core_Melee_VCT26Season_Attack3_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Ele_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Shing_3",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Whoosh_3",
+          "FXC"
+        ],
+        [
+          0.7916,
+          "Play_WP_Melee_Vct26_Return_C_Whoosh",
+          "WP_Melee_Vct26_Return_C_Whoosh_3",
+          "FP_Core_Melee_VCT26Season_Attack3_Lv2_Montage.0"
+        ],
+        [
+          0.8,
+          "Play_WP_Melee_Vct26_Return_Ele_C",
+          "WP_Melee_Vct26_Return_Ele_C_01",
+          "FP_Core_Melee_VCT26Season_Attack3_Lv2_Montage.0"
+        ],
+        [
+          1.1341,
+          "Play_WP_Melee_Vct26_Grab_B",
+          "WP_Melee_Vct26_Grab_B_3",
+          "FP_Core_Melee_VCT26Season_Attack3_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 1.357,
+      "peak": 0.616
+    },
+    "attack4": {
+      "fxc": "FXC_Melee_VCT26Season_Assassin_Attack_4_Lv2",
+      "montages": [
+        "FP_Core_Melee_VCT26Season_Attack4_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Ele_04",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Shing_4",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Whoosh_4",
+          "FXC"
+        ],
+        [
+          0.7086,
+          "Play_WP_Melee_Vct26_Return_D_Whoosh",
+          "WP_Melee_Vct26_Return_D_Whoosh_4",
+          "FP_Core_Melee_VCT26Season_Attack4_Lv2_Montage.0"
+        ],
+        [
+          0.7086,
+          "Play_WP_Melee_Vct26_Return_Ele_D",
+          "WP_Melee_Vct26_Return_Ele_D_01",
+          "FP_Core_Melee_VCT26Season_Attack4_Lv2_Montage.0"
+        ],
+        [
+          1.1367,
+          "Play_WP_Melee_Vct26_Grab_B",
+          "WP_Melee_Vct26_Grab_B_4",
+          "FP_Core_Melee_VCT26Season_Attack4_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 1.474,
+      "peak": 0.59
+    },
+    "attack5": {
+      "fxc": "FXC_Melee_VCT26Season_Assassin_Attack_5_Lv2",
+      "montages": [
+        "FP_Core_Melee_VCT26Season_Attack5_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Ele_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Shing_1",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct26_Slash_Lv2",
+          "WP_Melee_Vct26_Slash_Whoosh_1",
+          "FXC"
+        ],
+        [
+          0.7853,
+          "Play_WP_Melee_Vct26_Return_A_Whoosh",
+          "WP_Melee_Vct26_Return_A_Whoosh_5",
+          "FP_Core_Melee_VCT26Season_Attack5_Lv2_Montage.0"
+        ],
+        [
+          0.7853,
+          "Play_WP_Melee_Vct26_Return_Ele_A",
+          "WP_Melee_Vct26_Return_Ele_A_01",
+          "FP_Core_Melee_VCT26Season_Attack5_Lv2_Montage.0"
+        ],
+        [
+          0.9392,
+          "Play_WP_Melee_Vct26_Grab_B",
+          "WP_Melee_Vct26_Grab_B_1",
+          "FP_Core_Melee_VCT26Season_Attack5_Lv2_Montage.0"
+        ],
+        [
+          1.2189,
+          "Play_WP_Melee_Vct26_Return_A_Whoosh",
+          "WP_Melee_Vct26_Return_A_Whoosh_5",
+          "FP_Core_Melee_VCT26Season_Attack5_Lv2_Montage.0"
+        ],
+        [
+          1.2189,
+          "Play_WP_Melee_Vct26_Return_Ele_A",
+          "WP_Melee_Vct26_Return_Ele_A_01",
+          "FP_Core_Melee_VCT26Season_Attack5_Lv2_Montage.0"
+        ],
+        [
+          1.4438,
+          "Play_WP_Melee_Vct26_Grab_B",
+          "WP_Melee_Vct26_Grab_B_1",
+          "FP_Core_Melee_VCT26Season_Attack5_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 1.645,
+      "peak": 0.605
+    }
+  }
+}

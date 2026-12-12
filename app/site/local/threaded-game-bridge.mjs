@@ -1,3 +1,4 @@
+import {createNativeGame,nativeEngineWanted} from './native-game-bridge.mjs';/*native-engine-v1*/
 // Map culling (Settings > Video): saved as 'aim-map-culling-v1', on unless set to 'off'.
 const __aimWantCulling=()=>{try{return localStorage.getItem('aim-map-culling-v1')!=='off'}catch{return true}};
 // Method: 'ranges' (default) uses the range method where the map and graphics card support it (Corrode, Haven),
@@ -13,6 +14,8 @@ const outputs=['playerPose','soundRings','botMarkers','botOrder','preaimHud','ad
 const inputs=['phase','duration','timerPaused','sensitivity','zoomSensitivity','renderScale','renderResolution','aspectRatio','renderEveryNthFrame','frameMode','maxFps','lowLatency','shadows','viewModel','viewModelFov','viewModelHand','viewModelGun','adsMode','keybinds','defaultToWalk','crouchToggle','invertMouseY','tracers','flashLook','showPerformance','bulletHoles','rankedTicket','audio','preaimAssist','preaimReport','botOrderWanted','botOrderParts'];
 const methods=['rebuildScene','setRenderScale','setRenderResolution','setAspectRatio','setLowLatencyMode','setShadowsMode','setViewModelEnabled','setViewModelFov','setViewModelGun','setTracersEnabled','setFlashLook','setAdsMode','setKeybinds','setDefaultToWalk','setCrouchToggle','setInvertMouseY','setViewModelHand','releaseCursorWhenIdle','quit'];
 export function createThreadedGame(host,settings,callbacks,options,runtimeURL){
+ /* native-engine-v1: Video > 3D engine Native plays the round in aimval.exe (native-game-bridge.mjs); its fallback is this Worker engine */
+ if(!options?.__aimWeb&&nativeEngineWanted())return createNativeGame(host,settings,callbacks,options,()=>createThreadedGame(host,settings,callbacks,{...options,__aimWeb:true},runtimeURL));
  let storageFromWorker=false;
  configureRecordingKey(settings.keybinds?.current);
  const canvas=document.createElement('canvas');canvas.className='al-stage-canvas';Object.assign(canvas.style,{display:'block',width:'100%',height:'100%'});host.appendChild(canvas);const nativeSaved=[];

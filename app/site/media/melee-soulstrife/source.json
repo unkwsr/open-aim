@@ -1,0 +1,233 @@
+{
+  "skin": "/Game/Equippables/Melee/Haunted/Levels/Melee_Haunted_Lv2_Skin",
+  "actions": {
+    "equip": {
+      "fxc": "FXC_Melee_Aggressive_Haunted_Equip",
+      "montages": [
+        "FP_Core_Melee_S0_Aggressive_Equip_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Equip_1P",
+          "Ares_Wp_Melee_HypeBeast_Equip_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Equip_1P",
+          "Wp_Melee_Haunted_Equip_Ele3_01",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.66,
+      "peak": 0.262
+    },
+    "inspect": {
+      "fxc": "FXC_Melee_Aggressive_Haunted_Inspect",
+      "montages": [
+        "FP_Core_Melee_Haunted_Inspect_Montage_Lv2",
+        "EQ_Core_Melee_Haunted_Inspect_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.1608,
+          "Play_Wp_Melee_Haunted_Lv2_Inspect_Element_A",
+          "Wp_Melee_Haunted_Inspect_Ele_A_01",
+          "FP_Core_Melee_Haunted_Inspect_Montage_Lv2.0"
+        ],
+        [
+          0.7509,
+          "Play_Wp_Melee_Haunted_Lv2_Inspect_Element_B",
+          "Wp_Melee_Haunted_Inspect_Ele_B_01",
+          "FP_Core_Melee_Haunted_Inspect_Montage_Lv2.0"
+        ],
+        [
+          2.4751,
+          "Play_Wp_Melee_Haunted_Lv2_Inspect_Element_C",
+          "Wp_Melee_Haunted_Inspect_Ele_C_01",
+          "FP_Core_Melee_Haunted_Inspect_Montage_Lv2.0"
+        ]
+      ],
+      "seconds": 4.894,
+      "peak": 0.097
+    },
+    "heavy": {
+      "fxc": "FXC_Melee_Aggressive_Attack_Haunted_Alt",
+      "montages": [
+        "FP_Core_Melee_S0_Aggressive_Attack_Alt_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Heavy_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Heavy_Slash",
+          "Ares_Wp_Melee_HypeBeast_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Heavy_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Heavy_Slash",
+          "Wp_Melee_Haunted_Heavy_Slash_Ele_1P_01",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.75,
+      "peak": 0.549
+    },
+    "attack1": {
+      "fxc": "FXC_Melee_Aggressive_Haunted_Attack",
+      "montages": [
+        "FP_Core_Melee_S0_Aggressive_Attack1_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Ares_Wp_Melee_HypeBeast_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Wp_Melee_Haunted_Slash_Ele2_1P_01",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.633,
+      "peak": 0.57
+    },
+    "attack2": {
+      "fxc": "FXC_Melee_Aggressive_Attack_Haunted_2",
+      "montages": [
+        "FP_Core_Melee_S0_Aggressive_Attack2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Ares_Wp_Melee_HypeBeast_Whoosh_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Shing_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Wp_Melee_Haunted_Slash_Ele2_1P_02",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.667,
+      "peak": 0.483
+    },
+    "attack3": {
+      "fxc": "FXC_Melee_Aggressive_Attack_Haunted_3",
+      "montages": [
+        "FP_Core_Melee_S0_Aggressive_Attack3_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Ares_Wp_Melee_HypeBeast_Whoosh_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Shing_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Wp_Melee_Haunted_Slash_Ele2_1P_03",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.7,
+      "peak": 0.477
+    },
+    "attack4": {
+      "fxc": "FXC_Melee_Aggressive_Attack_Haunted_4",
+      "montages": [
+        "FP_Core_Melee_S0_Aggressive_Attack2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Ares_Wp_Melee_HypeBeast_Whoosh_04",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Haunted_Lv2_Slash",
+          "Wp_Melee_Haunted_Slash_Ele2_1P_04",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.567,
+      "peak": 0.506
+    }
+  }
+}

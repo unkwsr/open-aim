@@ -1,0 +1,547 @@
+{
+  "skin": "/Game/Equippables/Melee/Champions2024/Levels/Melee_Champions2024_Lv3_Skin",
+  "actions": {
+    "equip": {
+      "fxc": "FXC_Champions2024_Melee_Equip_Lv3",
+      "montages": [
+        "FP_Core_Melee_Champions2024_Equip_Montage",
+        "EQ_Core_Melee_Champions2024_Equip_Cosmetic_Lv3_Montage",
+        "EQ_Core_Melee_Champions2024_Equip_Cosmetic_Lv3_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Equip",
+          "Wp_Melee_Champions4_Grip_1",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Equip",
+          "Wp_Melee_Sovereign2_Equip_Draw_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Equip",
+          "Wp_Melee_Sovereign2_Equip_Hndl_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Equip",
+          "Wp_Melee_Sovereign2_Equip_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Equip",
+          "Wp_Melee_Champions4_Equip_Element_A_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Equip",
+          "Wp_Melee_Champions4_Equip_Element_B_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Equip",
+          "Wp_Melee_Sovereign2_Equip_Shing_01",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.625,
+      "peak": 0.418
+    },
+    "inspect": {
+      "fxc": "FXC_Champions2024_Melee_Inspect_Lv3",
+      "montages": [
+        "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3",
+        "EQ_Core_Melee_Champions2024_Inspect_Cosmetic_Montage_Lv3",
+        "EQ_Core_Melee_Champions2024_Inspect_Cosmetic_Montage_Lv3",
+        "EQ_Core_AK_Afterglow_Inspect_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.045,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Element_A",
+          "Wp_Melee_Champions4_Inspect_Lv2_Element_A_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          0.0687,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Mvt_B",
+          "Wp_Melee_Champions4_Inspect_Lv2_Mvt_B_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          0.134,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Element_I",
+          "Wp_Melee_Champions4_Inspect_Lv2_Element_I_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          0.1518,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Element_G",
+          "Wp_Melee_Champions4_Inspect_Lv2_Element_G_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          0.2088,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Element_C",
+          "Wp_Melee_Champions4_Inspect_Lv2_Element_C_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          0.2482,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Grip_A",
+          "Wp_Melee_Champions4_Grip_1",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          0.6173,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Mvt_A",
+          "Wp_Melee_Champions4_Inspect_Lv2_Mvt_A_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          0.9667,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Element_F",
+          "Wp_Melee_Champions4_Inspect_Lv2_Element_F_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          1.0193,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Grip_B",
+          "Wp_Melee_Champions4_Grip_1",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          2.3993,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Draw",
+          "Wp_Melee_Sovereign2_Equip_Draw_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          2.4256,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Element_D",
+          "Wp_Melee_Champions4_Inspect_Lv2_Element_D_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          2.5702,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Element_B",
+          "Wp_Melee_Champions4_Inspect_Lv2_Element_B_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          2.614,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Element_E",
+          "Wp_Melee_Champions4_Inspect_Lv2_Element_E_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          2.6184,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Grip_C",
+          "Wp_Melee_Champions4_Grip_1",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          2.8323,
+          "Play_Wp_Melee_Champions4_Inspect_Lv2_Element_H",
+          "Wp_Melee_Champions4_Inspect_Lv2_Element_H_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          4.2175,
+          "Play_Wp_Melee_Champions4_Equip",
+          "Wp_Melee_Champions4_Grip_1",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          4.2175,
+          "Play_Wp_Melee_Champions4_Equip",
+          "Wp_Melee_Sovereign2_Equip_Draw_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          4.2175,
+          "Play_Wp_Melee_Champions4_Equip",
+          "Wp_Melee_Sovereign2_Equip_Hndl_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          4.2175,
+          "Play_Wp_Melee_Champions4_Equip",
+          "Wp_Melee_Sovereign2_Equip_Whoosh_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          4.2175,
+          "Play_Wp_Melee_Champions4_Equip",
+          "Wp_Melee_Champions4_Equip_Element_A_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          4.2175,
+          "Play_Wp_Melee_Champions4_Equip",
+          "Wp_Melee_Champions4_Equip_Element_B_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ],
+        [
+          4.2175,
+          "Play_Wp_Melee_Champions4_Equip",
+          "Wp_Melee_Sovereign2_Equip_Shing_01",
+          "FP_Core_Melee_Champions2024_Inspect_Montage_Lv3.0"
+        ]
+      ],
+      "seconds": 5.989,
+      "peak": 0.404
+    },
+    "heavy": {
+      "fxc": "FXC_Champions2024_Melee_Attack_Alt_Lv3",
+      "montages": [
+        "FP_Core_Melee_Champions2024_Attack_Alt_Montage",
+        "EQ_Core_Melee_Champions2024_Attack_Alt_Cosmetic_Lv3_Montage",
+        "EQ_Core_Melee_Champions2024_Attack_Alt_Cosmetic_Lv3_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_HeavySlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_HeavySlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_HeavySlash_Lv2",
+          "Wp_Mele_Champions4_Whoosh_Alt_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_HeavySlash_Lv2",
+          "Wp_Melee_Champions4_HeavySlash_Element_A_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_HeavySlash_Lv2",
+          "Wp_Melee_Champions4_HeavySlash_Element_B_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_HeavySlash_Lv2",
+          "Wp_Melee_Sovereign2_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.8429,
+          "Play_Wp_Melee_Champions4_HeavySlash_Hndl_Lv2",
+          "Wp_Melee_AfterGlow_HeavySlash_Mvt_B_1",
+          "FP_Core_Melee_Champions2024_Attack_Alt_Montage.0"
+        ],
+        [
+          0.8429,
+          "Play_Wp_Melee_Champions4_HeavySlash_Hndl_Lv2",
+          "Wp_Melee_Champions4_Grip_1",
+          "FP_Core_Melee_Champions2024_Attack_Alt_Montage.0"
+        ],
+        [
+          0.8429,
+          "Play_Wp_Melee_Champions4_HeavySlash_Hndl_Lv2",
+          "Wp_Melee_Champions4_HeavySlash_Hndl_Element_A_01",
+          "FP_Core_Melee_Champions2024_Attack_Alt_Montage.0"
+        ],
+        [
+          0.8429,
+          "Play_Wp_Melee_Champions4_HeavySlash_Hndl_Lv2",
+          "Wp_Melee_Champions4_HeavySlash_Hndl_Element_B_01",
+          "FP_Core_Melee_Champions2024_Attack_Alt_Montage.0"
+        ],
+        [
+          0.8429,
+          "Play_Wp_Melee_Champions4_HeavySlash_Hndl_Lv2",
+          "Wp_Melee_Sovereign2_Equip_Hndl_01",
+          "FP_Core_Melee_Champions2024_Attack_Alt_Montage.0"
+        ],
+        [
+          0.8429,
+          "Play_Wp_Melee_Champions4_HeavySlash_Hndl_Lv2",
+          "Wp_Melee_Sovereign2_Equip_Whoosh_01",
+          "FP_Core_Melee_Champions2024_Attack_Alt_Montage.0"
+        ]
+      ],
+      "seconds": 2.343,
+      "peak": 0.468
+    },
+    "attack1": {
+      "fxc": "FXC_Champions2024_Melee_Attack1_Lv3",
+      "montages": [
+        "FP_Core_Melee_Champions2024_Attack1_Montage",
+        "EQ_Core_Melee_Champions2024_Attack1_Cosmetic_Lv3_Montage",
+        "EQ_Core_Melee_Champions2024_Attack1_Cosmetic_Lv3_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_AfterGlow_Slash_Mvt_1",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Champions4_Slash_Element_A_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Champions4_Slash_Element_B_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Sovereign2_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Sovereign2_Slash_Whoosh_01",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.125,
+      "peak": 0.517
+    },
+    "attack2": {
+      "fxc": "FXC_Champions2024_Melee_Attack2_Lv3",
+      "montages": [
+        "FP_Core_Melee_Champions2024_Attack2_Montage",
+        "EQ_Core_Melee_Champions2024_Attack2_Cosmetic_Lv3_Montage",
+        "EQ_Core_Melee_Champions2024_Attack2_Cosmetic_Lv3_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_AfterGlow_Slash_Mvt_2",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Champions4_Slash_Element_A_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Champions4_Slash_Element_B_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Sovereign2_Slash_Shing_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Sovereign2_Slash_Whoosh_02",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.031,
+      "peak": 0.477
+    },
+    "attack3": {
+      "fxc": "FXC_Champions2024_Melee_Attack3_Lv3",
+      "montages": [
+        "FP_Core_Melee_Champions2024_Attack3_Montage_Lv2",
+        "EQ_Core_Melee_Champions2024_Attack3_Cosmetic_Lv3_Montage",
+        "EQ_Core_Melee_Champions2024_Attack3_Cosmetic_Lv3_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_AfterGlow_Slash_Mvt_3",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Champions4_Slash_Element_A_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Champions4_Slash_Element_B_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Sovereign2_Slash_Shing_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Sovereign2_Slash_Whoosh_03",
+          "FXC"
+        ],
+        [
+          1.0742,
+          "Play_Wp_Melee_Champions4_Slash_Hndl_Lv2",
+          "Wp_Melee_Champions4_Grip_3",
+          "FP_Core_Melee_Champions2024_Attack3_Montage_Lv2.0"
+        ],
+        [
+          1.0742,
+          "Play_Wp_Melee_Champions4_Slash_Hndl_Lv2",
+          "Wp_Melee_Champions4_Slash_Hndl_Element_A_3",
+          "FP_Core_Melee_Champions2024_Attack3_Montage_Lv2.0"
+        ],
+        [
+          1.0742,
+          "Play_Wp_Melee_Champions4_Slash_Hndl_Lv2",
+          "Wp_Melee_Champions4_Slash_Hndl_Element_B_3",
+          "FP_Core_Melee_Champions2024_Attack3_Montage_Lv2.0"
+        ],
+        [
+          1.0742,
+          "Play_Wp_Melee_Champions4_Slash_Hndl_Lv2",
+          "Wp_Melee_Sovereign2_Equip_Draw_03",
+          "FP_Core_Melee_Champions2024_Attack3_Montage_Lv2.0"
+        ],
+        [
+          1.0742,
+          "Play_Wp_Melee_Champions4_Slash_Hndl_Lv2",
+          "Wp_Melee_Sovereign2_Equip_Hndl_03",
+          "FP_Core_Melee_Champions2024_Attack3_Montage_Lv2.0"
+        ],
+        [
+          1.0742,
+          "Play_Wp_Melee_Champions4_Slash_Hndl_Lv2",
+          "Wp_Melee_Sovereign2_Equip_Whoosh_03",
+          "FP_Core_Melee_Champions2024_Attack3_Montage_Lv2.0"
+        ]
+      ],
+      "seconds": 2.699,
+      "peak": 0.548
+    },
+    "attack4": {
+      "fxc": "FXC_Champions2024_Melee_Attack2_Lv3",
+      "montages": [
+        "FP_Core_Melee_Champions2024_Attack2_Montage",
+        "EQ_Core_Melee_Champions2024_Attack2_Cosmetic_Lv3_Montage",
+        "EQ_Core_Melee_Champions2024_Attack2_Cosmetic_Lv3_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_AfterGlow_Slash_Mvt_4",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Champions4_Slash_Element_A_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Champions4_Slash_Element_B_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Sovereign2_Slash_Shing_04",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Champions4_Slash_Lv2",
+          "Wp_Melee_Sovereign2_Slash_Whoosh_04",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.125,
+      "peak": 0.528
+    }
+  }
+}

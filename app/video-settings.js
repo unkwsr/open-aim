@@ -44,6 +44,8 @@
  // Graphics preset buttons are the game's own (Vue); this runs after them, so the preset values are already set.
  document.addEventListener('click',event=>{
   const button=event.target.closest?.('[data-setting="qualityPreset"] button');if(!button)return;const label=button.textContent.trim();
+  // graphics-preset-v1: native rounds take shadows from the preset, so drop the Native engine Sun shadows override.
+  try{const nv=JSON.parse(localStorage.getItem('aim-native-video-v1')||'{}');if(nv&&typeof nv==='object'&&'sunShadows' in nv){delete nv.sunShadows;localStorage.setItem('aim-native-video-v1',JSON.stringify(nv));}}catch{}
   if(/^Compatibility/i.test(label))setCompat(true);
   else if(/^(Performance|Balanced|Quality)/i.test(label))setCompat(false);
  });
@@ -120,6 +122,15 @@
   for(const [value,label]of [['on','On'],['off','Off']]){const button=document.createElement('button');button.type='button';button.role='radio';button.dataset.smooth=value;button.textContent=label;button.onclick=()=>{try{localStorage.setItem(smoothKey,value);}catch{}window.dispatchEvent(new Event('aim-smooth-aim-change'));renderSmooth();};smoothRow.lastElementChild.append(button);}
   for(const element of [smoothRow,...smoothRow.querySelectorAll('*')])for(const attr of scopeAttributes)element.setAttribute(attr,'');
   addEventListener('aim-smooth-aim-change',()=>{if(smoothRow.isConnected)renderSmooth();});renderSmooth();
+  // native-round-v1 (8 Dec 2026): 3D engine, Web | Native (native-round-ui.js). Web by default; saved as
+  // 'aim-3d-engine-v1' = 'native' | 'web'. Only in the desktop app; Native is greyed out when the engine is not built.
+  const engineKey='aim-3d-engine-v1';
+  const engineRow=document.createElement('div');engineRow.className='hall-field hall-choice aim-3d-engine-row';engineRow.dataset.setting='engine3d';
+  engineRow.innerHTML='<span class="hall-field-text"><span class="hall-field-head"><b>3D engine</b></span><small>Native plays rounds in the native engine (test). If a round cannot load there, it plays in Web instead. Restart the game after changing.</small></span><div class="hall-choice-options" role="radiogroup" aria-label="3D engine"></div>';
+  function renderEngine(){const value=lsGet(engineKey)==='native'?'native':'web';for(const button of engineRow.querySelectorAll('button')){const isActive=button.dataset.engine===value;button.classList.toggle('is-active',isActive);button.setAttribute('aria-checked',String(isActive));}}
+  for(const [value,label]of [['web','Web'],['native','Native']]){const button=document.createElement('button');button.type='button';button.role='radio';button.dataset.engine=value;button.textContent=label;button.onclick=()=>{if(button.disabled)return;lsSet(engineKey,value);window.dispatchEvent(new Event('aim-3d-engine-change'));renderEngine();};engineRow.lastElementChild.append(button);}
+  for(const element of [engineRow,...engineRow.querySelectorAll('*')])for(const attr of scopeAttributes)element.setAttribute(attr,'');
+  window.__aimDesktop?.native?.state?.().then(st=>{const b=engineRow.querySelector('[data-engine="native"]');if(b&&!st?.available){b.disabled=true;b.title='Native engine not built';}}).catch(()=>{});renderEngine();
   // potato-split-v1 (24 Nov 2026): Map lamps, All | 2 nearest (site/local/potato.mjs). Was only part of Potato graphics.
   const lampsRow=document.createElement('div');lampsRow.className='hall-field hall-choice aim-lamps-row';lampsRow.dataset.setting='mapLamps';
   lampsRow.innerHTML='<span class="hall-field-text"><span class="hall-field-head"><b>Map lamps</b></span><small>2 nearest lights only the closest map lamps (no spotlights) for more FPS on weak PCs. Restart the game after changing.</small></span><div class="hall-choice-options" role="radiogroup" aria-label="Map lamps"></div>';
@@ -143,7 +154,7 @@
   function renderRagdoll(){let value='on';try{value=localStorage.getItem(ragdollKey)==='off'?'off':'on';}catch{}for(const button of ragdollRow.querySelectorAll('button')){const isActive=button.dataset.ragdoll===value;button.classList.toggle('is-active',isActive);button.setAttribute('aria-checked',String(isActive));}}
   for(const [value,label]of [['on','On'],['off','Off']]){const button=document.createElement('button');button.type='button';button.role='radio';button.dataset.ragdoll=value;button.textContent=label;button.onclick=()=>{try{localStorage.setItem(ragdollKey,value);}catch{}window.__aimWorkerStorageEvent?.(ragdollKey);renderRagdoll();};ragdollRow.lastElementChild.append(button);}
   for(const element of [ragdollRow,...ragdollRow.querySelectorAll('*')])for(const attr of scopeAttributes)element.setAttribute(attr,'');renderRagdoll();
-  renderSky();anchor.before(lampsRow,skyRow,cullRow,smoothRow,antiAliasingRow,mapTexturesRow,ragdollRow,frameControls);const nativeMeter=parent.querySelector('[data-setting="showPerformance"]');(nativeMeter||anchor).before(frameMeterRow);
+  renderSky();anchor.before(...(window.__aimDesktop?.native?[engineRow]:[]),lampsRow,skyRow,cullRow,smoothRow,antiAliasingRow,mapTexturesRow,ragdollRow,frameControls);const nativeMeter=parent.querySelector('[data-setting="showPerformance"]');(nativeMeter||anchor).before(frameMeterRow);
   let section=frameControls.previousElementSibling;while(section&&!section.matches('.hall-dialog-section'))section=section.previousElementSibling;
   if(section){const note=document.createElement('small');note.className='aim-video-local';note.textContent='Video settings are saved on this PC.';section.after(note);}
   const refreshOnChange=()=>{if(frameControls.isConnected)renderFrameControls();else{removeEventListener('aim-video-settings-change',refreshOnChange);removeEventListener('aim-frame-meter-change',refreshOnChange)}};

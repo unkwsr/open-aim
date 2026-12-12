@@ -1,0 +1,382 @@
+{
+  "skin": "/Game/Equippables/Melee/VCT25Season/Levels/Melee_VCT25Season_Lv3_Skin",
+  "actions": {
+    "equip": {
+      "fxc": "FXC_Melee_VCT25Season_Karambit_Equip_Lv3",
+      "montages": [
+        "FP_Core_Melee_VCT25Season_Equip_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Equip_Lv2",
+          "Wp_Melee_Vct25_Equip_01",
+          "FP_Core_Melee_VCT25Season_Equip_Lv2_Montage.0"
+        ],
+        [
+          0.0167,
+          "Play_Wp_Melee_Vct25_Equip_Ele_A",
+          "Wp_Melee_Vct25_Equip_Ele_A_01",
+          "FP_Core_Melee_VCT25Season_Equip_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 1.147,
+      "peak": 0.195
+    },
+    "inspect": {
+      "fxc": "FXC_Melee_VCT25Season_Karambit_Inspect_Lv3",
+      "montages": [
+        "FP_Core_Melee_VCT25Season_InspectLoop_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Inspect_Grab_ELe",
+          "Wp_Melee_Vct25_Inspect_Grab_Ele_01",
+          "FP_Core_Melee_VCT25Season_InspectLoop_Lv2_Montage.0"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Inspect_Grab_Lv2",
+          "Wp_Melee_Vct25_Inspect_Grab_Lv2_01",
+          "FP_Core_Melee_VCT25Season_InspectLoop_Lv2_Montage.0"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Inspect_Grab_Lv2_Metal",
+          "Wp_Melee_Vct25_Inspect_Grab_Lv2_Metal_01",
+          "FP_Core_Melee_VCT25Season_InspectLoop_Lv2_Montage.0"
+        ],
+        [
+          0.5446,
+          "Play_Wp_Melee_Vct25_Inspect_A_Lv2",
+          "Wp_Melee_Vct25_Inspect_A_Lv2_01",
+          "FP_Core_Melee_VCT25Season_InspectLoop_Lv2_Montage.0"
+        ],
+        [
+          0.5469,
+          "Play_Wp_Melee_Vct25_Inspect_A_ELe",
+          "Wp_Melee_Vct25_Inspect_A_Ele_01",
+          "FP_Core_Melee_VCT25Season_InspectLoop_Lv2_Montage.0"
+        ],
+        [
+          0.858,
+          "Play_Wp_Melee_Vct25_Inspect_B_ELe",
+          "Wp_Melee_Vct25_Inspect_B_Ele_01",
+          "FP_Core_Melee_VCT25Season_InspectLoop_Lv2_Montage.0"
+        ],
+        [
+          0.8635,
+          "Play_Wp_Melee_Vct25_Inspect_B_Lv2",
+          "Wp_Melee_Vct25_Inspect_B_Lv2_01",
+          "FP_Core_Melee_VCT25Season_InspectLoop_Lv2_Montage.0"
+        ],
+        [
+          1.1871,
+          "Play_Wp_Melee_Vct25_Inspect_C_ELe",
+          "Wp_Melee_Vct25_Inspect_C_Ele_01",
+          "FP_Core_Melee_VCT25Season_InspectLoop_Lv2_Montage.0"
+        ],
+        [
+          1.1962,
+          "Play_Wp_Melee_Vct25_Inspect_C_Lv2",
+          "Wp_Melee_Vct25_Inspect_C_Lv2_01",
+          "FP_Core_Melee_VCT25Season_InspectLoop_Lv2_Montage.0"
+        ],
+        [
+          1.5606,
+          "Play_Wp_Melee_Vct25_Inspect_D_Lv2",
+          "Wp_Melee_Vct25_Inspect_D_Lv2_01",
+          "FP_Core_Melee_VCT25Season_InspectLoop_Lv2_Montage.0"
+        ],
+        [
+          1.5664,
+          "Play_Wp_Melee_Vct25_Inspect_D_ELe",
+          "Wp_Melee_Vct25_Inspect_D_Ele_01",
+          "FP_Core_Melee_VCT25Season_InspectLoop_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 2.253,
+      "peak": 0.346
+    },
+    "heavy": {
+      "fxc": "FXC_Melee_VCT25Season_Karambit_Attack_Alt_Lv2",
+      "montages": [
+        "FP_Core_Melee_VCT25Season_AttackAlt_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_HeavySlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_HeavySlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_HeavySlash_Lv2",
+          "Wp_Melee_Vct25_HeavySlash_Ele_A_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_HeavySlash_Lv2",
+          "Wp_Melee_Vct25_Heavy_Slash_Lv1_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_HeavySlash_Lv2",
+          "Wp_Melee_Vct25_Slash_Shing_Lv1_01",
+          "FXC"
+        ],
+        [
+          0.5264,
+          "Play_Wp_Melee_Vct25_HeavyAttack_Return_Lv2",
+          "Wp_Melee_Vct25_HeavyAttack_Return_Lv1_01",
+          "FP_Core_Melee_VCT25Season_AttackAlt_Lv2_Montage.0"
+        ],
+        [
+          0.5276,
+          "Play_Wp_Melee_Vct25_HeavyAttack_Return_Ele_A",
+          "Wp_Melee_Vct25_HeavyAttack_Return_Ele_A_01",
+          "FP_Core_Melee_VCT25Season_AttackAlt_Lv2_Montage.0"
+        ],
+        [
+          0.8378,
+          "Play_Wp_Melee_Vct25_HeavyAttack_Return_Ele_B",
+          "Wp_Melee_Vct25_HeavyAttack_Return_Ele_B_01",
+          "FP_Core_Melee_VCT25Season_AttackAlt_Lv2_Montage.0"
+        ],
+        [
+          1.1223,
+          "Play_Wp_Melee_Vct25_HeavyAttack_Return_Ele_C",
+          "Wp_Melee_Vct25_HeavyAttack_Return_Ele_C_01",
+          "FP_Core_Melee_VCT25Season_AttackAlt_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 1.855,
+      "peak": 0.559
+    },
+    "attack1": {
+      "fxc": "FXC_Melee_VCT25Season_Tactical_Attack_Lv2",
+      "montages": [
+        "FP_Core_Melee_VCT25Season_Attack1_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Wp_Melee_Vct25_Slash_Ele_A_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Wp_Melee_Vct25_Slash_Lv1_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Wp_Melee_Vct25_Slash_Shing_Lv1_01",
+          "FXC"
+        ],
+        [
+          1.1572,
+          "Play_Wp_Melee_Vct25_Attack_Return_Ele_A",
+          "Wp_Melee_Vct25_Attack_Return_Ele_A_01",
+          "FP_Core_Melee_VCT25Season_Attack1_Lv2_Montage.0"
+        ],
+        [
+          1.1595,
+          "Play_Wp_Melee_Vct25_Attack_Return_Lv2",
+          "Wp_Melee_Vct25_Attack_Return_Lv1_01",
+          "FP_Core_Melee_VCT25Season_Attack1_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 1.856,
+      "peak": 0.487
+    },
+    "attack2": {
+      "fxc": "FXC_Melee_VCT25Season_Tactical_Attack_2_Lv2",
+      "montages": [
+        "FP_Core_Melee_VCT25Season_Attack2_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Wp_Melee_Vct25_Slash_Ele_A_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Wp_Melee_Vct25_Slash_Lv1_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Wp_Melee_Vct25_Slash_Shing_Lv1_02",
+          "FXC"
+        ],
+        [
+          0.9647,
+          "Play_Wp_Melee_Vct25_Attack2_Return_Lv2",
+          "Wp_Melee_Vct25_Attack2_Return_Lv1_02",
+          "FP_Core_Melee_VCT25Season_Attack2_Lv2_Montage.0"
+        ],
+        [
+          0.965,
+          "Play_Wp_Melee_Vct25_Attack2_Return_Ele_A",
+          "Wp_Melee_Vct25_Attack2_Return_Ele_A_01",
+          "FP_Core_Melee_VCT25Season_Attack2_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 1.942,
+      "peak": 0.522
+    },
+    "attack3": {
+      "fxc": "FXC_Melee_VCT25Season_Tactical_Attack_3_Lv2",
+      "montages": [
+        "FP_Core_Melee_VCT25Season_Attack3_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Wp_Melee_Vct25_Slash_Ele_A_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Wp_Melee_Vct25_Slash_Lv1_04",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Wp_Melee_Vct25_Slash_Shing_Lv1_03",
+          "FXC"
+        ],
+        [
+          0.9356,
+          "Play_Wp_Melee_Vct25_Attack3_Return_Lv2",
+          "Wp_Melee_Vct25_Attack3_Return_Lv1_03",
+          "FP_Core_Melee_VCT25Season_Attack3_Lv2_Montage.0"
+        ],
+        [
+          0.9383,
+          "Play_Wp_Melee_Vct25_Attack3_Return_Ele_A",
+          "Wp_Melee_Vct25_Attack3_Return_Ele_A_01",
+          "FP_Core_Melee_VCT25Season_Attack3_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 2.171,
+      "peak": 0.541
+    },
+    "attack4": {
+      "fxc": "FXC_Melee_VCT25Season_Tactical_Attack_Lv2",
+      "montages": [
+        "FP_Core_Melee_VCT25Season_Attack1_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Wp_Melee_Vct25_Slash_Ele_A_04",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Wp_Melee_Vct25_Slash_Lv1_05",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Vct25_Slash_Lv2",
+          "Wp_Melee_Vct25_Slash_Shing_Lv1_01",
+          "FXC"
+        ],
+        [
+          1.1572,
+          "Play_Wp_Melee_Vct25_Attack_Return_Ele_A",
+          "Wp_Melee_Vct25_Attack_Return_Ele_A_01",
+          "FP_Core_Melee_VCT25Season_Attack1_Lv2_Montage.0"
+        ],
+        [
+          1.1595,
+          "Play_Wp_Melee_Vct25_Attack_Return_Lv2",
+          "Wp_Melee_Vct25_Attack_Return_Lv1_02",
+          "FP_Core_Melee_VCT25Season_Attack1_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 1.856,
+      "peak": 0.565
+    }
+  }
+}

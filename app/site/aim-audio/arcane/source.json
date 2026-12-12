@@ -1,0 +1,194 @@
+{
+  "available": [
+    {
+      "slot": "event-0",
+      "id": 797224977,
+      "debugName": "Weapons\\_Guns_Mvt\\XP1\\Wp_Mvt_Revolver_XP1\\Wp_Revolver_XP1_Equip_Draw_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Equip_Draw_FP.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/797224977.wem",
+      "duration": 0.4949791666666667,
+      "source": "C:\\Users\\hate\\Desktop\\aimtrainer-test\\tools\\skin-converter\\sources\\recon-phantom\\ShooterGame\\Content\\WwiseAudio\\Media\\797224977.wem",
+      "sha256": "92f0e4d25ac863f1c2ec24b4f3971414fc05118a222088cf4b0cd11da9edeb7b"
+    },
+    {
+      "slot": "event-1",
+      "id": 725645504,
+      "debugName": "Weapons\\_Guns_Mvt\\XP1\\Wp_Mvt_Revolver_XP1\\Wp_Revolver_XP1_Equip_Elem_A_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Equip_Elem_A.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/725645504.wem",
+      "duration": 0.7040208333333333,
+      "source": "C:\\Users\\hate\\Desktop\\aimtrainer-test\\tools\\skin-converter\\sources\\recon-phantom\\ShooterGame\\Content\\WwiseAudio\\Media\\725645504.wem",
+      "sha256": "2226992c86cd327c193878b21a3fd9b6d3fb5f74e3f437061a1ef198a995a310"
+    },
+    {
+      "slot": "event-2",
+      "id": 578711988,
+      "debugName": "Weapons\\_Guns_Mvt\\Wp_Mvt_Revolver\\Wp_Revolver_Reload_Grab\\Wp_Revolver_Reload_Grab_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Grab_FP.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/578711988.wem",
+      "duration": 0.17366666666666666,
+      "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\SB_Weapons_Base\\578711988.wem",
+      "sha256": "a6af1113fe60c0abf3de55fa61324cb311d12a40057fe4336865e5769dd48cdf"
+    },
+    {
+      "slot": "event-3",
+      "id": 650245569,
+      "debugName": "Weapons\\_Guns_Mvt\\Wp_Mvt_Revolver\\Wp_Revolver_Reload_Mvt_A\\Wp_Revolver_Reload_Mvt_A_2.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Mvt_A_FP.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/650245569.wem",
+      "duration": 0.516875,
+      "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\SB_Weapons_Base\\650245569.wem",
+      "sha256": "416d03baf0ec4b82b0a06e9afffa8078fbfb50134da629a393d21c5bd46e90ba"
+    },
+    {
+      "slot": "event-4",
+      "id": 957724378,
+      "debugName": "Weapons\\_Guns_Mvt\\Wp_Mvt_Revolver\\Wp_Revolver_Reload_Mvt_B\\Wp_Revolver_Reload_Mvt_B_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Mvt_B_FP.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/957724378.wem",
+      "duration": 0.2559166666666667,
+      "source": "C:\\Users\\hate\\Desktop\\aimtrainer-test\\tools\\skin-converter\\sources\\recon-phantom\\ShooterGame\\Content\\WwiseAudio\\Media\\957724378.wem",
+      "sha256": "357f164b3a637fd71dd42876442df97c014c8bfe050eff314209f4cde4545c97"
+    },
+    {
+      "slot": "event-6",
+      "id": 860644926,
+      "debugName": "Weapons\\_Guns_Mvt\\XP1\\Wp_Mvt_Revolver_XP1\\Wp_Revolver_Xp1_Reload_Elem_A_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Elem_A.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/860644926.wem",
+      "duration": 0.654,
+      "source": "C:\\Users\\hate\\Desktop\\aimtrainer-test\\tools\\skin-converter\\sources\\recon-phantom\\ShooterGame\\Content\\WwiseAudio\\Media\\860644926.wem",
+      "sha256": "c21a61dcbf4b558d2f8968e33cf16aa5792c533a6066e81674c0b28173ba3490"
+    },
+    {
+      "slot": "event-7",
+      "id": 239743958,
+      "debugName": "Weapons\\_Guns_Mvt\\XP1\\Wp_Mvt_Revolver_XP1\\Wp_Revolver_Xp1_Reload_Shells_Out_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Shells_Out_FP.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/239743958.wem",
+      "duration": 0.6282083333333334,
+      "source": "C:\\Users\\hate\\Desktop\\aimtrainer-test\\tools\\skin-converter\\sources\\recon-phantom\\ShooterGame\\Content\\WwiseAudio\\Media\\239743958.wem",
+      "sha256": "1530076e1c99b50a493da66ed54eb4f1221cfe2f81f976c1f6b1094b59a7aa4d"
+    },
+    {
+      "slot": "event-8",
+      "id": 531352878,
+      "debugName": "Weapons\\_Guns_Mvt\\XP1\\Wp_Mvt_Revolver_XP1\\Wp_Revolver_Xp1_Reload_Speedloader_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Speedloader_FP.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/531352878.wem",
+      "duration": 0.18785416666666666,
+      "source": "C:\\Users\\hate\\Desktop\\aimtrainer-test\\tools\\skin-converter\\sources\\recon-phantom\\ShooterGame\\Content\\WwiseAudio\\Media\\531352878.wem",
+      "sha256": "d5644a13749fae44db4c8ce66e5cc8296d7dd347139a666a6c71dbf461683046"
+    },
+    {
+      "slot": "event-9",
+      "id": 472944753,
+      "debugName": "Weapons\\_Guns_Mvt\\XP1\\Wp_Mvt_Revolver_XP1\\Wp_Revolver_Xp1_Reload_Elem_B_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Elem_B.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/472944753.wem",
+      "duration": 0.5666666666666667,
+      "source": "C:\\Users\\hate\\Desktop\\aimtrainer-test\\tools\\skin-converter\\sources\\recon-phantom\\ShooterGame\\Content\\WwiseAudio\\Media\\472944753.wem",
+      "sha256": "15f3c969b038f3a6a179b12382cc415847f38cf059e54b00ef33715024dd9f2a"
+    },
+    {
+      "slot": "event-10",
+      "id": 43031078,
+      "debugName": "Weapons\\_Guns_Mvt\\Wp_Mvt_Revolver\\Wp_Revolver_Reload_Speedloader_Detach\\Wp_Revolver_Reload_Speedloader_Detach_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Speedloader_Detach_FP.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/43031078.wem",
+      "duration": 0.10277083333333334,
+      "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\SB_Weapons_Base\\43031078.wem",
+      "sha256": "05fe6958c7f4ed46ebbc0de2ccf76d99ac3d21424422e94a55dc45fd69e9c737"
+    },
+    {
+      "slot": "event-11",
+      "id": 581647837,
+      "debugName": "Weapons\\_Guns_Mvt\\Wp_Mvt_Revolver\\Wp_Revolver_Reload_Whoosh\\Wp_Revolver_Reload_Whoosh_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Whoosh_FP.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/581647837.wem",
+      "duration": 0.10977083333333333,
+      "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\SB_Weapons_Base\\581647837.wem",
+      "sha256": "77f66c02353de6f050d870122d79aecfabcae7228bec2c4fa62153d2fd7abac1"
+    },
+    {
+      "slot": "event-12",
+      "id": 653391859,
+      "debugName": "Weapons\\_Guns_Mvt\\XP1\\Wp_Mvt_Revolver_XP1\\Wp_Revolver_XP1_Reload_CylClose_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_CylClose_FP.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/653391859.wem",
+      "duration": 0.24739583333333334,
+      "source": "C:\\Users\\hate\\Desktop\\aimtrainer-test\\tools\\skin-converter\\sources\\recon-phantom\\ShooterGame\\Content\\WwiseAudio\\Media\\653391859.wem",
+      "sha256": "2ade46e8b4171e212b9560d8ac1c896fc06c2188653ebf3fb12f8cd4904a842e"
+    },
+    {
+      "slot": "event-14",
+      "id": 83735063,
+      "debugName": "Weapons\\_Guns_Mvt\\XP1\\Wp_Mvt_Revolver_XP1\\Wp_Revolver_Xp1_Inspect_Elem_C_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Inspect_Elem_A.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/83735063.wem",
+      "duration": 1.2778541666666667,
+      "source": "C:\\Users\\hate\\Desktop\\aimtrainer-test\\tools\\skin-converter\\sources\\recon-phantom\\ShooterGame\\Content\\WwiseAudio\\Media\\83735063.wem",
+      "sha256": "ca12aa6e66bb45d69700cc7f9803e0b032b069925ffc5692c43924eb5a9f0e0f"
+    },
+    {
+      "slot": "fire-transient",
+      "id": 668921838,
+      "debugName": "Weapons\\_Guns_Firing\\XP1\\Wp_Revolver_XP1_Fire\\Wp_Revolver_XP1_Fire_FP_Transient_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/XP1/Revolver_XP1/Play_Wp_Revolver_XP1_Fire.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/668921838.wem",
+      "duration": 0.25927083333333334,
+      "source": "C:\\Users\\hate\\Desktop\\aimtrainer-test\\tools\\skin-converter\\sources\\recon-phantom\\ShooterGame\\Content\\WwiseAudio\\Media\\668921838.wem",
+      "sha256": "f8053e375ae562e6b925949f07c6e16f57a9793d307c35ebf7b14a9af971c5a5"
+    },
+    {
+      "slot": "fire-body",
+      "id": 626363898,
+      "debugName": "Weapons\\_Guns_Firing\\XP1\\Wp_Revolver_XP1_Fire\\Wp_Revolver_XP1_Fire_FP_Body_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/XP1/Revolver_XP1/Play_Wp_Revolver_XP1_Fire.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/626363898.wem",
+      "duration": 0.8602291666666667,
+      "source": "C:\\Users\\hate\\Desktop\\aimtrainer-test\\tools\\skin-converter\\sources\\recon-phantom\\ShooterGame\\Content\\WwiseAudio\\Media\\626363898.wem",
+      "sha256": "288bd65c99393113b1a6d2a3723b3fdd3cbdf70822e18e35e1c0879040db5d1a"
+    },
+    {
+      "slot": "fire-tail",
+      "id": 922525379,
+      "debugName": "Weapons\\_Guns_Firing\\XP1\\Wp_Revolver_XP1_Fire\\Wp_Revolver_ XP1_Fire_FP_Tail_1.wav",
+      "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/XP1/Revolver_XP1/Play_Wp_Revolver_XP1_Fire.0",
+      "fmodelPath": "ShooterGame/Content/WwiseAudio/Media/922525379.wem",
+      "duration": 1.924375,
+      "source": "C:\\Users\\hate\\Desktop\\aimtrainer-test\\tools\\skin-converter\\sources\\recon-phantom\\ShooterGame\\Content\\WwiseAudio\\Media\\922525379.wem",
+      "sha256": "09fc98090ec572107491a36ef884b075bf71a4931850cb63e929f5955b934789"
+    }
+  ],
+  "missing": [],
+  "events": {
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Equip_Draw_FP.0": "event-0",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Equip_Elem_A.0": "event-1",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Grab_FP.0": "event-2",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Mvt_A_FP.0": "event-3",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Mvt_B_FP.0": "event-4",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Revolver_RE/Play_Wp_Revolver_Reload_CylOpen_1P.0": null,
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Elem_A.0": "event-6",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Shells_Out_FP.0": "event-7",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Speedloader_FP.0": "event-8",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Elem_B.0": "event-9",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Speedloader_Detach_FP.0": "event-10",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_Whoosh_FP.0": "event-11",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Reload_CylClose_FP.0": "event-12",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Revolver_RE/Play_Wp_Revolver_Reload_Mvt_B_FP.0": null,
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/XP1_RE/XP1_Revolver_RE/Play_Wp_Revolver_XP1_Inspect_Elem_A.0": "event-14",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Revolver_RE/Play_Wp_Revolver_Inspect_Mvt_A_FP.0": null,
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Revolver_RE/Play_Wp_Revolver_Inspect_Mvt_B_FP.0": null,
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Revolver_RE/Play_Wp_Revolver_Inspect_Mvt_C_FP.0": null,
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Revolver_RE/Play_Wp_Revolver_Inspect_Mvt_D_FP.0": null
+  },
+  "unresolvedEvents": [
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Revolver_RE/Play_Wp_Revolver_Reload_CylOpen_1P.0",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Revolver_RE/Play_Wp_Revolver_Reload_Mvt_B_FP.0",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Revolver_RE/Play_Wp_Revolver_Inspect_Mvt_A_FP.0",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Revolver_RE/Play_Wp_Revolver_Inspect_Mvt_B_FP.0",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Revolver_RE/Play_Wp_Revolver_Inspect_Mvt_C_FP.0",
+    "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Revolver_RE/Play_Wp_Revolver_Inspect_Mvt_D_FP.0"
+  ]
+}

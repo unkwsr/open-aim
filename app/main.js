@@ -127,6 +127,7 @@ const FRAME_METER_JS = fs.readFileSync(path.join(__dirname, "frame-meter.js"), "
 const AGENT_PICKER_JS = fs.readFileSync(path.join(__dirname, "agent-picker.js"), "utf-8");
 // Settings › General › Mouse: "2x zoom (toggle scope)" choice (second click or 2x key only).
 const SCOPE_ZOOM_SETTING_JS = fs.readFileSync(path.join(__dirname, "scope-zoom-setting.js"), "utf-8");
+const NATIVE_VIDEO_SETTING_JS = fs.readFileSync(path.join(__dirname, "native-video-setting.js"), "utf-8"); // native-video-v1
 // Detailed recording wraps every GPU draw and times every tick; enable only for diagnosis.
 const FRAME_LOG_ENABLED = process.env.AIM_FRAME_LOG === "1";
 const FRAME_LOG_JS = FRAME_LOG_ENABLED ? fs.readFileSync(path.join(__dirname, "frame-log.js"), "utf-8") : "";
@@ -136,6 +137,7 @@ const STARTUP_SCREEN_JS = fs.readFileSync(path.join(__dirname, "startup-screen.j
 const PAGE_WATCH_JS = fs.readFileSync(path.join(__dirname, "page-watch.js"), "utf-8");
 // Keep lobby wheel input native so Chromium can scroll without a JavaScript frame loop.
 const VIDEO_SETTINGS_JS = fs.readFileSync(path.join(__dirname, "video-settings.js"), "utf-8");
+const NATIVE_ROUND_UI_JS = fs.readFileSync(path.join(__dirname, "native-round-ui.js"), "utf-8"); // native-round-v1
 // Interface: Performance / Enhanced (Settings > Video > Smoothness).
 const INTERFACE_MODE_JS = fs.readFileSync(path.join(__dirname, "interface-mode.js"), "utf-8");
 // exit-button-v1: X in the top-right corner of the lobby that closes the app (open-aim PR 11 by s-bawaskar, + confirm).
@@ -157,6 +159,15 @@ const COLLECTION_JS = fs.readFileSync(path.join(__dirname, "collection.js"), "ut
 const TARGET_WORKSHOP_JS = fs.readFileSync(path.join(__dirname, "target-workshop.js"), "utf-8");
 // enemy-rank-v1: rank badge + arrows on the lobby drill cards (enemy-rank-cards.js).
 const ENEMY_RANK_CARDS_JS = fs.readFileSync(path.join(__dirname, "enemy-rank-cards.js"), "utf-8");
+// rank-promo-v1: VALORANT rank promotion ceremony (rank-promo-ceremony.js). window.__aimRankPromo.play({ rank })
+// opens it; the lobby top bar also gets a "Test Rank Up" rank picker. Art and audio: site/aim-ui/promo.
+const RANK_PROMO_JS = fs.readFileSync(path.join(__dirname, "rank-promo-ceremony.js"), "utf-8");
+// rank-rating-v1 (12 Dec 2026): RR for the Aim Rush maps. rank-rating.js holds the ladder and the numbers
+// (main process); rank-rating-ui.js draws the panel on the results screen. Test button "Test RR" in the top bar.
+const RANK_RATING_JS = fs.readFileSync(path.join(__dirname, "rank-rating-ui.js"), "utf-8");
+// buddy-collection-v1: lobby tab to pick a gun buddy per weapon (buddy-collection.js), with a live 3D
+// preview from site/aim-viewmodel/buddy-preview.mjs. Equip saves "es-gun-buddy-<weapon>".
+const BUDDY_COLLECTION_JS = fs.readFileSync(path.join(__dirname, "buddy-collection.js"), "utf-8");
 // aim-rush-bots-v1: BOTS < n > row under the rank badge on the Aim Rush Layout 1 / 2 cards (aim-rush-bots-ui.js).
 const AIM_RUSH_BOTS_JS = fs.readFileSync(path.join(__dirname, "aim-rush-bots-ui.js"), "utf-8");
 const PLAYER_TOOLS_JS = fs.readFileSync(path.join(__dirname, "player-tools.js"), "utf-8");
@@ -229,11 +240,16 @@ const UI_SCRIPTS = [
   ["COLLECTION", COLLECTION_JS],
   ["TARGET WORKSHOP", TARGET_WORKSHOP_JS],
   ["ENEMY RANK CARDS", ENEMY_RANK_CARDS_JS],
+  ["RANK PROMO", RANK_PROMO_JS],
+  ["RANK RATING", RANK_RATING_JS],
+  ["BUDDY COLLECTION", BUDDY_COLLECTION_JS],
   ["AIM RUSH BOTS", AIM_RUSH_BOTS_JS],
   ["MATCH LOBBY", MATCH_LOBBY_JS],
+  ["NATIVE ROUND", NATIVE_ROUND_UI_JS],
   ["PLAYLIST", PLAYLIST_JS],
   ["AGENT PICKER", AGENT_PICKER_JS],
   ["SCOPE ZOOM SETTING", SCOPE_ZOOM_SETTING_JS],
+  ["NATIVE VIDEO SETTING", NATIVE_VIDEO_SETTING_JS],
   ["STUDIO LAUNCH", STUDIO_LAUNCH_JS],
   ["COMMUNITY WORKSHOP", COMMUNITY_WORKSHOP_JS],
   ["WORKSHOP LAYOUT", WORKSHOP_LAYOUT_JS],
@@ -537,6 +553,12 @@ const REMOVED_STYLES = new Set([
 
 // enemy-rank-v1: the enemy rank picked on each lobby drill card (enemy-rank.js), { shareCode: rank }.
 const enemyRank = require("./enemy-rank.js");
+// rank-rating-v1: your RR state, <userData>/rank-rating.json (see rank-rating.js / rank-rating-ui.js).
+const rankRating = require("./rank-rating.js");
+const RANK_STATE_FILE = path.join(app.getPath("userData"), "rank-rating.json");
+const RANK_LOG_FILE = path.join(app.getPath("userData"), "rank-rating.log"); // rank-rating-v2: what the page sees
+let rankState = rankRating.empty();
+try { rankState = rankRating.clean(JSON.parse(fs.readFileSync(RANK_STATE_FILE, "utf-8"))); } catch {}
 // creator-to-lobby-v1: lobby drills made from Creator drills get new agents, guns and crouching on every start.
 const drillShuffle = require("./drill-shuffle.js");
 const ENEMY_RANK_FILE = path.join(app.getPath("userData"), "enemy-ranks.json");
@@ -941,6 +963,42 @@ async function handle(req, res) {
     sendJson(req, res, { picks: aimRushRoom.clean(aimRushPicks[code]), max: aimRushRoom.MAX });
     return;
   }
+  // rank-rating-v1 (12 Dec 2026): your Aim Rush RR. ?award=<json> (X-Aim-Local only) ranks one finished round,
+  // { run, history }, and saves it; ?preview=1 is the +18 RR example the "Test RR" button shows; no query reads.
+  if (requested === "/api/local/rank-rating") {
+    // rank-rating-v2: the page writes what it sees to <userData>/rank-rating.log (helps find a round that does not count).
+    const logArg = url.searchParams.get("log");
+    if (logArg !== null) {
+      if (req.headers["x-aim-local"] !== "1") { res.writeHead(400).end(); return; }
+      try { fs.appendFileSync(RANK_LOG_FILE, `${new Date().toISOString()} ${String(logArg).slice(0, 4000)}\n`); } catch {}
+      res.writeHead(204).end(); return;
+    }
+    const pv = url.searchParams.get("preview");
+    const now = rankRating.view(rankState);
+    if (pv !== null) {
+      const from = rankRating.at(now.placed ? now.total : rankRating.toTotal("gold-1", 50));
+      sendJson(req, res, { before: from, after: rankRating.at(from.total + 18), tiers: rankRating.TIERS });
+      return;
+    }
+    const awardArg = url.searchParams.get("award");
+    if (awardArg !== null || req.method === "POST") {
+      if (req.headers["x-aim-local"] !== "1") { res.writeHead(400).end(); return; }
+      let body;
+      try { body = JSON.parse(awardArg || "{}"); } catch { res.writeHead(400).end(); return; }
+      const run = body && body.run;
+      // A round that ended in a death can have a score of 0: it still counts, because it takes RR away.
+      if (!run || typeof run !== "object" || !Number.isFinite(Number(run.score)) || Number(run.score) < 0) { res.writeHead(400).end(); return; }
+      let out;
+      try { out = rankRating.award(rankState, run, Array.isArray(body.history) ? body.history : []); }
+      catch (err) { sendJson(req, res, { error: String(err && err.message || err) }); return; }
+      rankState = out.state;
+      try { fs.writeFileSync(RANK_STATE_FILE, JSON.stringify(rankState)); } catch (err) { console.log(`RANK RATING: ${err}`); }
+      sendJson(req, res, { ...out, tiers: rankRating.TIERS });
+      return;
+    }
+    sendJson(req, res, { view: now, tiers: rankRating.TIERS });
+    return;
+  }
   // workshop-3d-v1: start, bots and blocks of a workshop drill for its 3D card picture. Online drills are read
   // once and kept in <userData>/drill-3d/, so the cards cost no workshop reads after the first look.
   if (requested === "/api/local/drill-3d") {
@@ -1198,6 +1256,19 @@ function createWindow(url) {
 }
 
 // Game fullscreen requests (from preload.js) become window fullscreen; F11 leaves it.
+// tester-settings-v1 (11 Dec 2026): a tester zip ships tester-settings.json (localStorage key -> string) next to
+// app/; preload.js writes those values once for a brand-new profile. No file (every normal copy) = nothing.
+ipcMain.on("aim:tester-settings", (event) => {
+  let seed = null;
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "tester-settings.json"), "utf8"));
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      seed = Object.fromEntries(Object.entries(raw).filter(([k, v]) => typeof k === "string" && typeof v === "string"));
+    }
+  } catch {}
+  event.returnValue = seed;
+});
+
 ipcMain.on("aim:fullscreen", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (win && !win.isFullScreen()) win.setFullScreen(true);
@@ -1363,10 +1434,24 @@ ipcMain.handle("aim:workshop:avatar", async () => {
 // Pictures (covers, creator avatars) fetched from the workshop service and kept for a while;
 // a missing picture is remembered too, so a card without one costs one request.
 const workshopPictures = new Map();
+const WORKSHOP_PICTURE_DIR = () => path.join(app.getPath("userData"), "workshop-pictures");
 async function workshopPicture(code, kind, version) {
   const key = kind + ":" + code + ":" + version;
   const kept = workshopPictures.get(key);
   if (kept && Date.now() - kept.at < (kind === "avatar" ? 600000 : 86400000)) return kept.value;
+  // cover-cache-v1 (11 Dec 2026): a cover never changes for its version, so it is kept on disk. Every start used to
+  // download all ~270 covers again (~0.17 s each, 6 at a time = several seconds before the Workshop filled in).
+  const file = kind === "cover" && version ? path.join(WORKSHOP_PICTURE_DIR(), code + "-" + version + ".bin") : null;
+  if (file) {
+    try {
+      const buf = fs.readFileSync(file), at = buf.indexOf(10);
+      if (at > 0) {
+        const value = { type: buf.subarray(0, at).toString(), bytes: buf.subarray(at + 1) };
+        workshopPictures.set(key, { at: Date.now(), value });
+        return value;
+      }
+    } catch {}
+  }
   let value = null;
   try {
     const response = await fetch(WORKSHOP_API_BASE + "/v1/workshop/" + code + "/" + kind, { signal: AbortSignal.timeout(8000) });
@@ -1376,7 +1461,12 @@ async function workshopPicture(code, kind, version) {
       if (bytes.length > 0 && bytes.length <= 300000) value = { type, bytes };
     }
   } catch { return null; } // not reached: try again next time
-  if (workshopPictures.size > 300) workshopPictures.clear();
+  if (file && value) try {
+    fs.mkdirSync(WORKSHOP_PICTURE_DIR(), { recursive: true });
+    fs.writeFileSync(file, Buffer.concat([Buffer.from(value.type + "\n"), value.bytes]));
+  } catch {}
+  // cover-cache-v1: drop the oldest entry instead of all of them (the catalog alone has more than 300 pictures).
+  if (workshopPictures.size >= 1000) workshopPictures.delete(workshopPictures.keys().next().value);
   workshopPictures.set(key, { at: Date.now(), value });
   return value;
 }
@@ -1643,6 +1733,12 @@ app.whenReady().then(async () => {
   mainWindow = createWindow(ORIGIN + START_PATH);
   // In-app updater (from 1.3.0): checks GitHub releases in the installed app only.
   require("./release-updates").register(() => mainWindow);
+  // native-round-v1 (bridge step 4): Video > 3D engine Native plays rounds in aimval.exe (native-round.js).
+  require("./native-round").register({
+    app, ipcMain, getWindow: () => mainWindow, appId: "local.aimtrainer.offline",
+    itemFor: (code) => trainingSet.items.find((i) => i.shareCode === code)
+      || [...studio.all(), ...downloadedList()].find((e) => e && e.item && e.item.shareCode === code)?.item,
+  });
   mainWindow.on("closed", () => app.quit());
 });
 

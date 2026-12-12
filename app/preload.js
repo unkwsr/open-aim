@@ -13,6 +13,9 @@ try {
     const aidsOff = { headLines: false, killOrder: false, aimLine: false, minimapBots: false };
     localStorage.setItem("al-aim-aids-v1", JSON.stringify({ easy: aidsOff, other: aidsOff }));
     localStorage.setItem("al-preaim-assist-v1", JSON.stringify({ line: false, easyLine: false, spots: false }));
+    // tester-settings-v1: a tester zip's own video settings (main.js "aim:tester-settings").
+    const seed = ipcRenderer.sendSync("aim:tester-settings");
+    if (seed) for (const [key, value] of Object.entries(seed)) localStorage.setItem(key, value);
   }
   // skin-defaults-v1 (14 Nov 2026): once per player, new AND updating (e.g. from 1.3.0): Kuronami melee,
   // Champions 2021 Vandal, Recon Phantom (red), Arcane Sheriff. The flag stops it running again, so a skin the
@@ -47,6 +50,22 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     setVsync: on => ipcRenderer.invoke("aim:valorant:vsync", on),
   },
   fullscreen: () => ipcRenderer.send("aim:fullscreen"),
+  // native-round-v1 (native-round.js / native-round-ui.js): rounds in the native engine.
+  native: {
+    state: () => ipcRenderer.invoke("aim:native:state"),
+    warm: () => ipcRenderer.invoke("aim:native:warm"),
+    load: (doc, brief, storage) => ipcRenderer.invoke("aim:native:load", doc, brief, storage),
+    start: () => ipcRenderer.send("aim:native:cmd", "start"),
+    resume: (storage) => ipcRenderer.send("aim:native:cmd", "resume", storage),
+    quit: () => ipcRenderer.send("aim:native:cmd", "quit-round"),
+    // handback-paint-v1: the results screen has painted; the native window may hide now.
+    handback: () => ipcRenderer.send("aim:native:cmd", "handback"),
+    onEvent: callback => {
+      const listener = (_event, message) => callback(message);
+      ipcRenderer.on("aim:native:event", listener);
+      return () => ipcRenderer.removeListener("aim:native:event", listener);
+    },
+  },
   // exit-button-v1 (exit-button.js): close the app (main.js checks it comes from the trainer window).
   quit: () => ipcRenderer.send("aim:app:quit"),
   // Backups panel (lobby-bar.js); see backups.js.

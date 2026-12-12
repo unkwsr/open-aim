@@ -1,0 +1,121 @@
+{
+  "event": "Play_Wp_TourDeForce_Fire",
+  "note": "First-person transient + low sweetener + tail, aligned at sample zero. Wwise bus/RTPC processing is not reproduced.",
+  "variants": [
+    {
+      "file": "fire-1.wav",
+      "seconds": 4.014479166666667,
+      "peak": 0.949999988079071,
+      "attenuation": 0.49717073793990113,
+      "layers": [
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Trn\\Wp_TourDeForce_Fire_FP_Trn_1 (SFX).wem",
+          "sha256": "407cb5bc5bc8fd2cb5fc136b389f9a594bd00e5dc01dcd9b16442bdab615327d",
+          "seconds": 1.2480208333333334
+        },
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Low_Swt\\Wp_TourDeForce_Fire_FP_Low_Swt_1 (SFX).wem",
+          "sha256": "72a7e5b6954338dcb1e9089fe0d4523cf537fdec7beb32a925d61a8c910914e2",
+          "seconds": 1.9476666666666667
+        },
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Tail\\Wp_TourDeForce_Fire_FP_Tail_1 (SFX).wem",
+          "sha256": "4c5b1e6da681e8e8348e81c7c83181d217d386b7f0462361688997bc01a922c2",
+          "seconds": 4.014479166666667
+        }
+      ]
+    },
+    {
+      "file": "fire-2.wav",
+      "seconds": 4.0086458333333335,
+      "peak": 0.9500000476837158,
+      "attenuation": 0.49927066382535423,
+      "layers": [
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Trn\\Wp_TourDeForce_Fire_FP_Trn_2 (SFX).wem",
+          "sha256": "345b3ca6f8430f810a29c6bc3ed17241f38a8d1eb4c82fa22e14b9fbf06c1db0",
+          "seconds": 1.1630833333333332
+        },
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Low_Swt\\Wp_TourDeForce_Fire_FP_Low_Swt_2 (SFX).wem",
+          "sha256": "41013aa84304d69bb4462a87243c5a28b91dac2d2c07178269f6d5a6c2f525a0",
+          "seconds": 1.9354791666666666
+        },
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Tail\\Wp_TourDeForce_Fire_FP_Tail_2 (SFX).wem",
+          "sha256": "e5aaf8ff06acecc189160db0f22f057b82c4f7052c61ed736435ded0ae6bc94c",
+          "seconds": 4.0086458333333335
+        }
+      ]
+    },
+    {
+      "file": "fire-3.wav",
+      "seconds": 4.06325,
+      "peak": 0.949999988079071,
+      "attenuation": 0.49989841668279844,
+      "layers": [
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Trn\\Wp_TourDeForce_Fire_FP_Trn_3 (SFX).wem",
+          "sha256": "9a328f97f280ee4ab84803cca4e42c17c29deb75064b811bc8ff94b0e05439bf",
+          "seconds": 1.219625
+        },
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Low_Swt\\Wp_TourDeForce_Fire_FP_Low_Swt_3 (SFX).wem",
+          "sha256": "70e6c3630c1ac1396ebf5c83afad192d137a619a66aa1af6e18164940d46c08a",
+          "seconds": 1.9442083333333333
+        },
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Tail\\Wp_TourDeForce_Fire_FP_Tail_3 (SFX).wem",
+          "sha256": "73ac0f7fdd8b5dcd18aa84dc4603a1fef04a6faff7bbc287a7ff63baf85c7aa0",
+          "seconds": 4.06325
+        }
+      ]
+    },
+    {
+      "file": "fire-4.wav",
+      "seconds": 4.046770833333333,
+      "peak": 0.949999988079071,
+      "attenuation": 0.49404925999654065,
+      "layers": [
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Trn\\Wp_TourDeForce_Fire_FP_Trn_4 (SFX).wem",
+          "sha256": "14617f3432c85bef85a74ca72c7187214272b3e79d22211c8053f68d326909a4",
+          "seconds": 1.1331666666666667
+        },
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Low_Swt\\Wp_TourDeForce_Fire_FP_Low_Swt_4 (SFX).wem",
+          "sha256": "9635f20997118c1e8117be4b6ff6e1966efa4093935c7444dedae2959c522761",
+          "seconds": 1.9422708333333334
+        },
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Tail\\Wp_TourDeForce_Fire_FP_Tail_4 (SFX).wem",
+          "sha256": "1feceafc110e6402c6ac6d0237d351a9b4ad31088cc56480fb4708f222956c68",
+          "seconds": 4.046770833333333
+        }
+      ]
+    },
+    {
+      "file": "fire-5.wav",
+      "seconds": 4.0436875,
+      "peak": 0.949999988079071,
+      "attenuation": 0.4734636686966511,
+      "layers": [
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Trn\\Wp_TourDeForce_Fire_FP_Trn_5 (SFX).wem",
+          "sha256": "00e626926d65b46588622b28c378bfde94dec8f5edca0ef254abe85a21f87698",
+          "seconds": 1.1474583333333332
+        },
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Low_Swt\\Wp_TourDeForce_Fire_FP_Low_Swt_5 (SFX).wem",
+          "sha256": "13dc1b076e4a4e00d86a6b03f9fba5059397aa5e620e42c98267a4d5b4c62804",
+          "seconds": 1.9461041666666667
+        },
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\TourDeForce\\Characters\\_Char_Deadeye\\X\\Wp_TourDeForce_Fire_FP_Tail\\Wp_TourDeForce_Fire_FP_Tail_5 (SFX).wem",
+          "sha256": "b5a1671e56f4c2a4547c5cbff477195c72b44721d5da1fcae38d953c6e9b7afa",
+          "seconds": 4.0436875
+        }
+      ]
+    }
+  ]
+}

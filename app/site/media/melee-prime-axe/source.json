@@ -1,0 +1,211 @@
+{
+  "skin": "/Game/Equippables/Melee/HypeBeast/Levels/Melee_Base_HypeBeast_Lv2_Skin",
+  "actions": {
+    "equip": {
+      "fxc": "FXC_Melee_HypeBeast_Equip_Lvl2",
+      "montages": [
+        "FP_Core_Melee_S0_Aggressive_Equip_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Equip_Lv2_1P",
+          "Ares_Wp_Melee_HypeBeast_Equip_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Equip_Lv2_1P",
+          "Ares_Wp_Melee_HypeBeast_Equip_Shing_01",
+          "FXC"
+        ]
+      ],
+      "seconds": 0.805,
+      "peak": 0.267
+    },
+    "inspect": {
+      "fxc": "FXC_Melee_Aggressive_Inspect",
+      "montages": [
+        "FP_Core_Melee_S0_Aggressive_Inspect_Montage"
+      ],
+      "missing": [],
+      "cues": []
+    },
+    "heavy": {
+      "fxc": "FXC_Melee_HypeBeast_Attack_Alt",
+      "montages": [
+        "FP_Core_Melee_S0_Aggressive_Attack_Alt_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Heavy_Slash_1P",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Heavy_Slash_1P",
+          "Ares_Wp_Melee_HypeBeast_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Heavy_Slash_1P",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Heavy_Slash_1P",
+          "Ares_Wp_Melee_HypeBeast_Shing_01",
+          "FXC"
+        ]
+      ],
+      "seconds": 0.713,
+      "peak": 0.509
+    },
+    "attack1": {
+      "fxc": "FXC_Melee_Hype_Attack_1",
+      "montages": [
+        "FP_Core_Melee_S0_Aggressive_Attack1_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_HypeBeast_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_HypeBeast_Shing_01",
+          "FXC"
+        ]
+      ],
+      "seconds": 0.713,
+      "peak": 0.509
+    },
+    "attack2": {
+      "fxc": "FXC_Melee_Hype_Attack_2",
+      "montages": [
+        "FP_Core_Melee_S0_Aggressive_Attack2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_HypeBeast_Whoosh_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_Knife_Slash_Shing_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_HypeBeast_Shing_02",
+          "FXC"
+        ]
+      ],
+      "seconds": 0.663,
+      "peak": 0.461
+    },
+    "attack3": {
+      "fxc": "FXC_Melee_Hype_Attack_3",
+      "montages": [
+        "FP_Core_Melee_S0_Aggressive_Attack3_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_HypeBeast_Whoosh_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_Knife_Slash_Shing_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_HypeBeast_Shing_03",
+          "FXC"
+        ]
+      ],
+      "seconds": 0.687,
+      "peak": 0.476
+    },
+    "attack4": {
+      "fxc": "FXC_Melee_Hype_Attack_4",
+      "montages": [
+        "FP_Core_Melee_S0_Aggressive_Attack2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_HypeBeast_Whoosh_04",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_HypeBeast_Slash_1P",
+          "Ares_Wp_Melee_HypeBeast_Shing_04",
+          "FXC"
+        ]
+      ],
+      "seconds": 0.77,
+      "peak": 0.473
+    }
+  }
+}

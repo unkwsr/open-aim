@@ -1,0 +1,734 @@
+{
+  "skin": "/Game/Equippables/Melee/Ninja2/Levels/Melee_Ninja2_Lv2_Skin",
+  "actions": {
+    "equip": {
+      "fxc": "FXC_Melee_Ninja2_Aggressive_Equip_Lv2",
+      "montages": [
+        "FP_Core_Melee_Ninja_Switchblade_Equip_Lv2_Montage",
+        "EQ_Core_Melee_Ninja_Switchblade_Equip_Lv2_Montage",
+        "EQ_Core_Melee_Ninja_Switchblade_Equip_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0268,
+          "Play_Wp_Melee_Ninja2_Equip_Ele_A",
+          "Wp_Melee_Ninja2_Equip_Ele_A_01",
+          "FP_Core_Melee_Ninja_Switchblade_Equip_Lv2_Montage.0"
+        ],
+        [
+          0.0298,
+          "Play_Wp_Melee_Ninja2_Equip_A",
+          "Wp_Melee_Ninja2_Equip_A_01",
+          "FP_Core_Melee_Ninja_Switchblade_Equip_Lv2_Montage.0"
+        ],
+        [
+          0.4227,
+          "Play_Wp_Melee_Ninja2_Equip_Kunai_Grab",
+          "Wp_Melee_Ninja2_KunaiEquip_Grab_01",
+          "FP_Core_Melee_Ninja_Switchblade_Equip_Lv2_Montage.0"
+        ],
+        [
+          0.5958,
+          "Play_Wp_Melee_Ninja2_Equip_B",
+          "Wp_Melee_Ninja2_Equip_B_01",
+          "FP_Core_Melee_Ninja_Switchblade_Equip_Lv2_Montage.0"
+        ],
+        [
+          0.5993,
+          "Play_Wp_Melee_Ninja2_Equip_Ele_B",
+          "Wp_Melee_Ninja2_Equip_Ele_B_01",
+          "FP_Core_Melee_Ninja_Switchblade_Equip_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 1.613,
+      "peak": 0.408
+    },
+    "inspect": {
+      "fxc": "FXC_Melee_Ninja2_Aggressive_Inspect_Lv2",
+      "montages": [
+        "FP_Core_Melee_Ninja_Kunai_Inspect_Lv1_Montage",
+        "EQ_Core_Melee_Ninja_Kunai_Inspect_Lv1_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.1,
+          "Play_WP_Melee_Ninja2_Inspect_Whoosh_Intro_Lv1",
+          "WP_Melee_Ninja2_Inspect_Whoosh_Intro_01",
+          "FP_Core_Melee_Ninja_Kunai_Inspect_Lv1_Montage.0"
+        ],
+        [
+          0.8349,
+          "Play_WP_Melee_Ninja2_Inspect_Loop_Lv1",
+          "WP_Melee_Ninja2_Inspect_Whoosh_01",
+          "FP_Core_Melee_Ninja_Kunai_Inspect_Lv1_Montage.0"
+        ],
+        [
+          0.8349,
+          "Play_WP_Melee_Ninja2_Inspect_Loop_Lv1",
+          "WP_Melee_Ninja2_Inspect_Whoosh_Shing_01",
+          "FP_Core_Melee_Ninja_Kunai_Inspect_Lv1_Montage.0"
+        ]
+      ],
+      "seconds": 1.125,
+      "peak": 0.3
+    },
+    "heavy": {
+      "fxc": "FXC_Melee_Ninja2_Aggressive_Attack_Alt_Lv2",
+      "montages": [
+        "FP_Core_Melee_Ninja2_KatanaAttack_Alt_Lv2_Montage",
+        "EQ_Core_Melee_Champions2024_Attack_Alt_Cosmetic_Lv3_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaHeavySlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaHeavySlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaHeavySlash_Lv2",
+          "Wp_Melee_AfterGlow_HeavySlash_Whoosh_1",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaHeavySlash_Lv2",
+          "Wp_Melee_Sovereign2_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaHeavySlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaHeavySlash_Ele_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaHeavySlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaHeavySlash_EnergyHard_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaHeavySlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaHeavySlash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.8429,
+          "Play_Wp_Melee_Ninja2_KatanaHeavySlash_Return",
+          "Wp_Melee_Ninja2_KatanaHeavySlash_Return_Ele_01",
+          "FP_Core_Melee_Ninja2_KatanaAttack_Alt_Lv2_Montage.0"
+        ],
+        [
+          0.8429,
+          "Play_Wp_Melee_Ninja2_KatanaHeavySlash_Return",
+          "Wp_Melee_Ninja2_KatanaHeavySlash_Return_Whoosh_01",
+          "FP_Core_Melee_Ninja2_KatanaAttack_Alt_Lv2_Montage.0"
+        ],
+        [
+          1.7607,
+          "Play_Wp_Melee_Ninja2_KatanaHeavySlash_Return_Grab",
+          "Wp_Melee_Ninja2_KatanaHeavySlash_Return_Grab_01",
+          "FP_Core_Melee_Ninja2_KatanaAttack_Alt_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 2.38,
+      "peak": 0.511
+    },
+    "attack1": {
+      "fxc": "FXC_Melee_Ninja2_Aggressive_Attack_Lv2",
+      "montages": [
+        "FP_Core_Melee_Ninja2_Katana_Lv2_Attack1_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_Ele_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_EnergyHard_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_Whoosh_01",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.832,
+      "peak": 0.515
+    },
+    "attack2": {
+      "fxc": "FXC_Melee_Ninja2_Aggressive_Attack_2_Lv2",
+      "montages": [
+        "FP_Core_Melee_Ninja2_Katana_Lv2_Attack2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_Ele_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_EnergyHard_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_Shing_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_Whoosh_02",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.928,
+      "peak": 0.603
+    },
+    "attack3": {
+      "fxc": "FXC_Melee_Ninja2_Aggressive_Attack_3_Lv2",
+      "montages": [
+        "FP_Core_Melee_Ninja2_Katana_Lv2_Attack3_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_Ele_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_EnergyHard_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_Shing_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_Whoosh_03",
+          "FXC"
+        ],
+        [
+          1.0866,
+          "Play_Wp_Melee_MotorBike_SlashReturn_Grab_A",
+          "Wp_Melee_MotorBike_Inspect_Grab_A_3",
+          "FP_Core_Melee_Ninja2_Katana_Lv2_Attack3_Montage.0"
+        ],
+        [
+          1.3797,
+          "Play_Wp_Melee_Ninja2_KatanaHeavySlash_Return_Grab",
+          "Wp_Melee_Ninja2_KatanaHeavySlash_Return_Grab_03",
+          "FP_Core_Melee_Ninja2_Katana_Lv2_Attack3_Montage.0"
+        ]
+      ],
+      "seconds": 2.1,
+      "peak": 0.654
+    },
+    "attack4": {
+      "fxc": "FXC_Melee_Ninja2_Aggressive_Attack_4_Lv2",
+      "montages": [
+        "FP_Core_Melee_Ninja2_Katana_Lv2_Attack4_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_Ele_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_EnergyHard_04",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_Shing_04",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KatanaSlash_Lv2",
+          "Wp_Melee_Ninja2_KatanaSlash_Whoosh_04",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.832,
+      "peak": 0.58
+    },
+    "toKunai": {
+      "fxc": "montages",
+      "montages": [
+        "FP_Core_Melee_Ninja_Switchblade_Inspect_TK_Lv2_Montage",
+        "EQ_Core_Melee_Ninja_Switchblade_Inspect_TK_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0386,
+          "Play_Wp_Melee_Ninja2_Inspect_Katana_A",
+          "Wp_Melee_Ninja2_Inspect_Katana_A_01",
+          "FP_Core_Melee_Ninja_Switchblade_Inspect_TK_Lv2_Montage"
+        ],
+        [
+          0.0406,
+          "Play_Wp_Melee_Ninja2_Inspect_Katana_Ele_A",
+          "Wp_Melee_Ninja2_Inspect_Katana_Ele_A_01",
+          "FP_Core_Melee_Ninja_Switchblade_Inspect_TK_Lv2_Montage"
+        ],
+        [
+          0.8495,
+          "Play_Wp_Melee_Ninja2_Inspect_Katana_Grab",
+          "Wp_Melee_Ninja2_Inspect_Katana_Grab_01",
+          "FP_Core_Melee_Ninja_Switchblade_Inspect_TK_Lv2_Montage"
+        ],
+        [
+          1.204,
+          "Play_Wp_Melee_Ninja2_Inspect_Switch_A",
+          "Wp_Melee_Ninja2_Inspect_Switch_A_01",
+          "FP_Core_Melee_Ninja_Switchblade_Inspect_TK_Lv2_Montage"
+        ],
+        [
+          1.2228,
+          "Play_Wp_Melee_Ninja2_Inspect_Switch_B",
+          "Wp_Melee_Ninja2_Inspect_Switch_B_01",
+          "FP_Core_Melee_Ninja_Switchblade_Inspect_TK_Lv2_Montage"
+        ],
+        [
+          1.2305,
+          "Play_Wp_Melee_Ninja2_Inspect_Switch_Bubble",
+          "Wp_Melee_Ninja2_Inspect_Switch_Bubble_01",
+          "FP_Core_Melee_Ninja_Switchblade_Inspect_TK_Lv2_Montage"
+        ],
+        [
+          2.351,
+          "Play_Wp_Melee_Ninja2_Inspect_Switch_C",
+          "Wp_Melee_Ninja2_Inspect_Switch_C_01",
+          "FP_Core_Melee_Ninja_Switchblade_Inspect_TK_Lv2_Montage"
+        ],
+        [
+          2.7402,
+          "Play_Wp_Melee_Ninja2_Inspect_Kunai_A",
+          "Wp_Melee_Ninja2_Inspect_Kunai_A_01",
+          "FP_Core_Melee_Ninja_Switchblade_Inspect_TK_Lv2_Montage"
+        ],
+        [
+          2.7402,
+          "Play_Wp_Melee_Ninja2_Inspect_Kunai_Ele_A",
+          "Wp_Melee_Ninja2_Inspect_Kunai_Ele_A_01",
+          "FP_Core_Melee_Ninja_Switchblade_Inspect_TK_Lv2_Montage"
+        ],
+        [
+          3.2271,
+          "Play_Wp_Melee_Ninja2_Inspect_Kunai_Grab",
+          "Wp_Melee_Ninja2_KunaiEquip_Grab_01",
+          "FP_Core_Melee_Ninja_Switchblade_Inspect_TK_Lv2_Montage"
+        ]
+      ],
+      "seconds": 4.357,
+      "peak": 0.365
+    },
+    "toKatana": {
+      "fxc": "montages",
+      "montages": [
+        "FP_Core_Melee_Ninja_Kunai_Inspect_TS_Lv2_Montage",
+        "EQ_Core_Melee_Ninja_Kunai_Inspect_TS_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.1089,
+          "Play_Wp_Melee_Ninja2_Inspect_Kunai_Ele_A",
+          "Wp_Melee_Ninja2_Inspect_Kunai_Ele_A_01",
+          "FP_Core_Melee_Ninja_Kunai_Inspect_TS_Lv2_Montage"
+        ],
+        [
+          0.1108,
+          "Play_Wp_Melee_Ninja2_Inspect_Kunai_B",
+          "Wp_Melee_Ninja2_Inspect_Kunai_B_01",
+          "FP_Core_Melee_Ninja_Kunai_Inspect_TS_Lv2_Montage"
+        ],
+        [
+          0.5497,
+          "Play_Wp_Melee_Ninja2_Inspect_Switch_D",
+          "Wp_Melee_Ninja2_Inspect_Switch_D_01",
+          "FP_Core_Melee_Ninja_Kunai_Inspect_TS_Lv2_Montage"
+        ],
+        [
+          0.5516,
+          "Play_Wp_Melee_Ninja2_Inspect_Kunai_Grab",
+          "Wp_Melee_Ninja2_KunaiEquip_Grab_01",
+          "FP_Core_Melee_Ninja_Kunai_Inspect_TS_Lv2_Montage"
+        ],
+        [
+          0.6783,
+          "Play_Wp_Melee_Ninja2_Inspect_Switch_E",
+          "Wp_Melee_Ninja2_Inspect_Switch_E_01",
+          "FP_Core_Melee_Ninja_Kunai_Inspect_TS_Lv2_Montage"
+        ],
+        [
+          2.0417,
+          "Play_Wp_Melee_Ninja2_Inspect_Katana_B",
+          "Wp_Melee_Ninja2_Inspect_Katana_B_01",
+          "FP_Core_Melee_Ninja_Kunai_Inspect_TS_Lv2_Montage"
+        ],
+        [
+          2.0435,
+          "Play_Wp_Melee_Ninja2_Inspect_Katana_Ele_B",
+          "Wp_Melee_Ninja2_Inspect_Katana_Ele_B_01",
+          "FP_Core_Melee_Ninja_Kunai_Inspect_TS_Lv2_Montage"
+        ]
+      ],
+      "seconds": 2.979,
+      "peak": 0.342
+    },
+    "kunaiInspect": {
+      "fxc": "montages",
+      "montages": [
+        "FP_Core_Melee_Ninja_Kunai_Inspect_Lv1_Montage",
+        "EQ_Core_Melee_Ninja_Kunai_Inspect_Lv1_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.1,
+          "Play_WP_Melee_Ninja2_Inspect_Whoosh_Intro_Lv1",
+          "WP_Melee_Ninja2_Inspect_Whoosh_Intro_01",
+          "FP_Core_Melee_Ninja_Kunai_Inspect_Lv1_Montage.0"
+        ],
+        [
+          0.8349,
+          "Play_WP_Melee_Ninja2_Inspect_Loop_Lv1",
+          "WP_Melee_Ninja2_Inspect_Whoosh_01",
+          "FP_Core_Melee_Ninja_Kunai_Inspect_Lv1_Montage.0"
+        ],
+        [
+          0.8349,
+          "Play_WP_Melee_Ninja2_Inspect_Loop_Lv1",
+          "WP_Melee_Ninja2_Inspect_Whoosh_Shing_01",
+          "FP_Core_Melee_Ninja_Kunai_Inspect_Lv1_Montage.0"
+        ]
+      ],
+      "seconds": 1.125,
+      "peak": 0.3
+    },
+    "kunaiAttack1": {
+      "fxc": "montages",
+      "montages": [
+        "FP_Core_Melee_Ninja_Kunai_Attack1_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiSlash_Ele_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiSlash_EnergyHard_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiSlash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiSlash_Whoosh_01",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.503,
+      "peak": 0.647
+    },
+    "kunaiAttack2": {
+      "fxc": "montages",
+      "montages": [
+        "FP_Core_Melee_Ninja_Kunai_Attack2_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiSlash_Ele_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiSlash_EnergyHard_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiSlash_Shing_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiSlash_Whoosh_02",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.552,
+      "peak": 0.723
+    },
+    "kunaiAttack3": {
+      "fxc": "montages",
+      "montages": [
+        "FP_Core_Melee_Ninja_Kunai_Attack3_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiSlash_Ele_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiSlash_EnergyHard_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiSlash_Shing_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiSlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiSlash_Whoosh_03",
+          "FXC"
+        ]
+      ],
+      "seconds": 1.616,
+      "peak": 0.763
+    },
+    "kunaiHeavy": {
+      "fxc": "montages",
+      "montages": [
+        "FP_Core_Melee_Ninja_Kunai_Attack_Alt_Lv2_Montage",
+        "EQ_Core_Melee_Ninja2_Attack_Alt_Lv1_Montage",
+        "EQ_Core_Melee_Ninja2_Attack_Alt_Lv1_Montage",
+        "EQ_Core_Melee_Ninja_Kunai_Attack_Alt_Lv2_Montage",
+        "EQ_Core_Melee_Ninja_Kunai_Attack_Alt_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiHeavySlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiHeavySlash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiHeavySlash_Lv2",
+          "Wp_Melee_Spirit_Heavy_Flip_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiHeavySlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiEquip_Grab_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiHeavySlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiHeavySlash_Ele_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiHeavySlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiHeavySlash_EnergyHard_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiHeavySlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiHeavySlash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Ninja2_KunaiHeavySlash_Lv2",
+          "Wp_Melee_Ninja2_KunaiHeavySlash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.6805,
+          "Play_Wp_Melee_Ninja2_KunaiHeavySlash_Return",
+          "Wp_Melee_Ninja2_Equip_A_01",
+          "FP_Core_Melee_Ninja_Kunai_Attack_Alt_Lv2_Montage.0"
+        ],
+        [
+          0.6805,
+          "Play_Wp_Melee_Ninja2_KunaiHeavySlash_Return",
+          "Wp_Melee_Ninja2_Equip_Ele_A_01",
+          "FP_Core_Melee_Ninja_Kunai_Attack_Alt_Lv2_Montage.0"
+        ],
+        [
+          1.057,
+          "Play_Wp_Melee_Ninja2_Ele_Shing_Low",
+          "Wp_Revolver_Ninja_Ele_Shing_Low_01",
+          "FP_Core_Melee_Ninja_Kunai_Attack_Alt_Lv2_Montage.0"
+        ],
+        [
+          1.0867,
+          "Play_Wp_Melee_Ninja2_KunaiHeavySlash_Grab",
+          "Wp_Melee_Ninja2_KunaiEquip_Grab_01",
+          "FP_Core_Melee_Ninja_Kunai_Attack_Alt_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 2.217,
+      "peak": 0.673
+    }
+  }
+}

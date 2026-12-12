@@ -1,0 +1,226 @@
+{
+  "skin": "/Game/Equippables/Melee/Alien/Levels/Melee_Alien_Lv2_Skin",
+  "actions": {
+    "equip": {
+      "fxc": "FXC_Melee_Tactical_Alien_Equip",
+      "montages": [
+        "FP_Core_Melee_Alien_Equip_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Knife_Alien_Equip_1P",
+          "Ares_Wp_Melee_Knife_Equip_Mvt_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_Alien_Equip_1P",
+          "Ares_Wp_Melee_Knife_Equip_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_Alien_Equip_1P",
+          "Ares_Wp_Melee_Knife_Equip_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_Alien_Equip_1P",
+          "Wp_Knife_Alien_Equip_ShingWhoosh_01",
+          "FXC"
+        ]
+      ],
+      "seconds": 0.438,
+      "peak": 0.472
+    },
+    "inspect": {
+      "fxc": "FXC_Melee_Tactical_Alien_Inspect",
+      "montages": [
+        "FP_Core_Melee_Alien_Inspect_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.1046,
+          "Play_Wp_Knife_Alien_SmallWhoosh",
+          "Wp_Knife_Alien_SmallWhoosh_01",
+          "FP_Core_Melee_Alien_Inspect_Montage.0"
+        ],
+        [
+          0.2513,
+          "Play_Wp_Knife_Alien_SmallWhoosh",
+          "Wp_Knife_Alien_SmallWhoosh_01",
+          "FP_Core_Melee_Alien_Inspect_Montage.0"
+        ],
+        [
+          0.3847,
+          "Play_Wp_Knife_Alien_Grip",
+          "Wp_Knife_Alien_Grip_01",
+          "FP_Core_Melee_Alien_Inspect_Montage.0"
+        ],
+        [
+          0.6382,
+          "Play_Wp_Knife_Alien_SmallWhoosh",
+          "Wp_Knife_Alien_SmallWhoosh_01",
+          "FP_Core_Melee_Alien_Inspect_Montage.0"
+        ],
+        [
+          0.7982,
+          "Play_Wp_Knife_Alien_SmallWhoosh",
+          "Wp_Knife_Alien_SmallWhoosh_01",
+          "FP_Core_Melee_Alien_Inspect_Montage.0"
+        ],
+        [
+          1.025,
+          "Play_Wp_Knife_Alien_Grip",
+          "Wp_Knife_Alien_Grip_01",
+          "FP_Core_Melee_Alien_Inspect_Montage.0"
+        ]
+      ],
+      "seconds": 1.214,
+      "peak": 0.185
+    },
+    "heavy": {
+      "fxc": "FXC_Melee_Tactical_Attack_Alien_Alt",
+      "montages": [
+        "FP_Core_Melee_Alien_Attack_Alt_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Knife_Alien_Heavy_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_Alien_Heavy_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_Alien_Heavy_Slash",
+          "Ares_Wp_Melee_Knife_Heavy_Catch_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_Alien_Heavy_Slash",
+          "Ares_Wp_Melee_Knife_Heavy_Flip_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_Alien_Heavy_Slash",
+          "Wp_Knife_Alien_Grip_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_Alien_Heavy_Slash",
+          "Wp_Knife_Alien_TwirlWhoosh_01",
+          "FXC"
+        ],
+        [
+          0.822,
+          "Play_Wp_Knife_Alien_MedWhoosh",
+          "Wp_Knife_Alien_MedWhoosh_03",
+          "FP_Core_Melee_Alien_Attack_Alt_Montage.0"
+        ],
+        [
+          1.0433,
+          "Play_Wp_Knife_Alien_SmallWhoosh",
+          "Wp_Knife_Alien_SmallWhoosh_01",
+          "FP_Core_Melee_Alien_Attack_Alt_Montage.0"
+        ],
+        [
+          1.1363,
+          "Play_Wp_Knife_Alien_Melee_Shing",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FP_Core_Melee_Alien_Attack_Alt_Montage.0"
+        ],
+        [
+          1.2948,
+          "Play_Wp_Knife_Alien_Grip",
+          "Wp_Knife_Alien_Grip_01",
+          "FP_Core_Melee_Alien_Attack_Alt_Montage.0"
+        ]
+      ],
+      "seconds": 1.548,
+      "peak": 0.563
+    },
+    "attack1": {
+      "fxc": "FXC_Melee_Tactical_Alien_Attack",
+      "montages": [
+        "FP_Core_Melee_Alien_Attack1_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Knife_Slash",
+          "Play_Wp_Knife_Slash (1016300434)",
+          "FXC"
+        ]
+      ],
+      "seconds": 0.355,
+      "peak": 0.334
+    },
+    "attack2": {
+      "fxc": "FXC_Melee_Tactical_Attack_Alien_2",
+      "montages": [
+        "FP_Core_Melee_Alien_Attack2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Knife_Slash",
+          "Play_Wp_Knife_Slash (1016300434)",
+          "FXC"
+        ]
+      ],
+      "seconds": 0.355,
+      "peak": 0.334
+    },
+    "attack3": {
+      "fxc": "FXC_Melee_Tactical_Attack_Alien_3",
+      "montages": [
+        "FP_Core_Melee_Alien_Attack3_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Knife_Slash",
+          "Play_Wp_Knife_Slash (1016300434)",
+          "FXC"
+        ]
+      ],
+      "seconds": 0.355,
+      "peak": 0.334
+    },
+    "attack4": {
+      "fxc": "FXC_Melee_Tactical_Attack_Alien_4",
+      "montages": [
+        "FP_Core_Melee_Alien_Attack4_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Knife_Slash",
+          "Play_Wp_Knife_Slash (1016300434)",
+          "FXC"
+        ]
+      ],
+      "seconds": 0.355,
+      "peak": 0.334
+    }
+  }
+}
