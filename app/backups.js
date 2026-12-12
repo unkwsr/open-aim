@@ -16,8 +16,22 @@ const DATA_DIRS = ["Local Storage", "IndexedDB", "WebStorage", "my-scenarios", "
 const KEEP_LAUNCH = 10;
 const PENDING = "restore-pending.json";
 
-const root = () => path.join(app.getPath("appData"), "AimTrainer-Backups");
+const root = () => path.join(app.getPath("appData"), process.platform === "win32" ? "AimTrainer-Backups" : "openVaim-Backups");
 const userData = () => app.getPath("userData");
+
+function backupDirectory(id) {
+  if (typeof id !== "string" || !id || /[<>:"/\\|?*\0-\x1f]/.test(id) || id === "." || id === "..") {
+    throw new Error("That backup folder is invalid.");
+  }
+  const base = fs.realpathSync(root());
+  const target = path.resolve(base, id);
+  if (!target.startsWith(base + path.sep)) throw new Error("That backup folder is invalid.");
+  const info = fs.lstatSync(target);
+  if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("That backup folder is missing or invalid.");
+  const actual = fs.realpathSync(target);
+  if (actual !== target) throw new Error("That backup folder is invalid.");
+  return actual;
+}
 
 function sizeOf(dir) {
   let total = 0;
@@ -62,7 +76,21 @@ function list() {
 }
 
 function pruneLaunchBackups() {
-  for (const old of list().filter((b) => b.reason === "launch").slice(KEEP_LAUNCH)) {
+  let entries;
+  try { entries = fs.readdirSync(root(), { withFileTypes: true }); } catch { return; }
+  const launches = entries.filter((entry) => entry.isDirectory())
+    .map((entry) => {
+      const dir = path.join(root(), entry.name);
+      let info = {};
+      try { info = JSON.parse(fs.readFileSync(path.join(dir, "backup.json"), "utf-8")); } catch {}
+      if ((info.reason || "manual") !== "launch") return null;
+      let created = Number(info.created);
+      if (!Number.isFinite(created)) { try { created = fs.statSync(dir).mtimeMs; } catch { created = 0; } }
+      return { id: entry.name, created };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.created - a.created);
+  for (const old of launches.slice(KEEP_LAUNCH)) {
     fs.rmSync(path.join(root(), old.id), { recursive: true, force: true });
   }
 }
@@ -108,8 +136,9 @@ function onStartup() {
     if (fs.existsSync(pendingFile)) {
       const { id } = JSON.parse(fs.readFileSync(pendingFile, "utf-8"));
       fs.rmSync(pendingFile, { force: true });
-      const from = path.join(root(), id);
-      if (fs.existsSync(path.join(from, "Local Storage"))) {
+      let from = null;
+      try { from = backupDirectory(id); } catch {}
+      if (from && fs.existsSync(path.join(from, "Local Storage"))) {
         copyInto(userData(), "before restore");
         swapIn(from);
       }
@@ -122,7 +151,8 @@ function onStartup() {
 }
 
 function scheduleRestore(id) {
-  if (!fs.existsSync(path.join(root(), id, "Local Storage"))) throw new Error("That backup is missing its data.");
+  const from = backupDirectory(id);
+  if (!fs.existsSync(path.join(from, "Local Storage"))) throw new Error("That backup is missing its data.");
   fs.writeFileSync(path.join(root(), PENDING), JSON.stringify({ id }));
   // Quit normally (not app.exit) so Chromium finishes writing the current data first.
   setTimeout(() => { app.relaunch(); app.quit(); }, 300);
@@ -145,7 +175,7 @@ function register(ipcMain, getWindow) {
   ipcMain.handle("aim:backups:export", async (_e, id) => {
     const res = await dialog.showOpenDialog(getWindow(), { title: "Choose where to save the backup", properties: ["openDirectory", "createDirectory"] });
     if (res.canceled || !res.filePaths[0]) return null;
-    const source = id ? path.join(root(), String(id)) : path.join(root(), await backUpLive("export"));
+    const source = id ? backupDirectory(String(id)) : backupDirectory(await backUpLive("export"));
     const dest = path.join(res.filePaths[0], `AimTrainer backup ${stamp()}`);
     fs.cpSync(source, dest, { recursive: true });
     shell.showItemInFolder(path.join(dest, "backup.json"));

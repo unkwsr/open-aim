@@ -22,32 +22,39 @@ function newer(candidate, current) {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
   return false;
 }
-function parseRelease(data, current) {
+function parseRelease(data, current, platform = "win32", linuxFormat = "appimage") {
   if (data.draft || data.prerelease || !newer(data.tag_name, current)) return null;
   // openVaim rename (12 Nov 2026): new releases ship openVaim-Setup.exe; AimTrainer-Setup.exe is still accepted
   // (1.3.0's updater only knows that name, so the first openVaim release uploads both).
   const uploaded = name => data.assets?.find(a => a.name === name && a.state === "uploaded");
-  const asset = uploaded(INSTALLER_NAMES[0]) || uploaded(INSTALLER_NAMES[1]);
+  const version = data.tag_name.replace(/^v/, "");
+  const linuxName = linuxFormat === "appimage" ? `openVaim-${version}.AppImage` : `openVaim-${version}.deb`;
+  const asset = platform === "linux"
+    ? uploaded(linuxName)
+    : uploaded(INSTALLER_NAMES[0]) || uploaded(INSTALLER_NAMES[1]);
   const prefix = "https://github.com/unkwsr/open-aim/releases/download/";
   if (!asset || !asset.browser_download_url?.startsWith(prefix) ||
       !Number.isSafeInteger(asset.size) || asset.size <= 0 || asset.size > MAX_INSTALLER ||
       !/^sha256:[a-f0-9]{64}$/i.test(asset.digest || "")) {
-    throw new Error("This release has no verified Windows installer yet. Try again later or download it from GitHub.");
+    throw new Error(platform === "linux"
+      ? `This release has no verified Linux ${linuxFormat === "appimage" ? "AppImage" : "Debian package"} yet.`
+      : "This release has no verified Windows installer yet. Try again later or download it from GitHub.");
   }
   // patch-updater-v1: optional; without it (or if it cannot be used) the full installer is downloaded.
   const m = uploaded(MANIFEST_NAME);
   const manifest = m && m.browser_download_url?.startsWith(prefix) && Number.isSafeInteger(m.size) && m.size > 0 &&
     m.size <= 64 * 1024 * 1024 && /^sha256:[a-f0-9]{64}$/i.test(m.digest || "")
     ? { url: m.browser_download_url, size: m.size, sha256: m.digest.slice(7).toLowerCase() } : null;
-  return { version: data.tag_name.replace(/^v/, ""), url: asset.browser_download_url,
-    size: asset.size, sha256: asset.digest.slice(7).toLowerCase(), manifest,
+  return { version, url: asset.browser_download_url, assetName: asset.name,
+    kind: platform === "linux" ? linuxFormat : "windows", size: asset.size, sha256: asset.digest.slice(7).toLowerCase(),
+    manifest: platform === "linux" ? null : manifest,
     name: typeof data.name === "string" && data.name.trim() ? data.name.trim() : data.tag_name,
     notes: typeof data.body === "string" ? data.body.slice(0, 8000) : "" };
 }
 
 function createUpdater(options) {
-  const { currentVersion, userData, installDirectory, supported, notify = () => {},
-    fetchImpl = globalThis.fetch, now = Date.now, launch = launchInstaller, quit = () => {},
+  const { currentVersion, userData, installDirectory, supported, platform = "win32", linuxFormat = "appimage", notify = () => {},
+    fetchImpl = globalThis.fetch, now = Date.now, launch = launchInstaller, quit = () => {}, restart = quit,
     electronVersion = null, launchPatch = launchPatchHelper } = options;
   const prefFile = path.join(userData, "release-updates.json");
   const cache = path.join(userData, "update-downloads");
@@ -76,7 +83,7 @@ function createUpdater(options) {
     lastResult = JSON.parse(fs.readFileSync(resultFile, "utf8")); fs.rmSync(resultFile, { force: true });
   } catch {}
   if (supported && installDirectory) patch.cleanStaging(installDirectory, now());
-  let state = { status: "idle", currentVersion, directory: installDirectory, supported,
+  let state = { status: "idle", currentVersion, directory: installDirectory, supported, platform,
     release: null, progress: 0, error: "", pendingVersion: savedPending, updateKind: null, downloadBytes: 0 };
   if (lastResult && lastResult.ok === false) {
     // Do not try the quick path again for that version: the next "Update" uses the full installer.
@@ -116,7 +123,7 @@ function createUpdater(options) {
             if (size > 1024 * 1024) throw new Error("The release response is too large.");
             chunks.push(chunk);
           }
-          release = parseRelease(JSON.parse(Buffer.concat(chunks).toString("utf8")), currentVersion);
+          release = parseRelease(JSON.parse(Buffer.concat(chunks).toString("utf8")), currentVersion, platform, linuxFormat);
         }
         rememberPending(release ? release.version : null);
         return update({ status: release ? "available" : "latest", release: release ? { version: release.version, name: release.name, notes: release.notes } : null });
@@ -133,17 +140,18 @@ function createUpdater(options) {
     return update({ directory });
   }
   async function install() {
-    if (!supported) throw new Error("In-app installation is available in the installed Windows app. Portable and development builds can download releases from GitHub.");
+    if (!supported) throw new Error("In-app installation is available in installed Linux AppImage/Debian and Windows builds.");
     if (!release || state.status !== "available" || controller || installing) throw new Error("Check for an update before installing.");
-    validateDirectory(state.directory);
-    if (release.manifest && electronVersion && prefs.patchFailedVersion !== release.version &&
+    if (platform === "win32") validateDirectory(state.directory);
+    if (!/^[\w.-]+$/.test(release.assetName || "")) throw new Error("The release asset name is invalid.");
+    if (platform === "win32" && release.manifest && electronVersion && prefs.patchFailedVersion !== release.version &&
         installDirectory && path.resolve(state.directory) === path.resolve(installDirectory)) {
       const result = await installPatch();
       if (result) return result; // null = this update needs the full installer
     }
     fs.mkdirSync(cache, { recursive: true });
     const directory = fs.mkdtempSync(path.join(cache, "installer-"));
-    const file = path.join(directory, "openVaim-Setup.exe");
+    const file = path.join(directory, release.assetName);
     controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10 * 60 * 1000)]);
     update({ status: "downloading", progress: 0, error: "", updateKind: "full", downloadBytes: release.size });
@@ -162,13 +170,15 @@ function createUpdater(options) {
       } finally { await handle.close(); }
       signal.throwIfAborted();
       if (size !== release.size || hash.digest("hex") !== release.sha256) throw new Error("Installer verification failed. Nothing was installed. Please try again.");
-      validateDirectory(state.directory);
-      // Flush Chromium storage before closing; the installer keeps AppData intact.
+      if (platform === "win32") validateDirectory(state.directory);
+      // Flush Chromium storage before closing or replacing the running AppImage.
       await options.beforeInstall?.();
       signal.throwIfAborted(); installing = true;
       update({ status: "installing", progress: 100 });
-      await launch(file, state.directory);
-      quit();
+      if (platform === "linux" && release.kind === "appimage") await replaceAppImage(file, process.env.APPIMAGE);
+      else if (platform === "linux" && release.kind === "deb") await launchDebInstaller(file);
+      else await launch(file, state.directory);
+      if (platform === "linux") restart(); else quit();
       // The detached installer owns this temporary file until it exits.
       return snapshot();
     } catch (error) {
@@ -254,6 +264,40 @@ function launchInstaller(file, directory) {
   });
 }
 
+async function replaceAppImage(file, destination) {
+  if (typeof destination !== "string" || !path.isAbsolute(destination)) throw new Error("The AppImage install path is unavailable. Reinstall openVaim with the Linux install script.");
+  const target = await fs.promises.realpath(destination);
+  const info = await fs.promises.stat(target);
+  if (!info.isFile()) throw new Error("The AppImage install path is not a regular file.");
+  await fs.promises.access(target, fs.constants.W_OK);
+  const staged = path.join(path.dirname(target), `.${path.basename(target)}.update-${process.pid}`);
+  const previous = staged + ".previous";
+  try {
+    await fs.promises.copyFile(file, staged, fs.constants.COPYFILE_EXCL);
+    await fs.promises.chmod(staged, 0o755);
+    await fs.promises.rename(target, previous);
+    try { await fs.promises.rename(staged, target); }
+    catch (error) { await fs.promises.rename(previous, target); throw error; }
+    await fs.promises.rm(previous, { force: true }).catch(() => {});
+  } finally {
+    await fs.promises.rm(staged, { force: true }).catch(() => {});
+  }
+}
+
+function launchDebInstaller(file) {
+  return new Promise((resolve, reject) => {
+    let child;
+    try { child = spawn("pkexec", ["dpkg", "-i", file], { stdio: "ignore" }); }
+    catch (error) { reject(error); return; }
+    child.once("error", error => reject(new Error(error.code === "ENOENT"
+      ? "pkexec is unavailable. Install this update by opening the downloaded Debian package."
+      : error.message)));
+    child.once("close", code => code === 0
+      ? resolve()
+      : reject(new Error("Linux package installation did not complete. The previous version is still installed.")));
+  });
+}
+
 // The game's own exe runs the helper as plain Node; it must outlive the game, so it is detached.
 function launchPatchHelper(helper, planFile) {
   return new Promise((resolve, reject) => {
@@ -284,12 +328,15 @@ function register(getWindow) {
     ? (url, init) => globalThis.fetch(String(url).replace("https://api.github.com", testServer).replace("https://github.com", testServer), init)
     : globalThis.fetch;
   const updater = createUpdater({ currentVersion: gameVersion, userData: app.getPath("userData"), fetchImpl,
-    installDirectory: path.dirname(process.env.PORTABLE_EXECUTABLE_FILE || app.getPath("exe")),
+    installDirectory: process.env.APPIMAGE || path.dirname(process.env.PORTABLE_EXECUTABLE_FILE || app.getPath("exe")),
     electronVersion: process.versions.electron,
-    supported: app.isPackaged && process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_FILE,
+    platform: process.platform,
+    linuxFormat: process.env.APPIMAGE ? "appimage" : "deb",
+    supported: app.isPackaged && (process.platform === "linux" || (process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_FILE)),
     notify(state) { const win = getWindow(); if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send("aim:updates:state", state); },
     async beforeInstall() { session.defaultSession.flushStorageData(); await session.defaultSession.cookies.flushStore(); },
     quit: () => app.quit(),
+    restart() { app.relaunch(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE } : undefined); app.quit(); },
   });
   function handle(name, callback) {
     ipcMain.handle("aim:updates:" + name, async event => {
@@ -316,4 +363,4 @@ function register(getWindow) {
   return updater;
 }
 
-module.exports = { createUpdater, parseRelease, newer, installerArguments, validateDirectory, register, launchPatchHelper };
+module.exports = { createUpdater, parseRelease, newer, installerArguments, validateDirectory, register, launchPatchHelper, replaceAppImage, launchDebInstaller };

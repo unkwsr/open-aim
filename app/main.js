@@ -10,6 +10,7 @@ const crypto = require("crypto");
 const backups = require("./backups");
 const studio = require("./studio-store");
 const communityFeed = require("./community-feed");
+const linuxMouseAcceleration = require("./linux-mouse-accel.cjs");
 
 // Test copy: when run from source (every Start Test Game launcher), keep player data and backups in
 // test-data/ and use port 8137, separate from the real game.
@@ -28,9 +29,8 @@ if (process.env.AIM_PROFILE) {
   app.setPath("appData", process.env.AIM_PROFILE);
   app.setPath("userData", path.join(process.env.AIM_PROFILE, "AimTrainer"));
 } else {
-  // The program is called openVaim now, but players' settings, drills and sign-in stay in the
-  // AimTrainer folder they already have (Windows would otherwise give the new name an empty folder).
-  app.setPath("userData", path.join(app.getPath("appData"), "AimTrainer"));
+  // Keep the existing Windows profile for upgrades; Linux starts in its own openVaim profile.
+  app.setPath("userData", path.join(app.getPath("appData"), process.platform === "win32" ? "AimTrainer" : "openVaim"));
 }
 
 // The game is served on port 8000 (8137 in this test copy). If another program uses it,
@@ -136,6 +136,7 @@ const STARTUP_SCREEN_JS = fs.readFileSync(path.join(__dirname, "startup-screen.j
 const PAGE_WATCH_JS = fs.readFileSync(path.join(__dirname, "page-watch.js"), "utf-8");
 // Keep lobby wheel input native so Chromium can scroll without a JavaScript frame loop.
 const VIDEO_SETTINGS_JS = fs.readFileSync(path.join(__dirname, "video-settings.js"), "utf-8");
+const RAW_INPUT_NOTICE_JS = fs.readFileSync(path.join(__dirname, "raw-input-notice.js"), "utf-8");
 // Interface: Performance / Enhanced (Settings > Video > Smoothness).
 const INTERFACE_MODE_JS = fs.readFileSync(path.join(__dirname, "interface-mode.js"), "utf-8");
 // exit-button-v1: X in the top-right corner of the lobby that closes the app (open-aim PR 11 by s-bawaskar, + confirm).
@@ -225,6 +226,7 @@ const UI_SCRIPTS = [
   // test tool; installed builds leave it out.
   ...(app.isPackaged ? [] : [["DETAILED PERFORMANCE", "import('/local/performance-meter.mjs').catch(error => console.error('Performance meter:', error));"]]),
   ["VIDEO SETTINGS", VIDEO_SETTINGS_JS],
+  ["RAW INPUT NOTICE", RAW_INPUT_NOTICE_JS],
   ["LOBBY BAR", LOBBY_BAR_JS],
   ["COLLECTION", COLLECTION_JS],
   ["TARGET WORKSHOP", TARGET_WORKSHOP_JS],
@@ -280,13 +282,10 @@ const ALWAYS_ALLOWED = new Set(["devtools:", "data:", "blob:", "about:", "chrome
 const WORKSHOP_LIST = "/prod-api/api/v1/public/val/aimlab/workshop";
 const SCENE_PREFIX = "/prod-api/api/v1/public/val/aimlab/scenes/";
 const COMMUNITY_ITEMS = "/prod-api/api/v1/public/val/aimlab/pw/items";
-// The local workshop service runs separately during development. A deployed
-// endpoint can be supplied with AIM_WORKSHOP_API; failure always falls back to
-// the library bundled with this test copy.
-// An installed game uses the public service; a copy run from source uses the local one.
+// Source and packaged builds use the public service. Developers can point at a
+// local worker explicitly with AIM_WORKSHOP_API=http://127.0.0.1:8138.
 const WORKSHOP_API_ONLINE = "https://aimtrainer-workshop.aimtw-hub.workers.dev";
-const WORKSHOP_API_BASE = (process.env.AIM_WORKSHOP_API ||
-  (app.isPackaged ? WORKSHOP_API_ONLINE : "http://127.0.0.1:8138")).replace(/\/$/, "");
+const WORKSHOP_API_BASE = (process.env.AIM_WORKSHOP_API || WORKSHOP_API_ONLINE).replace(/\/$/, "");
 const WORKSHOP_READ_TIMEOUT = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::|\/|$)/i.test(WORKSHOP_API_BASE) ? 650 : 5000;
 const DISCORD_CLIENT_ID = "1569347030931738865";
 // Discord returns to this game's own local server, whichever port it runs on (8000 in
@@ -642,6 +641,72 @@ function isDir(p) {
   }
 }
 
+async function statFile(p) {
+  try {
+    const info = await fs.promises.stat(p);
+    return info.isFile() ? info : null;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveFile(reqUrl) {
+  const urlPath = decode(new URL(reqUrl, ORIGIN).pathname);
+  const p = diskPath(urlPath);
+  try {
+    const info = await fs.promises.stat(p);
+    if (info.isDirectory()) {
+      for (const name of [SELF_NAME, "index.html"]) {
+        const index = path.join(p, name);
+        const fileInfo = await statFile(index);
+        if (fileInfo) return { urlPath, file: index, info: fileInfo };
+      }
+      return { urlPath, file: null, info: null };
+    }
+    return info.isFile() ? { urlPath, file: p, info } : { urlPath, file: null, info: null };
+  } catch {
+    return { urlPath, file: null, info: null };
+  }
+}
+
+function staticHeaders(info, mime, extra = {}) {
+  const etag = `W/\"${app.getVersion()}-${info.mtimeMs}-${info.size.toString(16)}\"`;
+  return {
+    "Content-Type": mime,
+    "Content-Length": info.size,
+    "Cache-Control": "no-cache",
+    ETag: etag,
+    ...extra,
+  };
+}
+
+function serveBuffer(req, res, body, info, mime, extra = {}) {
+  const headers = staticHeaders(info, mime, { "Content-Length": body.length, ...extra });
+  if (req.headers["if-none-match"]?.split(",").some((tag) => tag.trim() === headers.ETag || tag.trim() === "*")) {
+    res.writeHead(304, { ETag: headers.ETag, "Cache-Control": headers["Cache-Control"] }).end();
+    return;
+  }
+  res.writeHead(200, headers).end(req.method === "HEAD" ? undefined : body);
+}
+
+function serveFile(req, res, file, info, mime, extra = {}) {
+  const headers = staticHeaders(info, mime, extra);
+  if (req.headers["if-none-match"]?.split(",").some((tag) => tag.trim() === headers.ETag || tag.trim() === "*")) {
+    res.writeHead(304, { ETag: headers.ETag, "Cache-Control": headers["Cache-Control"] }).end();
+    return;
+  }
+  if (req.method === "HEAD") { res.writeHead(200, headers).end(); return; }
+  const stream = fs.createReadStream(file);
+  res.once("close", () => { if (!res.writableFinished) stream.destroy(); });
+  stream.once("open", () => { if (!res.headersSent) res.writeHead(200, headers); });
+  stream.once("error", (error) => {
+    if (res.destroyed) return;
+    if (res.headersSent) res.destroy();
+    else res.writeHead(error.code === "ENOENT" ? 404 : 500).end();
+  });
+  stream.pipe(res);
+}
+
 function resolve(reqUrl) {
   const urlPath = decode(new URL(reqUrl, ORIGIN).pathname);
   const p = diskPath(urlPath);
@@ -658,16 +723,21 @@ function resolve(reqUrl) {
 // codes. Every other POST is an online feature that doesn't exist offline (404 below); this one is
 // answered from the approved community drills, like the /batch/ address of COMMUNITY_ITEMS.
 const COMMUNITY_LOOKUP = "/prod-api/api/v1/val/aimlab/pw/items/lookup";
+const BODY_TOO_LARGE = Symbol("body-too-large");
 function readJsonBody(req, limit = 64 * 1024) {
   return new Promise((resolveBody) => {
-    let size = 0;
+    let size = 0, tooLarge = false;
     const chunks = [];
     req.on("data", (chunk) => {
+      if (tooLarge) return;
       size += chunk.length;
-      if (size > limit) { req.destroy(); resolveBody(null); return; }
+      if (size > limit) { tooLarge = true; chunks.length = 0; return; }
       chunks.push(chunk);
     });
-    req.on("end", () => { try { resolveBody(JSON.parse(Buffer.concat(chunks).toString("utf-8"))); } catch { resolveBody(null); } });
+    req.on("end", () => {
+      if (tooLarge) { resolveBody(BODY_TOO_LARGE); return; }
+      try { resolveBody(JSON.parse(Buffer.concat(chunks).toString("utf-8"))); } catch { resolveBody(null); }
+    });
     req.on("error", () => resolveBody(null));
   });
 }
@@ -719,6 +789,7 @@ async function handle(req, res) {
   if (razeRunPost) {
     if (req.headers["x-aim-local"] !== "1") { res.writeHead(400).end(); return; }
     const body = await readJsonBody(req, 512 * 1024);
+    if (body === BODY_TOO_LARGE) { res.writeHead(413).end(); return; }
     if (!razeRunValid(body)) { res.writeHead(400).end(); return; }
     const now = new Date(), dir = path.join(RAZE_RUN_DIR(), now.toISOString().slice(0, 10)), name = `${now.toISOString().replace(/[:.]/g, "-")}-${body.wall}.json`;
     try {
@@ -733,6 +804,7 @@ async function handle(req, res) {
   if (vmPosePost) {
     if (req.headers["x-aim-local"] !== "1") { res.writeHead(400).end(); return; }
     const body = await readJsonBody(req, 2 * 1024 * 1024);
+    if (body === BODY_TOO_LARGE) { res.writeHead(413).end(); return; }
     if (!body || body.marker !== "vm-pose-recorder-v1") { res.writeHead(400).end(); return; }
     const dir = path.join(TEST_ROOT, "test-data", "vm-pose"), name = new Date().toISOString().replace(/[:.]/g, "-") + ".json";
     try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), JSON.stringify(body)); sendJson(req, res, { saved: name });
@@ -745,6 +817,7 @@ async function handle(req, res) {
   if (isoRunPost) {
     if (req.headers["x-aim-local"] !== "1") { res.writeHead(400).end(); return; }
     const body = await readJsonBody(req, 256 * 1024);
+    if (body === BODY_TOO_LARGE) { res.writeHead(413).end(); return; }
     if (!isoRunValid(body)) { res.writeHead(400).end(); return; }
     const now = new Date(), day = now.toISOString().slice(0, 10), dir = path.join(ISO_RUN_DIR(), day);
     const name = `${now.toISOString().replace(/[:.]/g, "-")}-${body.result}.json`;
@@ -759,6 +832,8 @@ async function handle(req, res) {
   }
   if (lookupPost) {
     const body = await readJsonBody(req);
+    if (body === BODY_TOO_LARGE) { res.writeHead(413).end(); return; }
+    if (body === null) { res.writeHead(400).end(); return; }
     const list = Array.isArray(body) ? body : Array.isArray(body?.codes) ? body.codes : [];
     const codes = new Set(list.filter((code) => typeof code === "string").slice(0, 500));
     const cards = await approvedCommunityCards();
@@ -812,23 +887,26 @@ async function handle(req, res) {
   }
   if (requested.startsWith(STUDIO_PATH)) {
     const file = safeJoin(STUDIO_DIR, requested.slice(STUDIO_PATH.length) || "/"); // path-guard-v1
-    if (!file || !isFile(file)) {
+    const info = file && await statFile(file);
+    if (!file || !info) {
       res.writeHead(404).end();
       return;
     }
-    let body = fs.readFileSync(file);
-    // The Studio follows the interface language too (studio-lang-v1): same pack and translator as the game pages.
-    if (path.extname(file).toLowerCase() === ".html") {
-      body = Buffer.from(body.toString("utf-8").replace(/<head[^>]*>/i, (m) => m + LANG_HEAD), "utf-8");
+    const mime = MIME[path.extname(file).toLowerCase()] || "application/octet-stream";
+    if (path.extname(file).toLowerCase() !== ".html") {
+      serveFile(req, res, file, info, mime);
+      return;
     }
-    res.writeHead(200, { "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream", "Content-Length": body.length, "Cache-Control": "no-cache" });
-    res.end(req.method === "HEAD" ? undefined : body);
+    let body = await fs.promises.readFile(file);
+    // The Studio follows the interface language too (studio-lang-v1): same pack and translator as the game pages.
+    body = Buffer.from(body.toString("utf-8").replace(/<head[^>]*>/i, (m) => m + LANG_HEAD), "utf-8");
+    serveBuffer(req, res, body, info, mime);
     return;
   }
   // The training list also carries the player's Studio drills (studio-store.js), newest first,
   // and while you record a copycat's run, the recording scene.
-  const rec = studio.recording();
-  const mine = [reviewPreview, rec, ...studio.all(), ...downloadedList()].filter(Boolean); // workshop-download-v1: downloads last
+  let mine = null;
+  const ownDrills = () => mine || (mine = [reviewPreview, studio.recording(), ...studio.all(), ...downloadedList()].filter(Boolean));
   // Community pictures from the workshop service: a cover the moderator set
   // (/pw/covers/<code>-<version>[-s].jpg, the address the page builds from coverCode)
   // and a creator's Discord picture (/api/local/workshop/avatar/<code>).
@@ -868,7 +946,7 @@ async function handle(req, res) {
       let hidden = [];
       try { hidden = JSON.parse(fs.readFileSync(path.join(app.getPath("userData"), "lobby-hidden.json"), "utf-8")); } catch {}
       const hide = new Set(Array.isArray(hidden) ? hidden : []);
-      list.data = [...mine.map((e) => e.item).filter((item) => !(item && item.shareCode && (exported(item.shareCode) || hide.has(item.shareCode)))), ...list.data, ...trainingSet.items.map((i) => (drillNames[i.shareCode] ? { ...i, name: drillNames[i.shareCode] } : i))]
+      list.data = [...ownDrills().map((e) => e.item).filter((item) => !(item && item.shareCode && (exported(item.shareCode) || hide.has(item.shareCode)))), ...list.data, ...trainingSet.items.map((i) => (drillNames[i.shareCode] ? { ...i, name: drillNames[i.shareCode] } : i))]
         .filter((item) => item && item.shareCode && !seen.has(item.shareCode) && seen.add(item.shareCode));
       sendJson(req, res, list);
       return;
@@ -947,7 +1025,7 @@ async function handle(req, res) {
     const code = url.searchParams.get("code") || "", ver = String(url.searchParams.get("v") || "1").replace(/[^0-9a-z-]/gi, "").slice(0, 24);
     if (!/^[a-f0-9]{16}$/i.test(code)) { res.writeHead(400).end(); return; }
     const file = path.join(DRILL_3D_DIR(), `${code}-${ver}.json`);
-    const own = mine.find((e) => e.item.shareCode === code);
+    const own = ownDrills().find((e) => e.item.shareCode === code);
     // publish-cover-v1: your own Studio drills can change at any time, so they are never read from or kept on disk
     if (!own) try { sendJson(req, res, JSON.parse(fs.readFileSync(file, "utf-8"))); return; } catch {}
     let scene = own ? own.scene : trainingSet.scenes[code] || null;
@@ -962,7 +1040,7 @@ async function handle(req, res) {
   }
   if (requested === "/api/local/enemy-rank" || requested === "/api/local/drill-plan") {
     const local = (code) => {
-      const own = mine.find((e) => e.item.shareCode === code);
+      const own = ownDrills().find((e) => e.item.shareCode === code);
       if (own) return own.scene;
       if (trainingSet.scenes[code]) return trainingSet.scenes[code];
       const file = /^[a-z0-9-]{1,64}$/i.test(code) && resolve(SCENE_PREFIX + code)[1];
@@ -1013,14 +1091,14 @@ async function handle(req, res) {
       if (scene && scene.aimShuffle && trainingSet.scenes[c]) out[c].isNew = true;
       if (trainingSet.scenes[c]) out[c].renamable = true;
       // heal-text-v1: the first rank that refills HP on a kill (enemy-rank.js rankRules), for the card text.
-      if (scene && out[c].eligible) out[c].healFrom = enemyRank.healFrom(scene, (trainingSet.items.find((i) => i.shareCode === c) || mine.find((e) => e.item.shareCode === c)?.item || {}).type);
+      if (scene && out[c].eligible) out[c].healFrom = enemyRank.healFrom(scene, (trainingSet.items.find((i) => i.shareCode === c) || ownDrills().find((e) => e.item.shareCode === c)?.item || {}).type);
     }
     sendJson(req, res, { canRename: true, ranks: enemyRank.RANKS.map(([id, name, r, color]) => ({ id, name, color, reaction: r ? r.reaction : null, heads: r ? r.heads : false })), cards: out });
     return;
   }
   if (requested.startsWith(SCENE_PREFIX)) {
     const code = requested.slice(SCENE_PREFIX.length);
-    const own = mine.find((e) => e.item.shareCode === code);
+    const own = ownDrills().find((e) => e.item.shareCode === code);
     const bundled = trainingSet.scenes[code];
     // The game's own scenes have the same 16-character codes and are files in this copy:
     // they are served from disk below, never asked of (or replaced by) the online service.
@@ -1065,17 +1143,12 @@ async function handle(req, res) {
     return;
   }
   const mod = safeJoin(MODS, requested, ""); // path-guard-v1
-  if (mod && isFile(mod)) {
-    const body = fs.readFileSync(mod);
-    res.writeHead(200, {
-      "Content-Type": MIME[path.extname(mod).toLowerCase()] || "application/octet-stream",
-      "Content-Length": body.length,
-      "Cache-Control": "no-cache",
-    });
-    res.end(req.method === "HEAD" ? undefined : body);
+  const modInfo = mod && await statFile(mod);
+  if (modInfo) {
+    serveFile(req, res, mod, modInfo, MIME[path.extname(mod).toLowerCase()] || "application/octet-stream");
     return;
   }
-  const [urlPath, file] = resolve(req.url);
+  const { urlPath, file, info: fileInfo } = await resolveFile(req.url);
   if (file === null) {
     if (urlPath === "/" || urlPath === "/index.html") {
       res.writeHead(302, { Location: START_PATH }).end();
@@ -1088,7 +1161,11 @@ async function handle(req, res) {
   const info = meta[urlPath] || {};
   let mime = info.mime || MIME[path.extname(file).toLowerCase()];
   if (!mime) mime = path.basename(urlPath).includes(".") ? "application/octet-stream" : "text/html";
-  let data = fs.readFileSync(file);
+  if (!mime.startsWith("text/html")) {
+    serveFile(req, res, file, fileInfo, mime, meta[urlPath]?.headers || {});
+    return;
+  }
+  let data = await fs.promises.readFile(file);
   // Game pages load the chosen interface language first (LANG_HEAD); the Studio gets it above.
   if (/^\/aim(\/|$)/.test(urlPath) && mime.startsWith("text/html")) {
     data = Buffer.from(data.toString("utf-8").replace(/<head[^>]*>/i, (m) => m + LANG_HEAD), "utf-8");
@@ -1096,18 +1173,19 @@ async function handle(req, res) {
   if (/^\/aim\/?$/.test(urlPath) && mime.startsWith("text/html") && !/Electron\//.test(req.headers["user-agent"] || "")) {
     data = Buffer.from(themedForBrowser(data.toString("utf-8")), "utf-8");
   }
-  res.writeHead(200, {
-    "Content-Type": mime,
-    "Content-Length": data.length,
-    "Cache-Control": "no-cache",
-    ...(info.headers || {}),
-  });
-  res.end(req.method === "HEAD" ? undefined : data);
+  serveBuffer(req, res, data, fileInfo, mime, info.headers || {});
 }
 
 function startServer() {
   return new Promise((resolveStart, rejectStart) => {
-    const server = http.createServer(handle);
+    const server = http.createServer((req, res) => {
+      handle(req, res).catch((error) => {
+        console.warn("LOCAL SERVER:", error);
+        if (res.destroyed) return;
+        if (res.headersSent) { res.destroy(); return; }
+        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }).end("Internal Server Error");
+      });
+    });
     server.once("error", rejectStart);
     server.listen(PORT, HOST, () => resolveStart(server));
   });
@@ -1126,7 +1204,7 @@ function createWindow(url) {
   const win = new BrowserWindow({
     show: false,
     backgroundColor: "#0f1923",
-    icon: path.join(__dirname, "build", "icon.ico"),
+    icon: path.join(__dirname, "build", process.platform === "win32" ? "icon.ico" : "icon.png"),
     webPreferences: { backgroundThrottling: false, preload: path.join(__dirname, "preload.js") },
   });
   win.maximize();
@@ -1216,9 +1294,11 @@ ipcMain.on("aim:shell:info", (event) => {
   const primary = screen.getPrimaryDisplay();
   event.returnValue = {
     version: app.getVersion(),
+    platform: process.platform,
     vsync: VSYNC,
     vsyncSaved: shellSettings.vsync === true,
     installed: app.isPackaged, // release-no-test-keys-v1
+    mouseAcceleration: process.platform === "linux" ? linuxMouseAcceleration.detect() : null,
     displays: screen.getAllDisplays().map((d) => ({
       hz: Math.round(d.displayFrequency) || null,
       current: d.id === current.id,
@@ -1430,7 +1510,7 @@ async function downloadDrill(code) {
 }
 // playlist-share-v1 (5 Dec 2026): share a playlist as a short code (PL-XXXXXXXX) on the workshop service. Your own Creator
 // drills (and drills you got from someone's shared playlist) travel inside it; official and Community drills go by code.
-const haveDrill = (code) => !!(trainingSet.scenes[code] || trainingSet.items.some((i) => i.shareCode === code) || downloads().has(code) || studio.all().some((e) => e.item.shareCode === code));
+const haveDrill = (code, studioDrills) => !!(trainingSet.scenes[code] || trainingSet.items.some((i) => i.shareCode === code) || downloads().has(code) || studioDrills.some((e) => e.item.shareCode === code));
 ipcMain.handle("aim:playlist:share", async (_event, pl) => {
   if (!pl || typeof pl !== "object" || !Array.isArray(pl.items)) throw new Error("Invalid playlist.");
   const items = pl.items.slice(0, 20).filter((i) => i && /^[a-f0-9]{16}$/i.test(String(i.code || ""))).map((i) => ({ code: String(i.code).toLowerCase(), rounds: i.rounds, ...(i.rank ? { rank: String(i.rank) } : {}) }));
@@ -1457,9 +1537,10 @@ ipcMain.handle("aim:playlist:get", async (_event, raw) => {
     saveDownload(c, { ...d.item, shared: true }, d.scene);
   }
   const missing = [];
+  const studioDrills = studio.all();
   for (const it of pl.items) {
     const c = String(it?.code || "").toLowerCase();
-    if (!/^[a-f0-9]{16}$/.test(c) || haveDrill(c)) continue;
+    if (!/^[a-f0-9]{16}$/.test(c) || haveDrill(c, studioDrills)) continue;
     try { await downloadDrill(c); } catch { missing.push(c); }
   }
   return { code: pl.code, name: pl.name, author: pl.author, items: pl.items, missing };
@@ -1642,7 +1723,7 @@ app.whenReady().then(async () => {
   }
   mainWindow = createWindow(ORIGIN + START_PATH);
   // In-app updater (from 1.3.0): checks GitHub releases in the installed app only.
-  require("./release-updates").register(() => mainWindow);
+  if (process.platform === "win32" || process.platform === "linux") require("./release-updates").register(() => mainWindow);
   mainWindow.on("closed", () => app.quit());
 });
 

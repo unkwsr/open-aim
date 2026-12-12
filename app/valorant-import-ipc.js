@@ -12,7 +12,9 @@ function register(getWindow, saveVsync) {
     check(event);
     const selection = await dialog.showOpenDialog(getWindow(), {
       title: "Choose VALORANT settings from one account",
-      defaultPath: path.join(process.env.LOCALAPPDATA || path.join(app.getPath("home"), "AppData", "Local"), "VALORANT", "Saved", "Config"),
+      defaultPath: process.platform === "win32"
+        ? path.join(process.env.LOCALAPPDATA || path.join(app.getPath("home"), "AppData", "Local"), "VALORANT", "Saved", "Config")
+        : app.getPath("home"),
       properties: ["openFile", "multiSelections"],
       filters: [{ name: "VALORANT settings", extensions: ["ini", "json"] }],
     });

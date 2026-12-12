@@ -29,7 +29,7 @@ try {
 
 contextBridge.exposeInMainWorld("__aimDesktop", {
   // From release 1.3.0: in-app updater (release-updates.js) and VALORANT settings import (valorant-import-ipc.js).
-  updates: {
+  updates: process.platform === "win32" || process.platform === "linux" ? {
     state: () => ipcRenderer.invoke("aim:updates:state"),
     check: () => ipcRenderer.invoke("aim:updates:check"),
     directory: () => ipcRenderer.invoke("aim:updates:directory"),
@@ -41,7 +41,7 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
       ipcRenderer.on("aim:updates:state", listener);
       return () => ipcRenderer.removeListener("aim:updates:state", listener);
     },
-  },
+  } : null,
   valorant: {
     choose: () => ipcRenderer.invoke("aim:valorant:choose"),
     setVsync: on => ipcRenderer.invoke("aim:valorant:vsync", on),
@@ -144,10 +144,12 @@ webFrame.executeJavaScript(`(() => {
   window.aimDesktop = {
     shell: "electron",
     version: info.version,
+    platform: info.platform,
     vsync: info.vsync,
     vsyncSaved: info.vsyncSaved,
     installed: info.installed === true,
     displays: info.displays,
+    mouseAcceleration: info.mouseAcceleration,
     setVsync(on) { this.vsyncSaved = on === true; window.__aimDesktop.setVsync(on === true); },
     restart() { window.__aimDesktop.restart(); },
     pageReady() {},
