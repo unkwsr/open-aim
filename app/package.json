@@ -12,7 +12,9 @@
     "prebuild": "node ../scripts/build-scenarios.mjs",
     "build": "electron-builder --win portable nsis",
     "check": "node ../scripts/build-scenarios.mjs --check",
-    "test": "npm run check && node --test \"../scripts/test-*.cjs\""
+    "test": "npm run check && node --test \"../scripts/test-*.cjs\"",
+    "prebuild:linux": "node ../scripts/build-scenarios.mjs",
+    "build:linux": "electron-builder --linux AppImage deb"
   },
   "build": {
     "appId": "local.aimtrainer.offline",
@@ -77,6 +79,15 @@
       "createStartMenuShortcut": true,
       "shortcutName": "openVaim",
       "deleteAppDataOnUninstall": false
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Game",
+      "icon": "build/icon.png",
+      "artifactName": "${productName}-${version}.${ext}"
     }
   },
   "devDependencies": {

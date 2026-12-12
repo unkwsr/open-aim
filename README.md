@@ -189,6 +189,16 @@ and [docs/scenario-format.md](docs/scenario-format.md).
 
 Port 8000 taken? Start it with `--port=8001`.
 
+### Linux (experimental)
+
+Install the latest Linux release and add openVaim to your applications menu with:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/unkwsr/open-aim/linux/scripts/install-linux.sh | bash
+```
+
+The installer detects your desktop environment, installs a user-local AppImage and menu icon, then refreshes the menu cache when the desktop provides a command for it. It does not need root access. AppImage and Debian packages are built for published releases; in-app updates install the matching package. To build from source instead, run `bash scripts/build-linux.sh` on Linux with Node.js 20+ and the game files above.
+
 ## About
 
 openVaim is a free, non-profit project made for the VALORANT community. Its only goal is to make
