@@ -1,5 +1,7 @@
 {
   "name": "aim-trainer",
+  "homepage": "https://github.com/unkwsr/open-aim",
+  "author": "unkwsr <unkwsr@github.com>",
   "productName": "openVaim",
   "version": "1.5.1",
   "description": "Offline desktop version of the open-aim trainer",
@@ -57,6 +59,7 @@
       }
     ],
     "linux": {
+      "maintainer": "unkwsr <unkwsr@github.com>"
       "target": ["AppImage", "deb"],
       "category": "Game",
       "icon": "build/icon.png"
