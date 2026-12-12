@@ -1,7 +1,7 @@
 // Collection: a lobby tab for weapon skins (option B, full-screen picker).
 // Pictures are pre-rendered stills in /aim-ui/collection/ (made once from the game's own
 // skin models by previews/skin-renders/), so the page draws no 3D and costs no frame time.
-// It is only built while open and is removed when closed or when a round starts.
+// The lobby and both pause menus share the same picker.
 // Equip writes the same keys the old Settings > Visuals rows used (local-customization.js).
 (() => {
   if (window.__aimCollection) return;
@@ -46,6 +46,10 @@
       /* evori-vandal-v1 */ { id: "evori-vandal-pink", name: "Evori Dreamwings Vandal", family: "evori-vandal", swatch: "#f0a6d8", variant: "Pink" },
       /* solarstride-vandal-v1 */ { id: "solarstride-vandal-blue", name: "Solarstride Vandal", family: "solarstride-vandal", swatch: "#4b55c8", variant: "Blue" },
       { id: "solarstride-vandal-purple", name: "Solarstride Vandal", family: "solarstride-vandal", swatch: "#d8338f", variant: "Purple" },
+      {"id":"legion-vandal","name":"Aemondir Vandal","family":"legion-vandal","swatch":"#dfad58","variant":"Standard"},
+      {"id":"legion-vandal-v1","name":"Aemondir Vandal","family":"legion-vandal","swatch":"#fff7e7","variant":"Silver"},
+      {"id":"legion-vandal-v2","name":"Aemondir Vandal","family":"legion-vandal","swatch":"#c69554","variant":"Bronze"},
+      {"id":"legion-vandal-v3","name":"Aemondir Vandal","family":"legion-vandal","swatch":"#ad98d7","variant":"Obsidian"},
       /* prelude-vandal-v1 */ { id: "prelude-vandal", name: "Prelude to Chaos Vandal", family: "prelude-vandal", swatch: "#b502ff", variant: "Purple" },
     ] },
     { id: "phantom", label: "Phantom", key: "es-phantom-skin", global: "__aimPhantomSkin", fallback: "blastx-phantom", skins: [
@@ -157,6 +161,77 @@
   let page = null, tabButton = null, deactivated = null;
   const state = { weapon: "vandal", preview: null };
 
+  let pauseDialog = null, pauseButton = null, busy = false;
+  const engine = () => window.__aimDrillPreparation?.engine;
+
+  function mountPause() {
+    for (const menu of document.querySelectorAll(".al-pause-acts, .al-pause-lite-acts")) {
+      if (menu.querySelector(".es-change-skin")) continue;
+      const resume = menu.querySelector(".al-pause-act.is-primary");
+      if (!resume) continue;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "al-pause-act es-change-skin";
+      button.textContent = "Change skin";
+      button.addEventListener("click", async () => {
+        const game = engine();
+        if (!game?.skinWeapon || busy || pauseDialog) return;
+        const current = await game.skinWeapon().catch(() => null);
+        if (!current || !button.isConnected || document.pointerLockElement || pauseDialog) return;
+        close();
+        pauseButton = button;
+        pauseDialog = document.createElement("dialog");
+        pauseDialog.className = "es-round-collection";
+        pauseDialog.setAttribute("aria-label", "Change skin");
+        pauseDialog.addEventListener("cancel", e => { e.preventDefault(); if (!busy) close(); });
+        document.body.append(pauseDialog);
+        open(WEAPONS.some(w => w.id === current) ? current : "vandal");
+        pauseDialog.showModal();
+        page.querySelector(".es-col-tile.is-on")?.scrollIntoView({block:"nearest", inline:"center"});
+      });
+      resume.after(button);
+    }
+  }
+
+  async function applyInRound(w, id) {
+    const game = engine(), previous = equipped(w), dialog = pauseDialog;
+    if (!game || busy || previous === id) return;
+    busy = true;
+    page.inert = true;
+    const status = page.querySelector(".es-col-head p");
+    status.textContent = "Loading skin…";
+    try {
+      equip(w, id);
+      const [ok] = await Promise.all([game.refreshSkin(w.id), window.__aimPrepareSkinAudio?.()]);
+      if (!ok) throw new Error("Round changed during skin selection");
+      if (dialog === pauseDialog) {
+        render();
+        page.querySelector(".es-col-head p").textContent =
+          w.skins.find(s => s.id === id).name + " equipped · Resume to play";
+      }
+    } catch (error) {
+      equip(w, previous);
+      if (engine() === game) await game.refreshSkin(w.id).catch(() => {});
+      status.textContent = "Couldn't load this skin. Your previous selection is restored.";
+      console.warn("Collection swap", error);
+    } finally {
+      busy = false;
+      if (page && dialog === pauseDialog) {
+        page.inert = false;
+        page.querySelector(".es-round-back")?.focus();
+      }
+    }
+  }
+
+  window.addEventListener("keydown", e => {
+    if (!pauseDialog) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (!busy && !e.repeat) close();
+    }
+    e.stopImmediatePropagation();
+  }, true);
+
   function tiles(w) {
     // one tile per family; a family tile shows the equipped or first variant
     const out = [], seen = new Map();
@@ -220,8 +295,8 @@
     const fam = cur.family ? w.skins.filter((s) => s.family === cur.family) : [];
     const isOn = cur.id === on;
     page.innerHTML = `
-      <div class="es-col-head"><span class="es-col-kicker">Collection</span><h1>${w.label}</h1>
-        <p>${w.skins.length} skin${w.skins.length === 1 ? "" : "s"} · applied the next time you start a round</p></div>
+      ${pauseDialog ? '<button type="button" class="es-round-back">Back to pause <kbd>Esc</kbd></button>' : ""}<div class="es-col-head"><span class="es-col-kicker">Collection</span><h1>${w.label}</h1>
+        <p>${w.skins.length} skin${w.skins.length === 1 ? "" : "s"} · ${pauseDialog ? "Equip now without restarting your round" : "applied the next time you start a round"}</p></div>
       <div class="es-col-stage"><img class="es-col-hero" alt="" src="${IMG(w.id, cur.id)}" decoding="async"></div>
       <div class="es-col-info">
         <b>${cur.name}</b>
@@ -244,11 +319,15 @@
 
   function onPageClick(e) {
     const t = e.target.closest("button");
-    if (!t || !page.contains(t)) return;
+    if (!t || !page.contains(t) || busy) return;
+    if (t.classList.contains("es-round-back")) { close(); return; }
     const w = WEAPONS.find((x) => x.id === state.weapon);
     if (t.dataset.weapon) { state.weapon = t.dataset.weapon; state.preview = null; render(); return; }
     if (t.dataset.skin) { state.preview = t.dataset.skin; render(); return; }
-    if (t.classList.contains("es-col-equip") && !t.disabled) { equip(w, state.preview); render(); }
+    if (t.classList.contains("es-col-equip") && !t.disabled) {
+      if (pauseDialog) return applyInRound(w, state.preview);
+      equip(w, state.preview); render();
+    }
   }
 
   function open(weapon) {
@@ -258,6 +337,7 @@
     page.className = "es-col";
     page.setAttribute("aria-label", "Collection");
     page.addEventListener("click", onPageClick);
+    if (pauseDialog) { pauseDialog.append(page); render(); return; }
     document.body.append(page);
     deactivated = [...document.querySelectorAll(".hall-tabs .hall-tab.is-active")].filter((b) => b !== tabButton);
     for (const b of deactivated) b.classList.remove("is-active");
@@ -267,6 +347,10 @@
   function close() {
     if (!page) return;
     page.remove(); page = null;
+    if (pauseDialog) {
+      pauseDialog.close(); pauseDialog.remove(); pauseDialog = null;
+      pauseButton?.focus(); pauseButton = null; return;
+    }
     tabButton?.classList.remove("is-active");
     for (const b of deactivated || []) if (b.isConnected) b.classList.add("is-active");
     deactivated = null;
@@ -302,6 +386,11 @@
 
   // a round started (or the lobby is gone): close
   function check() {
+    mountPause();
+    if (pauseDialog) {
+      if (!pauseButton?.isConnected || document.pointerLockElement) close();
+      return;
+    }
     mountTab();
     mountNote();
     if (page && (!document.querySelector(".hall-root") || document.querySelector(".al-trainer-shell.al-session-active"))) close();

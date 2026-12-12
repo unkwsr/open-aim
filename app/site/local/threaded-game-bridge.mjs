@@ -10,7 +10,7 @@ import {wireValue as plain} from './worker-game-wire.mjs';
 import {gameClock as recordingClock,configureRecordingKey} from './recording-clock.mjs';
 import {createWorkerProgressRecovery} from './worker-progress-recovery.mjs';
 const outputs=['playerPose','soundRings','botMarkers','botOrder','preaimHud','adsSight','ammo','vitals','jett','lockdown','weaponSlots','killBanner','canBuy'];
-const inputs=['phase','duration','timerPaused','sensitivity','zoomSensitivity','renderScale','renderResolution','aspectRatio','renderEveryNthFrame','frameMode','maxFps','lowLatency','shadows','viewModel','viewModelFov','viewModelHand','viewModelGun','adsMode','keybinds','defaultToWalk','crouchToggle','invertMouseY','tracers','flashLook','showPerformance','bulletHoles','rankedTicket','audio','preaimAssist','preaimReport','botOrderWanted','botOrderParts'];
+const inputs=['phase','duration','timerPaused','sensitivity','zoomSensitivity','renderScale','renderResolution','aspectRatio','renderEveryNthFrame','frameMode','maxFps','lowLatency','shadows','viewModel','viewModelFov','viewModelHand','viewModelGun','adsMode','keybinds','defaultToWalk','crouchToggle','autoRestartOnDeath','invertMouseY','tracers','flashLook','showPerformance','bulletHoles','rankedTicket','audio','preaimAssist','preaimReport','botOrderWanted','botOrderParts'];
 const methods=['rebuildScene','setRenderScale','setRenderResolution','setAspectRatio','setLowLatencyMode','setShadowsMode','setViewModelEnabled','setViewModelFov','setViewModelGun','setTracersEnabled','setFlashLook','setAdsMode','setKeybinds','setDefaultToWalk','setCrouchToggle','setInvertMouseY','setViewModelHand','releaseCursorWhenIdle','quit'];
 export function createThreadedGame(host,settings,callbacks,options,runtimeURL){
  let storageFromWorker=false;
@@ -96,6 +96,8 @@ export function createThreadedGame(host,settings,callbacks,options,runtimeURL){
   prepareResume(report,signal){return engine.prepareScenario(report,signal,true)},
   consumePreparedScene(){const result=prepared;prepared=false;return result},
   loadScene(doc){lastScene=doc;prepared=false;refreshPreferences();notify('loadScene',[doc,openingLoadout()])},
+  skinWeapon:()=>request('skinWeapon'),
+  refreshSkin(weapon){refreshPreferences();return request('refreshSkin',[weapon]);},
   start:()=>begin('start'),restart:()=>begin('restart'),buy:weapon=>request('buy',[weapon]),
   finishReplay(){const result=replay;replay=null;return result},
  };
