@@ -4148,5 +4148,15 @@
   "You saw it from {} while flashed": "Você viu de {} durante a flash",
   "You saw it while flashed": "Você viu durante a flash",
   "You saw it from {} while in the air": "Você viu de {} enquanto estava no ar",
-  "You saw it while in the air": "Você viu enquanto estava no ar"
+  "You saw it while in the air": "Você viu enquanto estava no ar",
+  "Enemy positions when you died; the red circle marks your killer; red dots mark enemies never seen": "Posições dos inimigos quando você morreu; o círculo vermelho marca quem matou você; os pontos vermelhos marcam inimigos que você nunca viu",
+  "Enemy positions when you died; red dots mark enemies never seen": "Posições dos inimigos quando você morreu; os pontos vermelhos marcam inimigos que você nunca viu",
+  "Positions at timeout; distances are measured from your final position; red dots mark enemies never seen": "Posições quando o tempo acabou; as distâncias são medidas a partir da sua posição final; os pontos vermelhos marcam inimigos que você nunca viu",
+  "{} more had not appeared yet": "Mais {} ainda não tinham aparecido",
+  "Gray crosses are the bots you downed this run; distances are from your last position": "As cruzes cinza são os bots que você derrubou nesta partida; as distâncias são medidas a partir da sua última posição",
+  "Where they were when you went down; the ringed one downed you": "Onde eles estavam quando você caiu; o que tem um anel derrubou você",
+  "Only {} scorable sightings this run, so first-sight placement is left out and the pre-aim score uses head-line height only.": "Avistamentos válidos nesta partida: só {}. Por isso a mira ao avistar fica de fora e a pontuação de pre-aim usa só a altura da cabeça.",
+  "No scorable sightings this run, so the pre-aim score uses head-line height only.": "Nenhum avistamento válido nesta partida, então a pontuação de pre-aim usa só a altura da cabeça.",
+  "Gray crosses are the bots you downed this run": "As cruzes cinza são os bots que você derrubou nesta partida",
+  "The ringed one is the bot that downed you": "O que tem um anel é o bot que derrubou você"
 }

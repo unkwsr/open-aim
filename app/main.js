@@ -189,12 +189,18 @@ const LANG_PACK = "/_aim_lang/";
 const LANG_DIR = path.join(__dirname, "i18n");
 const LANG_RUNTIME = fs.readFileSync(path.join(LANG_DIR, "runtime.js"), "utf-8");
 const langScripts = new Map();
+// css-text-v1 (12 Dec 2026): the stylesheets' own English lines (content: "Score") travel in the pack, since
+// insertCSS sheets are not in document.styleSheets, where the translator looks (i18n/css-content.cjs).
+const { cssContentRules } = require("./i18n/css-content.cjs");
+let langCss = null;
+const langCssRules = () => langCss ??= [HIDE_CSS, UI_CSS, THEME_CSS, OFFLINE_CSS, VALORANT_IMPORT_CSS, RELEASE_UPDATES_CSS]
+  .map(cssContentRules).filter(Boolean).join("\n");
 function langScript(code) {
   if (!langScripts.has(code)) {
     let strings = {};
     try { strings = JSON.parse(fs.readFileSync(path.join(LANG_DIR, `${code}.json`), "utf-8")); }
     catch (err) { console.log(`LANGUAGE ${code}: ${err.message}`); }
-    const pack = JSON.stringify({ code, strings }).replace(/</g, "\\u003c");
+    const pack = JSON.stringify({ code, strings, css: langCssRules() }).replace(/</g, "\\u003c");
     langScripts.set(code, Buffer.from(`window.__aimLangPack = ${pack};\n${LANG_RUNTIME}`, "utf-8"));
   }
   return langScripts.get(code);
