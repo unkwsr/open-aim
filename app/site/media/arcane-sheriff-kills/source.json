@@ -1,0 +1,42 @@
+[
+  {
+    "stage": 1,
+    "file": "kill1.mp3",
+    "archive": "C:\\Users\\hate\\Downloads\\arcane collector's set_1_kill.zip",
+    "member": "arcane collector's set_1_kill_audio.mp3",
+    "bytes": 126476,
+    "sha256": "2ebc97e54d4b546f289c365dbe4268648aac3a1a42447e08727465dd181142bf"
+  },
+  {
+    "stage": 2,
+    "file": "kill2.mp3",
+    "archive": "C:\\Users\\hate\\Downloads\\arcane collector's set_2_kills.zip",
+    "member": "arcane collector's set_2_kills_audio.mp3",
+    "bytes": 126476,
+    "sha256": "6da4f949a162df167b03e069550897aeb951b71e5dbeb6a41538c7ac8b48f1e6"
+  },
+  {
+    "stage": 3,
+    "file": "kill3.mp3",
+    "archive": "C:\\Users\\hate\\Downloads\\arcane collector's set_3_kills.zip",
+    "member": "arcane collector's set_3_kills_audio.mp3",
+    "bytes": 126476,
+    "sha256": "e9819b0114198dc97e16736f5bce6e945d35b96a5c21b3de3680e5531b741931"
+  },
+  {
+    "stage": 4,
+    "file": "kill4.mp3",
+    "archive": "C:\\Users\\hate\\Downloads\\arcane collector's set_4_kills.zip",
+    "member": "arcane collector's set_4_kills_audio.mp3",
+    "bytes": 126476,
+    "sha256": "fc3c50882ab4c7f7aaf4cf9b51520eb3b091be0ab1701babe72ba06cd2e3277a"
+  },
+  {
+    "stage": 5,
+    "file": "kill5.mp3",
+    "archive": "C:\\Users\\hate\\Downloads\\arcane collector's set_5_kills.zip",
+    "member": "arcane collector's set_5_kills_audio.mp3",
+    "bytes": 228876,
+    "sha256": "3daa55d398886e1d0d0db1ed47d49196a85a332ab4846e5220555c8ad8d4de6a"
+  }
+]

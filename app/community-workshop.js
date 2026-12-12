@@ -256,7 +256,7 @@
       ["Every upload is played first", "A moderator plays your drill before it goes public. Most are checked the same day."],
       ["Approved: it goes live", "It appears in Community Workshop for every player, with your Discord name as the creator."],
       ["Not approved: players never see it", "You can change the drill in the Creator and publish it again."],
-      ["Limits", "Up to 10 uploads a day. Your Discord account must be at least 7 days old. A drill can be at most 100 KB (long recordings and many objects make it bigger)."],
+      ["Limits", "Up to 10 uploads a day. Your Discord account must be at least 7 days old. A drill can be at most 300 KB (long recordings and many objects make it bigger)."],
       ["Taken down later", "A moderator can still hide or remove a published drill."],
     ]) {
       const item = document.createElement("li");
@@ -1622,12 +1622,23 @@
   }
   window.addEventListener("aim-local-result", (event) => {
     const detail = event.detail, record = detail?.record;
-    // workshop-download-v1: a downloaded drill played from VALORANT Training (source "workshop") counts too
-    const fromDownload = detail?.source === "workshop" && !!downloaded?.has(String(record?.shareCode || "").toLowerCase());
-    if ((detail?.source !== "pw" && !fromDownload) || !/^[a-f0-9]{16}$/i.test(record?.shareCode || "") || !api.submitScore) return;
+    // my-scenarios-no-score-v1 (6 Dec 2026, user): only rounds started from the Community Workshop itself (source "pw")
+    // go on its leaderboard. Downloaded drills played from My scenarios (source "workshop") never count — there the
+    // lobby lets you change the enemy rank and other drill settings. (Replaces workshop-download-v1's fromDownload.)
+    if (detail?.source !== "pw" || !/^[a-f0-9]{16}$/i.test(record?.shareCode || "") || !api.submitScore) return;
     if (!identity || detail.eligible !== true) return;
     const code = record.shareCode.toLowerCase();
-    api.submitScore(code, record).then((data) => {
+    // workshop-rank-lock-v1: a rank picked in My scenarios is saved per drill and also used when you press Start here
+    // (main.js SCENE_PREFIX -> sceneWithRank), so a changed rank keeps the round off the leaderboard too.
+    fetch("/api/local/enemy-rank?codes=" + encodeURIComponent(code), { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        const st = data?.cards?.[code];
+        if (st && st.eligible && st.rank !== st.made) { scoreToast("Not on the leaderboard: enemy rank was changed", false); return null; }
+        return api.submitScore(code, record);
+      }, () => api.submitScore(code, record))
+    .then((data) => {
+      if (!data) return;
       boards[code] = data;
       if (data?.best && data.me) scoreToast("New best: " + points(data.me.score) + " · #" + data.me.rank + " on the leaderboard", true);
     }).catch((error) => scoreToast(reason(error, "Your score could not be sent to the leaderboard."), false));

@@ -1,0 +1,542 @@
+{
+  "events": {
+    "Play_Wp_AK47_HellFire_Chg_Hndl_Back_FP": [
+      {
+        "id": 350211166,
+        "file": "350211166.wav",
+        "duration": 0.26666666666666666,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Chg_Hndl_Back_01.wav",
+        "sha256": "60edb7f52b87e9407a6546903ef801c3ae427d5906dff53a232fd35fac35eb67"
+      },
+      {
+        "id": 432291547,
+        "file": "432291547.wav",
+        "duration": 0.26666666666666666,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Chg_Hndl_Back_03.wav",
+        "sha256": "fc5d8ed37c6afb7bb34905034d2d77291c6694fd41c17bcc654db1402d77d5df"
+      },
+      {
+        "id": 859419122,
+        "file": "859419122.wav",
+        "duration": 0.26666666666666666,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Chg_Hndl_Back_02.wav",
+        "sha256": "da7fd95bde14b79eaec57bc32118fcea3c7074f5a692b6611912460a3b518ef1"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_Chg_Hndl_Fwd_FP": [
+      {
+        "id": 233690780,
+        "file": "233690780.wav",
+        "duration": 0.30933333333333335,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Chg_Hndl_Fwd_01.wav",
+        "sha256": "98cf8f2856e14dd386e3eaedae1404a989396d91c697d3f0f16ae3222560233f"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_Chg_Hndl_Grab_FP": [
+      {
+        "id": 327044493,
+        "file": "327044493.wav",
+        "duration": 0.18675,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Chg_Hndl_Grab_02.wav",
+        "sha256": "3ee39d173bd7099e1405a3925b1a53db66253bb300af80ae6bd9fc020150968f"
+      },
+      {
+        "id": 479013217,
+        "file": "479013217.wav",
+        "duration": 0.18675,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Chg_Hndl_Grab_01.wav",
+        "sha256": "25c09023a824d2d9e39b0ac0ba2303cb3214afc5d8405a03af0876cc48bc2b37"
+      },
+      {
+        "id": 728464441,
+        "file": "728464441.wav",
+        "duration": 0.18675,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Chg_Hndl_Grab_03.wav",
+        "sha256": "1012c3b80c44125f5767dd778762436b5ca86a9f694eadc9088c09f62a74735e"
+      }
+    ],
+    "Play_Wp_AK47_Hellfire_Equip_Mvt_Ele_A": [
+      {
+        "id": 275266352,
+        "file": "275266352.wav",
+        "duration": 0.8954375,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Equip_Ele_A_02.wav",
+        "sha256": "00ff22e08f48be805a2c8b5fd632cafde1105f74ecaa87785bba57d6075d455b"
+      },
+      {
+        "id": 781583511,
+        "file": "781583511.wav",
+        "duration": 0.8954375,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Equip_Ele_A_01.wav",
+        "sha256": "c8a0e55c6ed0677ebc4d68af7d14f02f2f63f6495eafb415942373ec04ee5c1d"
+      },
+      {
+        "id": 1073004849,
+        "file": "1073004849.wav",
+        "duration": 0.8954375,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Equip_Ele_A_03.wav",
+        "sha256": "e272d58e50748bb1bd4087b808bbb0b01719b6eaf32ef0e34c620291ba475b24"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_Grab_FP": [
+      {
+        "id": 65592799,
+        "file": "65592799.wav",
+        "duration": 0.19854166666666667,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Grab_03.wav",
+        "sha256": "4e9505fbc3a48a72514978b1e5cd526d38a9494e28e4db75378866854192e418"
+      },
+      {
+        "id": 215773306,
+        "file": "215773306.wav",
+        "duration": 0.19854166666666667,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Grab_02.wav",
+        "sha256": "3767f2779a6cef7fd62d008794c0ebe04adfe40856811400895bc06fb0d5a930"
+      },
+      {
+        "id": 623768504,
+        "file": "623768504.wav",
+        "duration": 0.19854166666666667,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Grab_01.wav",
+        "sha256": "3f07aedc04a7e1d97709f3cfabe59e011bdd631b300d87ba4201ad6825c7b30e"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_Inspect_Ele_A_FP": [
+      {
+        "id": 479473244,
+        "file": "479473244.wav",
+        "duration": 1.8579791666666667,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Ele_A_02.wav",
+        "sha256": "131be888715b4feeab862f0089b0489107bfae1bed1191baf0a0916122b06f36"
+      },
+      {
+        "id": 583406959,
+        "file": "583406959.wav",
+        "duration": 1.8579791666666667,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Ele_A_01.wav",
+        "sha256": "3880f96c555e2976570b440be4d1b51fe9d98cd6d37fbb9b71cd5f74298de04c"
+      },
+      {
+        "id": 669715294,
+        "file": "669715294.wav",
+        "duration": 1.8579791666666667,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Ele_A_03.wav",
+        "sha256": "ed7c4dea58d1a368d829aa07f93760fd05b0a288267dfa9bede7a18d1d4339dd"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_Inspect_Ele_B_FP": [
+      {
+        "id": 584322379,
+        "file": "584322379.wav",
+        "duration": 1.8146041666666666,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Ele_B_03.wav",
+        "sha256": "d0632fc31341d17e7aa332889d3878d348b3e9e1bf609ebe6813ec4dfdc885ac"
+      },
+      {
+        "id": 1010407921,
+        "file": "1010407921.wav",
+        "duration": 1.8146041666666666,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Ele_B_01.wav",
+        "sha256": "af176804b1ab4de6c316783ceca321ac40f1f5b30c78f8e3795a6d60fc056d08"
+      },
+      {
+        "id": 1052203945,
+        "file": "1052203945.wav",
+        "duration": 1.8146041666666666,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Ele_B_02.wav",
+        "sha256": "b61531d5bb73c6d6a43e87284b3887e9fce6d831290c5a1ccf7199151136ab6c"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_Inspect_Ele_C_FP": [
+      {
+        "id": 110866576,
+        "file": "110866576.wav",
+        "duration": 1.28425,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Ele_C_03.wav",
+        "sha256": "831da883ceb13fdce005b35c2f513936edd1f4495bb8c068a23d6c428ac7cfa0"
+      },
+      {
+        "id": 406846592,
+        "file": "406846592.wav",
+        "duration": 1.28425,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Ele_C_01.wav",
+        "sha256": "43105debf47b4247348f69c158882662294ff35851cc13032b18441490da6372"
+      },
+      {
+        "id": 682191812,
+        "file": "682191812.wav",
+        "duration": 1.28425,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Ele_C_02.wav",
+        "sha256": "ffb557333cdd6518d5f6fc569c3bd1cb9c08852232edfe61fb040ad49a7e6cdf"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_Inspect_Mvt_A_FP": [
+      {
+        "id": 172818269,
+        "file": "172818269.wav",
+        "duration": 0.5311041666666667,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Mvt_A_03.wav",
+        "sha256": "53eb791d7325892b55e24463269017b2a40f9184603b600d108066c1dd85aac6"
+      },
+      {
+        "id": 585863047,
+        "file": "585863047.wav",
+        "duration": 0.5311041666666667,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Mvt_A_02.wav",
+        "sha256": "3970acd4e3d9aa263649249ffa65cd0e36d4fa6a2025a634f1ed4ff7e6ed8d34"
+      },
+      {
+        "id": 1052779509,
+        "file": "1052779509.wav",
+        "duration": 0.5311041666666667,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Mvt_A_01.wav",
+        "sha256": "af1c6834d3c0c7b76df8c6bcd04cfb9722a8386eb560fa58e7683bfd315ebe63"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_Inspect_Mvt_B_FP": [
+      {
+        "id": 466012871,
+        "file": "466012871.wav",
+        "duration": 0.5994166666666667,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Mvt_B_03.wav",
+        "sha256": "1d87b5a3fbee4d559b3eab1cc3ad984f7b39f39e046ba40bbd56977b17451a44"
+      },
+      {
+        "id": 629372838,
+        "file": "629372838.wav",
+        "duration": 0.5994166666666667,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Mvt_B_01.wav",
+        "sha256": "cdbd2e6c325d8edff85a90994c7c80e88082f35d77ae81a41b920aa801703ea4"
+      },
+      {
+        "id": 893554878,
+        "file": "893554878.wav",
+        "duration": 0.5994166666666667,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Mvt_B_02.wav",
+        "sha256": "c81dd26af7debd43714a9360cfcab7d0faf647abf8b0de01ca4a64ce1ff88517"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_Inspect_Mvt_C_FP": [
+      {
+        "id": 262497163,
+        "file": "262497163.wav",
+        "duration": 0.49897916666666664,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Mvt_C_01.wav",
+        "sha256": "ac9a48b4b4428b3ea5bd45ce95bbaa5ec450826390612a0f51ec77f2fa71e0f0"
+      },
+      {
+        "id": 578972158,
+        "file": "578972158.wav",
+        "duration": 0.49897916666666664,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Mvt_C_02.wav",
+        "sha256": "e076bc08635dbd5712a0a2a37835324476276f2012c295e9b8c1c54154577fca"
+      },
+      {
+        "id": 818517108,
+        "file": "818517108.wav",
+        "duration": 0.49897916666666664,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Mvt_C_03.wav",
+        "sha256": "81f6a6e74e167ad6683a75210fa211177c290fd9d1d42cf40f5cffe1f8429474"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_Inspect_Mvt_D_FP": [
+      {
+        "id": 379134453,
+        "file": "379134453.wav",
+        "duration": 0.19535416666666666,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Mvt_D_01.wav",
+        "sha256": "a3b384b7b80a9077b7fe2ec5cb80de35db834013744bd3b1f52d10e405d4345f"
+      },
+      {
+        "id": 535672204,
+        "file": "535672204.wav",
+        "duration": 0.19535416666666666,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Mvt_D_03.wav",
+        "sha256": "b2dfa39a2fef419796e2d353294287d5f8472863725a74853d8dd37d78ddcff5"
+      },
+      {
+        "id": 996395992,
+        "file": "996395992.wav",
+        "duration": 0.19535416666666666,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Inspect_Mvt_D_02.wav",
+        "sha256": "6fa5586caafdffcc559d8a42aa4e65669e0545d76b4d991c53a1f7e0a9d2f083"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_MagIn_End_FP": [
+      {
+        "id": 322048433,
+        "file": "322048433.wav",
+        "duration": 0.36766666666666664,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_MagIn_End_03.wav",
+        "sha256": "1d85d3ec76cd6d83540692145ad80676ac34daf47867fdfc4af6d6bc56d873b1"
+      },
+      {
+        "id": 509916399,
+        "file": "509916399.wav",
+        "duration": 0.36766666666666664,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_MagIn_End_01.wav",
+        "sha256": "df959bbd535d94fef17bd56d747230238cb81d3991fb2293a953aa35d459bf3d"
+      },
+      {
+        "id": 727277295,
+        "file": "727277295.wav",
+        "duration": 0.36766666666666664,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_MagIn_End_02.wav",
+        "sha256": "017f84cb72480fa870cff20fb13814c38da97600493c3c76b2e15310075733b6"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_MagIn_Start_FP": [
+      {
+        "id": 594506865,
+        "file": "594506865.wav",
+        "duration": 0.14333333333333334,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_MagIn_Start_02.wav",
+        "sha256": "b2ec3d343257def0acb2961004180b0e20275b5266ec09f7135a331725635758"
+      },
+      {
+        "id": 712681872,
+        "file": "712681872.wav",
+        "duration": 0.14333333333333334,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_MagIn_Start_03.wav",
+        "sha256": "7701e19cdfbf1f588b11db839de044be22101a9e3c9dbcb5c23ee5cc87098f28"
+      },
+      {
+        "id": 1000835579,
+        "file": "1000835579.wav",
+        "duration": 0.14333333333333334,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_MagIn_Start_01.wav",
+        "sha256": "8d4a06e8ccc1fd6418773e144cb1cb3582fa5357e335f1744ee35df354083f6d"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_MagOut_FP": [
+      {
+        "id": 42399144,
+        "file": "42399144.wav",
+        "duration": 0.869,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_MagOut_02.wav",
+        "sha256": "ae4033a88cafb5894224d5ecdaf7455712f7c9d3a2f1db73d3fd97647eccbf87"
+      },
+      {
+        "id": 904839056,
+        "file": "904839056.wav",
+        "duration": 0.869,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_MagOut_01.wav",
+        "sha256": "5d4be4e4d02b7a7341aadefb19dfda0d0537b88f75f011cfad7f23158b1a6de0"
+      },
+      {
+        "id": 1034321287,
+        "file": "1034321287.wav",
+        "duration": 0.869,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_MagOut_03.wav",
+        "sha256": "be942543995cf3d46812b385cb4a63b7f59dd739ea972b954cdf7dbf9ac7f9e4"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_Reload_Ele_A_FP": [
+      {
+        "id": 50047595,
+        "file": "50047595.wav",
+        "duration": 1.3051666666666666,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Reload_Ele_A_01.wav",
+        "sha256": "28fcc5474bad4996ac09f5b1a49b9cb436382ab5f2c9d77eb4727c2c2536c5db"
+      },
+      {
+        "id": 202341602,
+        "file": "202341602.wav",
+        "duration": 1.16725,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Reload_Ele_A_03.wav",
+        "sha256": "5e829d26dabb35b06ef5186b28ceb863531e80dd87bc311acaf6e8cd1ceaeefd"
+      },
+      {
+        "id": 226002520,
+        "file": "226002520.wav",
+        "duration": 1.3051666666666666,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Reload_Ele_A_02.wav",
+        "sha256": "9049edfa621d51fecb469ea246b1ef8a9798ee18eeabb7446b6802866c8db222"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_Reload_Ele_B_FP": [
+      {
+        "id": 381640303,
+        "file": "381640303.wav",
+        "duration": 0.7145,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Reload_Ele_B_02.wav",
+        "sha256": "cd3ec583fdd86b23b6773e895217c852368662c611def1656bdbf70b9f01a479"
+      },
+      {
+        "id": 971665581,
+        "file": "971665581.wav",
+        "duration": 0.7145,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Reload_Ele_B_01.wav",
+        "sha256": "44cc3794aa4b643eaedda2b3f5749207e4315f216cd0f9e9207e8ec19d1f773f"
+      },
+      {
+        "id": 1062342341,
+        "file": "1062342341.wav",
+        "duration": 0.7145,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Reload_Ele_B_03.wav",
+        "sha256": "a00342b522ff72b7999b6b2c547875e1a7a5ddd6c617a270bee5f688a5d81f40"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_Reload_Ele_C_FP": [
+      {
+        "id": 406709782,
+        "file": "406709782.wav",
+        "duration": 1.0433333333333332,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Reload_Ele_C_01.wav",
+        "sha256": "f96cd19fc03d66685a0b02c2706e33a534db4b6aafed0db90f8981eb1e6f0afc"
+      },
+      {
+        "id": 777984449,
+        "file": "777984449.wav",
+        "duration": 1.0433333333333332,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Reload_Ele_C_02.wav",
+        "sha256": "fc570b4321ee5dc3502703a99392ce1fff4d12d160d121fc8dadb5bfd2cb4291"
+      },
+      {
+        "id": 852997669,
+        "file": "852997669.wav",
+        "duration": 1.0433333333333332,
+        "channels": 2,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Reload_Ele_C_03.wav",
+        "sha256": "034fde5262dd9451561d5ca7be90163d443d75de54f80f02109eb8745d9fa084"
+      }
+    ],
+    "Play_Wp_AK47_HellFire_Reload_Mvt_A_FP": [
+      {
+        "id": 89686246,
+        "file": "89686246.wav",
+        "duration": 0.356,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Mvt_A_01.wav",
+        "sha256": "2304158e5533871048a9f0125d6e44d6cc72b361a3a11a8dc2c71b51e22e6897"
+      },
+      {
+        "id": 171608951,
+        "file": "171608951.wav",
+        "duration": 0.356,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Mvt_A_03.wav",
+        "sha256": "8352a6505848658a0df55852b3a0c4f93bdee61b95bedfa4dc4be521515b28ba"
+      },
+      {
+        "id": 553798582,
+        "file": "553798582.wav",
+        "duration": 0.356,
+        "channels": 1,
+        "rate": 48000,
+        "source": "Weapons\\_Guns_Mvt\\HellFire\\Wp_Mvt_AK47_HellFire\\Wp_AK47_HellFire_Mvt_A_02.wav",
+        "sha256": "d2dc5bfb7fdf815dceb8af4adaf00398ef6d7defe733c74102b673dfbc28b6c1"
+      }
+    ]
+  },
+  "missing": [
+    346172454,
+    832301354
+  ],
+  "note": "Decoded source clips, not yet attached to gameplay. Fire/kill media not supplied by these movement events."
+}

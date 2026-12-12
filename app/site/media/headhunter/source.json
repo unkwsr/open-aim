@@ -1,0 +1,78 @@
+{
+  "event": "Play_Wp_HeadHunter_Fire",
+  "note": "First-person transient + tail, aligned at sample zero. Wwise bus/RTPC processing is not reproduced.",
+  "variants": [
+    {
+      "file": "fire-1.wav",
+      "seconds": 2.844625,
+      "peak": 0.9500000476837158,
+      "attenuation": 0.7644793713163065,
+      "layers": [
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\HeadHunter\\Characters\\_Char_Deadeye\\Q\\Wp_HeadHunter_Fire_FP_Trn\\Wp_HeadHunter_Fire_FP_Trn_1 (SFX).wem",
+          "sha256": "0902f8ca20dc632efa6435e46850d541944937c421335040339001071686dc28",
+          "seconds": 1.0030208333333333
+        },
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\HeadHunter\\Characters\\_Char_Deadeye\\Q\\Wp_HeadHunter_Fire_FP_Tail\\Wp_HeadHunter_Fire_FP_Tail_1 (SFX).wem",
+          "sha256": "4f3f8283e7ea55a03fa83e5cb98323c85149e72273d6570bbb62d3d90e99e9fa",
+          "seconds": 2.844625
+        }
+      ]
+    },
+    {
+      "file": "fire-2.wav",
+      "seconds": 2.8531875,
+      "peak": 0.949999988079071,
+      "attenuation": 0.7199959162893526,
+      "layers": [
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\HeadHunter\\Characters\\_Char_Deadeye\\Q\\Wp_HeadHunter_Fire_FP_Trn\\Wp_HeadHunter_Fire_FP_Trn_2 (SFX).wem",
+          "sha256": "94f62affadd08c4e7b5a66b1127b7e894bac45e062809b26c9d9cc013a1e560f",
+          "seconds": 1.0030208333333333
+        },
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\HeadHunter\\Characters\\_Char_Deadeye\\Q\\Wp_HeadHunter_Fire_FP_Tail\\Wp_HeadHunter_Fire_FP_Tail_2 (SFX).wem",
+          "sha256": "2f102213c108e08f0376755e2e98a7932404d036cd48ae19a5684c05bf9f7d29",
+          "seconds": 2.8531875
+        }
+      ]
+    },
+    {
+      "file": "fire-3.wav",
+      "seconds": 2.843770833333333,
+      "peak": 0.9500000476837158,
+      "attenuation": 0.7242406457439791,
+      "layers": [
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\HeadHunter\\Characters\\_Char_Deadeye\\Q\\Wp_HeadHunter_Fire_FP_Trn\\Wp_HeadHunter_Fire_FP_Trn_3 (SFX).wem",
+          "sha256": "9e3bc94895ee8e6c1c4024579de8754304306f4645e0035baa63a139736fd8eb",
+          "seconds": 1.0030208333333333
+        },
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\HeadHunter\\Characters\\_Char_Deadeye\\Q\\Wp_HeadHunter_Fire_FP_Tail\\Wp_HeadHunter_Fire_FP_Tail_3 (SFX).wem",
+          "sha256": "2cbe3d4e26e13628632662db2e1fba75a17449f1bb960f9f9c1be7f6819e1091",
+          "seconds": 2.843770833333333
+        }
+      ]
+    },
+    {
+      "file": "fire-4.wav",
+      "seconds": 2.846020833333333,
+      "peak": 0.9500000476837158,
+      "attenuation": 0.7007351971999354,
+      "layers": [
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\HeadHunter\\Characters\\_Char_Deadeye\\Q\\Wp_HeadHunter_Fire_FP_Trn\\Wp_HeadHunter_Fire_FP_Trn_4 (SFX).wem",
+          "sha256": "051d08a4bf8e660eac4f316029b05c94171d63a23338ad63814c0aa92df5e5f6",
+          "seconds": 1.0030208333333333
+        },
+        {
+          "source": "C:\\Users\\hate\\Desktop\\Output\\Exports\\ShooterGame\\Content\\WwiseAudio\\Events\\SFX\\Characters\\Events_Char_Deadeye\\Abilities\\HeadHunter\\Characters\\_Char_Deadeye\\Q\\Wp_HeadHunter_Fire_FP_Tail\\Wp_HeadHunter_Fire_FP_Tail_4 (SFX).wem",
+          "sha256": "d267d744ea7330805051a9a1f3158d614d28afbaf2d759865ff84208d6a1403c",
+          "seconds": 2.846020833333333
+        }
+      ]
+    }
+  ]
+}

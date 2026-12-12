@@ -1,0 +1,365 @@
+{
+  "skin": "/Game/Equippables/Melee/HypeBeast3/Levels/Melee_HypeBeast3_Lv2_Skin",
+  "actions": {
+    "equip": {
+      "fxc": "FXC_Melee_HypeBeast3_Tactical_Equip_Lv2",
+      "montages": [
+        "FP_Core_Melee_Hypebeast3_Equip_Lv2_Montage",
+        "EQ_Core_Melee_Hypebeast3_Equip_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Equip_A",
+          "Wp_Melee_HB3_Knife_Equip_A_1",
+          "FP_Core_Melee_Hypebeast3_Equip_Lv2_Montage.0"
+        ],
+        [
+          0.0069,
+          "Play_Wp_Knife_HypeBeast3_Equip_Ele_A",
+          "Wp_Melee_HB3_Knife_Equip_Ele_1",
+          "FP_Core_Melee_Hypebeast3_Equip_Lv2_Montage.0"
+        ],
+        [
+          0.5759,
+          "Play_Wp_Melee_HB3_Knife_Grab",
+          "Wp_Melee_HB3_Knife_Grab_1",
+          "FP_Core_Melee_Hypebeast3_Equip_Lv2_Montage.0"
+        ],
+        [
+          0.6165,
+          "Play_Wp_Knife_HypeBeast3_Grab_Ele_A",
+          "Wp_Melee_HB3_Knife_Grab_Ele_1",
+          "FP_Core_Melee_Hypebeast3_Equip_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 1.51,
+      "peak": 0.323
+    },
+    "inspect": {
+      "fxc": "FXC_Melee_HypeBeast3_Tactical_Inspect_Lv2",
+      "montages": [
+        "FP_Core_Melee_Hypebeast3_Inspect_Lv2_Montage",
+        "EQ_Core_Melee_Hypebeast3_Inspect_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0296,
+          "Play_Wp_Melee_HB3_Knife_Inspect_Intro",
+          "Wp_Melee_HB3_Knife_Inspect_Intro",
+          "FP_Core_Melee_Hypebeast3_Inspect_Lv2_Montage.0"
+        ],
+        [
+          0.3463,
+          "Play_Wp_Melee_HB3_Knife_Inspect_Lv2",
+          "Wp_Melee_HB3_Knife_Inspect_Ele_1",
+          "FP_Core_Melee_Hypebeast3_Inspect_Lv2_Montage.0"
+        ],
+        [
+          0.3463,
+          "Play_Wp_Melee_HB3_Knife_Inspect_Lv2",
+          "Wp_Melee_HB3_Knife_Inspect_Loop_1",
+          "FP_Core_Melee_Hypebeast3_Inspect_Lv2_Montage.0"
+        ],
+        [
+          0.7,
+          "Play_Wp_Melee_HB3_Knife_Inspect_Lv2",
+          "Wp_Melee_HB3_Knife_Inspect_Ele_1",
+          "FP_Core_Melee_Hypebeast3_Inspect_Lv2_Montage.0"
+        ],
+        [
+          0.7,
+          "Play_Wp_Melee_HB3_Knife_Inspect_Lv2",
+          "Wp_Melee_HB3_Knife_Inspect_Loop_1",
+          "FP_Core_Melee_Hypebeast3_Inspect_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 1.137,
+      "peak": 0.238
+    },
+    "heavy": {
+      "fxc": "FXC_Melee_HypeBeast3_Tactical_Attack_Alt_Lv2",
+      "montages": [
+        "FP_Core_Melee_Hypebeast3_Alt_Lv2_Montage",
+        "EQ_Core_Melee_Hypebeast3_Alt_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Heavy_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Heavy_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Heavy_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Heavy_Catch_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Heavy_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Heavy_Flip_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Heavy_Slash_Lv2",
+          "Ares_Wp_Melee_HB3_Knife_HeavySlash_Ele_1",
+          "FXC"
+        ],
+        [
+          0.5925,
+          "Play_Wp_Knife_HypeBeast3_Return_Ele_A",
+          "Wp_Melee_HB3_Knife_Return_Ele_1",
+          "FP_Core_Melee_Hypebeast3_Alt_Lv2_Montage.0"
+        ],
+        [
+          0.5973,
+          "Play_Wp_Melee_HB3_Knife_Atk_Alt_Return",
+          "Wp_Melee_HB3_Knife_Atk_Alt_Return_1",
+          "FP_Core_Melee_Hypebeast3_Alt_Lv2_Montage.0"
+        ],
+        [
+          1.1936,
+          "Play_Wp_Melee_HB3_Knife_Grab",
+          "Wp_Melee_HB3_Knife_Grab_1",
+          "FP_Core_Melee_Hypebeast3_Alt_Lv2_Montage.0"
+        ],
+        [
+          1.2266,
+          "Play_Wp_Knife_HypeBeast3_Grab_Ele_A",
+          "Wp_Melee_HB3_Knife_Grab_Ele_1",
+          "FP_Core_Melee_Hypebeast3_Alt_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 2.12,
+      "peak": 0.582
+    },
+    "attack1": {
+      "fxc": "FXC_Melee_HypeBeast3_Tactical_Attack_Lv2",
+      "montages": [
+        "FP_Core_Melee_Hypebeast3_Attack1_Lv2_Montage",
+        "EQ_Core_Melee_Hypebeast3_Attack1_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Slash_Lv2",
+          "Ares_Wp_Melee_HB3_Knife_Slash_Ele_1",
+          "FXC"
+        ],
+        [
+          0.4947,
+          "Play_Wp_Knife_HypeBeast3_Return_Ele_A",
+          "Wp_Melee_HB3_Knife_Return_Ele_1",
+          "FP_Core_Melee_Hypebeast3_Attack1_Lv2_Montage.0"
+        ],
+        [
+          0.4971,
+          "Play_Wp_Melee_HB3_Knife_Atk1_Return",
+          "Wp_Melee_HB3_Knife_Atk1_Return_1",
+          "FP_Core_Melee_Hypebeast3_Attack1_Lv2_Montage.0"
+        ],
+        [
+          1.2784,
+          "Play_Wp_Melee_HB3_Knife_Grab",
+          "Wp_Melee_HB3_Knife_Grab_1",
+          "FP_Core_Melee_Hypebeast3_Attack1_Lv2_Montage.0"
+        ],
+        [
+          1.3487,
+          "Play_Wp_Knife_HypeBeast3_Grab_Ele_A",
+          "Wp_Melee_HB3_Knife_Grab_Ele_1",
+          "FP_Core_Melee_Hypebeast3_Attack1_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 2.242,
+      "peak": 0.486
+    },
+    "attack2": {
+      "fxc": "FXC_Melee_HypeBeast3_Tactical_Attack_2_Lv2",
+      "montages": [
+        "FP_Core_Melee_Hypebeast3_Attack2_Lv2_Montage",
+        "EQ_Core_Melee_Hypebeast3_Attack2_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Slash_Lv2",
+          "Ares_Wp_Melee_HB3_Knife_Slash_Ele_2",
+          "FXC"
+        ],
+        [
+          0.5285,
+          "Play_Wp_Melee_HB3_Knife_Atk2_Return",
+          "Wp_Melee_HB3_Knife_Atk2_Return_1",
+          "FP_Core_Melee_Hypebeast3_Attack2_Lv2_Montage.0"
+        ],
+        [
+          0.5321,
+          "Play_Wp_Knife_HypeBeast3_Return_Ele_A",
+          "Wp_Melee_HB3_Knife_Return_Ele_2",
+          "FP_Core_Melee_Hypebeast3_Attack2_Lv2_Montage.0"
+        ],
+        [
+          1.3917,
+          "Play_Wp_Melee_HB3_Knife_Grab",
+          "Wp_Melee_HB3_Knife_Grab_1",
+          "FP_Core_Melee_Hypebeast3_Attack2_Lv2_Montage.0"
+        ],
+        [
+          1.4359,
+          "Play_Wp_Knife_HypeBeast3_Grab_Ele_A",
+          "Wp_Melee_HB3_Knife_Grab_Ele_2",
+          "FP_Core_Melee_Hypebeast3_Attack2_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 2.329,
+      "peak": 0.456
+    },
+    "attack3": {
+      "fxc": "FXC_Melee_HypeBeast3_Tactical_Attack_3_Lv2",
+      "montages": [
+        "FP_Core_Melee_Hypebeast3_Attack3_Lv2_Montage",
+        "EQ_Core_Melee_Hypebeast3_Attack3_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Slash_Lv2",
+          "Ares_Wp_Melee_HB3_Knife_Slash_Ele_3",
+          "FXC"
+        ],
+        [
+          0.5445,
+          "Play_Wp_Knife_HypeBeast3_Return_Ele_A",
+          "Wp_Melee_HB3_Knife_Return_Ele_3",
+          "FP_Core_Melee_Hypebeast3_Attack3_Lv2_Montage.0"
+        ],
+        [
+          0.5505,
+          "Play_Wp_Melee_HB3_Knife_Atk3_Return",
+          "Wp_Melee_HB3_Knife_Atk3_Return_1",
+          "FP_Core_Melee_Hypebeast3_Attack3_Lv2_Montage.0"
+        ],
+        [
+          1.1733,
+          "Play_Wp_Melee_HB3_Knife_Grab",
+          "Wp_Melee_HB3_Knife_Grab_1",
+          "FP_Core_Melee_Hypebeast3_Attack3_Lv2_Montage.0"
+        ],
+        [
+          1.234,
+          "Play_Wp_Knife_HypeBeast3_Grab_Ele_A",
+          "Wp_Melee_HB3_Knife_Grab_Ele_3",
+          "FP_Core_Melee_Hypebeast3_Attack3_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 2.127,
+      "peak": 0.501
+    },
+    "attack4": {
+      "fxc": "FXC_Melee_HypeBeast3_Tactical_Attack_4_Lv2",
+      "montages": [
+        "FP_Core_Melee_Hypebeast3_Attack1_Lv2_Montage",
+        "EQ_Core_Melee_Hypebeast3_Attack1_Lv2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Slash_Lv2",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Knife_HypeBeast3_Slash_Lv2",
+          "Ares_Wp_Melee_HB3_Knife_Slash_Ele_1",
+          "FXC"
+        ],
+        [
+          0.4947,
+          "Play_Wp_Knife_HypeBeast3_Return_Ele_A",
+          "Wp_Melee_HB3_Knife_Return_Ele_1",
+          "FP_Core_Melee_Hypebeast3_Attack1_Lv2_Montage.0"
+        ],
+        [
+          0.4971,
+          "Play_Wp_Melee_HB3_Knife_Atk1_Return",
+          "Wp_Melee_HB3_Knife_Atk1_Return_1",
+          "FP_Core_Melee_Hypebeast3_Attack1_Lv2_Montage.0"
+        ],
+        [
+          1.2784,
+          "Play_Wp_Melee_HB3_Knife_Grab",
+          "Wp_Melee_HB3_Knife_Grab_1",
+          "FP_Core_Melee_Hypebeast3_Attack1_Lv2_Montage.0"
+        ],
+        [
+          1.3487,
+          "Play_Wp_Knife_HypeBeast3_Grab_Ele_A",
+          "Wp_Melee_HB3_Knife_Grab_Ele_1",
+          "FP_Core_Melee_Hypebeast3_Attack1_Lv2_Montage.0"
+        ]
+      ],
+      "seconds": 2.242,
+      "peak": 0.486
+    }
+  }
+}

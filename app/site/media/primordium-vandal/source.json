@@ -1,0 +1,37 @@
+[
+  {
+    "stage": 1,
+    "archive": "C:\\Users\\hate\\Downloads\\primordium_1_kill.zip",
+    "member": "primordium_1_kill_audio.mp3",
+    "bytes": 129645,
+    "sha256": "e7ad25d38512ddc4c93690bd06231a91e41cf734fbcbf4b8a2ea161913188c3f"
+  },
+  {
+    "stage": 2,
+    "archive": "C:\\Users\\hate\\Downloads\\primordium_2_kills.zip",
+    "member": "primordium_2_kills_audio.mp3",
+    "bytes": 130605,
+    "sha256": "c6f765cea20c475bd2bb1a07d6f1172a7504adeec175350fae4f8ba08a8581a7"
+  },
+  {
+    "stage": 3,
+    "archive": "C:\\Users\\hate\\Downloads\\primordium_3_kills.zip",
+    "member": "primordium_3_kills_audio.mp3",
+    "bytes": 130605,
+    "sha256": "ea6e78134f35c3a2cc945ddf70b13635bc95379777cd1750f0b4a78451c88056"
+  },
+  {
+    "stage": 4,
+    "archive": "C:\\Users\\hate\\Downloads\\primordium_4_kills.zip",
+    "member": "primordium_4_kills_audio.mp3",
+    "bytes": 130605,
+    "sha256": "70000f2ec2f2b04cf426eb8199c781a7549c060376bad773f585c581b676a6cf"
+  },
+  {
+    "stage": 5,
+    "archive": "C:\\Users\\hate\\Downloads\\primordium_5_kills.zip",
+    "member": "primordium_5_kills_audio.mp3",
+    "bytes": 246765,
+    "sha256": "0dddad263924e91423d70315894f0bc9671a6d020ebef34e2176553ebbe7d8e1"
+  }
+]

@@ -183,6 +183,17 @@
     // off the right edge, leaving only the tab, and the tab brings it back. Remembered.
     const dock = document.createElement("div");
     dock.className = "es-discord-dock";
+    // kofi-support-v1 (7 Dec 2026): a quiet donate link under the Discord panel; opens in the browser.
+    const support = document.createElement("a");
+    support.className = "es-kofi-link";
+    support.href = "https://ko-fi.com/openvaim";
+    support.target = "_blank";
+    support.rel = "noopener noreferrer";
+    support.title = "Support openVaim on Ko-fi: donations pay for the Workshop server and development";
+    support.innerHTML = '<span>Support openVaim on Ko-fi</span><span aria-hidden="true">↗</span>';
+    const stack = document.createElement("div");
+    stack.className = "es-discord-stack";
+    stack.append(link, support);
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "es-discord-toggle";
@@ -194,6 +205,7 @@
       toggle.setAttribute("aria-label", collapsed ? "Show Discord support" : "Hide Discord support");
       toggle.title = collapsed ? "Show Discord support" : "Hide";
       link.tabIndex = collapsed ? -1 : 0;
+      support.tabIndex = collapsed ? -1 : 0;
     };
     let saved = false;
     try { saved = localStorage.getItem("es-discord-collapsed") === "1"; } catch {}
@@ -203,7 +215,7 @@
       setCollapsed(collapsed);
       try { localStorage.setItem("es-discord-collapsed", collapsed ? "1" : "0"); } catch {}
     });
-    dock.append(toggle, link);
+    dock.append(toggle, stack);
     document.body.appendChild(dock);
   }
 

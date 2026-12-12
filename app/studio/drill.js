@@ -314,7 +314,7 @@ export const DOT_MAX_HEIGHT = 30; // dot-bots-v4: as high as the tallest wall yo
 export const dotHeight = (bot) => Math.max(0.2, Math.min(DOT_MAX_HEIGHT, Number.isFinite(bot.dotHeight) ? bot.dotHeight : DOT_HEIGHT));
 
 // Bumped whenever compile() changes what it writes; the Studio re-saves older drills.
-export const COMPILER = 25; // 25: random turns may repeat the last bot (repeat); 24: taking turns with Pause 0 has no random extra; 23: random player starts (playerSpawns); 22: per-spot peek strafe width, copycat with spots starts at round start; 21: Studio smokes are always Omen; 20: peeker strafe width (peekWidth) and "random" strafe-or-hold at the peek (dispatcher route groups, aim-dispatch-group in BiMsX6Xn.js); 19: a peeker with its own dispatcher (random wait/spots) waits back-after after a kill; 18: flashing/once peekers wait their own back-after time after a kill; // 16: Unpredictable strafe taps / full speed, crouch "Only when fully stopped"; 17: Yoru flash bounce surface (normal)
+export const COMPILER = 26; // 26: Rushers with random spots show up (rusher-spots-v1); 25: random turns may repeat the last bot (repeat); 24: taking turns with Pause 0 has no random extra; 23: random player starts (playerSpawns); 22: per-spot peek strafe width, copycat with spots starts at round start; 21: Studio smokes are always Omen; 20: peeker strafe width (peekWidth) and "random" strafe-or-hold at the peek (dispatcher route groups, aim-dispatch-group in BiMsX6Xn.js); 19: a peeker with its own dispatcher (random wait/spots) waits back-after after a kill; 18: flashing/once peekers wait their own back-after time after a kill; // 16: Unpredictable strafe taps / full speed, crouch "Only when fully stopped"; 17: Yoru flash bounce surface (normal)
 export const DEFAULT_JUMP_HEIGHT = 1.15;
 
 let counter = 0;
@@ -2373,6 +2373,10 @@ function randomSpotDispatcher(item, n, drill, start, ground, floorAt, trade = nu
     const run = bot.move === "copycat" || bot.move === "mirror" || bot.move === "hunter" ? actors[actors.length - 1].behaviors.find((b) => b.kind === "replay") : null;
     // The game only sends routes it knows (cross, strafe or point); the replay then moves it.
     if (run) Object.assign(route, { at: pos(run.frames[0], run.frames[1], run.frames[2]), point: true });
+    // rusher-spots-v1 (6 Dec 2026): a Rusher's "path" route is none of those, so a Rusher with random spots
+    // never showed up (user: "rusher doesn't show"). Send it as a point at its route's first point; the path moves it.
+    const walk = bot.move === "patrol" ? actors[actors.length - 1].behaviors.find((b) => b.kind === "path") : null;
+    if (walk && walk.waypoints && walk.waypoints.length) { const w0 = walk.waypoints[0]; Object.assign(route, { at: pos(w0.x, w0.y, w0.z), point: true }); }
     routes.push(route);
   })));
   const peek = item.move === "peek";

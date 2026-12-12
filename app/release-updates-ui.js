@@ -23,7 +23,7 @@
   }
   async function run(action) {
     try { const next = await action(); if (next?.status) receive(next); return true; }
-    catch (error) { if (!panel) open(); panel.querySelector("[role=status]").textContent = error.message; return false; }
+    catch (error) { if (!panel) open(); const status = panel.querySelector("[role=status]"); status.setAttribute("data-error", ""); status.textContent = error.message; return false; }
   }
   const megabytes = n => n >= 1048576 ? (n / 1048576).toFixed(n >= 104857600 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
   function close() {
@@ -76,6 +76,7 @@
     panel.querySelector("output").textContent = state.directory;
     panel.querySelector("[data-browse]").disabled = busy;
     const progress = panel.querySelector("progress"); progress.hidden = state.status !== "downloading" && state.status !== "checking-files"; progress.value = state.progress;
+    panel.querySelector("[role=status]").toggleAttribute("data-error", !!state.error);
     panel.querySelector("[role=status]").textContent = state.error || ({ checking: "Checking GitHub…", latest: "No newer release is available.", "checking-files": `Checking installed files… ${state.progress}%`,
       // patch-updater-v1: quick updates only download the changed files
       downloading: state.updateKind === "patch" ? `Downloading changed files (${megabytes(state.downloadBytes)})… ${state.progress}%` : `Downloading and verifying installer… ${state.progress}%`,

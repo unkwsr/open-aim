@@ -337,6 +337,12 @@ html[data-aim-local]:not(#es) body .es-discord-panel > strong { font: 800 19px/1
 html[data-aim-local]:not(#es) body .es-discord-panel-action { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--es-line-2); color: var(--es-soft); font: 800 12px var(--es-head); letter-spacing: .04em; }
 html[data-aim-local]:not(#es) body .es-discord-panel-action span { color: var(--es-red-2); font-size: 16px; }
 body.al-training-active .es-discord-dock { display: none !important; }
+/* kofi-support-v1: plain text link under the Discord panel, same width, no box of its own */
+html[data-aim-local]:not(#es) body .es-discord-stack { display: grid; gap: 6px; }
+html[data-aim-local]:not(#es) body .es-kofi-link { display: flex; justify-content: space-between; align-items: center; padding: 4px 18px; color: var(--es-muted); font: 700 12px var(--es-head); letter-spacing: .04em; text-decoration: none; }
+html[data-aim-local]:not(#es) body .es-kofi-link:hover,
+html[data-aim-local]:not(#es) body .es-kofi-link:focus-visible { color: var(--es-text); outline: none; text-decoration: underline; }
+html[data-aim-local]:not(#es) body .es-discord-dock.is-collapsed .es-kofi-link { visibility: hidden; transition: visibility 0s .45s; }
 
 html[data-aim-local]:not(#es) body .hall-tab {
   background: transparent !important;

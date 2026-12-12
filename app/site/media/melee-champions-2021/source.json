@@ -1,0 +1,208 @@
+{
+  "skin": "/Game/Equippables/Melee/Champions/Levels/Melee_Champions_Lv3_Skin",
+  "actions": {
+    "equip": {
+      "fxc": "FXC_Melee_Karambit_Champions_Equip",
+      "montages": [
+        "FP_Core_Melee_Karambit_S0_Equip_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Karambit_Equip",
+          "Wp_Melee_Karambit_Equip_01",
+          "FXC"
+        ]
+      ],
+      "seconds": 0.519,
+      "peak": 0.342
+    },
+    "inspect": {
+      "fxc": "FXC_Melee_Karambit_Champions_Inspect",
+      "montages": [
+        "FP_Core_Melee_Karambit_Champions_InspectLoop_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.1039,
+          "Play_Wp_Melee_Champions_Inspect_A",
+          "Wp_Melee_Champions_Inspect_A_1",
+          "FP_Core_Melee_Karambit_Champions_InspectLoop_Montage.0"
+        ],
+        [
+          0.5333,
+          "Play_Wp_Melee_Champions_Inspect_B",
+          "Wp_Melee_Champions_Inspect_B_1",
+          "FP_Core_Melee_Karambit_Champions_InspectLoop_Montage.0"
+        ],
+        [
+          1.0307,
+          "Play_Wp_Melee_Champions_Inspect_B",
+          "Wp_Melee_Champions_Inspect_B_1",
+          "FP_Core_Melee_Karambit_Champions_InspectLoop_Montage.0"
+        ],
+        [
+          1.4719,
+          "Play_Wp_Melee_Champions_Inspect_C",
+          "Wp_Melee_Champions_Inspect_C_1",
+          "FP_Core_Melee_Karambit_Champions_InspectLoop_Montage.0"
+        ]
+      ],
+      "seconds": 2.01,
+      "peak": 0.083
+    },
+    "heavy": {
+      "fxc": "FXC_Melee_Karambit_Attack_Champions_Alt",
+      "montages": [
+        "FP_Core_Melee_Karambit_S0_Attack_Alt_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Karambit_Heavy_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Karambit_Heavy_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          0.5006,
+          "Play_Wp_Melee_Karambit_Heavy_Slash_Flip_1P",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FP_Core_Melee_Karambit_S0_Attack_Alt_Montage.0"
+        ],
+        [
+          1.0691,
+          "Play_Wp_Melee_Karambit_Attack_3_Return",
+          "Wp_Melee_Karambit_Attack_1_Return_1",
+          "FP_Core_Melee_Karambit_S0_Attack_Alt_Montage.0"
+        ]
+      ],
+      "seconds": 1.585,
+      "peak": 0.468
+    },
+    "attack1": {
+      "fxc": "FXC_Melee_Karambit_Champions_Attack",
+      "montages": [
+        "FP_Core_Melee_Karambit_S0_Attack1_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Karambit_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Karambit_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          1.1595,
+          "Play_Wp_Melee_Karambit_Attack_1_Return",
+          "Wp_Melee_Karambit_Attack_1_Return_1",
+          "FP_Core_Melee_Karambit_S0_Attack1_Montage.0"
+        ]
+      ],
+      "seconds": 1.676,
+      "peak": 0.468
+    },
+    "attack2": {
+      "fxc": "FXC_Melee_Karambit_Attack_Champions_2",
+      "montages": [
+        "FP_Core_Melee_Karambit_S0_Attack2_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Karambit_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_02",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Karambit_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Shing_02",
+          "FXC"
+        ],
+        [
+          0.9647,
+          "Play_Wp_Melee_Karambit_Attack_2_Return",
+          "Wp_Melee_Karambit_Attack_1_Return_2",
+          "FP_Core_Melee_Karambit_S0_Attack2_Montage.0"
+        ]
+      ],
+      "seconds": 1.48,
+      "peak": 0.42
+    },
+    "attack3": {
+      "fxc": "FXC_Melee_Karambit_Attack_Champions_3",
+      "montages": [
+        "FP_Core_Melee_Karambit_S0_Attack3_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Karambit_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_03",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Karambit_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Shing_03",
+          "FXC"
+        ],
+        [
+          0.9352,
+          "Play_Wp_Melee_Karambit_Attack_3_Return",
+          "Wp_Melee_Karambit_Attack_1_Return_3",
+          "FP_Core_Melee_Karambit_S0_Attack3_Montage.0"
+        ]
+      ],
+      "seconds": 1.427,
+      "peak": 0.487
+    },
+    "attack4": {
+      "fxc": "FXC_Melee_Karambit_Champions_Attack",
+      "montages": [
+        "FP_Core_Melee_Karambit_S0_Attack1_Montage"
+      ],
+      "missing": [],
+      "cues": [
+        [
+          0.0,
+          "Play_Wp_Melee_Karambit_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Whoosh_01",
+          "FXC"
+        ],
+        [
+          0.0,
+          "Play_Wp_Melee_Karambit_Slash",
+          "Ares_Wp_Melee_Knife_Slash_Shing_01",
+          "FXC"
+        ],
+        [
+          1.1595,
+          "Play_Wp_Melee_Karambit_Attack_1_Return",
+          "Wp_Melee_Karambit_Attack_1_Return_1",
+          "FP_Core_Melee_Karambit_S0_Attack1_Montage.0"
+        ]
+      ],
+      "seconds": 1.676,
+      "peak": 0.468
+    }
+  }
+}
