@@ -3373,6 +3373,19 @@ html[data-aim-local]:not(#es) body .hall-dialog .sd[data-tab="crosshair"] .hall-
   color: var(--es-text, #f4f5f7); font-family: var(--es-head, "Bahnschrift", "Segoe UI", sans-serif);
 }
 body.es-session-active .es-col { display: none !important; }
+dialog.es-round-collection[open] {
+  position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none;
+  padding: 0; border: 0; margin: 0; background: #090b0f; color: #fff;
+}
+body dialog.es-round-collection .es-col { display: grid !important; inset: 0; overflow: auto; }
+.es-round-back {
+  position: absolute; right: 36px; top: 26px; z-index: 3; padding: 11px 16px;
+  background: #202933; border: 1px solid #56616b; color: #fff; cursor: pointer;
+  font: 700 14px var(--es-head, sans-serif); text-transform: uppercase; letter-spacing: .05em;
+}
+.es-round-back kbd { margin-left: 10px; color: #b7c6d6; }
+.es-round-back:hover, .es-round-back:focus-visible { border-color: #ff4655; background: #342129; }
+.es-change-skin { cursor: pointer; color: inherit; }
 /* collection-bottom-v1 (3 Dec 2026): over VALORANT Training the game's bottom bar is hidden (match-lobby.css), so the
    48px kept for it showed the lobby's drill search bar under Collection. Cover to the bottom there. */
 html.es-ml-on .es-col { bottom: 0; }
