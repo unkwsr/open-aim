@@ -10,7 +10,7 @@
     "prestart": "node ../scripts/build-scenarios.mjs",
     "start": "electron .",
     "prebuild": "node ../scripts/build-scenarios.mjs",
-    "build": "electron-builder --win portable nsis",
+    "build": "electron-builder --win portable nsis --linux AppImage deb",
     "check": "node ../scripts/build-scenarios.mjs --check"
   },
   "build": {
@@ -56,6 +56,11 @@
         ]
       }
     ],
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "category": "Game",
+      "icon": "build/icon.png"
+    },
     "win": {
       "target": [
         "portable",
