@@ -167,7 +167,7 @@ com sons próprios, finalizações e inspect de faca.
 - **Importe do VALORANT:** sens, multiplicadores de ADS/luneta, mira, teclas
 - **Veio de outro jogo?** Conversor de sens para CS2, Apex, OW2, CoD, Destiny 2
 - **FPS:** igual ao monitor, ilimitado ou seu próprio limite
-- **Idiomas:** English, 한국어, 日本語, 中文
+- **Idiomas:** English, 한국어, 日本語, 中文, Português
 - **Depois do round:** precisão, gráfico de erro por tiro e replay do round inteiro
 - Tudo fica salvo no seu PC. Internet só para o Workshop.
 

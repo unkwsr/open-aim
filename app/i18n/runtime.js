@@ -55,7 +55,7 @@
   PATTERNS.sort((a, b) => b[0].source.length - a[0].source.length);
 
   // Lines that are already in their own language (language names, the Language panel).
-  const PROTECT = new Set(["English", "한국어", "日本語", "中文"]);
+  const PROTECT = new Set(["English", "한국어", "日本語", "中文", "Português"]);
   const missing = (window.__aimMissing = new Set());
   const cache = new Map();
 
@@ -110,11 +110,21 @@
       // A part in Korean / Japanese / Chinese counts as translated even with a Latin word in it
       // ("…bot 会还击。" in zh card text).
       if (!LETTERS.test(part) || /[぀-ヿ㐀-鿿가-힯]/.test(part)) { out.push(part); continue; }
-      const t = lookup(part);
+      const t = lookup(part) ?? lookupBare(part);
       if (t === null) return null;
       out.push(t);
     }
     return out.join(JOIN);
+  }
+  // A sentence keeps its own "." or ";" when the line is split ("Enemy positions when you died. 7 more…"),
+  // but the dictionary has most lines without it: look it up bare and put the mark back.
+  const STOP_MARK = { ja: { ".": "。" }, zh: { ".": "。" } }[CODE] || {};
+  function lookupBare(part) {
+    const m = /^(.*[^.;!?\s])([.;!?])$/.exec(part);
+    if (!m) return null;
+    const t = lookup(m[1]);
+    if (t === null) return null;
+    return /[.;!?。！？；]$/.test(t) ? t : t + (STOP_MARK[m[2]] || m[2]);
   }
 
   function translate(value) {
@@ -211,23 +221,40 @@
   let cssSheet = null;
   let cssTimer = 0;
   const cssDone = new Set(); // "selector\u0000text" already overridden
-  function scanRules(rules, out) {
+  // The copy keeps the @media / @supports it sits in: outside them, a ::before with content would
+  // appear where the original rule never applies.
+  function scanRules(rules, out, wrap = []) {
     for (const rule of rules) {
-      if (rule.cssRules && rule.cssRules.length && !rule.selectorText) { scanRules(rule.cssRules, out); continue; }
+      if (rule.cssRules && rule.cssRules.length && !rule.selectorText) {
+        const condition = window.CSSMediaRule && rule instanceof CSSMediaRule ? `@media ${rule.media.mediaText}`
+          : window.CSSSupportsRule && rule instanceof CSSSupportsRule ? `@supports ${rule.conditionText}`
+          : window.CSSContainerRule && rule instanceof CSSContainerRule ? `@container ${rule.conditionText}` : null;
+        scanRules(rule.cssRules, out, condition ? [...wrap, condition] : wrap);
+        continue;
+      }
       const content = rule.style?.content;
       if (!content || content[0] !== '"' || !rule.selectorText) continue;
       let text;
       try { text = JSON.parse(content); } catch { continue; }
-      const key = rule.selectorText + "\u0000" + text;
+      const key = wrap.join("\u0000") + "\u0000" + rule.selectorText + "\u0000" + text;
       if (cssDone.has(key) || !LETTERS.test(text)) continue;
       cssDone.add(key);
       const translated = translate(text);
-      if (translated !== text) out.push(`${rule.selectorText}{content:${JSON.stringify(translated)} !important}`);
+      if (translated === text) continue;
+      out.push(wrap.reduceRight((inner, condition) => `${condition}{${inner}}`, `${rule.selectorText}{content:${JSON.stringify(translated)} !important}`));
     }
   }
+  // The game window adds its stylesheets with insertCSS, which document.styleSheets does not list:
+  // main.js puts their text lines in the pack (PACK.css, i18n/css-content.cjs).
+  let packCssDone = false;
   function doStyles() {
     cssTimer = 0;
     const outRules = [];
+    if (!packCssDone && PACK.css) {
+      packCssDone = true;
+      try { const sheet = new CSSStyleSheet(); sheet.replaceSync(PACK.css); scanRules(sheet.cssRules, outRules); }
+      catch (error) { console.warn("Language: stylesheet lines", error); }
+    }
     for (const sheet of document.styleSheets) {
       if (sheet.ownerNode === cssSheet) continue;
       let rules;

@@ -1,4 +1,4 @@
-// Settings > Language: a tab after Visuals with English, Korean, Japanese and Chinese,
+// Settings > Language: a tab after Visuals with English, Korean, Japanese, Chinese and Portuguese,
 // each with its flag and its own name. The choice is saved in localStorage
 // ("aim-ui-lang") and read by the translator (i18n/runtime.js, loaded by main.js) when the
 // page loads, so switching reloads the page. The tab is added next to the game's own
@@ -11,10 +11,10 @@
   const KEY = "aim-ui-lang";
   // Same setting the translator reads (this script can run before the translator has loaded).
   let code = "en";
-  try { const saved = localStorage.getItem(KEY); if (["en", "ko", "ja", "zh"].includes(saved)) code = saved; } catch {}
+  try { const saved = localStorage.getItem(KEY); if (["en", "ko", "ja", "zh", "pt-BR"].includes(saved)) code = saved; } catch {}
   // The page language picks the right CJK glyphs (Japanese kanji vs Chinese hanzi). The
   // game's runtime sets "en" when it loads, so this is reapplied whenever the page changes.
-  const HTML_LANGS = { en: "en", ko: "ko", ja: "ja", zh: "zh-CN" };
+  const HTML_LANGS = { en: "en", ko: "ko", ja: "ja", zh: "zh-CN", "pt-BR": "pt-BR" };
   const HTML_LANG = HTML_LANGS[code] || "en";
   const setHtmlLang = () => { if (document.documentElement.lang !== HTML_LANG) document.documentElement.lang = HTML_LANG; };
   setHtmlLang();
@@ -53,6 +53,12 @@
       trigram(22.4, 5.1, 56.31, ["b", "s", "b"]) + trigram(7.6, 14.9, 56.31, ["s", "b", "s"]) + `</g>`,
     ja: `<rect width="39" height="26" fill="#fff"/><circle cx="19.5" cy="13" r="7.8" fill="#bc002d"/>`,
     zh: `<rect width="39" height="26" fill="#de2910"/><g transform="scale(1.3)">${star(5, 5, 3)}${star(10, 2, 1, 0.9)}${star(12, 4, 1, 0.5)}${star(12, 7, 1, 0)}${star(10, 9, 1, -0.5)}</g>`,
+    // Brazil without the stars and motto, which would be noise at this size. The band is a
+    // filled shape whose ends sit on the globe's edge, so it needs no clipPath (the flag is
+    // drawn more than once per page, and a clipPath id would repeat).
+    "pt-BR": `<rect width="39" height="26" fill="#009c3b"/><path d="M19.5 3.2 35.7 13 19.5 22.8 3.3 13z" fill="#ffdf00"/>` +
+      `<circle cx="19.5" cy="13" r="6.5" fill="#002776"/>` +
+      `<path d="M25.86 14.32A15.94 15.94 0 0 0 13.7 10.06A6.5 6.5 0 0 0 13.28 11.13A15.56 15.56 0 0 1 25.57 15.33A6.5 6.5 0 0 0 25.86 14.32z" fill="#fff"/>`,
   };
   const flag = (id, cls = "aim-lang-flag") => `<svg class="${cls}" viewBox="0 0 39 26" aria-hidden="true">${FLAGS[id]}</svg>`;
 
@@ -61,20 +67,24 @@
     { id: "ko", name: "한국어" },
     { id: "ja", name: "日本語" },
     { id: "zh", name: "中文" },
+    { id: "pt-BR", name: "Português" },
   ];
   const TEXT = {
     en: { tab: "Language", title: "Interface language", lead: "Choose the language for menus, settings and training.", reload: "The screen reloads to apply the change.", lobby: "Change the language from the lobby: switching reloads the screen and would end this run.", current: "In use", pick: "Switch",
-      names: { en: "English", ko: "Korean", ja: "Japanese", zh: "Chinese (Simplified)" }, preview: "Preview", covers: "What is translated",
+      names: { en: "English", ko: "Korean", ja: "Japanese", zh: "Chinese (Simplified)", "pt-BR": "Portuguese (Brazil)" }, preview: "Preview", covers: "What is translated",
       items: ["Menus, settings and the lobby", "Training, results and history", "Studio drill editor", "Bot types in player terms (AD strafe, hold, peek)"], keeps: "Drill names written by players stay as they are." },
     ko: { tab: "언어", title: "표시 언어", lead: "메뉴, 설정, 훈련 화면에 쓸 언어를 골라 주세요.", reload: "언어를 바꾸면 화면을 다시 불러와요.", lobby: "언어는 로비에서 바꿔 주세요. 바꾸면 화면을 다시 불러와서 지금 하던 판이 끝나요.", current: "사용 중", pick: "바꾸기",
-      names: { en: "영어", ko: "한국어", ja: "일본어", zh: "중국어 (간체)" }, preview: "미리 보기", covers: "번역되는 곳",
+      names: { en: "영어", ko: "한국어", ja: "일본어", zh: "중국어 (간체)", "pt-BR": "포르투갈어 (브라질)" }, preview: "미리 보기", covers: "번역되는 곳",
       items: ["메뉴, 설정, 로비", "훈련, 결과, 기록", "스튜디오 드릴 편집기", "플레이어 용어로 된 봇 종류 (AD 무빙, 홀딩, 피킹)"], keeps: "플레이어가 지은 드릴 이름은 그대로 표시돼요." },
     ja: { tab: "言語", title: "表示言語", lead: "メニュー、設定、トレーニング画面の言語を選んでください。", reload: "切り替えると画面が再読み込みされます。", lobby: "言語はロビーで切り替えてください。切り替えると画面が再読み込みされ、プレイ中のラウンドが終わってしまいます。", current: "使用中", pick: "切り替え",
-      names: { en: "英語", ko: "韓国語", ja: "日本語", zh: "中国語（簡体字）" }, preview: "プレビュー", covers: "翻訳される場所",
+      names: { en: "英語", ko: "韓国語", ja: "日本語", zh: "中国語（簡体字）", "pt-BR": "ポルトガル語（ブラジル）" }, preview: "プレビュー", covers: "翻訳される場所",
       items: ["メニュー、設定、ロビー", "トレーニング、結果、履歴", "スタジオのドリル作成画面", "プレイヤー用語のボットの種類（レレレ、待ち、ピーク）"], keeps: "プレイヤーが付けたドリル名はそのまま表示されます。" },
     zh: { tab: "语言", title: "界面语言", lead: "选择菜单、设置和训练界面使用的语言。", reload: "切换后会重新加载页面。", lobby: "请在大厅里切换语言：切换会重新加载页面，正在进行的这一局会结束。", current: "使用中", pick: "切换",
-      names: { en: "英语", ko: "韩语", ja: "日语", zh: "简体中文" }, preview: "预览", covers: "翻译范围",
+      names: { en: "英语", ko: "韩语", ja: "日语", zh: "简体中文", "pt-BR": "葡萄牙语（巴西）" }, preview: "预览", covers: "翻译范围",
       items: ["菜单、设置和大厅", "训练、成绩和记录", "工作室训练编辑器", "用玩家术语的 bot 类型（AD 拉扯、架枪、拉枪）"], keeps: "玩家起的训练名称保持原样。" },
+    "pt-BR": { tab: "Idioma", title: "Idioma da interface", lead: "Escolha o idioma dos menus, das configurações e do treino.", reload: "A tela vai recarregar para aplicar a mudança.", lobby: "Troque o idioma no lobby: a troca recarrega a tela e encerra esta partida.", current: "Em uso", pick: "Trocar",
+      names: { en: "Inglês", ko: "Coreano", ja: "Japonês", zh: "Chinês (simplificado)", "pt-BR": "Português (Brasil)" }, preview: "Prévia", covers: "O que é traduzido",
+      items: ["Menus, configurações e o lobby", "Treino, resultados e histórico", "Editor de treinos do Studio", "Tipos de bot com termos de jogador (AD, segurar, peek)"], keeps: "Nomes de treinos criados por jogadores ficam como estão." },
   };
   const T = TEXT[code] || TEXT.en;
   // Sample lines for the preview, each in its own language (same words as the packs).
@@ -83,6 +93,7 @@
     ko: { tabs: ["VALORANT 훈련", "타깃 워크숍", "설정"], stat: "정확도", start: "훈련 시작", drill: "새 드릴", bot: "AD 무빙 2" },
     ja: { tabs: ["VALORANTトレーニング", "ターゲットワークショップ", "設定"], stat: "精度", start: "トレーニング開始", drill: "新しいドリル", bot: "レレレ 2" },
     zh: { tabs: ["瓦工坊", "小球工坊", "设置"], stat: "准确率", start: "开始训练", drill: "新建训练", bot: "AD 拉扯 2" },
+    "pt-BR": { tabs: ["Treino VALORANT", "Workshop de alvos", "Configurações"], stat: "Precisão", start: "Começar treino", drill: "Novo treino", bot: "AD 2" },
   };
   // Keep these lines in their own language (the translator would otherwise touch them).
   // The translator also protects the language names itself, in case it loads later.
