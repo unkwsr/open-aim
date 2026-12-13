@@ -26,18 +26,23 @@ const EDITS = {
     ['const Ry={numbers:!0,aimLine:!0,headLines:!0},Cy=()=>({labels:[],next:0,ready:!1,aim:{shown:!1,x:0,y:0,deltaM:0}});function Oi(e){e.labels.length=0,e.ready=!1,e.next=0,e.aim.shown=!1,e.aim.x=0,e.aim.y=0,e.aim.deltaM=0}',
       'const Ry={numbers:!0,aimLine:!0,headLines:!0,nextBotXray:!1},Cy=()=>({labels:[],next:0,nextId:null,ready:!1,aim:{shown:!1,x:0,y:0,deltaM:0}});function Oi(e){e.labels.length=0,e.ready=!1,e.next=0,e.nextId=null,e.aim.shown=!1,e.aim.x=0,e.aim.y=0,e.aim.deltaM=0}'],
     ['y(g.aim,I,w,z)}else g.aim.shown=!1;', 'y(g.aim,I,w,z),g.nextId=z?z.id:null}else g.aim.shown=!1,g.nextId=null;'],
-    ['gs.aimLine||(t.botOrder.current.aim.shown=!1)):Oi(t.botOrder.current));', 'gs.aimLine||(t.botOrder.current.aim.shown=!1)):Oi(t.botOrder.current));/* next-bot-xray-v1 */$?.__aimXray?.(gs.nextBotXray&&t.botOrder?.current.nextId!=null?[t.botOrder.current.nextId]:null);'],
+    ['gs.aimLine||(t.botOrder.current.aim.shown=!1)):Oi(t.botOrder.current));$?.__aimTrackOutline?.(globalThis.__aimTrackOl??null);', 'gs.aimLine||(t.botOrder.current.aim.shown=!1)):Oi(t.botOrder.current));$?.__aimTrackOutline?.(globalThis.__aimTrackOl??null);/* next-bot-xray-v1 */$?.__aimXray?.(gs.nextBotXray&&t.botOrder?.current.nextId!=null?[t.botOrder.current.nextId]:null);'],
   ],
   'CnrSARj_.js': [
-    ['function Uf(A,g,D,w){', HELPER + 'function Uf(A,g,D,w){'],
+    ['/* bot-tracking-outline-v1 */const __aimTrOlU=', HELPER + '/* bot-tracking-outline-v1 */const __aimTrOlU='],
     ['M=s=>{__aimDisposeLiveActors(s.mesh.root);', 'M=s=>{__aimXraySet(s,!1);__aimDisposeLiveActors(s.mesh.root);'],
-    ['return{apply(s,Y,L,k,priorSnapshot=null){', 'return{__aimXray(ids){for(const[id,t]of B)__aimXraySet(t,!!ids&&ids.includes(id))},apply(s,Y,L,k,priorSnapshot=null){'],
+    ['st?st.alpha:0)},apply(s,Y,L,k,priorSnapshot=null){', 'st?st.alpha:0)},__aimXray(ids){for(const[id,t]of B)__aimXraySet(t,!!ids&&ids.includes(id))},apply(s,Y,L,k,priorSnapshot=null){'],
     ['H.culled=!(r.visible&&F.intersectsSphere(e))||!!globalThis.__aimBotVisibility?.hidden(', 'H.culled=!(r.visible&&F.intersectsSphere(e))||!H.__aimXray&&!!globalThis.__aimBotVisibility?.hidden('],
   ],
 };
 function transform(name, s) {
-  if (s.includes('next-bot-xray-v1')) return s;
-  for (const [a, b] of EDITS[name]) { const n = s.split(a).length - 1; if (n !== 1) throw new Error(`${name}: expected 1 match, got ${n}: ${a.slice(0, 70)}`); s = s.replace(a, () => b); }
+  for (const [before, after] of EDITS[name]) {
+    const patched = s.split(after).length - 1;
+    if (patched === 1) continue;
+    const matches = s.split(before).length - 1;
+    if (patched || matches !== 1) throw new Error(`${name}: expected 1 match, got ${patched || matches}: ${before.slice(0, 70)}`);
+    s = s.replace(before, () => after);
+  }
   return s;
 }
 module.exports = { transform, EDITS, HELPER };

@@ -13,6 +13,21 @@ export function applyKuronamiMaps(material, mode) {
         'totalEmissiveRadiance *= diffuseColor.a;');
       return;
     }
+    if (mode === 'legion-edge') {
+      // The shared blade has no emissive mask. Use its bind-space bevel so the
+      // highlight follows the mesh through equip, inspect and reload.
+      const varying = 'varying vec3 vLegionBind;\n';
+      shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvLegionBind = position;');
+      shader.fragmentShader = varying + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+        float legionTip = smoothstep(61.0, 72.0, vLegionBind.x);
+        float legionBevel = 1.0 - smoothstep(0.0, 0.96, abs(vLegionBind.y));
+        float legionFacet = smoothstep(-3.0, 4.6, vLegionBind.z);
+        float legionGlow = legionTip * (0.085 + 0.14 * legionFacet + 0.94 * legionBevel);
+        totalEmissiveRadiance *= legionGlow;
+        totalEmissiveRadiance += vec3(0.32 * legionTip * pow(legionBevel, 4.0));
+      `);
+    }
     // Keep the original packed textures and sample their Unreal channels directly.
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <metalnessmap_fragment>',
