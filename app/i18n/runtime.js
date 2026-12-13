@@ -55,7 +55,7 @@
   PATTERNS.sort((a, b) => b[0].source.length - a[0].source.length);
 
   // Lines that are already in their own language (language names, the Language panel).
-  const PROTECT = new Set(["English", "한국어", "日本語", "中文"]);
+  const PROTECT = new Set(["English", "한국어", "日本語", "中文", "Русский"]);
   const missing = (window.__aimMissing = new Set());
   const cache = new Map();
 
@@ -109,7 +109,7 @@
       // Already translated (the game sometimes adds a sentence to text shown earlier).
       // A part in Korean / Japanese / Chinese counts as translated even with a Latin word in it
       // ("…bot 会还击。" in zh card text).
-      if (!LETTERS.test(part) || /[぀-ヿ㐀-鿿가-힯]/.test(part)) { out.push(part); continue; }
+      if (!LETTERS.test(part) || /[぀-ヿ㐀-鿿가-힯\p{Script=Cyrillic}]/u.test(part)) { out.push(part); continue; }
       const t = lookup(part);
       if (t === null) return null;
       out.push(t);
