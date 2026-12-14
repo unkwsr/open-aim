@@ -5,6 +5,9 @@
   const button = (text, action) => {
     const el = document.createElement("button"); el.type = "button"; el.textContent = text; el.onclick = action; return el;
   };
+  // kofi-support-v1: the project's Ko-fi page (README); window.open goes to the browser via setWindowOpenHandler (main.js).
+  const KOFI = "https://ko-fi.com/openvaim";
+  const KOFI_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h14v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z"/><path d="M17 8.5h1.5a2.5 2.5 0 0 1 0 5H17"/><path fill="currentColor" stroke="none" d="M10 14.7s-3.2-1.9-3.2-4.1a1.6 1.6 0 0 1 3.2-.9 1.6 1.6 0 0 1 3.2.9c0 2.2-3.2 4.1-3.2 4.1z"/></svg>';
   const escapeText = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const inline = s => escapeText(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
   // Minimal, safe Markdown: everything is escaped first, then only known tags are added.
@@ -93,7 +96,9 @@
         }
         actions.append(button("Cancel", close)); // update-prompt-v1: no remind / skip; it asks again next launch
       }
-      actions.append(button("Check for updates", () => run(api.check)), button("View GitHub releases", () => run(api.releases)));
+      const support = button("Donate", () => window.open(KOFI, "_blank"));
+      support.className = "aim-update-kofi"; support.title = "Support openVaim on Ko-fi"; support.insertAdjacentHTML("afterbegin", KOFI_ICON);
+      actions.append(button("Check for updates", () => run(api.check)), button("View GitHub releases", () => run(api.releases)), support);
     }
   }
   function mount() {
