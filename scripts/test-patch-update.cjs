@@ -1,6 +1,6 @@
 // patch-updater-v1 end-to-end: two fake releases built with build-update-pack.mjs, served by a local
 // HTTP server with Range support, an "installed" 1.0.0 updated to 1.0.1 by the real updater + helper
-// (the helper runs in this copy's electron.exe with ELECTRON_RUN_AS_NODE, like the installed game does).
+// (the helper runs in this copy's Electron binary with ELECTRON_RUN_AS_NODE, like the installed game does).
 // Run: node --test scripts/test-patch-update.cjs
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -15,7 +15,7 @@ const { createUpdater } = require("../app/release-updates");
 const patch = require("../app/patch-update");
 
 const root = path.resolve(__dirname, "..");
-const electronExe = path.join(root, "app/node_modules/electron/dist/electron.exe");
+const electronExe = path.join(root, "app/node_modules/electron/dist", process.platform === "win32" ? "electron.exe" : "electron");
 const electronVersion = require("../app/node_modules/electron/package.json").version;
 const sha = b => crypto.createHash("sha256").update(b).digest("hex");
 

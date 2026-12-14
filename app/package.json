@@ -1,7 +1,9 @@
 {
   "name": "aim-trainer",
   "productName": "openVaim",
+  "desktopName": "openVaim",
   "version": "1.5.4",
+  "homepage": "https://github.com/unkwsr/open-aim",
   "description": "Offline desktop version of the open-aim trainer",
   "main": "main.js",
   "private": true,
@@ -87,6 +89,8 @@
       ],
       "category": "Game",
       "icon": "build/icon.png",
+      "maintainer": "openVaim maintainers <124208396+unkwsr@users.noreply.github.com>",
+      "syncDesktopName": true,
       "artifactName": "${productName}-${version}.${ext}"
     }
   },

@@ -140,7 +140,9 @@ function createUpdater(options) {
     return update({ directory });
   }
   async function install() {
-    if (!supported) throw new Error("In-app installation is available in installed Linux AppImage/Debian and Windows builds.");
+    if (!supported) throw new Error(platform === "linux"
+      ? "In-app installation is available in installed Linux AppImage/Debian builds."
+      : "In-app installation is available in the installed Windows app. Portable and development builds can download releases from GitHub.");
     if (!release || state.status !== "available" || controller || installing) throw new Error("Check for an update before installing.");
     if (platform === "win32") validateDirectory(state.directory);
     if (!/^[\w.-]+$/.test(release.assetName || "")) throw new Error("The release asset name is invalid.");

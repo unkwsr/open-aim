@@ -72,7 +72,7 @@ import sys
 print('"' + sys.argv[1].replace('\\', '\\\\').replace('"', '\\"').replace('%', '%%') + '"')
 PY
 )"
-cat > "$applications_dir/openvaim.desktop" <<EOF
+cat > "$applications_dir/openVaim.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=openVaim
@@ -83,7 +83,7 @@ Terminal=false
 Categories=Game;
 StartupWMClass=openVaim
 EOF
-chmod 644 "$applications_dir/openvaim.desktop"
+chmod 644 "$applications_dir/openVaim.desktop"
 
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$applications_dir" >/dev/null 2>&1 || true
