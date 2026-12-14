@@ -12,7 +12,9 @@
     "prebuild": "node ../scripts/build-scenarios.mjs",
     "build": "electron-builder --win portable nsis",
     "check": "node ../scripts/build-scenarios.mjs --check",
-    "test": "npm run check && node --test \"../scripts/test-*.cjs\""
+    "test": "npm run check && node --test \"../scripts/test-*.cjs\"",
+    "prebuild:mac": "node ../scripts/build-scenarios.mjs",
+    "build:mac": "electron-builder --mac dmg"
   },
   "build": {
     "appId": "local.aimtrainer.offline",
@@ -37,7 +39,8 @@
       "!*.bak*",
       "!**/*.bak*",
       "!test-maps.mjs",
-      "!studio/__test*"
+      "!studio/__test*",
+      "build/icon.icns"
     ],
     "extraResources": [
       {
@@ -77,6 +80,18 @@
       "createStartMenuShortcut": true,
       "shortcutName": "openVaim",
       "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "build/icon.icns",
+      "category": "public.app-category.games",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "artifactName": "openVaim-${version}-${arch}.dmg"
     }
   },
   "devDependencies": {
