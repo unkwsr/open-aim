@@ -336,6 +336,28 @@ html[data-aim-local]:not(#es) body .es-discord-panel-head svg { width: 21px; hei
 html[data-aim-local]:not(#es) body .es-discord-panel > strong { font: 800 19px/1.12 var(--es-head); text-transform: uppercase; }
 html[data-aim-local]:not(#es) body .es-discord-panel-action { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--es-line-2); color: var(--es-soft); font: 800 12px var(--es-head); letter-spacing: .04em; }
 html[data-aim-local]:not(#es) body .es-discord-panel-action span { color: var(--es-red-2); font-size: 16px; }
+/* kofi-support-v1: Ko-fi strip under the Discord card, same surface and type */
+html[data-aim-local]:not(#es) body .es-discord-stack { display: grid; gap: 8px; }
+html[data-aim-local]:not(#es) body .es-kofi-strip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 18px;
+  color: var(--es-soft);
+  background: #10131a;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .45), inset 0 0 0 1px var(--es-line-2);
+  font: 800 12px var(--es-head);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  text-decoration: none;
+  transition: background-color .15s ease, color .15s ease;
+}
+html[data-aim-local]:not(#es) body .es-kofi-strip svg { width: 18px; height: 18px; flex: none; color: #ff5e5b; }
+html[data-aim-local]:not(#es) body .es-kofi-strip .es-kofi-arrow { margin-left: auto; color: var(--es-red-2); font-size: 16px; }
+html[data-aim-local]:not(#es) body .es-kofi-strip:hover,
+html[data-aim-local]:not(#es) body .es-kofi-strip:focus-visible { color: var(--es-text); background: var(--es-raised-2); outline: 2px solid var(--es-red-2); outline-offset: 2px; }
+html[data-aim-local]:not(#es) body .es-discord-dock.is-collapsed .es-kofi-strip { visibility: hidden; transition: visibility 0s .45s; }
 body.al-training-active .es-discord-dock { display: none !important; }
 
 html[data-aim-local]:not(#es) body .hall-tab {
