@@ -70,6 +70,10 @@ Same sens, same crosshair, same binds.
 
 Windows 10/11, any GPU with WebGL 2. Updates only pull what changed, your stuff stays.
 
+### Linux
+
+Linux support is experimental and may require manual setup. See the [`linux` branch](https://github.com/whitehai11/open-aim/tree/linux) for installation instructions, desktop integration, updates, and current limitations.
+
 ## What's new in 1.5
 
 - New lobby, pick a map and see where bots spawn before you load in
@@ -188,16 +192,6 @@ npm start
 and [docs/scenario-format.md](docs/scenario-format.md).
 
 Port 8000 taken? Start it with `--port=8001`.
-
-### Linux (experimental)
-
-Install the latest Linux release and add openVaim to your applications menu with:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/unkwsr/open-aim/linux/scripts/install-linux.sh | bash
-```
-
-The installer detects your desktop environment, installs a user-local AppImage and menu icon, then refreshes the menu cache when the desktop provides a command for it. It does not need root access. AppImage and Debian packages are built for published releases; in-app updates install the matching package. To build from source instead, run `bash scripts/build-linux.sh` on Linux with Node.js 20+ and the game files above.
 
 ## About
 
