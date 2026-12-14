@@ -70,6 +70,9 @@ Same sens, same crosshair, same binds.
 
 Windows 10/11, any GPU with WebGL 2. Updates only pull what changed, your stuff stays.
 
+**macOS:** build it yourself for now, see [Run from source](#run-from-source). In-app updates are Windows-only,
+so on a Mac `git pull` and rebuild to update.
+
 ## What's new in 1.5
 
 - New lobby, pick a map and see where bots spawn before you load in
@@ -184,7 +187,9 @@ npm install
 npm start
 ```
 
-`npm run build` makes the installer. More in [docs/architecture.md](docs/architecture.md)
+`npm run build` makes the Windows installer. On a Mac, `npm run build:mac` makes
+`app/dist/openVaim-<version>-<arch>.dmg` (arm64 on Apple Silicon; add `-- --x64` for Intel). The app is
+ad-hoc signed, not notarized, so on another Mac right-click it and choose **Open** the first time. More in [docs/architecture.md](docs/architecture.md)
 and [docs/scenario-format.md](docs/scenario-format.md).
 
 Port 8000 taken? Start it with `--port=8001`.

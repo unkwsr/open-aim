@@ -21,3 +21,6 @@ Desktop.ini
 .DS_Store
 .vscode/
 .idea/
+
+# Dev profile made by `npm start`
+/test-data/
