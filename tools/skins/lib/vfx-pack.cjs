@@ -94,4 +94,4 @@ function build({ out, ids, textures = {}, meshes = {} }) {
   return { textures: packedTextures, meshes: Object.keys(table) };
 }
 
-module.exports = { build, packStatic };
+module.exports = { build, packStatic, convert };

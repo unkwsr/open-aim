@@ -12,6 +12,8 @@ const assert = require('node:assert/strict');
 const { readGlb, emptyMesh, addGlb } = require('./glb.cjs');
 const { pack } = require('./glb.cjs');
 const { readPng, encodePng } = require('./png.cjs');
+const { convert } = require('./vfx-pack.cjs');
+const { spawnSync } = require('node:child_process');
 
 const prefix = 'prelude-chaos-vandal-vfx-';
 
@@ -128,6 +130,23 @@ function build({ work, out, ids, descriptor }) {
     if (effect.mesh) wantedMeshes.add(effect.mesh);
   }
   const textures = [...wanted].filter(Boolean).sort();
+  // Effects merged from tools/skins/fx-translate.cjs (merge-generated-fx.cjs) name textures and
+  // meshes this file has no table for; the translator resolves those from the extraction.
+  let translated;
+  const translation = () => {
+    if (translated) return translated;
+    const lookup = spawnSync('python', [path.join(__dirname, '../../asset_index/assetdb.py'), '--json',
+      'skin', 'Prelude', 'to', 'Chaos', 'Vandal'], { encoding: 'utf8' });
+    assert.equal(lookup.status, 0, lookup.stderr || 'assetdb skin lookup failed');
+    const skin = JSON.parse(lookup.stdout);
+    translated = require('./fx-translate.cjs').translate({
+      work, family: 'prelude-chaos-vandal', root: skin.root, codename: skin.codename,
+      variants: [{ id: 'standard', folder: '' }, { id: 'green', folder: 'v1' },
+        { id: 'white', folder: 'v2' }, { id: 'blue', folder: 'v3' }],
+      prefix, includeGeneric: false
+    });
+    return translated;
+  };
   for (const name of textures) {
     assert(name.startsWith(prefix) && name.endsWith('.png'), 'Bad effect texture name ' + name);
     const key = name.slice(prefix.length, -4);
@@ -155,6 +174,9 @@ function build({ work, out, ids, descriptor }) {
       const file = source.includes('/') ? path.join(actorx, 'ShooterGame/Content', source)
         : find(actorx, source);
       bytes = fs.readFileSync(file ?? assert.fail('Missing texture ' + source));
+    } else if (translation().textures[name]) {
+      const source = translation().textures[name];
+      bytes = convert(source.file, source.channel || 'r');
     } else assert.fail('No source for effect texture ' + name);
     fs.writeFileSync(path.join(dir, name), bytes);
   }
@@ -162,9 +184,13 @@ function build({ work, out, ids, descriptor }) {
   const entries = [];
   const table = {};
   for (const name of [...wantedMeshes].sort()) {
-    assert(meshes[name], 'No source for effect mesh ' + name);
     const mesh = emptyMesh();
-    addGlb(mesh, readGlb(find(gltf, meshes[name] + '.glb') ?? assert.fail('Missing mesh ' + meshes[name])), ['Root'], () => 0);
+    if (meshes[name]) {
+      addGlb(mesh, readGlb(find(gltf, meshes[name] + '.glb') ?? assert.fail('Missing mesh ' + meshes[name])), ['Root'], () => 0);
+    } else {
+      const source = translation().meshes[name] ?? assert.fail('No source for effect mesh ' + name);
+      addGlb(mesh, readGlb(source.file), source.bones || ['Root'], () => 0);
+    }
     const packed = packStatic(mesh);
     table[name] = packed.meta;
     entries.push([name + '.mesh', packed.blob]);

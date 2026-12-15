@@ -271,7 +271,7 @@ function createTranslator({ work, prefix, codename, report }) {
         .find(n => maskable(tex(n)));
       const fallback = fallbackName ? tex(fallbackName)
         : (m.referenced || []).map(r => assets.texturePath(r) || r)
-          .find(r => typeof r === 'string' && !/TEMPLATE|00_Debug|00_White|DefaultDiffuse/i.test(r) && maskable(r));
+          .find(r => typeof r === 'string' && !/TEMPLATE|00_Debug|DebugNumber|00_White|DefaultDiffuse/i.test(r) && maskable(r));
       if (fallback) {
         const registered = texture(fallback, ctx.emission ? 'ar' : 'mask');
         if (registered) {

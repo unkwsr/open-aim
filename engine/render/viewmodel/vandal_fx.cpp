@@ -44,6 +44,7 @@ SamplerState wrap_sampler : register(s0);
 struct Vertex {
     float3 p : POSITION;
     float2 uv : TEXCOORD0;
+    float3 n : NORMAL;
 };
 
 struct Pixel {
@@ -69,6 +70,25 @@ Pixel vs_main(Vertex v) {
         }
         view_p = center + float3((v.uv.x - 0.5) * extra.x, (0.5 - v.uv.y) * extra.y, 0.0);
         o.uv = float2(v.uv.x, 1.0 - v.uv.y);
+    } else if (kind == 10) {
+        // Aemondir Vandal blade edge aura (legion-glow.mjs:26-38)
+        float4 p = mul(world, float4(v.p, 1.0));
+        float3 ray = mul((float3x3)world, (v.n - v.p) * (1.0 - 2.0 * v.uv.x));
+        float2 across = float2(-ray.y, ray.x);
+        across /= max(length(across), 1e-5);
+        float unit = length(float3(world[0][0], world[1][0], world[2][0]));
+        p.xy += across * unit * 3.4 * v.uv.y;
+        view_p = p.xyz;
+        o.uv = float2(v.p.x, v.uv.y);
+    } else if (kind == 11) {
+        // Aemondir Vandal view-space muzzle flash (legion-glow.mjs:88-98)
+        float3 center = float3(world[0][3], world[1][3], world[2][3]);
+        float unit = length(float3(world[0][0], world[1][0], world[2][0]));
+        float life = extra.x;
+        float focus = extra.z;
+        float sz = unit * 14.0 * lerp(1.0, 0.52, focus) * (0.73 + 0.38 * smoothstep(0.0, 0.32, life));
+        view_p = center + float3(v.p.xy * sz, 0.0);
+        o.uv = v.p.xy;
     } else {
         view_p = mul(world, float4(v.p, 1.0)).xyz;
         o.uv = float2(v.uv.x, 1.0 - v.uv.y);
@@ -153,6 +173,40 @@ float4 ps_main(Pixel i) : SV_Target {
         float4 tex = tex0.Sample(wrap_sampler, i.uv);
         c = color_a.rgb * tex.rgb;
         a = tex.g * color_a.a;
+    } else if (kind == 10) {
+        // Aemondir Vandal blade aura (legion-glow.mjs:39-53)
+        float x = i.uv.x;
+        float y = abs(i.uv.y);
+        float band = frac(x / 62.0 - t * 0.54);
+        float sweep = exp(-115.0 * (band - 0.5) * (band - 0.5));
+        float tip = smoothstep(38.0, 44.3, x);
+        float rim = exp(-y * 17.0);
+        float halo = exp(-y * y * 5.0) * (1.0 - smoothstep(0.72, 1.0, y));
+        float power = color_a.a * smoothstep(2.0, 14.0, x) * (0.78 + 0.45 * sweep + 0.28 * tip);
+        float3 glow = sqrt(max(color_a.rgb, 0.0)) * (0.38 * rim + 0.24 * halo)
+                    + float3(0.13 * rim, 0.13 * rim, 0.13 * rim);
+        c = glow * power;
+        a = 1.0;
+    } else if (kind == 11) {
+        // Aemondir Vandal muzzle flash (legion-glow.mjs:99-117)
+        float2 coord = i.uv;
+        float r = length(coord);
+        float ang = atan2(coord.y, coord.x + 1e-5) + extra.y;
+        float life = extra.x;
+        float focus = extra.z;
+        float fall = 1.0 - smoothstep(0.65, 1.0, r);
+        float burn = 1.0 - smoothstep(0.02, 0.65, life);
+        float beam = pow(max(0.0, cos(ang * 5.0 + r * 2.0 - life * 3.0)), 12.0);
+        float flare = pow(max(0.0, cos(ang * 8.0 - r * 4.0 + life * 6.0)), 24.0);
+        float core = exp(-r * r * 58.0) * burn;
+        float sparks = fall * (beam * 0.96 + flare * 0.44) * exp(-r * 1.8) * burn;
+        float glow = exp(-r * r * 6.0) * pow(max(1.0 - life, 0.0), 2.0);
+        float arc = pow(0.5 + 0.5 * cos(ang * 3.0 - r * 10.0 + life * 9.0), 4.0);
+        float ring = arc * exp(-120.0 * pow(abs(r - 0.13 - 0.60 * life), 2.0)) * (1.0 - life);
+        float3 light = sqrt(max(color_a.rgb, 0.0)) * (1.12 * glow + sparks + 0.48 * ring)
+                     + float3(0.95 * core, 0.95 * core, 0.95 * core);
+        c = light * lerp(1.0, 0.48, focus);
+        a = 1.0;
     }
 
     if (params.w < 0.5) {
@@ -174,6 +228,7 @@ struct Constants {
 struct Vertex {
     glm::vec3 p;
     glm::vec2 uv;
+    glm::vec3 n{0};
 };
 
 struct GpuMesh {
@@ -442,7 +497,19 @@ std::unique_ptr<VandalFx> VandalFx::create(ID3D11Device* device, const assets::P
     const bool is_prelude = skin_id == "prelude-vandal";
     const bool is_champions_blade = skin_id == "champions-2024-blade" &&
         (!manifest["skin"].contains("bladeVfx") || manifest["skin"]["bladeVfx"] != false);
-    if (!device || (!has_rogue && !has_solar && !is_prelude && !is_champions_blade && !has_prime_kunai)) {
+    glm::vec3 legion_tint{0.f};
+    bool is_legion = false;
+    if (manifest.contains("skinMaterials") && manifest["skinMaterials"].is_array() &&
+        manifest["skinMaterials"].size() > 2 && manifest["skinMaterials"][2].is_object()) {
+        const auto& blade_mat = manifest["skinMaterials"][2];
+        if (blade_mat.value("kuronamiMaps", std::string{}) == "legion-edge" &&
+            blade_mat.contains("emissiveFactor")) {
+            is_legion = true;
+            legion_tint = vec3_from(blade_mat.at("emissiveFactor"));
+        }
+    }
+    if (!device || (!has_rogue && !has_solar && !is_prelude && !is_champions_blade &&
+                    !has_prime_kunai && !is_legion)) {
         return nullptr;
     }
 
@@ -761,6 +828,51 @@ std::unique_ptr<VandalFx> VandalFx::create(ID3D11Device* device, const assets::P
         }
     }
 
+    if (is_legion) {
+        // Aemondir Vandal blade edge aura + muzzle flash (legion-glow.mjs)
+        const std::array<std::pair<glm::vec3, glm::vec3>, 3> edges{{
+            {{1.3f, 0.f, -11.32f}, {39.65f, 0.f, -8.05f}},
+            {{39.65f, 0.f, -8.05f}, {44.3f, 0.f, -0.8f}},
+            {{5.f, 0.f, -0.78f}, {44.3f, 0.f, -0.8f}},
+        }};
+        std::vector<Vertex> lv;
+        std::vector<std::uint16_t> li;
+        for (const auto& [ea, eb] : edges) {
+            const auto base_i = static_cast<std::uint16_t>(lv.size());
+            for (const int end : {0, 1}) {
+                for (const int side : {-1, 1}) {
+                    lv.push_back({end ? eb : ea, {static_cast<float>(end), static_cast<float>(side)},
+                                  end ? ea : eb});
+                }
+            }
+            li.insert(li.end(), {base_i, static_cast<std::uint16_t>(base_i + 1),
+                                 static_cast<std::uint16_t>(base_i + 2),
+                                 static_cast<std::uint16_t>(base_i + 1),
+                                 static_cast<std::uint16_t>(base_i + 3),
+                                 static_cast<std::uint16_t>(base_i + 2)});
+        }
+        DrawPart lg;
+        lg.kind = 10;
+        lg.bone = "Blade";
+        lg.color_a = {legion_tint, 1.f};
+        lg.mesh = upload_mesh(device, lv, li);
+        impl->parts.push_back(std::move(lg));
+
+        const std::array<Vertex, 4> fv{{
+            {{-1.f, -1.f, 0.f}, {0.f, 0.f}},
+            {{ 1.f, -1.f, 0.f}, {1.f, 0.f}},
+            {{ 1.f,  1.f, 0.f}, {1.f, 1.f}},
+            {{-1.f,  1.f, 0.f}, {0.f, 1.f}},
+        }};
+        const std::array<std::uint16_t, 6> fi{0, 1, 2, 0, 2, 3};
+        DrawPart sf;
+        sf.kind = 11;
+        sf.bone = "Muzzle";
+        sf.color_a = {legion_tint, 1.f};
+        sf.mesh = upload_mesh(device, fv, fi);
+        impl->parts.push_back(std::move(sf));
+    }
+
     if (impl->parts.empty()) {
         return nullptr;
     }
@@ -836,8 +948,9 @@ std::unique_ptr<VandalFx> VandalFx::create(ID3D11Device* device, const assets::P
     constexpr D3D11_INPUT_ELEMENT_DESC elems[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, p)},
         {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(Vertex, uv)},
+        {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, n)},
     };
-    require(device->CreateInputLayout(elems, 2, vs_code->GetBufferPointer(), vs_code->GetBufferSize(),
+    require(device->CreateInputLayout(elems, 3, vs_code->GetBufferPointer(), vs_code->GetBufferSize(),
                                       &impl->layout), "Create VandalFx layout");
 
     return std::unique_ptr<VandalFx>(new VandalFx(std::move(impl)));
@@ -865,6 +978,9 @@ void VandalFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
     context->PSSetSamplers(0, 1, s.wrap_sampler.GetAddressOf());
 
     for (const auto& part : s.parts) {
+        if (part.kind == 11 && !(frame.fire_seconds >= 0.f && frame.fire_seconds < 0.092f)) {
+            continue;
+        }
         const int bi = find_bone_idx(frame.gun_names, part.bone);
         const glm::mat4 bone_w = bi >= 0 && static_cast<std::size_t>(bi) < frame.gun_world.size()
             ? frame.gun_mount * frame.gun_world[static_cast<std::size_t>(bi)]
@@ -880,7 +996,21 @@ void VandalFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         cb.color_b = part.color_b;
         cb.params = {static_cast<float>(part.kind), frame.seconds, heat, out_srgb};
         cb.extra = part.extra;
-        if (part.is_blade_fx) {
+        if (part.kind == 10) {
+            const bool inspect = frame.inspect_seconds >= 0.f && frame.inspect_seconds < 4.167f &&
+                (frame.fire_seconds < 0.f || frame.inspect_seconds <= frame.fire_seconds);
+            const bool drawing = frame.equip_seconds >= 0.f && frame.equip_seconds < 1.65f;
+            const float pulse = 0.94f + 0.115f * std::sin(frame.seconds * 3.1f);
+            const float energy = pulse * (inspect ? 1.42f : drawing ? 1.22f : 1.f) *
+                (1.f - 0.62f * std::clamp(frame.ads, 0.f, 1.f));
+            cb.color_a.a = energy;
+            cb.params.y = std::fmod(frame.seconds, 50.f);
+        } else if (part.kind == 11) {
+            const float life = frame.fire_seconds / 0.092f;
+            const float shot = frame.seconds - frame.fire_seconds;
+            const float turn = std::fmod(shot * 61.7f, 2.f * std::numbers::pi_v<float>);
+            cb.extra = {life, turn, std::clamp(frame.ads, 0.f, 1.f), 0.f};
+        } else if (part.is_blade_fx) {
             cb.extra.x = blade_act;
         } else if (part.use_quad && !part.is_chamber) {
             const float sx = glm::length(glm::vec3{world[0]});

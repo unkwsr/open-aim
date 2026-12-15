@@ -323,9 +323,11 @@ function buildViewmodels(report) {
   const reloadArms = armsClip('FP_Core_AK_DemonStone_Reload');
   const reloadGun = clip('GN_Core_AK_DemonStone_Reload_Cosmetic');
   const inspectArms = armsClip('FP_Core_AK_DemonStone_Inspect');
+  const inspectGun = clip('GN_Core_AK_DemonStone_Inspect_Cosmetic');
   const fireGun = clip('GN_Core_AK_DemonStone_Fire_Cosmetic');
   assert(Math.abs(equipArms.spec.duration - equipGun.spec.duration) < 0.002, 'equip clips differ in length');
   assert(Math.abs(reloadArms.spec.duration - reloadGun.spec.duration) < 0.002, 'reload clips differ in length');
+  assert(Math.abs(inspectArms.spec.duration - inspectGun.spec.duration) < 0.002, 'inspect clips differ in length');
 
   // Idle: the pose clip for every bone, with the IdleAdd orb bob and turbine spin looped on top.
   // IdleAdd keys are already absolute in the export. Its scale 2.0 is dropped (brain notes).
@@ -373,7 +375,8 @@ function buildViewmodels(report) {
     armsIdle: template.anims.armsIdle, armsFire: template.anims.armsFire, armsWalk: template.anims.armsWalk,
     gunFire: fireGun.spec, armsAds: template.anims.armsAds,
     armsReload: { ...reloadArms.spec, rig: 'arms' }, gunReload: { ...reloadGun.spec, rig: 'gun' },
-    armsInspect: { ...inspectArms.spec, rig: 'arms' }, gunIdle: { ...gunIdle.spec, rig: 'gun' }
+    armsInspect: { ...inspectArms.spec, rig: 'arms' }, gunInspect: { ...inspectGun.spec, rig: 'gun' },
+    gunIdle: { ...gunIdle.spec, rig: 'gun' }
   };
   anims.gunFire = { ...fireGun.spec, rig: 'gun' };
   const binary = pack([
@@ -382,7 +385,7 @@ function buildViewmodels(report) {
     ['armsIdle.anim', block('armsIdle.anim')], ['armsFire.anim', block('armsFire.anim')],
     ['armsWalk.anim', block('armsWalk.anim')], ['gunFire.anim', fireGun.bytes],
     ['armsAds.anim', block('armsAds.anim')], ['armsReload.anim', reloadArms.bytes],
-    ['gunReload.anim', reloadGun.bytes], ['armsInspect.anim', inspectArms.bytes],
+    ['gunReload.anim', reloadGun.bytes], ['armsInspect.anim', inspectArms.bytes], ['gunInspect.anim', inspectGun.bytes],
     ['gunIdle.anim', gunIdle.bytes]
   ]);
 
