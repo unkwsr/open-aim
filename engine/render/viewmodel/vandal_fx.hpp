@@ -47,6 +47,8 @@ public:
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               ID3D11DepthStencilView* depth, const VandalFxFrame& frame);
 
+    [[nodiscard]] bool has_skin_flash() const noexcept;
+
     static float champions_blade_activity(const VandalFxFrame& frame);
 
 private:

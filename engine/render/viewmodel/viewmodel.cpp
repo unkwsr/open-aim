@@ -259,8 +259,6 @@ struct Constants {
     glm::vec4 sky_light{0.55f, 0.62f, 0.72f, 0.0f};
     glm::vec4 sky_up{0, 1, 0, 0};
     std::array<float, 16> view_to_world{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
-    std::array<float, 16> shadow_matrix{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
-    glm::vec4 shadow_params{0};
     std::array<LocalLightConstants, 4> locals{};
     glm::vec4 arm_tint{0};
     glm::vec4 arm_mask_info{0};
@@ -615,7 +613,9 @@ Mesh mesh(ID3D11Device* device, const json& manifest, std::span<const std::byte>
     if (!count || count > 65536 || triangles > UINT_MAX / (3 * sizeof(std::uint16_t))) {
         throw std::runtime_error("Invalid viewmodel mesh dimensions");
     }
-    auto data = section(manifest, payload, name + ".mesh");
+    const auto& offsets = manifest.at("offsets");
+    const auto mesh_key = offsets.contains(name + ".mesh") ? name + ".mesh" : name;
+    auto data = section(manifest, payload, mesh_key);
     const auto positions = take<glm::vec3>(data, count);
     const auto normals = take<glm::vec3>(data, count);
     const auto uv = take<glm::vec2>(data, count);
@@ -934,7 +934,8 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
         const auto champs_it = settings.find("championsSourceSurface");
         const bool has_champs_source = champs_it != settings.end() && champs_it->is_object();
         const bool is_midas_trim = optional_bool(settings, "midasTrim", false);
-        const bool is_midas_env = optional_bool(settings, "midasEnvironment", false);
+        const auto midas_env_name = optional_string(settings, "midasEnvironment");
+        const bool is_midas_env = !midas_env_name.empty();
         const bool is_midas_line = optional_bool(settings, "midasGoldenLine", false);
         const bool is_midas_glow = optional_bool(settings, "midasGlow", false);
         const auto midas_anim_it = settings.find("midasAnimation");
@@ -1000,8 +1001,12 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
                     read_curve("Opacity", mat.midas_opacity_curve);
                 }
             }
-        } else if (is_midas_env && !explicit_emissive.empty()) {
-            mat.midas_mode = {1.f, 0.f, 0.f, 1.f};
+        } else if (is_midas_env) {
+            mat.sigil_env_name = midas_env_name;
+            mat.surface.y = optional_float(settings, "envMapIntensity", .5f);
+            if (!explicit_emissive.empty()) {
+                mat.midas_mode = {1.f, 0.f, 0.f, 1.f};
+            }
         }
         const auto glow = has_sigil ? aem
             : has_champs_source ? aem
@@ -2706,7 +2711,9 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     }
     for (auto& m : gun_materials) {
         if (m.sigil_env_name.empty()) continue;
-        const std::string hdr_name = "aim-viewmodel/vct-2026-sigil-" + m.sigil_env_name + ".hdr";
+        const std::string hdr_name = m.sigil_env_name.ends_with(".hdr")
+            ? "aim-viewmodel/" + m.sigil_env_name
+            : "aim-viewmodel/vct-2026-sigil-" + m.sigil_env_name + ".hdr";
         auto it = sigil_envs.find(hdr_name);
         if (it == sigil_envs.end()) {
             ComPtr<ID3D11ShaderResourceView> srv;
@@ -3884,16 +3891,12 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     cb.projection = glm::perspectiveRH_ZO(vertical, aspect, .01f, 20.f);
     if (input.valorant_lighting) {
         const auto& ml = input.map_lighting;
-        const bool has_shadow = ml.valid && ml.shadow_view && ml.shadow_sampler;
-        cb.lighting_flags = {1.f, ml.valid ? static_cast<float>(ml.local_count) : 0.f,
-                             has_shadow ? 1.f : 0.f, 0.f};
+        cb.lighting_flags = {1.f, ml.valid ? static_cast<float>(ml.local_count) : 0.f, 0.f, 0.f};
         cb.sun_direction = {ml.sun_direction[0], ml.sun_direction[1], ml.sun_direction[2], 0.f};
         cb.sun_color = {ml.sun_color[0], ml.sun_color[1], ml.sun_color[2], 0.f};
         cb.sky_light = {ml.sky_color[0], ml.sky_color[1], ml.sky_color[2], 0.f};
         cb.sky_up = {ml.sky_up[0], ml.sky_up[1], ml.sky_up[2], 0.f};
         cb.view_to_world = ml.view_to_world;
-        cb.shadow_matrix = ml.shadow_matrix;
-        cb.shadow_params = {ml.shadow_params[0], ml.shadow_params[1], ml.shadow_params[2], 0.f};
         for (unsigned i = 0; i < ml.local_count && i < cb.locals.size(); ++i) {
             const auto& src = ml.locals[i];
             cb.locals[i].position_radius = {src.position[0], src.position[1], src.position[2],
@@ -3918,14 +3921,10 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     context->PSSetShader(ps.Get(), nullptr, 0);
     context->VSSetConstantBuffers(0, 1, constants.GetAddressOf());
     context->PSSetConstantBuffers(0, 1, constants.GetAddressOf());
-    const std::array<ID3D11SamplerState*, 3> samplers{
+    const std::array<ID3D11SamplerState*, 2> samplers{
         input.valorant_lighting ? valorant_sampler.Get() : sampler.Get(),
-        input.valorant_lighting ? valorant_clamped.Get() : clamped.Get(),
-        input.valorant_lighting ? input.map_lighting.shadow_sampler : nullptr};
-    context->PSSetSamplers(0, 3, samplers.data());
-    ID3D11ShaderResourceView* shadow_srv =
-        input.valorant_lighting ? input.map_lighting.shadow_view : nullptr;
-    context->PSSetShaderResources(6, 1, &shadow_srv);
+        input.valorant_lighting ? valorant_clamped.Get() : clamped.Get()};
+    context->PSSetSamplers(0, 2, samplers.data());
     glm::vec4 champs_state_val{0.f, 0.f, 0.f, 0.f};
     if (champs2021) {
         auto& c21 = *champs2021;
@@ -4543,7 +4542,8 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             effects->draw(context, effect_frame);
         }
     }
-    if (muzzle && muzzle_bone_ >= 0 && static_cast<std::size_t>(muzzle_bone_) < gw.size()) {
+    if (muzzle && !(vandal_fx && vandal_fx->has_skin_flash()) &&
+        muzzle_bone_ >= 0 && static_cast<std::size_t>(muzzle_bone_) < gw.size()) {
         muzzle->draw(context, target, depth.Get(), w, h, input,
                      gun_mount * gw[static_cast<std::size_t>(muzzle_bone_)], muzzle_local_offset_);
     }

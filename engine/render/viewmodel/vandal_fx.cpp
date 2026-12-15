@@ -58,6 +58,11 @@ float3 srgb_from_linear(float3 c) {
     return lerp(12.92 * c, 1.055 * pow(max(c, 0.0), 1.0 / 2.4) - 0.055, step(0.0031308, c));
 }
 
+float3 linear_from_srgb(float3 c) {
+    c = max(c, 0.0);
+    return lerp(c / 12.92, pow(max((c + 0.055) / 1.055, 0.0), 2.4), step(0.04045, c));
+}
+
 Pixel vs_main(Vertex v) {
     Pixel o;
     int kind = int(params.x + 0.5);
@@ -209,7 +214,12 @@ float4 ps_main(Pixel i) : SV_Target {
         a = 1.0;
     }
 
-    if (params.w < 0.5) {
+    if (kind == 10 || kind == 11) {
+        // legion-glow.mjs ShaderMaterial writes raw sRGB without colorspace_fragment.
+        if (params.w >= 0.5) {
+            c = linear_from_srgb(c);
+        }
+    } else if (params.w < 0.5) {
         c = srgb_from_linear(c);
     }
     return float4(c, saturate(a));
@@ -429,6 +439,7 @@ glm::vec3 vec3_from(const json& arr)
 
 struct VandalFx::Impl {
     std::vector<DrawPart> parts;
+    bool has_skin_flash{false};
     std::unordered_map<std::string, ComPtr<ID3D11ShaderResourceView>> textures;
     ComPtr<ID3D11ShaderResourceView> white_tex;
     ComPtr<ID3D11ShaderResourceView> radial_tex;
@@ -458,6 +469,11 @@ struct VandalFx::Impl {
 
 VandalFx::VandalFx(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 VandalFx::~VandalFx() = default;
+
+bool VandalFx::has_skin_flash() const noexcept
+{
+    return impl_ && impl_->has_skin_flash;
+}
 
 float VandalFx::champions_blade_activity(const VandalFxFrame& frame)
 {
@@ -871,6 +887,7 @@ std::unique_ptr<VandalFx> VandalFx::create(ID3D11Device* device, const assets::P
         sf.color_a = {legion_tint, 1.f};
         sf.mesh = upload_mesh(device, fv, fi);
         impl->parts.push_back(std::move(sf));
+        impl->has_skin_flash = true;
     }
 
     if (impl->parts.empty()) {
