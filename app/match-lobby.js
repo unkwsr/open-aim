@@ -738,10 +738,15 @@
   function paint(keep = true) {
     if (!root) return;
     const list = root.querySelector(".es-ml-list"), top = keep ? list.scrollTop : 0;
+    const plx = keep ? root.querySelector(".es-plx") : null, plxTop = plx ? plx.scrollTop : 0;
     paintFilters();
     paintList();
     list.scrollTop = top;
     paintStage();
+    if (keep && plxTop) {
+      const nextPlx = root.querySelector(".es-plx");
+      if (nextPlx) nextPlx.scrollTop = plxTop;
+    }
   }
 
   // ---- Actions ----
