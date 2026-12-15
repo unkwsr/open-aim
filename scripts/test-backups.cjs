@@ -15,7 +15,7 @@ function openBackups(appData, userData, selectedFolder) {
   const source = fs.readFileSync(path.join(__dirname, "../app/backups.js"), "utf8");
   vm.runInNewContext(source, {
     module, require: name => name === "electron" ? electron : require(name),
-    console, setTimeout() {},
+    console, process: { platform: process.platform }, setTimeout() {},
   });
   const handlers = new Map();
   module.exports.register({ handle: (name, fn) => handlers.set(name, fn) }, () => null);

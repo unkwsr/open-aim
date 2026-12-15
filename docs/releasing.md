@@ -1,8 +1,18 @@
 # Releasing a new version
 
-Every release ships two files: the installer (`AimTrainer-Setup.exe`) and the portable app
-(`AimTrainer.exe`). Releases are built on the maintainer's PC, because the build needs the
-game files in `base/` and `app/site/`.
+Windows releases ship the installer (`AimTrainer-Setup.exe`) and portable app
+(`AimTrainer.exe`). Releases are built on the maintainer's PC, because the Windows build needs
+the game files in `base/` and `app/site/`.
+
+## Linux packages
+
+When a GitHub release is published, `.github/workflows/linux-release.yml` builds an AppImage and
+a Debian package on Ubuntu and attaches both to that release. The build needs the checked-out
+`base/` and `app/site/` directories and the release tag must match `app/package.json`'s version.
+The Linux installer and in-app updater require the AppImage named
+`openVaim-<version>.AppImage` and the Debian package named `openVaim-<version>.deb`, with
+GitHub's SHA-256 asset digest present. If the build or upload fails, publish the missing assets
+before directing Linux users to that release.
 
 ## Steps
 

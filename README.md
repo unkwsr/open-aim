@@ -70,6 +70,10 @@ Same sens, same crosshair, same binds.
 
 Windows 10/11, any GPU with WebGL 2. Updates only pull what changed, your stuff stays.
 
+### Linux
+
+Linux support is experimental and may require manual setup. See the [`linux` branch](https://github.com/whitehai11/open-aim/tree/linux) for installation instructions, desktop integration, updates, and current limitations.
+
 ## What's new in 1.5
 
 - New lobby, pick a map and see where bots spawn before you load in

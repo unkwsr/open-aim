@@ -66,20 +66,22 @@
     const busy = ["downloading", "installing", "checking", "checking-files"].includes(state.status);
     panel.querySelector("[data-version]").textContent = `Installed version: ${state.currentVersion}${state.release ? ` · Available: ${state.release.version}` : ""}`;
     panel.querySelector("[data-description]").textContent = state.supported
-      ? "Updates come from published releases on the official open-aim GitHub repository. Installing closes the app and opens the new version."
-      : "Portable and development builds can check for updates here. Download their replacement from the official releases page. In-app installation is available in the installed Windows app.";
+      ? "Updates come from verified packages published in the official open-aim GitHub releases."
+      : "This build can check for updates and open the official releases page. Install updates manually from there.";
     const notes = panel.querySelector("[data-notes]");
     const body = state.release && state.release.notes;
     notes.hidden = !body;
     if (body && notes.dataset.for !== state.release.version) { notes.dataset.for = state.release.version; notes.innerHTML = `<h3>What's new in ${escapeText(state.release.name || state.release.version)}</h3>` + renderNotes(body); }
-    panel.querySelector("[data-folder]").hidden = !state.supported || !state.release;
+    panel.querySelector("[data-folder]").hidden = state.platform === "linux" || !state.supported || !state.release;
     panel.querySelector("output").textContent = state.directory;
     panel.querySelector("[data-browse]").disabled = busy;
     const progress = panel.querySelector("progress"); progress.hidden = state.status !== "downloading" && state.status !== "checking-files"; progress.value = state.progress;
     panel.querySelector("[role=status]").textContent = state.error || ({ checking: "Checking GitHub…", latest: "No newer release is available.", "checking-files": `Checking installed files… ${state.progress}%`,
       // patch-updater-v1: quick updates only download the changed files
-      downloading: state.updateKind === "patch" ? `Downloading changed files (${megabytes(state.downloadBytes)})… ${state.progress}%` : `Downloading and verifying installer… ${state.progress}%`,
-      installing: state.updateKind === "patch" ? "Applying the update. openVaim will restart in a moment." : "Opening the installer. openVaim will close to finish updating." }[state.status] || "");
+      downloading: state.updateKind === "patch" ? `Downloading changed files (${megabytes(state.downloadBytes)})… ${state.progress}%` : `Downloading and verifying update… ${state.progress}%`,
+      installing: state.updateKind === "patch" ? "Applying the update. openVaim will restart in a moment." : state.platform === "linux"
+        ? "Installing the update. openVaim will close and restart when it is done."
+        : "Opening the installer. openVaim will close to finish updating." }[state.status] || "");
     const actions = panel.querySelector(".aim-update-actions");
     // Leave focused action buttons intact when download progress changes.
     const mode = `${state.status}:${!!state.release}:${state.supported}`;

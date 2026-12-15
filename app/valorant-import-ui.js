@@ -6,6 +6,9 @@
   const escape = value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let shade = null;
   let startupDone = localStorage.getItem(HIDE) === "1" || !!sessionStorage.getItem(SHOWN);
+  const configLocation = window.aimDesktop.platform === "linux"
+    ? `<li>Browse to your VALORANT settings folder. If you use Wine, it is inside that prefix under <code>drive_c/users/&lt;user&gt;/AppData/Local/VALORANT/Saved/Config</code>; the exact prefix location depends on your launcher.</li>`
+    : `<li>In File Explorer, paste <code>%LOCALAPPDATA%\\VALORANT\\Saved\\Config</code> in the address bar. This folder is separate from the game installation (usually <code>C:\\Riot Games\\VALORANT</code>).</li>`;
   function open() {
     if (shade) { shade.querySelector("button").focus(); return; }
     const previousFocus = document.activeElement;
@@ -15,7 +18,7 @@
       <div class="es-tool-body">
         <details open><summary>Where to find your settings</summary><ol>
           <li>Close VALORANT so its latest settings are saved.</li>
-          <li>In File Explorer, paste <code>%LOCALAPPDATA%\VALORANT\Saved\Config</code> in the address bar. This folder is separate from the game installation (usually <code>C:\Riot Games\VALORANT</code>).</li>
+          ${configLocation}
           <li>Open the account folder whose files changed when you last saved settings. Look in <code>Windows</code> for <code>RiotUserSettings.ini</code> (mouse, crosshair and general settings).</li>
           <li>Look in the same account's <code>WindowsClient</code> folder for <code>GameUserSettings.ini</code> (display) and optionally <code>BackupKeybinds.json</code> (saved key overrides). Folder layouts can vary.</li>
           <li>Add the files in separate selections or drops if they are in different folders. Review the combined list before applying. Use files from one account only.</li>
