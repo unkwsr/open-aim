@@ -89,7 +89,7 @@ const HIDE_CSS = `
 const UI_CSS = fs.readFileSync(path.join(__dirname, "ui.css"), "utf-8");
 // Esports broadcast look for the whole app (lobby, results, HUD, menus, studio).
 // match-lobby-v1: VALORANT Training as one screen (match-lobby.js / match-lobby.css).
-const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
+const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css", "movement-hud.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
 const drillPlan = require("./drill-plan"); // drill-plan-v1: bot spots for the lobby's drill map
 const drill3d = require("./drill-3d"); // workshop-3d-v1: 3D card pictures in the Community Workshop
 const DRILL_3D_DIR = () => path.join(app.getPath("userData"), "drill-3d");
@@ -178,6 +178,8 @@ const RELEASE_UPDATES_CSS = fs.readFileSync(path.join(__dirname, "release-update
 // Shooting error graph (shooting-error.js). The game's frame loop is served with one extra
 // call that hands every shot (its total spread and the spray part) to the graph.
 const SHOT_GRAPH_JS = fs.readFileSync(path.join(__dirname, "shooting-error.js"), "utf-8");
+// Optional Movement & Deadzone HUD + Map color grade (Settings > Video > Stats; off/stock by default).
+const MOVEMENT_HUD_JS = fs.readFileSync(path.join(__dirname, "movement-hud.js"), "utf-8");
 // App name: "openVaim" in the lobby's top-left and the window title (brand-name.js).
 const BRAND_NAME_JS = fs.readFileSync(path.join(__dirname, "brand-name.js"), "utf-8");
 // Settings > Language tab (language.js). The translation itself: app/i18n/<code>.json maps the
@@ -221,9 +223,8 @@ const UI_SCRIPTS = [
   // Normal gameplay skips recording; the diagnostic launcher sets AIM_FRAME_LOG=1.
   ...(FRAME_LOG_ENABLED ? [["FRAME LOG", FRAME_LOG_JS]] : []),
   ["FRAME METER", FRAME_METER_JS],
-  // release-no-dev-tools-v1: the detailed recorder (Ctrl+Shift+P/R/C/L, automatic per-frame logs on disk) is a
-  // test tool; installed builds leave it out.
-  ...(app.isPackaged ? [] : [["DETAILED PERFORMANCE", "import('/local/performance-meter.mjs').catch(error => console.error('Performance meter:', error));"]]),
+  // Gate dev-only per-frame performance recorder behind AIM_FRAME_LOG=1 so running from source stays smooth.
+  ...(FRAME_LOG_ENABLED ? [["DETAILED PERFORMANCE", "import('/local/performance-meter.mjs').catch(error => console.error('Performance meter:', error));"]] : []),
   ["VIDEO SETTINGS", VIDEO_SETTINGS_JS],
   ["LOBBY BAR", LOBBY_BAR_JS],
   ["COLLECTION", COLLECTION_JS],
@@ -239,6 +240,7 @@ const UI_SCRIPTS = [
   ["WORKSHOP LAYOUT", WORKSHOP_LAYOUT_JS],
   ["WORKSHOP 3D COVERS", WORKSHOP_3D_JS],
   ["SHOT GRAPH", SHOT_GRAPH_JS],
+  ["MOVEMENT HUD", MOVEMENT_HUD_JS],
   ["RELEASE UPDATES", RELEASE_UPDATES_JS],
   ["VALORANT IMPORT", VALORANT_IMPORT_JS],
   ["BRAND NAME", BRAND_NAME_JS],
