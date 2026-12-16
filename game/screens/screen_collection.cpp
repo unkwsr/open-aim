@@ -164,20 +164,35 @@ void PlayerScreens::update_collection()
         }
     }
 
+    // Gun buddy row (port: app/buddy-collection.js @ead0996, unkwsr/open-aim PR 50).
+    std::string buddy_rml;
+    if (weapon->id != "melee") {
+        const auto buddy = menus_.ui_prefs_.equipped_buddy(weapon->id);
+        for (const auto& [id, label] : {std::pair{"none", "None"}, {"radiant", "Radiant"},
+                                        {"immortal", "Immortal"}}) {
+            buddy_rml += std::format(
+                "<button action='col-buddy' field='{}' class='col-variant-btn es-control {}'>{}</button>",
+                id, buddy == id ? "es-red-wash" : "", t(label));
+        }
+        buddy_rml = std::format("<span class='es-muted'>{}</span><div class='col-variants'>{}</div>",
+                                t("Gun buddy"), buddy_rml);
+    }
+
     const std::string availability = preview->has_pack ? "Pack ready"
         : preview->local_vfx ? "Local VFX skin" : "Preview";
     const std::string info_rml = std::format(
         "<h2>{}</h2>"
         "<span class='es-muted'>{} | {}</span>"
         "{}"
-        "<button action='col-equip' field='{}' class='col-equip {}' {}>{}</button>",
+        "<button action='col-equip' field='{}' class='col-equip {}' {}>{}</button>"
+        "{}",
         markup(preview->name),
         preview->variant.empty() ? t(is_equipped ? "Equipped" : "Not equipped")
                                  : markup(preview->variant),
         t(availability),
         variants_rml.empty() ? "" : std::format("<div class='col-variants'>{}</div>", variants_rml),
         markup(preview->id), is_equipped ? "es-green-wash" : "es-primary",
-        is_equipped ? "disabled" : "", t(is_equipped ? "Equipped" : "Equip"));
+        is_equipped ? "disabled" : "", t(is_equipped ? "Equipped" : "Equip"), buddy_rml);
     set_text(document_, "col-info", info_rml);
 
     // One tile per family (matching app/collection.js:94-103).
@@ -255,6 +270,11 @@ bool PlayerScreens::handle_collection_action(const std::string& action, Rml::Ele
     }
     if (action == "col-equip" && !field.empty()) {
         menus_.ui_prefs_.equip_skin(collection_tab_, field);
+        menus_.save_ui_prefs();
+        return true;
+    }
+    if (action == "col-buddy" && !field.empty()) {
+        menus_.ui_prefs_.equip_buddy(collection_tab_, field);
         menus_.save_ui_prefs();
         return true;
     }

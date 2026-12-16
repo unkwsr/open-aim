@@ -23,6 +23,11 @@ struct UiPreferences {
 
     [[nodiscard]] std::string equipped_skin(std::string_view weapon) const;
     void equip_skin(std::string_view weapon, std::string_view skin_id);
+    // Gun buddy per weapon ("radiant", "immortal", "none"). Unset weapons show Radiant, like
+    // gun-buddy.mjs buddyFor. port: app/buddy-collection.js @ead0996 (unkwsr/open-aim PR 50)
+    std::map<std::string, std::string, std::less<>> buddies;
+    [[nodiscard]] std::string equipped_buddy(std::string_view weapon) const;
+    void equip_buddy(std::string_view weapon, std::string_view buddy_id);
 };
 
 std::filesystem::path ui_preferences_path(const std::filesystem::path& settings_path);

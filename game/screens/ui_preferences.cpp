@@ -46,6 +46,21 @@ void UiPreferences::equip_skin(std::string_view weapon, std::string_view skin_id
     }
 }
 
+std::string UiPreferences::equipped_buddy(std::string_view weapon) const
+{
+    if (const auto it = buddies.find(weapon); it != buddies.end() && !it->second.empty()) {
+        return it->second;
+    }
+    return "radiant";
+}
+
+void UiPreferences::equip_buddy(std::string_view weapon, std::string_view buddy_id)
+{
+    if (!weapon.empty() && !buddy_id.empty()) {
+        buddies[std::string(weapon)] = std::string(buddy_id);
+    }
+}
+
 fs::path ui_preferences_path(const fs::path& settings_path)
 {
     if (settings_path.empty()) {
@@ -85,6 +100,13 @@ UiPreferences load_ui_preferences(const fs::path& path)
                 }
             }
         }
+        if (const auto it = doc.find("buddies"); it != doc.end() && it->is_object()) {
+            for (const auto& [weapon, buddy] : it->items()) {
+                if (buddy.is_string() && !buddy.get<std::string>().empty()) {
+                    prefs.buddies[weapon] = buddy.get<std::string>();
+                }
+            }
+        }
     } catch (const std::exception&) {
         return UiPreferences{};
     }
@@ -100,11 +122,16 @@ void save_ui_preferences(const fs::path& path, const UiPreferences& prefs)
     for (const auto& [weapon, skin] : prefs.skins) {
         skins[weapon] = skin;
     }
+    json buddies = json::object();
+    for (const auto& [weapon, buddy] : prefs.buddies) {
+        buddies[weapon] = buddy;
+    }
     const json doc{
         {"language", normalize_locale(prefs.language)},
         {"sfxVolume", std::clamp(prefs.sfx_volume, 0.0f, 1.0f)},
         {"agent", normalize_agent(prefs.agent)},
         {"skins", std::move(skins)},
+        {"buddies", std::move(buddies)},
     };
     fs::create_directories(path.parent_path());
     auto temp = path;

@@ -171,6 +171,18 @@ void import_sights(const fs::path& packs, const Sources& sources, const auto& ch
     std::cout << "Sight packs: " << imported << " processed\n";
 }
 
+void import_buddies(const fs::path& packs, const Sources& sources, const auto& checkpoint)
+{
+    std::size_t imported = 0;
+    for (const auto& id : sources.buddies()) {
+        checkpoint();
+        require_id(id);
+        import(sources.buddy(id), pack_path(packs, "buddies", id));
+        ++imported;
+    }
+    std::cout << "Buddy packs: " << imported << " processed\n";
+}
+
 void import_audio(const fs::path& root, const fs::path& packs, const auto& checkpoint)
 {
     const av::audio::Bank bank(root);
@@ -290,10 +302,10 @@ int run(int argc, char** argv)
     const bool takes_dir = command == "--agent-rig";
     if ((!takes_id && !takes_dir && command != "--all" && command != "--agents" &&
             command != "--verify" && command != "--audio" && command != "--skins" &&
-            command != "--sights" && command != "--cloudburst") ||
+            command != "--sights" && command != "--buddies" && command != "--cloudburst") ||
         (!defer && argc != ((takes_id || takes_dir) ? 3 : 2))) {
         std::cerr << "Usage: aimval_import --all | --map <id> | --viewmodel <id> | "
-                     "--skins | --sights | --agents | --agent <id> | --agent-rig <dir> | "
+                     "--skins | --sights | --buddies | --agents | --agent <id> | --agent-rig <dir> | "
                      "--audio | --cloudburst | --verify\n";
         return 2;
     }
@@ -304,6 +316,10 @@ int run(int argc, char** argv)
     const Sources sources(root);
     if (command == "--sights") {
         import_sights(packs, sources, checkpoint);
+        return 0;
+    }
+    if (command == "--buddies") {
+        import_buddies(packs, sources, checkpoint);
         return 0;
     }
     if (command == "--cloudburst") {
@@ -322,6 +338,7 @@ int run(int argc, char** argv)
     if (command == "--skins") {
         if (import_registry_skins(root, packs, sources, checkpoint)) {
             import_sights(packs, sources, checkpoint);
+            import_buddies(packs, sources, checkpoint);
             import_audio(root, packs, checkpoint);
         }
         return 0;
@@ -349,6 +366,7 @@ int run(int argc, char** argv)
         require_id(id);
         import(sources.viewmodel(id), pack_path(packs, "viewmodels", id));
         import_sights(packs, sources, checkpoint);
+        import_buddies(packs, sources, checkpoint);
         return 0;
     }
 
@@ -380,6 +398,7 @@ int run(int argc, char** argv)
         }
         (void)import_registry_skins(root, packs, sources, checkpoint);
         import_sights(packs, sources, checkpoint);
+        import_buddies(packs, sources, checkpoint);
         const auto catalog = av::read_json(root / "data" / "maps.json");
         for (const auto& [id, map] : catalog.at("maps").items()) {
             checkpoint();

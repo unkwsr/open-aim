@@ -3064,6 +3064,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.head_wall_lines = drill->head_wall_lines();
             frame.player_floor = drill->local_feet()[1];
             frame.weapon = drill->weapon_view(alpha);
+            frame.weapon.gun_buddy =
+                active_ui_prefs().equipped_buddy(drill->skin_key(drill->active_slot()));
 
             frame.script_target = drill->script_seeing_target();
             frame.drill_seconds = drill->result().time;

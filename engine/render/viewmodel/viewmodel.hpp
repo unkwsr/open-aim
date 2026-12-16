@@ -88,6 +88,9 @@ struct ViewmodelInput {
     // agent-arms-v1: 1P arms of the round's agent ("jett-player-arms", "reyna-player-arms", ...).
     // Empty = the weapon pack's own arms.
     std::string player_arms;
+    // Gun buddy (charm) id on the Gun_Buddy socket ("radiant", "immortal"); empty or "none" = no
+    // buddy. Loaded from content/buddies/<id>.pack. port: aim-viewmodel/gun-buddy.mjs @ead0996
+    std::string gun_buddy;
     // muzzle-port-v1 (aimval 43c1487): openVaim muzzle particles.
     float muzzle_spread{};
     float muzzle_firing_error{};

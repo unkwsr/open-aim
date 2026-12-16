@@ -665,6 +665,47 @@ Inputs Sources::sight(const std::string& id) const
     throw std::runtime_error("unknown sight pack " + id);
 }
 
+std::set<std::string> Sources::buddies() const
+{
+    std::set<std::string> result;
+    const auto list = resolve("aim-viewmodel/gun-buddies.json");
+    if (!list) {
+        return result;
+    }
+    const auto entries = read_json(list->path);
+    if (!entries.is_array()) {
+        return result;
+    }
+    for (const auto& entry : entries) {
+        const auto id = entry.is_object() ? entry.value("id", std::string{}) : std::string{};
+        if (!id.empty() && id != "none" && resolve("aim-viewmodel/gun-buddy-" + id + ".json") &&
+            resolve("aim-viewmodel/gun-buddy-" + id + ".bin")) {
+            result.insert(id);
+        }
+    }
+    return result;
+}
+
+Inputs Sources::buddy(const std::string& id) const
+{
+    const std::string dir = "aim-viewmodel/";
+    const auto stem = dir + "gun-buddy-" + id;
+    Inputs inputs;
+    const auto manifest = require(stem + ".json");
+    append(inputs, manifest);
+    append(inputs, require(stem + ".bin"));
+    const auto data = read_json(manifest.path);
+    for (const auto& slot : data.value("materials", json::array())) {
+        for (const auto* key : {"color", "normal", "orm", "emissive"}) {
+            const auto name = slot.is_object() ? slot.value(key, std::string{}) : std::string{};
+            if (!name.empty()) {
+                append(inputs, require(dir + name), {}, usage_for(name));
+            }
+        }
+    }
+    return inputs;
+}
+
 std::set<std::string> Sources::viewmodels() const
 {
     const auto entries = names("aim-viewmodel");

@@ -84,6 +84,10 @@ Options parse(int argc, wchar_t** argv)
             if (result.viewmodel.empty()) {
                 throw std::runtime_error("Expected a viewmodel id");
             }
+        } else if (flag == L"--gun-buddy") {
+            // Capture aid: hang a gun buddy (content/buddies/<id>.pack) on --viewmodel.
+            const auto id = arg();
+            result.weapon_view.gun_buddy.assign(id.begin(), id.end());
         } else if (flag == L"--state") {
             result.viewmodel_state = arg();
         } else if (flag == L"--view-seconds") {

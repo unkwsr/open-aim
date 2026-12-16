@@ -49,6 +49,10 @@ public:
     // needs is copied into its own pack so the renderer never reads the upstream folder.
     [[nodiscard]] std::set<std::string> sights() const;
     [[nodiscard]] Inputs sight(const std::string& id) const;
+    // Gun buddy (charm) packs (content/buddies/<id>.pack), listed by aim-viewmodel/gun-buddies.json.
+    // port: app/site/aim-viewmodel/gun-buddy.mjs @ead0996 (unkwsr/open-aim PR 50)
+    [[nodiscard]] std::set<std::string> buddies() const;
+    [[nodiscard]] Inputs buddy(const std::string& id) const;
 
 private:
     [[nodiscard]] std::set<std::string> names(const std::string& folder) const;
