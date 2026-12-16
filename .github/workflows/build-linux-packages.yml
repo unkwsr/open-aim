@@ -1,0 +1,56 @@
+name: Build openVaim Linux packages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scan repository
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+  build:
+    needs: trivy
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - run: npm run prebuild
+      - run: npx electron-builder --linux AppImage deb
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: openVaim-linux
+          path: |
+            app/dist/*.AppImage
+            app/dist/*.deb
+          if-no-files-found: error
+          retention-days: 14
