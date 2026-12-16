@@ -89,6 +89,7 @@ public:
     [[nodiscard]] unsigned weapon_bone() const { return weapon_bone_; }
     // bot-locomotion-v1: slot -> bone (the bones clips animate, in clip order).
     [[nodiscard]] std::span<const unsigned> animated() const { return animated_; }
+    [[nodiscard]] std::span<const int> parents() const { return parents_; }
 
 private:
     struct Track {
@@ -130,8 +131,8 @@ private:
 // bot-locomotion-v1: VALORANT's third-person locomotion blendspaces, built by
 // original/tools/build-bot-locomotion-clips.cjs into data/agents/bot-locomotion.json.
 // Legs: TP_Core_Nav_LB_Blendspace_2 / TP_Core_CrouchWalk_LB_Blendspace replace the lower body.
-// Upper body (v2): TP_Core_NavAdd_UB_Blendspace_2 / TP_Core_CrouchWalkAdd_UB_Blendspace add the run and
-// walk sway over the weapon pose (local-space additive, delta * base). Samples sit at local velocities
+// Upper body (v4): see upper_body(); the sway clips come from TP_Core_NavAdd_UB_Blendspace_2 /
+// TP_Core_CrouchWalkAdd_UB_Blendspace (local-space additive, delta * base). Samples sit at local velocities
 // (cm/s, x right, y forward); each layer mixes its nearest samples, all on one normalized phase.
 struct LocomotionWeight {
     unsigned clip{};
@@ -149,10 +150,12 @@ public:
     // Legs: replaces the lower-body joints; upper: adds the sway. Faded in by amount.
     void apply(Layer layer, Pose& pose, std::span<const unsigned> animated,
                std::span<const LocomotionWeight> weights, double phase, float amount) const;
-    // bot-locomotion-v3: moves the layer's joints toward another pose (the upper body's
-    // non-directional weapon pose, which the sway is added over, as in VALORANT).
-    void rebase(Layer layer, Pose& pose, const Pose& from, std::span<const unsigned> animated,
-                float amount) const;
+    // bot-locomotion-v4: VALORANT's moving upper body (TP_Core_AnimGraph_v2, Navigation > Movement): the
+    // weapon's still UB pose held in component space from Spine1 up, the NavAdd sway on MasterWeaponAim
+    // only, and both hands pulled onto the gun's hand targets by two-bone IK. Faded in by amount.
+    [[nodiscard]] bool has_upper_body() const { return ub_.loaded; }
+    void upper_body(Pose& pose, std::span<const int> parents, std::span<const unsigned> animated,
+                    std::span<const LocomotionWeight> sway, double phase, float crouch, float amount) const;
     [[nodiscard]] std::size_t clip_count(Layer layer) const { return part(layer).clips.size(); }
 
 private:
@@ -178,8 +181,18 @@ private:
     };
     [[nodiscard]] const Part& part(Layer layer) const { return layer == Layer::legs ? legs_ : upper_; }
     static void add(const Set& set, glm::vec2 local, float scale, std::vector<LocomotionWeight>& out);
+    // The weighted mix of a part's clips at a phase, per slot; false when nothing is weighted.
+    bool mix(const Part& p, std::span<const LocomotionWeight> weights, double phase,
+             std::vector<glm::vec3>& t, std::vector<glm::quat>& q) const;
 
+    struct UpperBody {
+        bool loaded{};
+        std::vector<Joint> stand, crouch; // still weapon poses, one joint per rig slot
+        unsigned spine1{}, aim{}, weapon{};
+        struct Arm { unsigned shoulder{}, elbow{}, hand{}, target{}, pole{}; } right, left;
+    };
     Part legs_, upper_;
+    UpperBody ub_;
 };
 
 struct GaitState {

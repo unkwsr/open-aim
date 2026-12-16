@@ -129,13 +129,12 @@ void apply_locomotion(Animation& state, const Instance& actor, const Rig& rig,
     state.loco_phase += dt * loco.cycle_rate(Layer::legs, legs);
     const float a = state.loco_amount * state.loco_amount * (3 - 2 * state.loco_amount);
     loco.apply(Layer::legs, state.current, rig.animated(), legs, state.loco_phase, a);
-    // bot-locomotion-v3: the run/strafe clips (runE:vandal ...) carry their own torso twist and bounce,
-    // which doubled the sway and snapped on every 4-way switch. VALORANT adds NavAdd over a still weapon
-    // pose, so the upper body starts from the stand clip of the same weapon/ADS state.
-    const auto end = clip.find(':');
-    const auto idle = rig.clip("stand", end != clip.npos, clip.ends_with(":ads"));
-    loco.rebase(Layer::upper, state.current, rig.pose(idle, state.gait.clock, actor.crouch), rig.animated(), a);
-    loco.apply(Layer::upper, state.current, rig.animated(), upper, state.loco_phase, a);
+    // bot-locomotion-v4: VALORANT's Movement state keeps the Vandal's still UB pose in component space,
+    // sways only the gun bone and pulls the hands onto it (Locomotion::upper_body). Rifle hip-fire clips
+    // only: ADS and other weapons keep their clip's upper body.
+    if (clip.ends_with(":vandal") && loco.has_upper_body()) {
+        loco.upper_body(state.current, rig.parents(), rig.animated(), upper, state.loco_phase, actor.crouch, a);
+    }
 }
 
 void require(HRESULT status, const char* action)

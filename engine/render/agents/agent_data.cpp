@@ -667,6 +667,32 @@ std::optional<Locomotion> Locomotion::load(const std::filesystem::path& file)
     Locomotion result;
     result.legs_ = build(doc.at("legs"));
     if (doc.contains("upper")) result.upper_ = build(doc.at("upper"));
+    if (doc.contains("ub")) {
+        // bot-locomotion-v4: still weapon poses (every rig slot) and the bones the upper body uses.
+        const auto& ub = doc.at("ub");
+        const float t_scale = ub.value("tScale", 1.f);
+        const auto still = [&](const nlohmann::json& j) {
+            auto keys = joints(base64(j.at("t").get<std::string>()), base64(j.at("q").get<std::string>()));
+            for (auto& key : keys) key.translation /= t_scale;
+            return keys;
+        };
+        auto& u = result.ub_;
+        u.stand = still(ub.at("poses").at("stand"));
+        u.crouch = still(ub.at("poses").at("crouch"));
+        require(u.stand.size() == u.crouch.size() && !u.stand.empty(), "Invalid bot upper-body poses");
+        const auto& b = ub.at("bones");
+        const auto slot = [&](const char* name) {
+            const auto v = b.at(name).get<unsigned>();
+            require(v < u.stand.size(), "Invalid bot upper-body bone");
+            return v;
+        };
+        u.spine1 = slot("Spine1");
+        u.aim = slot("MasterWeaponAim");
+        u.weapon = slot("MasterWeapon");
+        u.right = {slot("R_Shoulder"), slot("R_Elbow"), slot("R_Hand"), slot("R_Weapon_HandTarget"), slot("R_Hand_IKpv_IUE")};
+        u.left = {slot("L_Shoulder"), slot("L_Elbow"), slot("L_Hand"), slot("L_Weapon_HandOffset"), slot("L_Hand_IKpv_IUE")};
+        u.loaded = true;
+    }
     return result;
 }
 
@@ -734,15 +760,14 @@ double Locomotion::cycle_rate(Layer layer, std::span<const LocomotionWeight> wei
     return total > 0 ? rate / total : 0;
 }
 
-void Locomotion::apply(Layer layer, Pose& pose, std::span<const unsigned> animated,
-                       std::span<const LocomotionWeight> weights, double phase, float amount) const
+bool Locomotion::mix(const Part& p, std::span<const LocomotionWeight> weights, double phase,
+                     std::vector<glm::vec3>& t, std::vector<glm::quat>& q) const
 {
-    const auto& p = part(layer);
-    if (weights.empty() || amount <= 0 || p.slots.empty()) return;
+    if (weights.empty() || p.slots.empty()) return false;
     const double u = phase - std::floor(phase);
     const auto n = p.slots.size();
-    std::vector<glm::vec3> t(n, glm::vec3(0));
-    std::vector<glm::quat> q(n, glm::quat(0, 0, 0, 0));
+    t.assign(n, glm::vec3(0));
+    q.assign(n, glm::quat(0, 0, 0, 0));
     std::vector<glm::quat> ref(n, glm::quat(1, 0, 0, 0));
     float total = 0;
     bool first = true;
@@ -769,36 +794,180 @@ void Locomotion::apply(Layer layer, Pose& pose, std::span<const unsigned> animat
         }
         first = false;
     }
-    if (total <= 0) return;
-    const float k = std::clamp(amount, 0.f, 1.f);
+    if (total <= 0) return false;
     for (std::size_t s = 0; s < n; ++s) {
+        t[s] /= total;
+        q[s] = glm::length(q[s]) > 1e-6f ? glm::normalize(q[s]) : glm::quat(1, 0, 0, 0);
+    }
+    return true;
+}
+
+void Locomotion::apply(Layer layer, Pose& pose, std::span<const unsigned> animated,
+                       std::span<const LocomotionWeight> weights, double phase, float amount) const
+{
+    const auto& p = part(layer);
+    if (amount <= 0) return;
+    std::vector<glm::vec3> t;
+    std::vector<glm::quat> q;
+    if (!mix(p, weights, phase, t, q)) return;
+    const float k = std::clamp(amount, 0.f, 1.f);
+    for (std::size_t s = 0; s < p.slots.size(); ++s) {
         if (p.slots[s] >= animated.size()) continue;
         auto& joint = pose.joints[animated[p.slots[s]]];
-        const glm::vec3 mixed_t = t[s] / total;
-        const glm::quat mixed_q = glm::length(q[s]) > 1e-6f ? glm::normalize(q[s]) : glm::quat(1, 0, 0, 0);
         if (p.additive) {
             // UE local-space additive: rotation delta * base, translation base + delta; faded from identity.
-            const auto delta = nlerp(glm::quat(1, 0, 0, 0), mixed_q, k);
-            joint = {joint.translation + mixed_t * k, glm::normalize(delta * joint.rotation)};
+            const auto delta = nlerp(glm::quat(1, 0, 0, 0), q[s], k);
+            joint = {joint.translation + t[s] * k, glm::normalize(delta * joint.rotation)};
         } else {
-            joint = {glm::mix(joint.translation, mixed_t, k), nlerp(joint.rotation, mixed_q, k)};
+            joint = {glm::mix(joint.translation, t[s], k), nlerp(joint.rotation, q[s], k)};
         }
     }
 }
 
-void Locomotion::rebase(Layer layer, Pose& pose, const Pose& from, std::span<const unsigned> animated,
-                        float amount) const
+namespace {
+
+// A component-space bone transform (the agent rigs carry no scale).
+struct Space {
+    glm::vec3 p{};
+    glm::quat r{1, 0, 0, 0};
+};
+
+Space compose(const Space& parent, const Joint& local)
 {
-    const auto& p = part(layer);
+    return {parent.p + parent.r * local.translation, glm::normalize(parent.r * local.rotation)};
+}
+
+// Shortest rotation taking unit vector a onto unit vector b.
+glm::quat between(glm::vec3 a, glm::vec3 b)
+{
+    const float d = glm::dot(a, b);
+    if (d < -.999999f) {
+        auto axis = glm::cross(glm::vec3(1, 0, 0), a);
+        if (glm::dot(axis, axis) < 1e-8f) axis = glm::cross(glm::vec3(0, 1, 0), a);
+        return glm::angleAxis(3.14159265f, glm::normalize(axis));
+    }
+    const auto c = glm::cross(a, b);
+    return glm::normalize(glm::quat(1 + d, c.x, c.y, c.z));
+}
+
+} // namespace
+
+void Locomotion::upper_body(Pose& pose, std::span<const int> parents, std::span<const unsigned> animated,
+                            std::span<const LocomotionWeight> sway, double phase, float crouch, float amount) const
+{
+    const auto& u = ub_;
     const float k = std::clamp(amount, 0.f, 1.f);
-    if (k <= 0) return;
-    for (const auto slot : p.slots) {
-        if (slot >= animated.size()) continue;
-        const auto bone = animated[slot];
-        if (bone >= pose.joints.size() || bone >= from.joints.size()) continue;
-        auto& joint = pose.joints[bone];
-        const auto& target = from.joints[bone];
-        joint = {glm::mix(joint.translation, target.translation, k), nlerp(joint.rotation, target.rotation, k)};
+    const auto n = std::min<std::size_t>(parents.size(), max_bones);
+    if (!u.loaded || k <= 0 || animated.size() < u.stand.size()) return;
+    const auto bone = [&](unsigned slot) { return animated[slot]; };
+
+    // IdlePoseUB / CrouchPoseUB (TwoWayBlend_4 by crouch), local space.
+    Pose still = pose;
+    const float c = std::clamp(crouch, 0.f, 1.f);
+    for (std::size_t s = 0; s < u.stand.size(); ++s) {
+        const auto& a = u.stand[s];
+        const auto& b = u.crouch[s];
+        still.joints[animated[s]] = c <= 0 ? a : c >= 1 ? b
+            : Joint{glm::mix(a.translation, b.translation, c), nlerp(a.rotation, b.rotation, c)};
+    }
+    // ApplyAdditive_6: still pose + NavAdd sway (only Splitter and MasterWeaponAim survive the graph).
+    Pose added = still;
+    std::vector<glm::vec3> dt;
+    std::vector<glm::quat> dq;
+    if (mix(upper_, sway, phase, dt, dq)) {
+        for (std::size_t s = 0; s < upper_.slots.size(); ++s) {
+            if (upper_.slots[s] >= animated.size()) continue;
+            auto& j = added.joints[animated[upper_.slots[s]]];
+            j = {j.translation + dt[s], glm::normalize(dq[s] * j.rotation)};
+        }
+    }
+
+    // 1: still pose (Spine1 and MasterWeapon subtrees), 2: swaying MasterWeaponAim.
+    const auto spine1 = bone(u.spine1), aim = bone(u.aim), weapon = bone(u.weapon);
+    std::array<std::uint8_t, max_bones> kind{};
+    for (std::size_t i = 0; i < n; ++i) {
+        if (i == aim) { kind[i] = 2; continue; }
+        for (int b = static_cast<int>(i); b >= 0; b = parents[b]) {
+            if (static_cast<unsigned>(b) == spine1 || static_cast<unsigned>(b) == weapon) { kind[i] = 1; break; }
+        }
+    }
+    // LayeredBoneBlend_8/9/10 with mesh-space rotation: those bones keep the source pose's component-space
+    // rotation under the legs' Splitter, with the source's local translation.
+    std::array<Space, max_bones> cs_still, cs_added, cs{};
+    Pose out = pose;
+    for (std::size_t i = 0; i < n; ++i) {
+        const int parent = parents[i];
+        const Space base{};
+        cs_still[i] = compose(parent >= 0 ? cs_still[parent] : base, still.joints[i]);
+        cs_added[i] = compose(parent >= 0 ? cs_added[parent] : base, added.joints[i]);
+        const Space& up = parent >= 0 ? cs[parent] : base;
+        if (kind[i] == 1) {
+            out.joints[i] = {still.joints[i].translation, glm::normalize(glm::inverse(up.r) * cs_still[i].r)};
+        } else if (kind[i] == 2) {
+            out.joints[i] = {added.joints[i].translation, glm::normalize(glm::inverse(up.r) * cs_added[i].r)};
+        }
+        cs[i] = compose(up, out.joints[i]);
+    }
+
+    // TwoBoneIK_3 / _2: stretch from 98 % up to 110 %, joint toward the IKpv bone, hand rotation from the target.
+    const auto arm = [&](const UpperBody::Arm& a) {
+        const auto sh = bone(a.shoulder), el = bone(a.elbow), hand = bone(a.hand);
+        const auto target = bone(a.target), pole = bone(a.pole);
+        if (parents[el] != static_cast<int>(sh) || parents[hand] != static_cast<int>(el)) return;
+        const auto root = cs[sh].p;
+        const auto joint = cs[el].p;
+        const auto end = cs[hand].p;
+        float upper = glm::length(joint - root), lower = glm::length(end - joint);
+        float max_len = upper + lower;
+        const auto to = cs[target].p - root;
+        const float desired = glm::length(to);
+        if (desired < 1e-4f || max_len < 1e-4f) return;
+        const auto dir = to / desired;
+        constexpr float start = .98f, max_scale = 1.1f;
+        const float stretch = (max_scale - 1) * std::clamp((desired / max_len - start) / (max_scale - start), 0.f, 1.f);
+        upper *= 1 + stretch;
+        lower *= 1 + stretch;
+        max_len *= 1 + stretch;
+        glm::vec3 new_joint, new_end;
+        if (desired >= max_len) {
+            new_joint = root + upper * dir;
+            new_end = root + max_len * dir;
+        } else {
+            auto bend = cs[pole].p - root;
+            bend -= glm::dot(bend, dir) * dir;
+            if (glm::dot(bend, bend) < 1e-8f) {
+                bend = (joint - root) - glm::dot(joint - root, dir) * dir;
+            }
+            if (glm::dot(bend, bend) < 1e-8f) return;
+            bend = glm::normalize(bend);
+            const float cos_angle = (upper * upper + desired * desired - lower * lower) / (2 * upper * desired);
+            const float angle = std::acos(std::clamp(cos_angle, -1.f, 1.f));
+            const float line = upper * std::sin(angle);
+            const float along = std::sqrt(std::max(0.f, upper * upper - line * line)) * (cos_angle < 0 ? -1.f : 1.f);
+            new_joint = root + along * dir + line * bend;
+            new_end = cs[target].p;
+        }
+        const Space shoulder{root, glm::normalize(between(glm::normalize(joint - root), glm::normalize(new_joint - root)) * cs[sh].r)};
+        const auto rotated_elbow = glm::normalize(between(glm::normalize(joint - root), glm::normalize(new_joint - root)) * cs[el].r);
+        const auto old_lower = glm::normalize(between(glm::normalize(joint - root), glm::normalize(new_joint - root)) * (end - joint));
+        const Space elbow{new_joint, glm::normalize(between(old_lower, glm::normalize(new_end - new_joint)) * rotated_elbow)};
+        const Space wrist{new_end, cs[target].r};
+        const int above = parents[sh];
+        const Space& up = above >= 0 ? cs[above] : Space{};
+        const auto local = [](const Space& parent, const Space& child) {
+            const auto inv = glm::inverse(parent.r);
+            return Joint{inv * (child.p - parent.p), glm::normalize(inv * child.r)};
+        };
+        out.joints[sh] = local(up, shoulder);
+        out.joints[el] = local(shoulder, elbow);
+        out.joints[hand] = local(elbow, wrist);
+    };
+    arm(u.right);
+    arm(u.left);
+
+    for (std::size_t i = 0; i < n; ++i) {
+        auto& j = pose.joints[i];
+        j = {glm::mix(j.translation, out.joints[i].translation, k), nlerp(j.rotation, out.joints[i].rotation, k)};
     }
 }
 

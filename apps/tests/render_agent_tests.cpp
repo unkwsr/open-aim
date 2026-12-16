@@ -913,9 +913,9 @@ TEST_CASE("bot locomotion legs plant the feet at the actor's speed and direction
     }
 }
 
-// bot-locomotion-v2: VALORANT's additive upper-body sway (TP_Core_NavAdd_UB_Blendspace_2) moves the head and
-// gun a few centimetres per stride while running, keeps them near the weapon pose, and adds nothing at rest.
-TEST_CASE("bot locomotion upper body sways with the stride and stays on the weapon pose")
+// bot-locomotion-v4: VALORANT's Movement state (TP_Core_AnimGraph_v2): the torso keeps the Vandal's still UB pose
+// facing in component space (no hip twist), only the gun bone sways, and both hands sit on the gun's hand targets.
+TEST_CASE("bot locomotion upper body holds the still pose, sways the gun and keeps the hands on it")
 {
     using namespace av::agents;
     namespace fs = std::filesystem;
@@ -928,37 +928,55 @@ TEST_CASE("bot locomotion upper body sways with the stride and stays on the weap
     const Rig rig(folder / "rig.pack");
     const auto loco = Locomotion::load(data);
     REQUIRE(loco);
+    REQUIRE(loco->has_upper_body());
+    std::ifstream in(data, std::ios::binary);
+    const auto doc = nlohmann::json::parse(in);
+    const auto bone = [&](const char* name) { return rig.animated()[doc.at("ub").at("bones").at(name).get<unsigned>()]; };
+    const auto spine1 = bone("Spine1");
     using Layer = Locomotion::Layer;
     const auto base = rig.pose(rig.clip("run", true, false), 0, 0);
-    const auto world = [&](const Pose& pose, unsigned bone) {
+    const auto matrices = [&](const Pose& pose) {
         std::array<glm::mat4, max_bones> m{};
         rig.matrices(pose, m);
-        return glm::vec3(stage({0, 0, 0}, 0, 1, pose.ground) * m[bone] * glm::vec4(0, 0, 0, 1));
+        return m;
     };
-    const auto rest = world(base, rig.head());
-    {
-        auto pose = base;
-        loco->apply(Layer::upper, pose, rig.animated(), loco->weights(Layer::upper, {0, 0}, 0), .3, 1);
-        CHECK(glm::length(world(pose, rig.head()) - rest) < .002f);
-    }
-    for (const auto local : {glm::vec2{0, 540}, glm::vec2{540, 0}, glm::vec2{-382, 382}, glm::vec2{0, 297}}) {
-        const auto legs = loco->weights(Layer::legs, local, 0);
-        const auto upper = loco->weights(Layer::upper, local, 0);
-        float head_lo = 1e9f, head_hi = -1e9f, gun_far = 0, head_far = 0;
+    const auto at = [](const std::array<glm::mat4, max_bones>& m, unsigned b) { return glm::vec3(m[b][3]); };
+    for (const auto local : {glm::vec2{0, 540}, glm::vec2{540, 0}, glm::vec2{-382, 382}, glm::vec2{0, -540},
+                             glm::vec2{0, 297}, glm::vec2{0, 162}}) {
+        const float crouch = local.y == 162 ? 1.f : 0.f;
+        const auto legs = loco->weights(Layer::legs, local, crouch);
+        const auto upper = loco->weights(Layer::upper, local, crouch);
+        float head_lo = 1e9f, head_hi = -1e9f, hand_err = 0, twist = 0, gun_lo = 1e9f, gun_hi = -1e9f;
+        glm::mat3 first{};
         for (int i = 0; i < 60; ++i) {
             auto pose = base;
             loco->apply(Layer::legs, pose, rig.animated(), legs, i / 60.0, 1);
-            loco->apply(Layer::upper, pose, rig.animated(), upper, i / 60.0, 1);
-            const auto head = world(pose, rig.head());
+            loco->upper_body(pose, rig.parents(), rig.animated(), upper, i / 60.0, crouch, 1);
+            const auto m = matrices(pose);
+            const auto head = at(m, rig.head());
             head_lo = std::min(head_lo, head.y);
             head_hi = std::max(head_hi, head.y);
-            head_far = std::max(head_far, glm::length(head - rest));
-            gun_far = std::max(gun_far, glm::length(world(pose, rig.weapon_bone()) - world(base, rig.weapon_bone())));
+            hand_err = std::max({hand_err, glm::length(at(m, bone("R_Hand")) - at(m, bone("R_Weapon_HandTarget"))),
+                                 glm::length(at(m, bone("L_Hand")) - at(m, bone("L_Weapon_HandOffset")))});
+            const glm::mat3 r(m[spine1]);
+            if (i == 0) first = r;
+            const float c = (glm::dot(glm::normalize(r[0]), glm::normalize(first[0])) +
+                             glm::dot(glm::normalize(r[1]), glm::normalize(first[1])) +
+                             glm::dot(glm::normalize(r[2]), glm::normalize(first[2])) - 1) / 2;
+            twist = std::max(twist, std::acos(std::clamp(c, -1.f, 1.f)) * 57.2958f);
+            const auto gun = at(m, bone("MasterWeaponAim")) - at(m, spine1);
+            gun_lo = std::min(gun_lo, gun.y);
+            gun_hi = std::max(gun_hi, gun.y);
         }
-        MESSAGE("local " << local.x << "," << local.y << " head bob " << (head_hi - head_lo) * 100 << " cm, head offset max "
-                << head_far * 100 << " cm, gun offset max " << gun_far * 100 << " cm");
-        CHECK(head_hi - head_lo > .01f);  // the stride shows in the head
-        CHECK(head_far < .25f);           // but the body stays upright over the legs
-        CHECK(gun_far < .25f);
+        MESSAGE("local " << local.x << "," << local.y << " crouch " << crouch << ": head bob " << (head_hi - head_lo)
+                << " cm, torso turn " << twist << " deg, gun sway vs torso " << (gun_hi - gun_lo)
+                << " cm, hand-to-target max " << hand_err << " cm");
+        CHECK(twist < .5f);                    // Spine1 keeps one component-space facing over the stride
+        CHECK(hand_err < .5f);                 // hands on the gun (rig units: cm)
+        // Running and crouch-walking sway the gun against the torso; VALORANT's walk additive
+        // (TP_Core_WalkAddN_UB) leaves MasterWeaponAim still, so walking does not.
+        if (glm::length(local) > 500 || crouch > 0) CHECK(gun_hi - gun_lo > .2f);
+        CHECK(gun_hi - gun_lo < 6.f);
+        CHECK(head_hi - head_lo > (crouch > 0 ? .3f : 1.f)); // the legs' Splitter bob carries the torso
     }
 }
