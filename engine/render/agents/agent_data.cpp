@@ -613,56 +613,66 @@ std::optional<Locomotion> Locomotion::load(const std::filesystem::path& file)
     std::ifstream in(file, std::ios::binary);
     if (!in) return std::nullopt;
     const auto doc = nlohmann::json::parse(in);
-    Locomotion result;
-    result.slots_ = doc.at("lowerSlots").get<std::vector<unsigned>>();
-    std::map<std::string, unsigned, std::less<>> index;
-    for (const auto& [name, clip] : doc.at("clips").items()) {
-        Clip c;
-        c.frames = clip.at("frames").get<unsigned>();
-        c.length = clip.at("length").get<double>();
-        const auto t = base64(clip.at("t").get<std::string>());
-        const auto q = base64(clip.at("q").get<std::string>());
-        c.keys = joints(t, q);
-        require(c.frames >= 2 && c.length > 0 && c.keys.size() == std::size_t(c.frames) * result.slots_.size(),
-                "Invalid bot locomotion clip");
-        index.emplace(name, static_cast<unsigned>(result.clips_.size()));
-        result.clips_.push_back(std::move(c));
-    }
-    const auto build = [&](const nlohmann::json& set) {
-        Set rings;
-        std::vector<std::pair<float, Sample>> samples;
-        for (const auto& s : set.at("samples")) {
-            const glm::vec2 at{s.at("x").get<float>(), s.at("y").get<float>()};
-            samples.push_back({glm::length(at), Sample{index.at(s.at("clip").get<std::string>()),
-                                                       std::atan2(at.x, at.y), s.value("rate", 1.f)}});
-        }
-        std::ranges::sort(samples, {}, &std::pair<float, Sample>::first);
-        // Samples within 12 % of a ring's first radius belong to it (cardinals and diagonals of one speed).
-        for (const auto& [radius, sample] : samples) {
-            if (rings.empty() || radius > rings.back().radius * 1.12f + 1.f) rings.push_back({radius, {}});
-            rings.back().samples.push_back(sample);
-        }
-        for (auto& ring : rings) {
-            float sum = 0;
-            unsigned n = 0;
-            for (const auto& [radius, sample] : samples) {
-                (void)sample;
-                if (radius >= ring.radius && radius <= ring.radius * 1.12f + 1.f) { sum += radius; ++n; }
+    const auto build = [](const nlohmann::json& j) {
+        Part part;
+        part.additive = j.value("additive", false);
+        part.slots = j.at("slots").get<std::vector<unsigned>>();
+        const float t_scale = j.value("tScale", 1.f);
+        std::map<std::string, unsigned, std::less<>> index;
+        for (const auto& [name, clip] : j.at("clips").items()) {
+            Clip c;
+            c.frames = clip.at("frames").get<unsigned>();
+            c.length = clip.at("length").get<double>();
+            if (c.frames > 0) {
+                const auto t = base64(clip.at("t").get<std::string>());
+                const auto q = base64(clip.at("q").get<std::string>());
+                c.keys = joints(t, q);
+                for (auto& key : c.keys) key.translation /= t_scale;
+                require(c.frames >= 2 && c.length > 0 && c.keys.size() == std::size_t(c.frames) * part.slots.size(),
+                        "Invalid bot locomotion clip");
             }
-            if (n) ring.radius = sum / float(n);
-            std::ranges::sort(ring.samples, {}, &Sample::angle);
+            index.emplace(name, static_cast<unsigned>(part.clips.size()));
+            part.clips.push_back(std::move(c));
         }
-        return rings;
+        const auto rings = [&](const nlohmann::json& set) {
+            Set out;
+            std::vector<std::pair<float, Sample>> samples;
+            for (const auto& s : set.at("samples")) {
+                const glm::vec2 at{s.at("x").get<float>(), s.at("y").get<float>()};
+                samples.push_back({glm::length(at), Sample{index.at(s.at("clip").get<std::string>()),
+                                                           std::atan2(at.x, at.y), s.value("rate", 1.f)}});
+            }
+            std::ranges::sort(samples, {}, &std::pair<float, Sample>::first);
+            // Samples within 12 % of a ring's first radius belong to it (cardinals and diagonals of one speed).
+            for (const auto& [radius, sample] : samples) {
+                if (out.empty() || radius > out.back().radius * 1.12f + 1.f) out.push_back({radius, {}});
+                out.back().samples.push_back(sample);
+            }
+            for (auto& ring : out) {
+                float sum = 0;
+                unsigned n = 0;
+                for (const auto& entry : samples) {
+                    if (entry.first >= ring.radius && entry.first <= ring.radius * 1.12f + 1.f) { sum += entry.first; ++n; }
+                }
+                if (n) ring.radius = sum / float(n);
+                std::ranges::sort(ring.samples, {}, &Sample::angle);
+            }
+            return out;
+        };
+        part.stand = rings(j.at("sets").at("stand"));
+        part.crouch = rings(j.at("sets").at("crouch"));
+        require(!part.stand.empty() && !part.crouch.empty(), "Empty bot locomotion blendspace");
+        return part;
     };
-    result.stand_ = build(doc.at("sets").at("stand"));
-    result.crouch_ = build(doc.at("sets").at("crouch"));
-    require(!result.stand_.empty() && !result.crouch_.empty(), "Empty bot locomotion blendspace");
+    Locomotion result;
+    result.legs_ = build(doc.at("legs"));
+    if (doc.contains("upper")) result.upper_ = build(doc.at("upper"));
     return result;
 }
 
-void Locomotion::add(const Set& set, glm::vec2 local, float scale, std::vector<LocomotionWeight>& out) const
+void Locomotion::add(const Set& set, glm::vec2 local, float scale, std::vector<LocomotionWeight>& out)
 {
-    if (scale <= 0) return;
+    if (scale <= 0 || set.empty()) return;
     const float radius = glm::length(local);
     const float angle = std::atan2(local.x, local.y);
     const auto ring_weights = [&](const Ring& ring, float w) {
@@ -701,39 +711,50 @@ void Locomotion::add(const Set& set, glm::vec2 local, float scale, std::vector<L
     }
 }
 
-std::vector<LocomotionWeight> Locomotion::weights(glm::vec2 local, float crouch) const
+std::vector<LocomotionWeight> Locomotion::weights(Layer layer, glm::vec2 local, float crouch) const
 {
+    const auto& p = part(layer);
     std::vector<LocomotionWeight> out;
     const float c = std::clamp(crouch, 0.f, 1.f);
-    add(stand_, local, 1 - c, out);
-    add(crouch_, local, c, out);
+    add(p.stand, local, 1 - c, out);
+    add(p.crouch, local, c, out);
     std::erase_if(out, [](const LocomotionWeight& w) { return w.weight <= 1e-4f; });
     return out;
 }
 
-double Locomotion::cycle_rate(std::span<const LocomotionWeight> weights) const
+double Locomotion::cycle_rate(Layer layer, std::span<const LocomotionWeight> weights) const
 {
+    const auto& p = part(layer);
     double rate = 0, total = 0;
     for (const auto& w : weights) {
-        rate += w.weight * w.rate / clips_[w.clip].length;
+        if (p.clips[w.clip].frames == 0) continue;
+        rate += w.weight * w.rate / p.clips[w.clip].length;
         total += w.weight;
     }
     return total > 0 ? rate / total : 0;
 }
 
-void Locomotion::apply(Pose& pose, std::span<const unsigned> animated,
+void Locomotion::apply(Layer layer, Pose& pose, std::span<const unsigned> animated,
                        std::span<const LocomotionWeight> weights, double phase, float amount) const
 {
-    if (weights.empty() || amount <= 0) return;
+    const auto& p = part(layer);
+    if (weights.empty() || amount <= 0 || p.slots.empty()) return;
     const double u = phase - std::floor(phase);
-    const auto n = slots_.size();
+    const auto n = p.slots.size();
     std::vector<glm::vec3> t(n, glm::vec3(0));
     std::vector<glm::quat> q(n, glm::quat(0, 0, 0, 0));
-    std::vector<glm::quat> ref(n);
+    std::vector<glm::quat> ref(n, glm::quat(1, 0, 0, 0));
     float total = 0;
     bool first = true;
     for (const auto& w : weights) {
-        const auto& clip = clips_[w.clip];
+        const auto& clip = p.clips[w.clip];
+        total += w.weight;
+        if (clip.frames == 0) {
+            // Empty additive: no translation, identity rotation.
+            for (std::size_t s = 0; s < n; ++s) q[s] += w.weight * (glm::dot(ref[s], glm::quat(1, 0, 0, 0)) < 0
+                ? -glm::quat(1, 0, 0, 0) : glm::quat(1, 0, 0, 0));
+            continue;
+        }
         // The last key repeats the first: frames - 1 intervals over one cycle.
         const double frame = u * double(clip.frames - 1);
         const auto i0 = std::min(static_cast<unsigned>(frame), clip.frames - 2);
@@ -742,20 +763,26 @@ void Locomotion::apply(Pose& pose, std::span<const unsigned> animated,
             const auto& a = clip.keys[i0 * n + s];
             const auto& b = clip.keys[(i0 + 1) * n + s];
             const auto rot = nlerp(a.rotation, b.rotation, f);
-            if (first) ref[s] = rot;
+            if (first && !p.additive) ref[s] = rot;
             t[s] += w.weight * glm::mix(a.translation, b.translation, f);
             q[s] += w.weight * (glm::dot(ref[s], rot) < 0 ? -rot : rot);
         }
-        total += w.weight;
         first = false;
     }
     if (total <= 0) return;
     const float k = std::clamp(amount, 0.f, 1.f);
     for (std::size_t s = 0; s < n; ++s) {
-        if (slots_[s] >= animated.size()) continue;
-        auto& joint = pose.joints[animated[slots_[s]]];
-        const Joint legs{t[s] / total, glm::normalize(q[s])};
-        joint = {glm::mix(joint.translation, legs.translation, k), nlerp(joint.rotation, legs.rotation, k)};
+        if (p.slots[s] >= animated.size()) continue;
+        auto& joint = pose.joints[animated[p.slots[s]]];
+        const glm::vec3 mixed_t = t[s] / total;
+        const glm::quat mixed_q = glm::length(q[s]) > 1e-6f ? glm::normalize(q[s]) : glm::quat(1, 0, 0, 0);
+        if (p.additive) {
+            // UE local-space additive: rotation delta * base, translation base + delta; faded from identity.
+            const auto delta = nlerp(glm::quat(1, 0, 0, 0), mixed_q, k);
+            joint = {joint.translation + mixed_t * k, glm::normalize(delta * joint.rotation)};
+        } else {
+            joint = {glm::mix(joint.translation, mixed_t, k), nlerp(joint.rotation, mixed_q, k)};
+        }
     }
 }
 

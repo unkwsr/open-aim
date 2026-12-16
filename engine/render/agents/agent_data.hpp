@@ -127,10 +127,12 @@ private:
     std::vector<PitchBone> pitch_bones_;
 };
 
-// bot-locomotion-v1: VALORANT's third-person leg blendspaces (TP_Core_Nav_LB_Blendspace_2 and
-// TP_Core_CrouchWalk_LB_Blendspace), built by original/tools/build-bot-locomotion-clips.cjs into
-// data/agents/bot-locomotion.json. Samples sit at local velocities (cm/s, x right, y forward); the
-// legs are a weighted mix of the nearest samples, all played on one normalized phase.
+// bot-locomotion-v1: VALORANT's third-person locomotion blendspaces, built by
+// original/tools/build-bot-locomotion-clips.cjs into data/agents/bot-locomotion.json.
+// Legs: TP_Core_Nav_LB_Blendspace_2 / TP_Core_CrouchWalk_LB_Blendspace replace the lower body.
+// Upper body (v2): TP_Core_NavAdd_UB_Blendspace_2 / TP_Core_CrouchWalkAdd_UB_Blendspace add the run and
+// walk sway over the weapon pose (local-space additive, delta * base). Samples sit at local velocities
+// (cm/s, x right, y forward); each layer mixes its nearest samples, all on one normalized phase.
 struct LocomotionWeight {
     unsigned clip{};
     float weight{}, rate{1};
@@ -138,21 +140,22 @@ struct LocomotionWeight {
 
 class Locomotion {
 public:
+    enum class Layer { legs, upper };
     [[nodiscard]] static std::optional<Locomotion> load(const std::filesystem::path& file);
     // Weights for a local velocity in cm/s and a crouch amount (0 standing, 1 crouched).
-    [[nodiscard]] std::vector<LocomotionWeight> weights(glm::vec2 local, float crouch) const;
-    // Normalized cycles per second of that mix.
-    [[nodiscard]] double cycle_rate(std::span<const LocomotionWeight> weights) const;
-    // Replaces the lower-body joints of pose with the mix at phase, faded in by amount.
-    void apply(Pose& pose, std::span<const unsigned> animated,
+    [[nodiscard]] std::vector<LocomotionWeight> weights(Layer layer, glm::vec2 local, float crouch) const;
+    // Normalized cycles per second of a mix.
+    [[nodiscard]] double cycle_rate(Layer layer, std::span<const LocomotionWeight> weights) const;
+    // Legs: replaces the lower-body joints; upper: adds the sway. Faded in by amount.
+    void apply(Layer layer, Pose& pose, std::span<const unsigned> animated,
                std::span<const LocomotionWeight> weights, double phase, float amount) const;
-    [[nodiscard]] std::size_t clip_count() const { return clips_.size(); }
+    [[nodiscard]] std::size_t clip_count(Layer layer) const { return part(layer).clips.size(); }
 
 private:
     struct Clip {
-        unsigned frames{};
+        unsigned frames{}; // 0: no motion (an empty additive)
         double length{};
-        std::vector<Joint> keys; // frame-major, slots_.size() per frame
+        std::vector<Joint> keys; // frame-major, slots.size() per frame
     };
     struct Sample {
         unsigned clip{};
@@ -163,11 +166,16 @@ private:
         std::vector<Sample> samples; // sorted by angle
     };
     using Set = std::vector<Ring>; // sorted by radius
-    void add(const Set& set, glm::vec2 local, float scale, std::vector<LocomotionWeight>& out) const;
+    struct Part {
+        bool additive{};
+        std::vector<unsigned> slots;
+        std::vector<Clip> clips;
+        Set stand, crouch;
+    };
+    [[nodiscard]] const Part& part(Layer layer) const { return layer == Layer::legs ? legs_ : upper_; }
+    static void add(const Set& set, glm::vec2 local, float scale, std::vector<LocomotionWeight>& out);
 
-    std::vector<unsigned> slots_;
-    std::vector<Clip> clips_;
-    Set stand_, crouch_;
+    Part legs_, upper_;
 };
 
 struct GaitState {

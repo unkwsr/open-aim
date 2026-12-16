@@ -862,23 +862,24 @@ TEST_CASE("bot locomotion legs plant the feet at the actor's speed and direction
     const Rig rig(folder / "rig.pack");
     const auto loco = Locomotion::load(data);
     REQUIRE(loco);
-    CHECK(loco->clip_count() > 40);
+    CHECK(loco->clip_count(Locomotion::Layer::legs) > 40);
+    CHECK(loco->clip_count(Locomotion::Layer::upper) > 20);
     const auto base = rig.pose(rig.clip("run", true, false), 0, 0);
     struct Case { glm::vec2 local; float crouch; };
     for (const auto& c : {Case{{0, 540}, 0}, Case{{540, 0}, 0}, Case{{-382, 382}, 0}, Case{{382, -382}, 0},
                           Case{{0, -540}, 0}, Case{{0, 297}, 0}, Case{{210, 210}, 0}, Case{{0, 162}, 1}}) {
-        const auto weights = loco->weights(c.local, c.crouch);
+        const auto weights = loco->weights(Locomotion::Layer::legs, c.local, c.crouch);
         float total = 0;
         for (const auto& w : weights) total += w.weight;
         CHECK(total == doctest::Approx(1).epsilon(.001));
-        const double rate = loco->cycle_rate(weights);
+        const double rate = loco->cycle_rate(Locomotion::Layer::legs, weights);
         REQUIRE(rate > 0);
         // Track every joint over one cycle; the planted foot is the lowest swinging bone near its lowest point.
         const int n = 240;
         std::vector<std::array<glm::vec3, max_bones>> at(n + 1);
         for (int i = 0; i <= n; ++i) {
             auto pose = base;
-            loco->apply(pose, rig.animated(), weights, double(i) / n, 1);
+            loco->apply(Locomotion::Layer::legs, pose, rig.animated(), weights, double(i) / n, 1);
             std::array<glm::mat4, max_bones> m{};
             rig.matrices(pose, m);
             const auto model = stage({0, 0, 0}, 0, 1, pose.ground);
@@ -909,5 +910,55 @@ TEST_CASE("bot locomotion legs plant the feet at the actor's speed and direction
                 << " foot " << foot_speed << " m/s vs " << speed << " m/s, direction cos " << cosine);
         CHECK(cosine > .94f);                             // within ~20 degrees
         CHECK(foot_speed == doctest::Approx(speed).epsilon(.3));
+    }
+}
+
+// bot-locomotion-v2: VALORANT's additive upper-body sway (TP_Core_NavAdd_UB_Blendspace_2) moves the head and
+// gun a few centimetres per stride while running, keeps them near the weapon pose, and adds nothing at rest.
+TEST_CASE("bot locomotion upper body sways with the stride and stays on the weapon pose")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const auto folder = find_packs(AV_TEST_SOURCE_ROOT);
+    const auto data = fs::path(AV_TEST_SOURCE_ROOT) / "data/agents/bot-locomotion.json";
+    if (folder.empty() || !fs::is_regular_file(data)) {
+        MESSAGE("Bot locomotion check requires the agent packs and data/agents/bot-locomotion.json");
+        return;
+    }
+    const Rig rig(folder / "rig.pack");
+    const auto loco = Locomotion::load(data);
+    REQUIRE(loco);
+    using Layer = Locomotion::Layer;
+    const auto base = rig.pose(rig.clip("run", true, false), 0, 0);
+    const auto world = [&](const Pose& pose, unsigned bone) {
+        std::array<glm::mat4, max_bones> m{};
+        rig.matrices(pose, m);
+        return glm::vec3(stage({0, 0, 0}, 0, 1, pose.ground) * m[bone] * glm::vec4(0, 0, 0, 1));
+    };
+    const auto rest = world(base, rig.head());
+    {
+        auto pose = base;
+        loco->apply(Layer::upper, pose, rig.animated(), loco->weights(Layer::upper, {0, 0}, 0), .3, 1);
+        CHECK(glm::length(world(pose, rig.head()) - rest) < .002f);
+    }
+    for (const auto local : {glm::vec2{0, 540}, glm::vec2{540, 0}, glm::vec2{-382, 382}, glm::vec2{0, 297}}) {
+        const auto legs = loco->weights(Layer::legs, local, 0);
+        const auto upper = loco->weights(Layer::upper, local, 0);
+        float head_lo = 1e9f, head_hi = -1e9f, gun_far = 0, head_far = 0;
+        for (int i = 0; i < 60; ++i) {
+            auto pose = base;
+            loco->apply(Layer::legs, pose, rig.animated(), legs, i / 60.0, 1);
+            loco->apply(Layer::upper, pose, rig.animated(), upper, i / 60.0, 1);
+            const auto head = world(pose, rig.head());
+            head_lo = std::min(head_lo, head.y);
+            head_hi = std::max(head_hi, head.y);
+            head_far = std::max(head_far, glm::length(head - rest));
+            gun_far = std::max(gun_far, glm::length(world(pose, rig.weapon_bone()) - world(base, rig.weapon_bone())));
+        }
+        MESSAGE("local " << local.x << "," << local.y << " head bob " << (head_hi - head_lo) * 100 << " cm, head offset max "
+                << head_far * 100 << " cm, gun offset max " << gun_far * 100 << " cm");
+        CHECK(head_hi - head_lo > .01f);  // the stride shows in the head
+        CHECK(head_far < .25f);           // but the body stays upright over the legs
+        CHECK(gun_far < .25f);
     }
 }

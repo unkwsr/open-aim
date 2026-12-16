@@ -122,10 +122,14 @@ void apply_locomotion(Animation& state, const Instance& actor, const Rig& rig,
     const float want = eligible ? std::clamp(speed / 60.f, 0.f, 1.f) : 0.f;
     state.loco_amount += (want - state.loco_amount) * std::min(1.f, static_cast<float>(dt / .08));
     if (state.loco_amount <= 1e-3f) return;
-    const auto weights = loco.weights(state.loco_local, actor.crouch);
-    state.loco_phase += dt * loco.cycle_rate(weights);
+    using Layer = Locomotion::Layer;
+    const auto legs = loco.weights(Layer::legs, state.loco_local, actor.crouch);
+    const auto upper = loco.weights(Layer::upper, state.loco_local, actor.crouch);
+    // One phase for both layers (VALORANT syncs them), timed by the legs.
+    state.loco_phase += dt * loco.cycle_rate(Layer::legs, legs);
     const float a = state.loco_amount * state.loco_amount * (3 - 2 * state.loco_amount);
-    loco.apply(state.current, rig.animated(), weights, state.loco_phase, a);
+    loco.apply(Layer::legs, state.current, rig.animated(), legs, state.loco_phase, a);
+    loco.apply(Layer::upper, state.current, rig.animated(), upper, state.loco_phase, a);
 }
 
 void require(HRESULT status, const char* action)
@@ -608,7 +612,8 @@ Renderer::Renderer(ID3D11Device* device, const fs::path& root)
                 try {
                     data_->locomotion = Locomotion::load(file);
                     if (data_->locomotion) av::log(av::LogLevel::info, "Bot locomotion: " +
-                        std::to_string(data_->locomotion->clip_count()) + " leg clips from " + file.string());
+                        std::to_string(data_->locomotion->clip_count(Locomotion::Layer::legs)) + " leg / " +
+                        std::to_string(data_->locomotion->clip_count(Locomotion::Layer::upper)) + " upper clips from " + file.string());
                 } catch (const std::exception& e) {
                     av::log(av::LogLevel::warning, std::string("Bot locomotion: ") + e.what());
                 }
