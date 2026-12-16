@@ -786,6 +786,22 @@ void Locomotion::apply(Layer layer, Pose& pose, std::span<const unsigned> animat
     }
 }
 
+void Locomotion::rebase(Layer layer, Pose& pose, const Pose& from, std::span<const unsigned> animated,
+                        float amount) const
+{
+    const auto& p = part(layer);
+    const float k = std::clamp(amount, 0.f, 1.f);
+    if (k <= 0) return;
+    for (const auto slot : p.slots) {
+        if (slot >= animated.size()) continue;
+        const auto bone = animated[slot];
+        if (bone >= pose.joints.size() || bone >= from.joints.size()) continue;
+        auto& joint = pose.joints[bone];
+        const auto& target = from.joints[bone];
+        joint = {glm::mix(joint.translation, target.translation, k), nlerp(joint.rotation, target.rotation, k)};
+    }
+}
+
 // port: app/site/next/js/BiMsX6Xn.js (beautified 8172-8195) @f74986c
 std::string_view motion(std::string_view base, bool moving, bool running, std::string_view dir)
 {

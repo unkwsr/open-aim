@@ -94,7 +94,7 @@ constexpr double loco_smoothing_seconds = .1;
 
 // Lays VALORANT's blended legs over the clip pose for a grounded, moving actor.
 void apply_locomotion(Animation& state, const Instance& actor, const Rig& rig,
-                      const Locomotion& loco, double seconds, bool eligible)
+                      const Locomotion& loco, double seconds, bool eligible, std::string_view clip)
 {
     if (state.loco_born != actor.born || state.loco_at < 0 || seconds - state.loco_at > .25) {
         state.loco_born = actor.born;
@@ -129,6 +129,12 @@ void apply_locomotion(Animation& state, const Instance& actor, const Rig& rig,
     state.loco_phase += dt * loco.cycle_rate(Layer::legs, legs);
     const float a = state.loco_amount * state.loco_amount * (3 - 2 * state.loco_amount);
     loco.apply(Layer::legs, state.current, rig.animated(), legs, state.loco_phase, a);
+    // bot-locomotion-v3: the run/strafe clips (runE:vandal ...) carry their own torso twist and bounce,
+    // which doubled the sway and snapped on every 4-way switch. VALORANT adds NavAdd over a still weapon
+    // pose, so the upper body starts from the stand clip of the same weapon/ADS state.
+    const auto end = clip.find(':');
+    const auto idle = rig.clip("stand", end != clip.npos, clip.ends_with(":ads"));
+    loco.rebase(Layer::upper, state.current, rig.pose(idle, state.gait.clock, actor.crouch), rig.animated(), a);
     loco.apply(Layer::upper, state.current, rig.animated(), upper, state.loco_phase, a);
 }
 
@@ -240,7 +246,7 @@ const Pose& animate(Animation& state, const Instance& actor, std::string clip,
         // Not over copycat clips, air clips or the online jump/fall clips.
         const bool eligible = state.fixed_seconds < 0 && actor.air_phase == 0 &&
             (!actor.snapshot_gait || !actor.has_velocity || actor.grounded);
-        apply_locomotion(state, actor, rig, *loco, seconds, eligible);
+        apply_locomotion(state, actor, rig, *loco, seconds, eligible, clip);
     }
     state.clip = std::move(clip);
     state.last_draw = seconds;

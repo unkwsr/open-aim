@@ -149,6 +149,10 @@ public:
     // Legs: replaces the lower-body joints; upper: adds the sway. Faded in by amount.
     void apply(Layer layer, Pose& pose, std::span<const unsigned> animated,
                std::span<const LocomotionWeight> weights, double phase, float amount) const;
+    // bot-locomotion-v3: moves the layer's joints toward another pose (the upper body's
+    // non-directional weapon pose, which the sway is added over, as in VALORANT).
+    void rebase(Layer layer, Pose& pose, const Pose& from, std::span<const unsigned> animated,
+                float amount) const;
     [[nodiscard]] std::size_t clip_count(Layer layer) const { return part(layer).clips.size(); }
 
 private:
