@@ -204,17 +204,15 @@
         ],
         "green": {
           "rgb": [
-            1,
-            1,
-            1
+            2,
+            2,
+            2
           ],
-          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
-          "gradientScale": 0.65,
-          "gradientOffset": 0,
-          "gradientV": 0.8,
-          "glowIntensity": 3,
-          "saturation": -0.1,
-          "saturationMultiplier": 1.27
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-beam.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         },
         "white": {
           "rgb": [
@@ -320,11 +318,11 @@
             1,
             1
           ],
-          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
-          "gradientScale": 0.65,
-          "gradientOffset": 0,
-          "gradientV": 0.8,
-          "glowIntensity": 3
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-rays.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         },
         "white": {
           "rgb": [
@@ -447,11 +445,11 @@
             1,
             1
           ],
-          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
-          "gradientScale": 0.65,
-          "gradientOffset": 0,
-          "gradientV": 0.8,
-          "glowIntensity": 3
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-rays.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         },
         "white": {
           "rgb": [
@@ -530,16 +528,15 @@
         ],
         "green": {
           "rgb": [
-            1,
-            1,
-            1
+            2,
+            2,
+            2
           ],
-          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
-          "gradientScale": 0.65,
-          "gradientOffset": 0,
-          "gradientV": 0.4,
-          "glowIntensity": 1.5,
-          "exponent": 2
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0.5,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         },
         "white": {
           "rgb": [
@@ -639,11 +636,11 @@
             1,
             1
           ],
-          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
-          "gradientScale": 0.65,
-          "gradientOffset": 0,
-          "gradientV": 2,
-          "glowIntensity": 0
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-rays.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         },
         "white": {
           "rgb": [
@@ -724,33 +721,40 @@
         }
       ],
       "color": {
-        "standard": [
-          5,
-          0.558915,
-          0.359904
-        ],
+        "standard": {
+          "rgb": [
+            3.0,
+            0.335,
+            0.05
+          ],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
+        },
         "green": {
           "rgb": [
             1,
             1,
             1
           ],
-          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
-          "gradientScale": 0.65,
-          "gradientOffset": 0,
-          "gradientV": 2.6667,
-          "glowIntensity": 6.6667
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         },
         "white": {
           "rgb": [
-            1,
-            1,
-            1
+            0.3,
+            1.5,
+            0.05
           ],
-          "lut": "prelude-chaos-vandal-vfx-lut-v2-main.png",
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
           "exponent": 1,
-          "saturation": -0.5,
-          "saturationMultiplier": 0.5,
+          "saturation": 0,
+          "saturationMultiplier": 1,
           "rampFloor": false
         },
         "blue": {
@@ -779,25 +783,25 @@
       },
       "chroma": {
         "green": {
-          "alpha": 0.3,
+          "alpha": 1.0,
           "radial": {
-            "radius": 0.518112,
-            "density": -2.167136,
-            "noiseRadius": 0.812409,
-            "noiseDensity": 1.214315,
-            "mult": 2,
+            "radius": 0.380636,
+            "density": 1.065964,
+            "noiseRadius": 0.514287,
+            "noiseDensity": 2.08696,
+            "mult": 4,
             "power": 2
           }
         },
         "white": {
-          "alpha": 1,
+          "alpha": 1.0,
           "radial": {
-            "radius": 0.349666,
-            "density": 1.179466,
-            "noiseRadius": 0.709525,
-            "noiseDensity": 1.22341,
+            "radius": 0.380636,
+            "density": 1.065964,
+            "noiseRadius": 0.514287,
+            "noiseDensity": 2.08696,
             "mult": 4,
-            "power": 3
+            "power": 2
           }
         },
         "blue": {
@@ -905,22 +909,29 @@
       "vertexColor": true,
       "alpha": 1,
       "color": {
-        "standard": [
-          8,
-          0.894264,
-          0.575847
-        ],
+        "standard": {
+          "rgb": [
+            3.0,
+            0.335,
+            0.05
+          ],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
+        },
         "green": {
           "rgb": [
             1,
             1,
             1
           ],
-          "gradient": "prelude-chaos-vandal-vfx-iridescence.png",
-          "gradientScale": 0.65,
-          "gradientOffset": 0,
-          "gradientV": 0.8,
-          "glowIntensity": 3
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         },
         "white": {
           "rgb": [
@@ -928,7 +939,7 @@
             1,
             1
           ],
-          "lut": "prelude-chaos-vandal-vfx-lut-v2-main.png",
+          "lut": "prelude-chaos-vandal-vfx-lut-dstonev2-greenyellow-tex2.png",
           "exponent": 1,
           "saturation": -0.5,
           "saturationMultiplier": 1,
@@ -2021,22 +2032,29 @@
         "square": true
       },
       "color": {
-        "standard": [
-          8,
-          0.894264,
-          0.575847
-        ],
+        "standard": {
+          "rgb": [
+            3.0,
+            0.335,
+            0.05
+          ],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
+        },
         "green": {
           "rgb": [
             1,
             1,
             1
           ],
-          "gradient": "prelude-chaos-vandal-vfx-dstone-vfx-iridescence-grad3.png",
-          "gradientScale": 0.65,
-          "gradientOffset": 0.028571,
-          "gradientV": 0.8,
-          "glowIntensity": 3
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         },
         "white": {
           "rgb": [
@@ -2811,18 +2829,15 @@
         ],
         "green": {
           "rgb": [
-            1,
-            1,
-            1
+            2,
+            2,
+            2
           ],
-          "gradient": "prelude-chaos-vandal-vfx-dstone-vfx-iridescence-grad3.png",
-          "gradientScale": 0.65,
-          "gradientOffset": 0,
-          "gradientV": 0.470588,
-          "glowIntensity": 1.764706,
-          "exponent": 2,
-          "saturation": -1,
-          "saturationMultiplier": 1
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0.5,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         },
         "white": {
           "rgb": [
@@ -3251,33 +3266,40 @@
         "power": 3
       },
       "color": {
-        "standard": [
-          8,
-          0.894264,
-          0.575847
-        ],
+        "standard": {
+          "rgb": [
+            3.0,
+            0.335,
+            0.05
+          ],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
+        },
         "green": {
           "rgb": [
             1,
             1,
             1
           ],
-          "gradient": "prelude-chaos-vandal-vfx-dstone-vfx-iridescence-grad3.png",
-          "gradientScale": 0.65,
-          "gradientOffset": 0,
-          "gradientV": 2.666667,
-          "glowIntensity": 6.666667
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         },
         "white": {
           "rgb": [
-            1,
-            1,
-            1
+            0.3,
+            1.5,
+            0.05
           ],
-          "lut": "prelude-chaos-vandal-vfx-lut-dstonev2-greenyellow-tex2.png",
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
           "exponent": 1,
-          "saturation": -0.5,
-          "saturationMultiplier": 0.5,
+          "saturation": 0,
+          "saturationMultiplier": 1,
           "rampFloor": false
         },
         "blue": {
@@ -3358,22 +3380,29 @@
         "square": true
       },
       "color": {
-        "standard": [
-          8,
-          0.894264,
-          0.575847
-        ],
+        "standard": {
+          "rgb": [
+            3.0,
+            0.335,
+            0.05
+          ],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
+        },
         "green": {
           "rgb": [
             1,
             1,
             1
           ],
-          "gradient": "prelude-chaos-vandal-vfx-dstone-vfx-iridescence-grad3.png",
-          "gradientScale": 0.65,
-          "gradientOffset": 0.028571,
-          "gradientV": 0.8,
-          "glowIntensity": 3
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         },
         "white": {
           "rgb": [
@@ -3682,18 +3711,15 @@
         ],
         "green": {
           "rgb": [
-            1,
-            1,
-            1
+            2,
+            2,
+            2
           ],
-          "gradient": "prelude-chaos-vandal-vfx-dstone-vfx-iridescence-grad3.png",
-          "gradientScale": 0.65,
-          "gradientOffset": 0,
-          "gradientV": 0.470588,
-          "glowIntensity": 1.764706,
-          "exponent": 2,
-          "saturation": -1,
-          "saturationMultiplier": 1
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0.5,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         },
         "white": {
           "rgb": [
@@ -4093,33 +4119,40 @@
         "power": 2
       },
       "color": {
-        "standard": [
-          0,
-          0,
-          0
-        ],
+        "standard": {
+          "rgb": [
+            3.0,
+            0.335,
+            0.05
+          ],
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
+        },
         "green": {
           "rgb": [
             1,
             1,
             1
           ],
-          "gradient": "prelude-chaos-vandal-vfx-dstone-vfx-iridescence-grad3.png",
-          "gradientScale": 0.65,
-          "gradientOffset": 0,
-          "gradientV": 2.666667,
-          "glowIntensity": 6.666667
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
+          "exponent": 1,
+          "saturation": 0,
+          "saturationMultiplier": 1,
+          "rampFloor": false
         },
         "white": {
           "rgb": [
-            1,
-            1,
-            1
+            0.3,
+            1.5,
+            0.05
           ],
-          "lut": "prelude-chaos-vandal-vfx-lut-dstonev2-greenyellow-tex2.png",
+          "lut": "prelude-chaos-vandal-vfx-lut-v3-main.png",
           "exponent": 1,
-          "saturation": -0.5,
-          "saturationMultiplier": 0.5,
+          "saturation": 0,
+          "saturationMultiplier": 1,
           "rampFloor": false
         },
         "blue": {

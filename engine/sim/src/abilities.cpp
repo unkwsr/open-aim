@@ -80,6 +80,7 @@ AgentId agent_from_string(std::string_view id)
     if (id == "reyna") return AgentId::reyna;
     if (id == "iso") return AgentId::iso;
     if (id == "raze") return AgentId::raze;
+    if (id == "cypher") return AgentId::cypher;
     return AgentId::none;
 }
 
@@ -92,6 +93,7 @@ std::string_view agent_name(AgentId id)
     case AgentId::reyna: return "reyna";
     case AgentId::iso: return "iso";
     case AgentId::raze: return "raze";
+    case AgentId::cypher: return "cypher";
     default: return "none";
     }
 }
@@ -299,6 +301,60 @@ AbilityRules AbilityRules::load(const json& ruleset)
                 k.at("leave").get<double>(),
             });
         }
+    }
+    if (doc.contains("cypher")) {
+        const auto& cy = doc.at("cypher");
+        auto& out = rules.cypher;
+        out.trapwireCharges = cy.at("trapwireCharges").get<int>();
+        out.trapwireEquipSeconds = cy.at("trapwireEquipSeconds").get<double>();
+        out.trapwireChannelSeconds = cy.at("trapwireChannelSeconds").get<double>();
+        out.trapwireRecoverySeconds = cy.at("trapwireRecoverySeconds").get<double>();
+        out.trapwireUnequipSeconds = cy.at("trapwireUnequipSeconds").get<double>();
+        out.trapwireRange = cy.at("trapwireRange").get<double>();
+        out.trapwireMaxLength = cy.at("trapwireMaxLength").get<double>();
+        out.trapwireMinLength = cy.at("trapwireMinLength").get<double>();
+        out.trapwireArmSeconds = cy.at("trapwireArmSeconds").get<double>();
+        out.trapwireHealth = cy.at("trapwireHealth").get<double>();
+        out.trapwireTriggerRadius = cy.at("trapwireTriggerRadius").get<double>();
+        out.trapwireStealthRadius = cy.at("trapwireStealthRadius").get<double>();
+        out.trapwireTetherSeconds = cy.at("trapwireTetherSeconds").get<double>();
+        out.trapwireSlowFactor = cy.at("trapwireSlowFactor").get<double>();
+        out.trapwireMaxTetherLength = cy.at("trapwireMaxTetherLength").get<double>();
+        out.trapwireZapDamage = cy.at("trapwireZapDamage").get<double>();
+        out.trapwireZapDuration = cy.at("trapwireZapDuration").get<double>();
+        out.trapwireRearmSeconds = cy.at("trapwireRearmSeconds").get<double>();
+        out.trapwirePickupDistance = cy.at("trapwirePickupDistance").get<double>();
+        out.cageCharges = cy.at("cageCharges").get<int>();
+        out.cageThrowSpeed = cy.at("cageThrowSpeed").get<double>();
+        out.cageGravity = cy.at("cageGravity").get<double>();
+        out.cageBounciness = cy.at("cageBounciness").get<double>();
+        out.cageFriction = cy.at("cageFriction").get<double>();
+        out.cageStopSpeed = cy.at("cageStopSpeed").get<double>();
+        out.cageStopFloorDeg = cy.at("cageStopFloorDeg").get<double>();
+        out.cageUnequipSeconds = cy.at("cageUnequipSeconds").get<double>();
+        out.cageRadius = cy.at("cageRadius").get<double>();
+        out.cageHeight = cy.at("cageHeight").get<double>();
+        out.cageDeploySeconds = cy.at("cageDeploySeconds").get<double>();
+        out.cageSustainSeconds = cy.at("cageSustainSeconds").get<double>();
+        out.cageContractSeconds = cy.at("cageContractSeconds").get<double>();
+        out.cageActivateConeDeg = cy.at("cageActivateConeDeg").get<double>();
+        out.cameraCharges = cy.at("cameraCharges").get<int>();
+        out.cameraEquipSeconds = cy.at("cameraEquipSeconds").get<double>();
+        out.cameraChannelSeconds = cy.at("cameraChannelSeconds").get<double>();
+        out.cameraRecoverySeconds = cy.at("cameraRecoverySeconds").get<double>();
+        out.cameraUnequipSeconds = cy.at("cameraUnequipSeconds").get<double>();
+        out.cameraRange = cy.at("cameraRange").get<double>();
+        out.cameraMaxHeightDiff = cy.at("cameraMaxHeightDiff").get<double>();
+        out.cameraHealth = cy.at("cameraHealth").get<double>();
+        out.cameraStealthRadius = cy.at("cameraStealthRadius").get<double>();
+        out.cameraPickupDistance = cy.at("cameraPickupDistance").get<double>();
+        out.cameraPickupCooldown = cy.at("cameraPickupCooldown").get<double>();
+        out.cameraDestroyCooldown = cy.at("cameraDestroyCooldown").get<double>();
+        out.dartCooldown = cy.at("dartCooldown").get<double>();
+        out.dartSpeed = cy.at("dartSpeed").get<double>();
+        out.dartRadius = cy.at("dartRadius").get<double>();
+        out.dartPingInterval = cy.at("dartPingInterval").get<double>();
+        out.dartAssistSeconds = cy.at("dartAssistSeconds").get<double>();
     }
     return rules;
 }
@@ -818,6 +874,29 @@ AbilityView ability_view(const AbilityState& state, const AbilityRules& rules,
         view.razeRocketBoomPos = state.rzRocketBoom;
         view.razeRocketBoomTick = state.rzRocketBoomTick;
         view.fireBlocked = view.razeHandsBusy;
+    }
+    if (state.agent == AgentId::cypher) {
+        view.cypherTrapCharges = state.cyTrapCharges;
+        view.cypherCageCharges = state.cyCageCharges;
+        view.cypherCamPlaced = state.cyCam.active;
+        view.cypherCamPossessed = state.cyCamPossessed;
+        view.cypherCamCooldownSeconds = state.cyCamCooldownUntilTick > tick
+            ? static_cast<float>(static_cast<double>(state.cyCamCooldownUntilTick - tick) * tick_seconds)
+            : 0.f;
+        view.cypherCamReady = !state.cyCam.active && state.cyCamCooldownUntilTick <= tick;
+        view.cypherCamDartCooldownSeconds = state.cyDartCooldownUntilTick > tick
+            ? static_cast<float>(static_cast<double>(state.cyDartCooldownUntilTick - tick) * tick_seconds)
+            : 0.f;
+        view.cypherHandsBusy = cypher_hands_busy(state, tick);
+        view.cypherEquipping = state.cyEquipping;
+        view.cypherEquipAt = state.cyEquipAtTick;
+        view.cypherCageThrowAt = state.cyCageThrowAt;
+        view.cypherTrapPlaceAt = state.cyTrapPlaceAt;
+        view.cypherCamPlaceAt = state.cyCamPlaceAt;
+        view.cypherCamPos = state.cyCam.position;
+        view.cypherCamYaw = state.cyCam.yaw;
+        view.cypherCamPitch = state.cyCam.pitch;
+        view.fireBlocked = view.cypherHandsBusy;
     }
     return view;
 }
@@ -1573,6 +1652,466 @@ void step_raze(AbilityState& state, const AbilityRules& rules, std::int64_t tick
             state.rzRocket.reset();
             events.push_back({AbilityEventType::end, AbilitySlot::x, 0, "razeRocketBoom"});
         }
+    }
+}
+
+namespace {
+
+double dist_sq_segments(Vec3 p1, Vec3 q1, Vec3 p2, Vec3 q2)
+{
+    const Vec3 d1 = q1 - p1;
+    const Vec3 d2 = q2 - p2;
+    const Vec3 r = p1 - p2;
+    const double a = glm::dot(d1, d1);
+    const double e = glm::dot(d2, d2);
+    const double f = glm::dot(d2, r);
+    double s = 0.0, t = 0.0;
+    if (a <= 1e-12 && e <= 1e-12) {
+        return glm::dot(r, r);
+    }
+    if (a <= 1e-12) {
+        t = std::clamp(f / e, 0.0, 1.0);
+    } else {
+        const double c = glm::dot(d1, r);
+        if (e <= 1e-12) {
+            s = std::clamp(-c / a, 0.0, 1.0);
+        } else {
+            const double b = glm::dot(d1, d2);
+            const double denom = a * e - b * b;
+            s = denom != 0.0 ? std::clamp((b * f - c * e) / denom, 0.0, 1.0) : 0.0;
+            t = (b * s + f) / e;
+            if (t < 0.0) {
+                t = 0.0;
+                s = std::clamp(-c / a, 0.0, 1.0);
+            } else if (t > 1.0) {
+                t = 1.0;
+                s = std::clamp((b - c) / a, 0.0, 1.0);
+            }
+        }
+    }
+    const Vec3 diff = (p1 + d1 * s) - (p2 + d2 * t);
+    return glm::dot(diff, diff);
+}
+
+std::optional<double> ray_capsule_hit(Vec3 ro, Vec3 rd, Vec3 a, Vec3 b, double radius)
+{
+    // Sample closest point between ray [0, 150] and capsule segment [a, b].
+    const Vec3 q1 = ro + rd * 150.0;
+    const Vec3 d1 = q1 - ro;
+    const Vec3 d2 = b - a;
+    const Vec3 r = ro - a;
+    const double aa = glm::dot(d1, d1);
+    const double ee = glm::dot(d2, d2);
+    const double bb = glm::dot(d1, d2);
+    const double cc = glm::dot(d1, r);
+    const double ff = glm::dot(d2, r);
+    const double denom = aa * ee - bb * bb;
+    double s = denom > 1e-12 ? std::clamp((bb * ff - cc * ee) / denom, 0.0, 1.0) : 0.0;
+    double t = ee > 1e-12 ? std::clamp((bb * s + ff) / ee, 0.0, 1.0) : 0.0;
+    s = std::clamp((bb * t - cc) / std::max(aa, 1e-12), 0.0, 1.0);
+    const Vec3 cpRay = ro + d1 * s;
+    const Vec3 cpSeg = a + d2 * t;
+    const Vec3 diff = cpRay - cpSeg;
+    if (glm::dot(diff, diff) <= radius * radius) {
+        return s * 150.0;
+    }
+    return std::nullopt;
+}
+
+Vec3 cypher_aim_dir(double yaw, double pitch)
+{
+    const double c = std::cos(pitch);
+    return {-std::sin(yaw) * c, std::sin(pitch), -std::cos(yaw) * c};
+}
+
+double angle_deg_to(Vec3 eye, Vec3 aim, Vec3 target)
+{
+    const Vec3 to = target - eye;
+    const double len = glm::length(to);
+    if (len < 1e-6) return 0.0;
+    const double d = std::clamp(glm::dot(aim, to / len), -1.0, 1.0);
+    return std::acos(d) * 180.0 / std::numbers::pi;
+}
+
+} // namespace
+
+bool cypher_hands_busy(const AbilityState& state, std::int64_t tick)
+{
+    return state.cyEquipping != 0 || state.cyCamPossessed || tick < state.cyHandsFreeTick;
+}
+
+bool cypher_holster(AbilityState& state)
+{
+    if (state.cyEquipping == 0 && !state.cyCamPossessed) return false;
+    state.cyEquipping = 0;
+    state.cyCamPossessed = false;
+    state.cyTrapPreviewAim = false;
+    state.cyTrapPreviewValid = false;
+    state.cyCamPreviewAim = false;
+    state.cyCamPreviewValid = false;
+    return true;
+}
+
+void step_cypher(AbilityState& state, const AbilityRules& rules, std::int64_t tick,
+                 bool cPressed, bool qPressed, bool ePressed,
+                 bool firePressed, bool usePressed, bool weaponKeyPressed,
+                 Vec3 eye, ViewAngles view,
+                 const ProjectileWorld& world,
+                 std::span<const CypherBotTarget> bots,
+                 std::vector<CypherBotEffect>& botEffects,
+                 std::vector<AbilityEvent>& events)
+{
+    botEffects.clear();
+    if (!state.enabled || state.agent != AgentId::cypher) return;
+    const auto& cy = rules.cypher;
+    const Vec3 aim = cypher_aim_dir(view.yaw, view.pitch);
+
+    const auto try_activate_cage = [&](Vec3 lookEye, Vec3 lookAim, double maxDeg) -> bool {
+        std::size_t bestCage = state.cyCages.size();
+        double bestCageDeg = maxDeg;
+        for (std::size_t i = 0; i < state.cyCages.size(); ++i) {
+            const auto& c = state.cyCages[i];
+            if (!c.landed || c.activated) continue;
+            const double deg = angle_deg_to(lookEye, lookAim, c.position);
+            if (deg <= bestCageDeg) {
+                bestCageDeg = deg;
+                bestCage = i;
+            }
+        }
+        if (bestCage < state.cyCages.size()) {
+            state.cyCages[bestCage].activated = true;
+            state.cyCages[bestCage].activateTick = tick;
+            events.push_back({AbilityEventType::start, AbilitySlot::q, 0, "cage_activate"});
+            return true;
+        }
+        return false;
+    };
+
+    // 1. Spycam possession handling.
+    if (state.cyCamPossessed) {
+        if (!state.cyCam.active || ePressed || weaponKeyPressed) {
+            state.cyCamPossessed = false;
+            state.cyHandsFreeTick = tick + ticks_for(cy.cameraRecoverySeconds);
+            events.push_back({AbilityEventType::end, AbilitySlot::e, 0, "camera_unpossess"});
+        } else {
+            const Vec3 camDir = cypher_aim_dir(state.cyCam.yaw, state.cyCam.pitch);
+            if (usePressed) {
+                try_activate_cage(state.cyCam.position, camDir, std::max(cy.cageActivateConeDeg, 28.0));
+            }
+            // Fire tracking dart while possessed.
+            if (firePressed && tick >= state.cyDartCooldownUntilTick) {
+                state.cyDartCooldownUntilTick = tick + ticks_for(cy.dartCooldown);
+                const auto worldHit = world.raycast_solid(state.cyCam.position, camDir, 150.0);
+                double bestDist = worldHit ? worldHit->distance : 150.0;
+                std::uint32_t hitBot = 0;
+                for (const auto& bot : bots) {
+                    const Vec3 a{bot.feet.x, bot.feet.y + bot.radius, bot.feet.z};
+                    const Vec3 b{bot.feet.x, bot.feet.y + std::max(bot.radius, bot.height - bot.radius), bot.feet.z};
+                    if (const auto d = ray_capsule_hit(state.cyCam.position, camDir, a, b, bot.radius + cy.dartRadius)) {
+                        if (*d < bestDist) {
+                            bestDist = *d;
+                            hitBot = bot.id;
+                        }
+                    }
+                }
+                state.cyDartShotTick = tick;
+                state.cyDartShotFrom = state.cyCam.position;
+                state.cyDartShotTo = state.cyCam.position + camDir * bestDist;
+                if (hitBot != 0) {
+                    auto it = std::find_if(state.cyDartPings.begin(), state.cyDartPings.end(),
+                                           [hitBot](const auto& p) { return p.botId == hitBot; });
+                    if (it == state.cyDartPings.end()) {
+                        state.cyDartPings.push_back({hitBot, tick, tick, tick, 6});
+                    } else {
+                        it->taggedTick = tick;
+                        it->nextPingTick = tick;
+                        it->lastPingTick = tick;
+                        it->pingsRemaining = 6;
+                    }
+                }
+                events.push_back({AbilityEventType::shot, AbilitySlot::e, 1, hitBot != 0 ? "dart_hit" : "dart"});
+            }
+        }
+    } else {
+        // 2. Equipping / holstering Trapwire (C) and Spycam (E).
+        if (weaponKeyPressed && state.cyEquipping != 0) {
+            state.cyEquipping = 0;
+        }
+        if (cPressed && tick >= state.cyHandsFreeTick) {
+            if (state.cyEquipping == 1) {
+                state.cyEquipping = 0;
+            } else if (state.cyTrapCharges > 0) {
+                state.cyEquipping = 1;
+                state.cyEquipAtTick = tick;
+                state.cyEquipReadyTick = tick + ticks_for(cy.trapwireEquipSeconds);
+                events.push_back({AbilityEventType::accepted, AbilitySlot::c, 0, "trapwire_equip"});
+            }
+        }
+        if (ePressed && tick >= state.cyHandsFreeTick) {
+            if (state.cyCam.active) {
+                state.cyCamPossessed = true;
+                state.cyEquipping = 0;
+                events.push_back({AbilityEventType::start, AbilitySlot::e, 0, "camera_possess"});
+            } else if (state.cyEquipping == 3) {
+                state.cyEquipping = 0;
+            } else if (tick >= state.cyCamCooldownUntilTick) {
+                state.cyEquipping = 3;
+                state.cyEquipAtTick = tick;
+                state.cyEquipReadyTick = tick + ticks_for(cy.cameraEquipSeconds);
+                events.push_back({AbilityEventType::accepted, AbilitySlot::e, 0, "camera_equip"});
+            }
+        }
+
+        // 3. Quick-throw Cyber Cage (Q).
+        if (qPressed && state.cyCageCharges > 0 && tick >= state.cyHandsFreeTick) {
+            --state.cyCageCharges;
+            state.cyEquipping = 0;
+            state.cyCageThrowAt = tick;
+            state.cyHandsFreeTick = tick + ticks_for(cy.cageUnequipSeconds);
+            AbilityState::CypherCage cage;
+            cage.id = state.cyNextId++;
+            cage.position = eye + aim * 0.35;
+            cage.velocity = aim * cy.cageThrowSpeed;
+            cage.bornTick = tick;
+            state.cyCages.push_back(cage);
+            events.push_back({AbilityEventType::start, AbilitySlot::q, 1, "cage"});
+        }
+
+        const auto orient_normal = [](Vec3 n, Vec3 rayDir) -> Vec3 {
+            return glm::dot(n, rayDir) > 0.0 ? -n : n;
+        };
+
+        // 4. Placement previews & primary fire placement.
+        state.cyTrapPreviewAim = false;
+        state.cyTrapPreviewValid = false;
+        if (state.cyEquipping == 1) {
+            if (const auto h = world.raycast_solid(eye, aim, cy.trapwireRange)) {
+                const Vec3 n1 = orient_normal(h->normal, aim);
+                const Vec3 pA = eye + aim * h->distance + n1 * 0.02;
+                state.cyTrapPreviewAim = true;
+                state.cyTrapPreviewA = pA;
+                state.cyTrapPreviewB = pA + n1 * 0.8;
+                if (std::abs(n1.y) < 0.7) {
+                    if (const auto h2 = world.raycast_solid(pA + n1 * 0.03, n1, cy.trapwireMaxLength)) {
+                        const double len = h2->distance + 0.03;
+                        if (len >= cy.trapwireMinLength) {
+                            state.cyTrapPreviewValid = true;
+                            state.cyTrapPreviewB = pA + n1 * len;
+                        }
+                    }
+                }
+            }
+            if (firePressed && tick >= state.cyEquipReadyTick && state.cyTrapPreviewValid && state.cyTrapCharges > 0) {
+                --state.cyTrapCharges;
+                AbilityState::CypherTrapwire trap;
+                trap.id = state.cyNextId++;
+                trap.a = state.cyTrapPreviewA;
+                trap.b = state.cyTrapPreviewB;
+                const Vec3 d = trap.b - trap.a;
+                const double l = glm::length(d);
+                trap.normalA = l > 1e-6 ? d / l : Vec3{0, 1, 0};
+                trap.bornTick = tick;
+                trap.armedAtTick = tick + ticks_for(cy.trapwireArmSeconds);
+                trap.health = cy.trapwireHealth;
+                state.cyTraps.push_back(trap);
+                state.cyEquipping = 0;
+                state.cyTrapPlaceAt = tick;
+                state.cyHandsFreeTick = tick + ticks_for(cy.trapwireChannelSeconds + cy.trapwireRecoverySeconds);
+                events.push_back({AbilityEventType::start, AbilitySlot::c, 1, "trapwire"});
+            }
+        }
+
+        state.cyCamPreviewAim = false;
+        state.cyCamPreviewValid = false;
+        if (state.cyEquipping == 3) {
+            if (const auto h = world.raycast_solid(eye, aim, cy.cameraRange)) {
+                const Vec3 n = orient_normal(h->normal, aim);
+                const Vec3 p = eye + aim * h->distance + n * 0.18;
+                state.cyCamPreviewAim = true;
+                state.cyCamPreviewPos = p;
+                state.cyCamPreviewNormal = n;
+                if (std::abs(n.y) < 0.7 && std::abs(p.y - eye.y) <= cy.cameraMaxHeightDiff) {
+                    state.cyCamPreviewValid = true;
+                }
+            }
+            if (firePressed && tick >= state.cyEquipReadyTick && state.cyCamPreviewValid) {
+                state.cyCam.active = true;
+                state.cyCam.position = state.cyCamPreviewPos;
+                state.cyCam.normal = state.cyCamPreviewNormal;
+                state.cyCam.baseYaw = std::atan2(-state.cyCam.normal.x, -state.cyCam.normal.z);
+                state.cyCam.basePitch = 0.0;
+                state.cyCam.yaw = state.cyCam.baseYaw;
+                state.cyCam.pitch = 0.0;
+                state.cyCam.bornTick = tick;
+                state.cyCam.health = cy.cameraHealth;
+                state.cyEquipping = 0;
+                state.cyCamPlaceAt = tick;
+                state.cyHandsFreeTick = tick + ticks_for(cy.cameraChannelSeconds + cy.cameraRecoverySeconds);
+                events.push_back({AbilityEventType::start, AbilitySlot::e, 1, "camera"});
+            }
+        }
+
+        // 5. Use key (F): remote-activate Cyber Cage, or pick up Trapwire / Spycam.
+        if (usePressed) {
+            if (!try_activate_cage(eye, aim, std::max(cy.cageActivateConeDeg, 14.0))) {
+                // Try Trapwire pickup.
+                std::size_t bestTrap = state.cyTraps.size();
+                double bestTrapDeg = 8.0;
+                for (std::size_t i = 0; i < state.cyTraps.size(); ++i) {
+                    const auto& t = state.cyTraps[i];
+                    if (t.triggeredAtTick >= 0) continue;
+                    const double dA = glm::length(t.a - eye);
+                    if (dA > cy.trapwirePickupDistance) continue;
+                    const double deg = angle_deg_to(eye, aim, t.a);
+                    if (deg <= bestTrapDeg) {
+                        bestTrapDeg = deg;
+                        bestTrap = i;
+                    }
+                }
+                if (bestTrap < state.cyTraps.size()) {
+                    state.cyTraps.erase(state.cyTraps.begin() + static_cast<std::ptrdiff_t>(bestTrap));
+                    state.cyTrapCharges = std::min(cy.trapwireCharges, state.cyTrapCharges + 1);
+                    events.push_back({AbilityEventType::refill, AbilitySlot::c, 1, "trapwire_pickup"});
+                } else if (state.cyCam.active && glm::length(state.cyCam.position - eye) <= cy.cameraPickupDistance
+                           && angle_deg_to(eye, aim, state.cyCam.position) <= 8.0) {
+                    state.cyCam.active = false;
+                    state.cyCamCooldownUntilTick = tick + ticks_for(cy.cameraPickupCooldown);
+                    events.push_back({AbilityEventType::refill, AbilitySlot::e, 0, "camera_pickup"});
+                } else {
+                    try_activate_cage(eye, aim, 30.0);
+                }
+            }
+        }
+    }
+
+    // 6. Step Cyber Cage projectiles and expire finished zones.
+    const double minFloorCos = std::cos(cy.cageStopFloorDeg * std::numbers::pi / 180.0);
+    const int cageTotalTicks = ticks_for(cy.cageDeploySeconds + cy.cageSustainSeconds + cy.cageContractSeconds);
+    for (std::size_t i = 0; i < state.cyCages.size();) {
+        auto& c = state.cyCages[i];
+        if (c.activated && tick - c.activateTick >= cageTotalTicks) {
+            state.cyCages.erase(state.cyCages.begin() + static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
+        if (!c.landed) {
+            c.velocity.y -= cy.cageGravity * tick_seconds;
+            const Vec3 stepVec = c.velocity * tick_seconds;
+            const double stepLen = glm::length(stepVec);
+            if (stepLen > 1e-6) {
+                const Vec3 dir = stepVec / stepLen;
+                if (const auto h = world.raycast_solid(c.position, dir, stepLen + 0.06)) {
+                    const Vec3 n = glm::dot(h->normal, dir) > 0.0 ? -h->normal : h->normal;
+                    const Vec3 hitPt = c.position + dir * h->distance + n * 0.025;
+                    if (n.y >= minFloorCos) {
+                        c.landed = true;
+                        c.position = hitPt;
+                        c.velocity = {};
+                    } else {
+                        const double vn = glm::dot(c.velocity, n);
+                        const Vec3 vNorm = n * vn;
+                        const Vec3 vTan = c.velocity - vNorm;
+                        c.velocity = vTan * (1.0 - cy.cageFriction) - vNorm * cy.cageBounciness;
+                        c.position = hitPt;
+                        if (glm::length(c.velocity) < cy.cageStopSpeed && n.y > 0.4) {
+                            c.landed = true;
+                            c.velocity = {};
+                        }
+                    }
+                } else {
+                    c.position += stepVec;
+                }
+            }
+        }
+        ++i;
+    }
+
+    // 7. Step Trapwires vs bots (trigger, tether, zap, re-arm).
+    const int zapDurTicks = ticks_for(cy.trapwireZapDuration);
+    const int rearmTicks = ticks_for(cy.trapwireRearmSeconds);
+    const int tetherTicks = ticks_for(cy.trapwireTetherSeconds);
+    const auto add_effect = [&](std::uint32_t botId) -> CypherBotEffect& {
+        for (auto& e : botEffects) {
+            if (e.botId == botId) return e;
+        }
+        botEffects.push_back({botId});
+        return botEffects.back();
+    };
+    for (auto& trap : state.cyTraps) {
+        if (!trap.active || tick < trap.armedAtTick) continue;
+        if (trap.triggeredAtTick < 0) {
+            for (const auto& bot : bots) {
+                const Vec3 ba{bot.feet.x, bot.feet.y + bot.radius, bot.feet.z};
+                const Vec3 bb{bot.feet.x, bot.feet.y + std::max(bot.radius, bot.height - bot.radius), bot.feet.z};
+                const double r = bot.radius + cy.trapwireTriggerRadius;
+                if (dist_sq_segments(trap.a, trap.b, ba, bb) <= r * r) {
+                    trap.triggeredAtTick = tick;
+                    trap.triggeredBotId = bot.id;
+                    trap.zappedAtTick = tick + tetherTicks;
+                    events.push_back({AbilityEventType::start, AbilitySlot::c, 0, "trapwire_trigger"});
+                    break;
+                }
+            }
+        } else {
+            const CypherBotTarget* target = nullptr;
+            for (const auto& b : bots) {
+                if (b.id == trap.triggeredBotId) { target = &b; break; }
+            }
+            if (!target) {
+                if (trap.rearmAtTick < 0) trap.rearmAtTick = tick + rearmTicks;
+            } else if (tick < trap.zappedAtTick) {
+                auto& ef = add_effect(target->id);
+                ef.speedMultiplier = std::min(ef.speedMultiplier, cy.trapwireSlowFactor);
+                ef.revealed = true;
+                const Vec3 mid = (trap.a + trap.b) * 0.5;
+                if (glm::length(target->feet - mid) > cy.trapwireMaxTetherLength) {
+                    ef.pullTo = mid;
+                }
+            } else if (tick == trap.zappedAtTick) {
+                auto& ef = add_effect(target->id);
+                ef.damage += cy.trapwireZapDamage;
+                ef.concussed = true;
+                ef.revealed = true;
+                ef.speedMultiplier = std::min(ef.speedMultiplier, 0.3);
+                trap.rearmAtTick = tick + rearmTicks;
+                events.push_back({AbilityEventType::shot, AbilitySlot::c, 0, "trapwire_zap"});
+            } else if (tick < trap.zappedAtTick + zapDurTicks) {
+                auto& ef = add_effect(target->id);
+                ef.concussed = true;
+                ef.revealed = true;
+                ef.speedMultiplier = std::min(ef.speedMultiplier, 0.5);
+            }
+            if (trap.rearmAtTick >= 0 && tick >= trap.rearmAtTick) {
+                trap.triggeredAtTick = -1;
+                trap.triggeredBotId = 0;
+                trap.zappedAtTick = -1;
+                trap.rearmAtTick = -1;
+                trap.armedAtTick = tick;
+            }
+        }
+    }
+
+    // 8. Step Spycam dart reveal pings (every 2.0 s).
+    const int pingIntervalTicks = ticks_for(cy.dartPingInterval);
+    const int pingVisibleTicks = ticks_for(0.65);
+    for (std::size_t i = 0; i < state.cyDartPings.size();) {
+        auto& p = state.cyDartPings[i];
+        bool alive = false;
+        for (const auto& b : bots) {
+            if (b.id == p.botId) { alive = true; break; }
+        }
+        if (!alive || p.pingsRemaining <= 0) {
+            state.cyDartPings.erase(state.cyDartPings.begin() + static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
+        if (tick >= p.nextPingTick) {
+            p.lastPingTick = tick;
+            p.nextPingTick = tick + pingIntervalTicks;
+            --p.pingsRemaining;
+        }
+        if (p.lastPingTick >= 0 && tick - p.lastPingTick <= pingVisibleTicks) {
+            add_effect(p.botId).revealed = true;
+        }
+        ++i;
     }
 }
 

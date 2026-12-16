@@ -251,6 +251,9 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
         {"chamber", "Chamber", "Sentinel", "/local/loading/faces/chamber.png", {
             {"ability2", "Headhunter"}, {"ultimate", "Tour de Force"},
         }},
+        {"cypher", "Cypher", "Sentinel", "/local/loading/faces/cypher.png", {
+            {"ability1", "Trapwire"}, {"ability2", "Cyber Cage"}, {"ability3", "Spycam"},
+        }},
     };
     return catalog;
 }

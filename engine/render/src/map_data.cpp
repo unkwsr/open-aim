@@ -7,6 +7,8 @@
 #include <ranges>
 #include <stdexcept>
 #include <tuple>
+#include <set>
+#include <array>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -291,6 +293,124 @@ std::vector<Atlas> read_atlases(const assets::Pack& pack, const json& metadata)
     return result;
 }
 
+// sunset-blotch-v1 (16 Dec 2026): ported from xBambooz/aimval e5948cfd.
+assets::Texture prefilter_lightmap_charts(const assets::Texture& source, const json& metadata,
+                                          int atlas, bool srgb)
+{
+    assets::Texture result = source;
+    if (result.format != assets::TextureFormat::rgba8 || result.mips.empty()) {
+        return result;
+    }
+    auto& mip = result.mips.front();
+    const int width = static_cast<int>(mip.width);
+    const int height = static_cast<int>(mip.height);
+    if (width < 2 || height < 2 ||
+        mip.bytes.size() != static_cast<std::size_t>(width) * height * 4 ||
+        !metadata.is_object() || !metadata.contains("inst") || !metadata.at("inst").is_object()) {
+        return result;
+    }
+    std::set<std::tuple<int, int, int, int>> seen;
+    for (const auto& [key, inst] : metadata.at("inst").items()) {
+        (void)key;
+        if (!inst.is_object() || inst.value("a", -1) != atlas ||
+            !inst.contains("cs") || !inst.contains("cb")) {
+            continue;
+        }
+        int x{}, y{}, w{}, h{};
+        try {
+            const auto cs = inst.at("cs").get<std::array<float, 2>>();
+            const auto cb = inst.at("cb").get<std::array<float, 2>>();
+            x = static_cast<int>(std::lround(cb[0] * width));
+            y = static_cast<int>(std::lround(cb[1] * height));
+            w = static_cast<int>(std::lround(cs[0] * width));
+            h = static_cast<int>(std::lround(cs[1] * height));
+        } catch (const json::exception&) {
+            continue;
+        }
+        if (w < 2 || h < 2 || x < 0 || y < 0 || x + w > width || y + h > height ||
+            !seen.emplace(x, y, w, h).second) {
+            continue;
+        }
+        const int radius = std::clamp(std::min(w, h) / 4, 1, 3);
+        const auto to_linear = [&](std::uint8_t value) {
+            if (!srgb) {
+                return static_cast<float>(value);
+            }
+            const float c = value / 255.0f;
+            const float linear = c <= .04045f ? c / 12.92f : std::pow((c + .055f) / 1.055f, 2.4f);
+            return linear * 255.0f;
+        };
+        const auto from_linear = [&](float value) {
+            value = std::clamp(value, 0.0f, 255.0f);
+            if (!srgb) {
+                return static_cast<std::uint8_t>(std::lround(value));
+            }
+            const float c = value / 255.0f;
+            const float encoded = c <= .0031308f ? c * 12.92f
+                                                 : 1.055f * std::pow(c, 1.0f / 2.4f) - .055f;
+            return static_cast<std::uint8_t>(std::clamp(
+                static_cast<int>(std::lround(encoded * 255.0f)), 0, 255));
+        };
+        const auto sample = [&](int px, int py, int channel) {
+            return to_linear(mip.bytes[(static_cast<std::size_t>(y + py) * width + x + px) * 4 +
+                                       channel]);
+        };
+        // Keep alpha untouched: in packed atlases it stores the log2 K exponent, not color.
+        std::vector<float> rows(static_cast<std::size_t>(w) * h * 3);
+        for (int row = 0; row < h; ++row) {
+            for (int channel = 0; channel < 3; ++channel) {
+                int low = 0;
+                int high = std::min(w - 1, radius);
+                float sum = 0;
+                for (int col = low; col <= high; ++col) {
+                    sum += sample(col, row, channel);
+                }
+                for (int col = 0; col < w; ++col) {
+                    rows[(static_cast<std::size_t>(row) * w + col) * 3 + channel] =
+                        sum / static_cast<float>(high - low + 1);
+                    const int remove = col - radius;
+                    if (remove >= 0) {
+                        sum -= sample(remove, row, channel);
+                    }
+                    const int add = col + radius + 1;
+                    if (add < w) {
+                        sum += sample(add, row, channel);
+                    }
+                    low = std::max(0, col + 1 - radius);
+                    high = std::min(w - 1, col + 1 + radius);
+                }
+            }
+        }
+        for (int col = 0; col < w; ++col) {
+            for (int channel = 0; channel < 3; ++channel) {
+                int low = 0;
+                int high = std::min(h - 1, radius);
+                float sum = 0;
+                for (int row = low; row <= high; ++row) {
+                    sum += rows[(static_cast<std::size_t>(row) * w + col) * 3 + channel];
+                }
+                for (int row = 0; row < h; ++row) {
+                    const auto value = from_linear(
+                        sum / static_cast<float>(high - low + 1));
+                    mip.bytes[(static_cast<std::size_t>(y + row) * width + x + col) * 4 +
+                              channel] = value;
+                    const int remove = row - radius;
+                    if (remove >= 0) {
+                        sum -= rows[(static_cast<std::size_t>(remove) * w + col) * 3 + channel];
+                    }
+                    const int add = row + radius + 1;
+                    if (add < h) {
+                        sum += rows[(static_cast<std::size_t>(add) * w + col) * 3 + channel];
+                    }
+                    low = std::max(0, row + 1 - radius);
+                    high = std::min(h - 1, row + 1 + radius);
+                }
+            }
+        }
+    }
+    return result;
+}
+
 BoundingBox instance_bounds(const Instance& instance)
 {
     XMVECTOR low{}, high{};
@@ -386,7 +506,7 @@ void drop_legacy_duplicates(const assets::Scene& scene,
 }
 
 Geometry build_geometry(const assets::Scene& scene, const json& metadata, const json& pvs,
-                        bool remove_details)
+                        bool remove_details, const json* object_pvs)
 {
     // openVaim app/site/next/js/BiMsX6Xn.js:4221 (f74986c), uF and pU.
     using SourceKey = std::tuple<unsigned, unsigned, int, bool>;
@@ -523,7 +643,43 @@ Geometry build_geometry(const assets::Scene& scene, const json& metadata, const 
         }
     }
 
+    // object-pvs-native-v1 (web app/site/local/map-object-pvs.mjs): the bake names each object by
+    // its map node (the same name as Instance::name); parts of one node in several draw groups get
+    // "~n". The web batching changed after the bake (al-cluster, al-texarray), so objects are
+    // matched by node name, not batch: a piece is visible when any baked part of its node is.
+    std::unordered_map<const Instance*, int> object_of;
+    std::vector<std::vector<int>> object_sets;
+    unsigned objects_total = 0, objects_matched = 0;
+    if (object_pvs && object_pvs->is_object() && object_pvs->contains("objects")) {
+        const auto& names = object_pvs->at("objects");
+        std::unordered_map<std::string, int> set_of;
+        for (int k = 0; k < static_cast<int>(names.size()); ++k) {
+            auto name = names[k].get<std::string>();
+            const auto tilde = name.rfind('~');
+            if (tilde != std::string::npos && tilde + 1 < name.size() &&
+                std::all_of(name.begin() + tilde + 1, name.end(),
+                            [](char c) { return c >= '0' && c <= '9'; })) {
+                name.resize(tilde);
+            }
+            const auto [it, added] = set_of.try_emplace(name, static_cast<int>(object_sets.size()));
+            if (added) object_sets.emplace_back();
+            object_sets[static_cast<std::size_t>(it->second)].push_back(k);
+        }
+        for (const auto& group : groups) {
+            for (const auto& instance : *group.instances) {
+                ++objects_total;
+                const auto found = set_of.find(instance.name);
+                if (found == set_of.end()) continue;
+                object_of[&instance] = found->second;
+                ++objects_matched;
+            }
+        }
+    }
+
     Geometry result;
+    result.objects_total = objects_total;
+    result.objects_matched = objects_matched;
+    result.object_sets = std::move(object_sets);
     for (const auto& [key, instances] : draws) {
         const auto [material, atlas, x, y, z, bits] = key;
         Batch batch;
@@ -540,7 +696,13 @@ Geometry build_geometry(const assets::Scene& scene, const json& metadata, const 
                 (id < scene.materials.size() ? scene.materials[id].name : std::string{"none"});
         }
         for (const auto* instance : instances) {
+            const auto at = static_cast<unsigned>(result.indices.size());
             append_geometry(result, batch, *instance);
+            if (!object_of.empty()) {
+                const auto found = object_of.find(instance);
+                batch.objects.push_back({at, static_cast<unsigned>(result.indices.size()) - at,
+                                         found == object_of.end() ? -1 : found->second});
+            }
         }
         result.batches.push_back(std::move(batch));
     }

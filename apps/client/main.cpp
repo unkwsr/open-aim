@@ -156,12 +156,6 @@ Options parse(int argc, wchar_t** argv)
             }
         } else if (flag == L"--no-pvs") {
             result.pvs = false;
-        } else if (flag == L"--no-shadows") {
-            result.map_video.shadows = false;
-        } else if (flag == L"--no-shadow-cascades") {
-            result.map_video.shadow_cascades = false;
-        } else if (flag == L"--no-far-shadow-cache") {
-            result.map_video.cache_far_shadow = false;
         } else if (flag == L"--no-ssao") {
             result.map_video.ssao = false;
         } else if (flag == L"--no-map-vfx") {
@@ -183,11 +177,6 @@ Options parse(int argc, wchar_t** argv)
             }
             result.shot_size = std::array{static_cast<unsigned>(width),
                                           static_cast<unsigned>(height)};
-        } else if (flag == L"--agent-shadows") {
-            const auto value = arg();
-            if (value == L"off") result.agent_shadows = av::AgentShadowMode::off;
-            else if (value == L"blob" || value == L"capsules") result.agent_shadows = av::AgentShadowMode::blob;
-            else throw std::runtime_error("--agent-shadows must be off or blob");
         } else if (flag == L"--d3d-debug") {
             result.d3d_debug = true;
         } else if (flag == L"--menu-flow") {

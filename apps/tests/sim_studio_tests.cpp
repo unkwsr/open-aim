@@ -1291,3 +1291,139 @@ TEST_CASE("Creator patrol bot with random spots produces usable point routes")
         CHECK(dispatchers[0].routes[i].position.z == doctest::Approx(routes[i]["at"].at("z").get<double>()));
     }
 }
+
+TEST_CASE("Creator compiles and round trips CrosshairTrigger in hold and spawn modes")
+{
+    StudioDrill drill = av::sim::new_drill("range");
+    drill["start"] = {{"x", 0}, {"y", 0}, {"z", 8}, {"facing", 0}};
+
+    auto holder = av::sim::new_bot("still", point(0, 0, -6));
+    auto holdPeeker = av::sim::new_bot("patrol", point(3, 0, -6));
+    holdPeeker["crosshairTrigger"] = nlohmann::json{
+        {"target", holder["id"]},
+        {"mode", "hold"},
+        {"zone", "head"},
+        {"coneDeg", 1.5},
+        {"requireSight", true},
+        {"dwell", 0.1},
+        {"delay", 0.05},
+        {"resetOnLeave", false},
+        {"repeatable", true},
+        {"holdShooter", true}};
+
+    auto spawnPeeker = av::sim::new_bot("still", point(-3, 0, -6));
+    spawnPeeker["crosshairTrigger"] = nlohmann::json{
+        {"target", holder["id"]},
+        {"mode", "spawn"},
+        {"zone", "body"},
+        {"coneDeg", 0.0},
+        {"requireSight", false},
+        {"dwell", 0.0},
+        {"delay", 0.2},
+        {"resetOnLeave", true},
+        {"repeatable", false},
+        {"holdShooter", false}};
+
+    drill["items"].push_back(holder);
+    drill["items"].push_back(holdPeeker);
+    drill["items"].push_back(spawnPeeker);
+    av::sim::normalize(drill);
+
+    const auto compiled = av::sim::compile(drill);
+    REQUIRE(compiled.doc.actors.size() == 3);
+    REQUIRE(compiled.doc.spawners.size() == 3);
+
+    REQUIRE(compiled.doc.actors[1].crosshairTrigger.has_value());
+    CHECK(compiled.doc.actors[1].crosshairTrigger->zone == av::sim::CrosshairZone::head);
+    CHECK(compiled.doc.actors[1].crosshairTrigger->coneDeg == doctest::Approx(1.5));
+    CHECK(compiled.doc.actors[1].crosshairTrigger->dwell.min == doctest::Approx(0.1));
+    CHECK(compiled.doc.actors[1].crosshairTrigger->delay.min == doctest::Approx(0.05));
+    CHECK_FALSE(compiled.doc.actors[1].crosshairTrigger->resetOnLeave);
+    CHECK(compiled.doc.actors[1].crosshairTrigger->holdShooter);
+    CHECK_FALSE(compiled.doc.spawners[1].crosshairTrigger.has_value());
+
+    REQUIRE(compiled.doc.spawners[2].crosshairTrigger.has_value());
+    CHECK(compiled.doc.spawners[2].crosshairTrigger->zone == av::sim::CrosshairZone::body);
+    CHECK_FALSE(compiled.doc.spawners[2].crosshairTrigger->requireSight);
+    CHECK(compiled.doc.spawners[2].crosshairTrigger->delay.min == doctest::Approx(0.2));
+    CHECK_FALSE(compiled.doc.spawners[2].crosshairTrigger->repeatable);
+    CHECK_FALSE(compiled.doc.actors[2].crosshairTrigger.has_value());
+
+    const auto scenario = av::sim::export_scenario(drill);
+    const auto parsed = av::sim::parse_drill(scenario, "crosshair-sensor-roundtrip.json");
+    const auto exported = av::sim::import_drill(parsed);
+    REQUIRE(exported["items"].size() == 3);
+    REQUIRE(exported["items"][1].contains("crosshairTrigger"));
+    CHECK(exported["items"][1]["crosshairTrigger"]["target"] == exported["items"][0]["id"]);
+    CHECK(exported["items"][1]["crosshairTrigger"]["mode"] == "hold");
+    CHECK(exported["items"][1]["crosshairTrigger"]["zone"] == "head");
+    CHECK(exported["items"][1]["crosshairTrigger"]["holdShooter"] == true);
+
+    REQUIRE(exported["items"][2].contains("crosshairTrigger"));
+    CHECK(exported["items"][2]["crosshairTrigger"]["target"] == exported["items"][0]["id"]);
+    CHECK(exported["items"][2]["crosshairTrigger"]["mode"] == "spawn");
+    CHECK(exported["items"][2]["crosshairTrigger"]["zone"] == "body");
+    CHECK(exported["items"][2]["crosshairTrigger"]["repeatable"] == false);
+}
+
+TEST_CASE("Target zone HP works like a dot's (zone-hp-v1)")
+{
+    for (const double hp : {0.0, 1.0, 300.0, 5000.0}) {
+        CAPTURE(hp);
+        auto drill = av::sim::new_drill();
+        auto zone = av::sim::new_targets({0, 0, 10});
+        if (hp > 0) {
+            zone["dotHp"] = hp;
+        }
+        drill["items"] = nlohmann::json::array({zone});
+        const auto compiled = av::sim::compile(drill);
+        REQUIRE(compiled.doc.actors.size() == 1);
+        const auto& actor = compiled.doc.actors.front();
+        if (hp > 1) {
+            CHECK(actor.health == std::min(hp, 1000.0));
+            CHECK(actor.dotBody.value_or(false));
+        } else {
+            CHECK(!actor.health);
+            CHECK(!actor.dotBody);
+        }
+    }
+}
+
+TEST_CASE("Studio tracking No gun switch and Damage compile like drill.js (track-nogun-v1)")
+{
+    const auto rules = [](bool noGun, double damage) {
+        auto drill = av::sim::new_drill();
+        drill["round"]["goal"] = "track";
+        drill["round"]["noGun"] = noGun;
+        drill["round"]["trackDamage"] = damage;
+        drill["items"] = nlohmann::json::array({av::sim::new_bot("strafe", {0, 0, 10})});
+        return av::sim::to_json(av::sim::compile(drill).doc)["rules"];
+    };
+    const auto off = rules(false, 300);
+    CHECK(!off.contains("trackNoFire"));
+    CHECK(!off.contains("trackDamage"));
+    CHECK(off.value("targetsInvincible", false));
+    const auto pure = rules(true, 0);
+    CHECK(pure.value("trackNoFire", false));
+    CHECK(pure.value("targetsInvincible", false));
+    const auto dmg = rules(true, 5000);
+    CHECK(dmg.value("trackDamage", 0) == 1000);
+    CHECK(!dmg.contains("targetsInvincible"));
+}
+
+TEST_CASE("Studio gun and agent locks compile like drill.js (drill-locks-v1)")
+{
+    const auto rules = [](const nlohmann::json& round) {
+        auto drill = av::sim::new_drill();
+        for (const auto& [k, v] : round.items()) drill["round"][k] = v;
+        drill["items"] = nlohmann::json::array({av::sim::new_bot("still", {0, 0, 10})});
+        return av::sim::to_json(av::sim::compile(drill).doc)["rules"];
+    };
+    const auto none = rules(nlohmann::json::object());
+    CHECK(!none.contains("buyMenu"));
+    CHECK(!none.contains("lockAgent"));
+    const auto locked = rules({{"lockGun", true}, {"lockAgent", "reyna"}});
+    CHECK(locked.value("buyMenu", true) == false);
+    CHECK(locked.value("lockAgent", "") == "reyna");
+    CHECK(!rules({{"lockAgent", "sova"}}).contains("lockAgent")); // not an agent the game has
+}

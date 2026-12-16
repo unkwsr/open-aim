@@ -25,14 +25,14 @@ constexpr std::array<const char*, 7> settings_tabs{
     "Sensitivity", "Crosshair", "Keybinds", "Video", "Audio", "Language", "Import"
 };
 
-constexpr std::array<std::pair<const char*, const char*>, 28> keybind_actions{{
+constexpr std::array<std::pair<const char*, const char*>, 30> keybind_actions{{
     {"moveForward", "Forward"}, {"moveBack", "Backward"}, {"moveLeft", "Left"},
     {"moveRight", "Right"}, {"jump", "Jump"}, {"walk", "Walk"}, {"crouch", "Crouch"},
     {"fire", "Fire"}, {"ads", "Aim down sights"}, {"adsZoom2", "Scope 2x zoom"}, {"reload", "Reload"}, {"use", "Use"},
     {"equipPrimary", "Primary weapon"}, {"equipSecondary", "Secondary weapon"},
-    {"equipMelee", "Melee"}, {"equipSpike", "Spike"}, {"inspect", "Inspect"},
+    {"equipMelee", "Melee"}, {"equipSpike", "Spike"}, {"equipLast", "Last used weapon"}, {"inspect", "Inspect"},
     {"ability1", "Ability 1"}, {"ability2", "Ability 2"}, {"ability3", "Ability 3"},
-    {"ultimate", "Ultimate"}, {"bigMap", "Map"}, {"buyMenu", "Buy menu"},
+    {"ultimate", "Ultimate"}, {"bigMap", "Map"}, {"buyMenu", "Buy menu"}, {"agentPicker", "Change agent"},
     {"flagStuck", "Flag stuck spawn"}, {"flagSeen", "Flag seen at spawn"},
     {"flagAngle", "Flag unfair angle"}, {"flagOther", "Flag other"},
     {"skipVote", "Skip scene vote"},
@@ -621,7 +621,7 @@ void PlayerScreens::update_settings()
         const auto active_preset = effective_graphics_preset(menus_.settings_);
         body += "<div class='st-row es-panel es-line'>" +
                 video_label("Graphics preset", VideoChoice::graphics_preset,
-                            "Compatibility sets sun shadows off, anti-aliasing off, 2 nearest map lamps, map culling on, and Interface Performance.") +
+                            "Compatibility sets anti-aliasing off, 2 nearest map lamps, map culling on, and Interface Performance.") +
                 "<div class='st-seg'>";
         constexpr std::array<std::pair<GraphicsPreset, const char*>, 4> preset_items{{
             {GraphicsPreset::compat, "Compatibility"},
@@ -705,15 +705,11 @@ void PlayerScreens::update_settings()
                       menus_.settings_.flat_map_textures ? 1 : 0,
                       std::array{"Normal", "Flat"}, std::array{0, 1},
                       VideoChoice::map_textures);
-        body += toggle_row("vid-sun-shadows", "", "Sun shadows", menus_.settings_.sun_shadows,
-                           VideoChoice::sun_shadows);
         body += toggle_row("vid-map-culling", "", "Map culling", menus_.settings_.map_culling);
         body += toggle_row("vid-bot-ragdoll", "", "Bot ragdoll", menus_.settings_.bot_ragdoll);
         body += toggle_row("vid-smooth-aim", "", "Smooth aim", menus_.settings_.smooth_aim);
         video_choices("Anisotropic Filtering", "vid-af", menus_.settings_.anisotropic_filtering,
                       std::array{"Off", "2x", "4x", "8x", "16x"}, std::array{1, 2, 4, 8, 16});
-        body += toggle_row("vid-shadow-cascades", "", "Cascaded sun shadows",
-                           menus_.settings_.shadow_cascades);
         body += toggle_row("vid-ssao", "", "Ambient occlusion", menus_.settings_.ssao);
         body += toggle_row("vid-map-vfx", "", "Map effects", menus_.settings_.map_vfx);
         body += std::format(
@@ -722,8 +718,6 @@ void PlayerScreens::update_settings()
             "<input id='vid-map-vfx-density' field='vid-map-vfx-density' type='range' "
             "class='st-map-density' min='0' max='1' step='0.01' value='{}'/></div></div>",
             t("Map effect density"), menus_.settings_.map_vfx_density);
-        video_choices("Agent shadows", "vid-agent-shadows", menus_.settings_.agent_shadows,
-                      std::array{"Off", "Blob"}, std::array{0, 1});
 
         const int monitor_count = std::max(1, GetSystemMetrics(SM_CMONITORS));
         body += "<div class='st-row es-panel es-line'>" +
@@ -875,7 +869,7 @@ void PlayerScreens::update_settings()
         video_choices("Sky background", "vid-skybox", menus_.settings_.skybox ? 1 : 0,
                       std::array{"Original", "Autumn Field"}, std::array{0, 1});
         body += std::format("<div class='es-muted' style='margin-top:8px;'>{}</div>",
-                            t("Display mode, Monitor, FPS cap, NVIDIA Reflex, Pipeline, Anti-aliasing, Map lamps, and Sun shadows changes require restart."));
+                            t("Display mode, Monitor, FPS cap, NVIDIA Reflex, Pipeline, Anti-aliasing and Map lamps changes require restart."));
         body += std::format("<h2 class='st-section-title st-section-gap'>{}</h2>", t("Stats"));
         body += "<div class='st-row es-panel es-line'><span class='st-row-label es-text'>" +
                 t("Network buffering") + "</span><div class='st-seg'>";
@@ -1317,11 +1311,6 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
         menus_.save();
         return true;
     }
-    if (action == "vid-sun-shadows") {
-        s.sun_shadows = !s.sun_shadows;
-        menus_.save();
-        return true;
-    }
     if (action == "vid-map-culling") {
         s.map_culling = !s.map_culling;
         menus_.save();
@@ -1402,11 +1391,6 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
         menus_.save();
         return true;
     }
-    if (action == "vid-shadow-cascades") {
-        s.shadow_cascades = !s.shadow_cascades;
-        menus_.save();
-        return true;
-    }
     if (action == "vid-ssao") {
         s.ssao = !s.ssao;
         menus_.save();
@@ -1414,11 +1398,6 @@ bool PlayerScreens::handle_settings_action(const std::string& action, Rml::Eleme
     }
     if (action == "vid-map-vfx") {
         s.map_vfx = !s.map_vfx;
-        menus_.save();
-        return true;
-    }
-    if (action == "vid-agent-shadows" && index >= 0 && index <= 1) {
-        s.agent_shadows = index;
         menus_.save();
         return true;
     }

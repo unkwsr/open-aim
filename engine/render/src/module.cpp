@@ -47,17 +47,27 @@ D3D11Renderer::D3D11Renderer(HWND window, bool stretched, SIZE fixed_size)
     ComPtr<IDXGIFactory2> factory;
     require(adapter->GetParent(IID_PPV_ARGS(&factory)), "GetFactory");
 
-    flags_ = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
     ComPtr<IDXGIFactory5> factory5;
     BOOL allow_tearing = FALSE;
-    if (SUCCEEDED(factory.As(&factory5)) &&
+    tearing_supported_ = SUCCEEDED(factory.As(&factory5)) &&
         SUCCEEDED(factory5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING,
                                                 &allow_tearing, sizeof(allow_tearing))) &&
-        allow_tearing) {
-        flags_ |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
-    }
+        allow_tearing;
+    create_swapchain(tearing_supported_);
+}
 
-    const auto size = fixed_size_.cx ? fixed_size_ : render_size(window_, stretched_);
+void D3D11Renderer::create_swapchain(bool allow_tearing)
+{
+    ComPtr<IDXGIDevice> dxgi_device;
+    require(device_.As(&dxgi_device), "Query IDXGIDevice");
+    ComPtr<IDXGIAdapter> adapter;
+    require(dxgi_device->GetAdapter(&adapter), "GetAdapter");
+    ComPtr<IDXGIFactory2> factory;
+    require(adapter->GetParent(IID_PPV_ARGS(&factory)), "GetFactory");
+    flags_ = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+    if (allow_tearing) flags_ |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+
+    const auto size = fixed_size_.cx ? fixed_size_ : render_size(window_, stretched_, width_scale_);
     width_ = static_cast<UINT>(std::max(size.cx, 1L));
     height_ = static_cast<UINT>(std::max(size.cy, 1L));
     DXGI_SWAP_CHAIN_DESC1 desc{};
@@ -85,9 +95,97 @@ D3D11Renderer::D3D11Renderer(HWND window, bool stretched, SIZE fixed_size)
     }
 }
 
+void D3D11Renderer::drop_swapchain()
+{
+    if (swapchain_) {
+        BOOL full = FALSE;
+        if (SUCCEEDED(swapchain_->GetFullscreenState(&full, nullptr)) && full) {
+            (void)swapchain_->SetFullscreenState(FALSE, nullptr);
+        }
+    }
+    context_->ClearState();
+    target_.Reset();
+    context_->Flush();
+    if (frame_ready_) {
+        CloseHandle(frame_ready_);
+        frame_ready_ = nullptr;
+    }
+    swapchain_.Reset();
+}
+
+bool D3D11Renderer::exclusive() const noexcept
+{
+    return is_exclusive_;
+}
+
+void D3D11Renderer::apply_exclusive()
+{
+    const int want = want_exclusive_.load();
+    if (want < 0) return;
+    // DXGI leaves exclusive mode by itself on Alt+Tab; notice it.
+    if (is_exclusive_) {
+        BOOL full = FALSE;
+        if (SUCCEEDED(swapchain_->GetFullscreenState(&full, nullptr)) && !full) {
+            drop_swapchain();
+            create_swapchain(tearing_supported_);
+            is_exclusive_ = false;
+            if (want == 1) want_exclusive_.store(-1); // the player left it; next show asks again
+            return;
+        }
+    }
+    if ((want == 1) == is_exclusive_) { want_exclusive_.store(-1); return; }
+    if (want == 1) {
+        if (exclusive_wait_ && --exclusive_wait_) return;
+        if (set_exclusive(true)) { want_exclusive_.store(-1); return; }
+        // Refused (window not in front yet): try again a few frames later, five times at most.
+        if (exclusive_tries_.fetch_add(1) >= 5) { want_exclusive_.store(-1); return; }
+        exclusive_wait_ = 20;
+        return;
+    }
+    (void)set_exclusive(false);
+    want_exclusive_.store(-1);
+}
+
+// display-mode-v1: exclusive fullscreen needs a swap chain made without ALLOW_TEARING (DXGI refuses tearing
+// there), so the chain is rebuilt on every switch. Off goes back to the tearing chain.
+bool D3D11Renderer::set_exclusive(bool on)
+{
+    if (on == is_exclusive_) return true;
+    switch_tick_.store(GetTickCount64()); // display-mode-v2
+    if (!on) {
+        drop_swapchain();
+        create_swapchain(tearing_supported_);
+        is_exclusive_ = false;
+        return true;
+    }
+    drop_swapchain();
+    create_swapchain(false);
+    if (FAILED(swapchain_->SetFullscreenState(TRUE, nullptr))) {
+        drop_swapchain();
+        create_swapchain(tearing_supported_);
+        return false;
+    }
+    context_->ClearState();
+    target_.Reset();
+    const auto size = fixed_size_.cx ? fixed_size_ : render_size(window_, stretched_, width_scale_);
+    width_ = UINT(std::max(size.cx, 1L));
+    height_ = UINT(std::max(size.cy, 1L));
+    require(swapchain_->ResizeBuffers(0, width_, height_, DXGI_FORMAT_UNKNOWN, flags_), "ResizeBuffers");
+    create_target();
+    is_exclusive_ = true;
+    switch_tick_.store(GetTickCount64()); // display-mode-v2: count the settle time from the end
+    return true;
+}
+
 D3D11Renderer::~D3D11Renderer()
 {
-    CloseHandle(frame_ready_);
+    if (swapchain_) {
+        BOOL full = FALSE;
+        if (SUCCEEDED(swapchain_->GetFullscreenState(&full, nullptr)) && full) {
+            (void)swapchain_->SetFullscreenState(FALSE, nullptr);
+        }
+    }
+    if (frame_ready_) CloseHandle(frame_ready_);
 }
 
 void D3D11Renderer::create_target()
@@ -107,6 +205,8 @@ SIZE D3D11Renderer::client_size() const
 
 bool D3D11Renderer::resize()
 {
+    apply_exclusive(); // display-mode-v1: on the drawing thread only
+
     const auto size = render_size(window_, stretched_, width_scale_);
     if (size.cx <= 0 || size.cy <= 0 || IsIconic(window_)) {
         return false;

@@ -21,7 +21,8 @@ namespace {
 
 std::string normalize_agent(std::string_view agent)
 {
-    if (agent == "neon" || agent == "chamber") {
+    if (agent == "neon" || agent == "chamber" || agent == "reyna" || agent == "iso"
+        || agent == "raze" || agent == "cypher") {
         return std::string(agent);
     }
     return "jett";

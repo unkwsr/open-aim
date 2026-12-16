@@ -1,7 +1,6 @@
 #include "agent_renderer.hpp"
 #include "av/render/scene_target.hpp"
 #include "agent_data.hpp"
-#include "ground_shadows.hpp"
 #include "kayo_face.hpp"
 #include "kayo_tints.hpp"
 #include "src/map_data.hpp"
@@ -34,7 +33,6 @@ using Microsoft::WRL::ComPtr;
 namespace fs = std::filesystem;
 
 constexpr char shader[] =
-#include "src/sun_shadow_shader.inc"
 #include "agent_shader.inc"
 ;
 
@@ -312,6 +310,7 @@ struct Renderer::Data {
     ComPtr<ID3D11PixelShader> ps;
     ComPtr<ID3D11PixelShader> face_ps;
     ComPtr<ID3D11PixelShader> xray_ps;
+    ComPtr<ID3D11PixelShader> ghost_ps; // copycat-ghost-native-v1
     ComPtr<ID3D11VertexShader> glow_vs; // bot-tracking-glow-v1
     ComPtr<ID3D11PixelShader> glow_ps;
     ComPtr<ID3D11RasterizerState> glow_raster;
@@ -339,6 +338,7 @@ struct Renderer::Data {
     std::map<std::string, std::vector<Model>, std::less<>> guns;
     std::map<std::string, std::optional<glm::vec3>, std::less<>> gun_muzzles;
     std::map<unsigned, glm::vec3> muzzles;
+    std::map<unsigned, glm::mat4> hands; // raze-bot-anim-v1
     std::set<std::string, std::less<>> looks;
     std::set<std::string, std::less<>> weapons;
     std::unordered_map<unsigned, Animation> animations;
@@ -386,6 +386,7 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
     const auto pixel = compile("ps", "ps_5_0");
     const auto face_pixel = compile("ps_face", "ps_5_0");
     const auto xray_pixel = compile("ps_xray", "ps_5_0");
+    const auto ghost_pixel = compile("ps_ghost", "ps_5_0");
     const auto glow_vertex = compile("vs_glow", "vs_5_0");
     const auto glow_pixel = compile("ps_glow", "ps_5_0");
     require(gpu->CreateVertexShader(glow_vertex->GetBufferPointer(), glow_vertex->GetBufferSize(),
@@ -400,6 +401,8 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
                                   nullptr, &face_ps), "Create agent face pixel shader");
     require(gpu->CreatePixelShader(xray_pixel->GetBufferPointer(), xray_pixel->GetBufferSize(),
                                   nullptr, &xray_ps), "Create agent xray pixel shader");
+    require(gpu->CreatePixelShader(ghost_pixel->GetBufferPointer(), ghost_pixel->GetBufferSize(),
+                                  nullptr, &ghost_ps), "Create agent ghost pixel shader");
     const D3D11_INPUT_ELEMENT_DESC elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, position)},
         {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, normal)},
@@ -629,6 +632,13 @@ void Renderer::reset()
     }
 }
 
+std::optional<glm::mat4> Renderer::hand(unsigned id) const
+{
+    if (!data_) return std::nullopt;
+    const auto it = data_->hands.find(id);
+    return it == data_->hands.end() ? std::nullopt : std::optional(it->second);
+}
+
 std::optional<glm::vec3> Renderer::muzzle(unsigned id) const
 {
     if (!data_) return std::nullopt;
@@ -692,8 +702,11 @@ std::optional<std::pair<std::string, double>> copycat_clip(Rig& rig, const fs::p
     static const std::vector<std::pair<double, const char*>> dir4{{-pi, "S"}, {-pi * .5, "W"}, {0, ""},
         {pi * .5, "E"}, {pi, "S"}};
     const auto named = [&](const std::string& key) -> std::string {
-        if (armed && cc.length.contains(key + ":vandal")) return key + ":vandal";
-        return key;
+        // copycat-hitbox-v1: web suffix rule (TQ[key+suffix] ? suffix : ''), ADS included, like
+        // drill_body.cpp so the drawn head and the head hitbox play the same clip.
+        if (!armed) return key;
+        const std::string full = key + (bot.ads ? ":vandal:ads" : ":vandal");
+        return cc.length.contains(full) ? full : key;
     };
     const auto pick = [&](const char* fam, const std::vector<std::pair<double, const char*>>& dirs) {
         std::size_t j = 0;
@@ -843,17 +856,50 @@ void Renderer::set_map(std::string_view id)
     }
 }
 
+void Renderer::draw_xray_overlay(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                                 unsigned width, unsigned height)
+{
+    if (!data_ || data_->xray_cache.empty()) return;
+    auto& d = *data_;
+    context->OMSetRenderTargets(1, &target, nullptr);
+    const D3D11_VIEWPORT viewport{0, 0, float(width), float(height), 0, 1};
+    context->RSSetViewports(1, &viewport);
+    context->RSSetState(d.raster.Get());
+    context->IASetInputLayout(d.layout.Get());
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(d.vs.Get(), nullptr, 0);
+    context->PSSetShader(d.xray_ps.Get(), nullptr, 0);
+    ID3D11Buffer* constants[]{d.scene_cb.Get(), d.actor_cb.Get()};
+    context->VSSetConstantBuffers(0, 2, constants);
+    context->PSSetConstantBuffers(0, 2, constants);
+    context->PSSetSamplers(0, 1, d.sampler.GetAddressOf());
+    context->OMSetDepthStencilState(d.xray_depth.Get(), 0);
+    context->OMSetBlendState(d.face_blend.Get(), nullptr, UINT_MAX);
+    for (const auto& x : d.xray_cache) {
+        if (!x.model) continue;
+        context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &x.actor, 0, 0);
+        draw_model(context, *x.model);
+    }
+    context->OMSetDepthStencilState(nullptr, 0);
+    context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+    context->PSSetShader(d.ps.Get(), nullptr, 0);
+}
+
 void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                     ID3D11DepthStencilView* depth, unsigned width, unsigned height,
                     const MapCamera& camera, const MapEnvironment& environment, bool mapped,
-                    double seconds, std::span<const Instance> instances, unsigned anisotropy,
-                    const GroundShadows* ground_shadows, bool map_shadows_bound)
+                    double seconds, std::span<const Instance> instances, unsigned anisotropy)
 {
-    if (!data_ || instances.empty()) {
+    if (!data_) {
+        return;
+    }
+    data_->xray_cache.clear();
+    if (instances.empty()) {
         return;
     }
     auto& d = *data_;
     d.muzzles.clear();
+    d.hands.clear();
     if (d.anisotropy != anisotropy) {
         set_texture_filter(d.device.Get(), d.sampler, anisotropy);
         set_texture_filter(d.device.Get(), d.gun_sampler, anisotropy);
@@ -874,9 +920,6 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
     // port: app/site/next/js/BiMsX6Xn.js (beautified 37000-37030) @f74986c
     const float gain = mapped ? .32f : .48f;
     const auto& light = d.light;
-    const auto shadow = ground_shadows ? ground_shadows->parameters() : GroundShadowParams{};
-    const auto contact = shadow.count && shadow.mode == static_cast<unsigned>(AgentShadowMode::blob)
-        ? shadow.contact_strength : 0.f;
     const float sun_gain = gain * light.sun.intensity * environment.key;
     const float hemi = light.sky.intensity * environment.ambient;
     const auto rgba = [](const std::array<float, 3>& rgb, float scale, float w) {
@@ -885,7 +928,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
     SceneConstants scene{{}, {camera.eye[0], camera.eye[1], camera.eye[2], 1},
         rgba(light.sun.direction, 1, 0), rgba(light.sun.color, sun_gain, gain),
         rgba(light.sky.color, hemi, mapped ? .32f : 1.15f), {},
-        rgba(light.sky.color, 1, mapped ? 1.f : 0.f), rgba(light.sun.color, 1, map_shadows_bound ? 1.f : 0.f)};
+        rgba(light.sky.color, 1, mapped ? 1.f : 0.f), rgba(light.sun.color, 1, 0)};
     XMStoreFloat4x4(&scene.view_projection, view * projection);
     context->UpdateSubresource(d.scene_cb.Get(), 0, nullptr, &scene, 0, 0);
 
@@ -912,6 +955,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
             clip = std::string(bot.death_clip);
             animation.gait.clock = bot.death_seconds;
             animation.gait.at = seconds;
+            animation.fixed_seconds = -1; // bot-death-air-v1: not a copied copycat clip time
         } else {
             const auto weapon = resolve_weapon_pack(d.weapons, bot.weapon, bot.stock_weapon);
             const glm::vec3 last_position = animation.gait.position;
@@ -921,7 +965,8 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
             animation.fixed_seconds = -1;
             if (bot.cc_ms != 0) {
                 glm::vec2 velocity{};
-                if (bot.has_velocity) velocity = {bot.velocity.x, bot.velocity.z};
+                if (bot.cc_has_velocity) velocity = bot.cc_velocity;
+                else if (bot.has_velocity) velocity = {bot.velocity.x, bot.velocity.z};
                 else if (same_life && seconds > last_at && seconds - last_at < .25)
                     velocity = glm::vec2(bot.position.x - last_position.x, bot.position.z - last_position.z)
                         / float(seconds - last_at);
@@ -938,13 +983,23 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         if (!frustum.Intersects(bounds)) {
             return false;
         }
-        const auto& pose = animate(animation, bot, std::move(clip), d.rig, seconds);
+        // raze-bot-anim-v1: the sim's layered Raze pose (same one the hitboxes use), no clip fade.
+        if (bot.local_pose && !dying) {
+            const auto& lp = *bot.local_pose;
+            animation.current = d.rig.with_joints(lp.bones, lp.translations, lp.rotations, lp.ground);
+            animation.clip = "raze-live";
+            animation.last_draw = seconds;
+            animation.fade_start = -1;
+            animation.born = bot.born;
+        }
+        const auto& pose = bot.local_pose && !dying ? animation.current
+            : animate(animation, bot, std::move(clip), d.rig, seconds);
         const auto& model = d.model(context, bot.look);
         out_model = &model;
         out_actor.model = stage(bot.position, bot.yaw, bot.scale, pose.ground, bot.death_roll);
         out_joints = {};
         d.rig.matrices(pose, out_joints);
-        if (bot.aim_pitch_enabled && !dying) {
+        if (bot.aim_pitch_enabled && !dying && !bot.local_pose) {
             d.rig.apply_pitch(out_joints, bot.pitch);
         }
         d.rig.align_head(out_actor.model, out_joints, bot.head);
@@ -967,8 +1022,8 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
             }
         }
         out_actor.team_tint = {0, 0, 0, 0};
-        out_actor.contact = {bot.position.y, std::max(.01f, bot.scale),
-                             bot.grounded ? contact : 0.f, model.mask ? 1.f : 0.f};
+        out_actor.contact = {bot.position.y, std::max(.01f, bot.scale), 0.f,
+                             model.mask ? 1.f : 0.f};
         if (bot.tint_enabled && bot.team_tint >= 0 && d.tints) {
             if (const auto* team = d.tints->find_team(bot.team_tint)) {
                 out_actor.team_tint = {team->tint_3p[0], team->tint_3p[1], team->tint_3p[2], 1.f};
@@ -1026,6 +1081,19 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         }
         auto& animation = d.animations.at(animation_key(bot));
         const auto& model = *model_ptr;
+        if (bot.ghost >= 0 && !bot.xray) {
+            // copycat-ghost-native-v1: the bot's own skinned meshes in the Dismiss ghost material
+            // (transparent, depth written), gun and face left out like the web.
+            auto ghost = d.actor;
+            ghost.team_tint = {bot.ghost, 0, 0, 0};
+            context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &ghost, 0, 0);
+            context->OMSetBlendState(d.face_blend.Get(), nullptr, UINT_MAX);
+            context->PSSetShader(d.ghost_ps.Get(), nullptr, 0);
+            draw_model(context, model);
+            context->PSSetShader(d.ps.Get(), nullptr, 0);
+            context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+            continue;
+        }
         context->UpdateSubresource(d.actor_cb.Get(), 0, nullptr, &d.actor, 0, 0);
         context->PSSetSamplers(0, 1, d.sampler.GetAddressOf());
         draw_model(context, model);
@@ -1102,6 +1170,9 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
                 context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
                 context->PSSetShader(d.ps.Get(), nullptr, 0);
             }
+        }
+        if (bot.local_pose && !bot.dead && bot.death_seconds < 0) {
+            d.hands[bot.id] = d.actor.model * joints[d.rig.weapon_bone()];
         }
         std::optional<glm::vec3> gun_muzzle;
         const auto gun = d.gun(context, bot.weapon, bot.stock_weapon, bot.skin, &gun_muzzle);

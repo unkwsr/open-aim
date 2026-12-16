@@ -13,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 namespace aimval {
 
@@ -26,6 +27,9 @@ public:
 
     // Next message from the host, if any. Never blocks.
     [[nodiscard]] std::optional<nlohmann::json> poll();
+    // replay-controls-v1: removes and returns only the queued messages of this type (in order),
+    // leaving the rest for poll(). Lets a playing round take its Watch controls.
+    [[nodiscard]] std::vector<nlohmann::json> take(std::string_view type);
     // Sends {"type": type, ...body}. Safe from any thread; drops silently once disconnected.
     void send(std::string_view type, nlohmann::json body = nlohmann::json::object());
     [[nodiscard]] bool connected() const noexcept { return connected_.load(); }

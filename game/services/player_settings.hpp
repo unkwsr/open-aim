@@ -75,18 +75,16 @@ struct PlayerSettings {
     int anti_aliasing{};
     int anisotropic_filtering{1};
     bool valorant_lighting{false};
+    int display_mode{1}; // display-mode-v1: 0 Fullscreen (exclusive), 1 Windowed fullscreen, 2 Windowed
     bool skybox{true};
-    bool shadow_cascades{true};
     bool ssao{true};
     bool map_vfx{true};
     float map_vfx_density{1};
-    int agent_shadows{1};
     // openVaim 1.5.0 potato split, see video_settings.hpp.
     bool few_map_lamps{false};
     bool flat_map_textures{false};
     bool map_culling{true};
     bool bot_ragdoll{true};
-    bool sun_shadows{true};
     // openVaim 1.5.0 Smooth aim (aim-smooth-aim-v1). Off by default.
     bool smooth_aim{false};
     // openVaim 1.5.0 Interface mode (es-ui-mode) and Compatibility preset
@@ -112,6 +110,10 @@ struct PlayerSettings {
     bool ads_toggle{true};
     bool scope_zoom_key_only{false};
     bool crouch_toggle{false};
+    // auto-equip-v1: VALORANT Equipment settings. After an ability gives the gun back: strongest slot
+    // (else the one held last), and never the knife.
+    bool auto_equip_strongest{false};
+    bool auto_equip_skip_melee{false};
     // Mouse wheel jump: 0 off, 1 wheel up, 2 wheel down, 3 both directions.
     int scroll_jump{0};
     // Mouse wheel cycles through the held weapon slots.
@@ -148,6 +150,9 @@ struct PlayerSettings {
     TracerSettings tracers;
     HeadshotEffect headshot_effect{HeadshotEffect::flash};
     float volume{1};
+    // audio-mix-v1: al-audio-mix-v1 gun / kill (percent / 100, 0..2) for your shots and kill sequences.
+    float gun_volume{1};
+    float kill_volume{1};
     float announcer_volume{1};
     int rank{};
     std::string duel_map{"ascent"};
@@ -183,13 +188,13 @@ struct PlayerSettings {
 [[nodiscard]] inline VideoSplitSettings video_split_settings(const PlayerSettings& settings)
 {
     return {settings.few_map_lamps, settings.flat_map_textures, settings.map_culling,
-            settings.bot_ragdoll, settings.sun_shadows};
+            settings.bot_ragdoll};
 }
 
 // port: app/video-settings.js:8-48 and app/site/next/js/BiMsX6Xn.js:19 @ 91eb5be
 [[nodiscard]] inline constexpr bool matches_compat_choices(const PlayerSettings& settings) noexcept
 {
-    return !settings.sun_shadows && settings.anti_aliasing == 0 && settings.few_map_lamps &&
+    return settings.anti_aliasing == 0 && settings.few_map_lamps &&
            settings.map_culling && settings.interface_mode == InterfaceMode::performance;
 }
 
@@ -200,11 +205,9 @@ struct PlayerSettings {
     case GraphicsPreset::compat:
         return matches_compat_choices(settings) ? GraphicsPreset::compat : GraphicsPreset::custom;
     case GraphicsPreset::performance:
-        return !settings.sun_shadows ? GraphicsPreset::performance : GraphicsPreset::custom;
     case GraphicsPreset::balanced:
-        return settings.sun_shadows ? GraphicsPreset::balanced : GraphicsPreset::custom;
     case GraphicsPreset::quality:
-        return settings.sun_shadows ? GraphicsPreset::quality : GraphicsPreset::custom;
+        return settings.graphics_preset;
     case GraphicsPreset::custom:
         return GraphicsPreset::custom;
     }
@@ -222,7 +225,6 @@ inline void apply_graphics_preset(PlayerSettings& settings, GraphicsPreset prese
                 settings.few_map_lamps,
             };
         }
-        settings.sun_shadows = false;
         settings.anti_aliasing = 0;
         settings.few_map_lamps = true;
         settings.map_culling = true;
@@ -232,7 +234,6 @@ inline void apply_graphics_preset(PlayerSettings& settings, GraphicsPreset prese
     }
     if (preset == GraphicsPreset::performance || preset == GraphicsPreset::balanced ||
         preset == GraphicsPreset::quality) {
-        settings.sun_shadows = (preset != GraphicsPreset::performance);
         if (settings.compat_prev) {
             const auto prev = *settings.compat_prev;
             settings.compat_prev.reset();
@@ -269,9 +270,7 @@ inline void apply_graphics_preset(PlayerSettings& settings, GraphicsPreset prese
            (video_choice_requires_restart(VideoChoice::anti_aliasing) &&
             startup.anti_aliasing != current.anti_aliasing) ||
            (video_choice_requires_restart(VideoChoice::map_lamps) &&
-            startup.few_map_lamps != current.few_map_lamps) ||
-           (video_choice_requires_restart(VideoChoice::sun_shadows) &&
-            startup.sun_shadows != current.sun_shadows);
+            startup.few_map_lamps != current.few_map_lamps);
 }
 
 inline constexpr int network_buffering_ticks(int mode)

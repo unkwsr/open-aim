@@ -333,3 +333,19 @@ TEST_CASE("Blood anchor pose averages each zone and keys per actor and zone")
     CHECK(aimval::blood_anchor_key(5, HitZone::head) != aimval::blood_anchor_key(5, HitZone::body));
     CHECK(aimval::blood_anchor_key(5, HitZone::head) != aimval::blood_anchor_key(6, HitZone::head));
 }
+
+// headshot-fx-v1: the 'flash' headshot (VALORANT non-blood HeadShot sparks) loads and spawns.
+TEST_CASE("ImpactEmitters loads and spawns the val-headshot spark set")
+{
+    const char* up = std::getenv("AIMVAL_UPSTREAM");
+    if (!up) return;
+    const fs::path file = fs::path(up) / "app/site/aim-impact/val-headshot/emitters.json";
+    if (!fs::exists(file)) return;
+    ImpactEmitters sys(av::read_json(file), 2026);
+    CHECK(!sys.textures().empty());
+    const Vec3 cam_pos{1.0, 1.6, 3.0};
+    REQUIRE(sys.spawn({1.0, 1.6, -2.0}, 10.0, Vec3{0.0, 0.0, 1.0}, cam_pos));
+    CHECK(sys.live() > 0);
+    sys.update(12.0, default_camera(cam_pos));
+    MESSAGE("live " << sys.live() << " vertices " << sys.vertices().size());
+}

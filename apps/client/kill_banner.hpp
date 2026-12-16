@@ -38,8 +38,12 @@ private:
         bool ring_primary{true};
         bool pip_primary{false};
         bool emblem_primary{false};
+        bool has_ring{true};
+        bool has_pip{true};
         std::string headshot{"default/headshot.png"};
         float pip_radius_fraction{.539f};
+        float headshot_offset_x{0.f};
+        float headshot_offset_y{1.02f};
     };
     struct Family {
         std::string id;
@@ -61,7 +65,8 @@ private:
         std::array<float, 4> rect{};
         std::array<float, 4> tint{};
         float opacity{1};
-        std::array<float, 3> padding{};
+        float rotation{0};
+        std::array<float, 2> padding{};
     };
 
     [[nodiscard]] unsigned family_for(std::string_view skin);
@@ -73,7 +78,7 @@ private:
                    Sprite& sprite);
     void draw_sprite(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                      unsigned height, const Sprite&, std::array<float, 4> rect,
-                     std::array<float, 4> tint, float opacity);
+                     std::array<float, 4> tint, float opacity, float rotation = 0.f);
 
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     std::filesystem::path root_;
@@ -81,6 +86,7 @@ private:
     std::string directory_{"ui/killbanner"};
     std::string default_family_{"default"};
     std::map<std::string, Config> configs_;
+    std::vector<std::pair<std::string, std::string>> skin_variants_;
     std::vector<std::pair<std::string, std::string>> skin_families_;
     std::vector<Family> families_;
     std::vector<Entry> active_;
@@ -100,6 +106,10 @@ private:
     float pip_fraction_{.25f};
     float pip_radius_fraction_{.539f};
     float headshot_scale_{.24f};
+    // Banner layers draw at their native texture size times pixel_scale_ at 1080p, so each
+    // family keeps its own proportions; bottom_px_ is the gap below the banner at 1080p.
+    float pixel_scale_{.586f};
+    float bottom_px_{200.f};
     float headshot_offset_x_{};
     float headshot_offset_y_{1.02f};
     unsigned pip_count_{5};

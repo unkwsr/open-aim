@@ -58,13 +58,16 @@ constexpr AgentAction agent_actions[]{
     {"reyna", "reynaDevour", "ability2"},  {"reyna", "reynaDismiss", "ability3"},
     {"iso", "isoDoubleTap", "ability3"},
     {"raze", "razeBlastPack", "ability2"}, {"raze", "razeShowstopper", "ultimate"},
+    {"cypher", "cloudburst", "ability1"}, {"cypher", "updraft", "ability2"},
+    {"cypher", "tailwind", "ability3"},
 };
 
 // Web actions with the same name in AimVal's default-binds.json.
 constexpr std::string_view shared_actions[]{
     "moveForward", "moveBack", "moveLeft", "moveRight", "jump", "glide", "crouch", "walk", "use",
     "fire", "ads", "adsZoom2", "reload", "equipPrimary", "equipSecondary", "equipMelee",
-    "inspect", "bigMap", "buyMenu", "wallSpray", "restart",
+    "inspect", "bigMap", "buyMenu", "wallSpray", "restart", "agentPicker", // agent-key-v1
+    "equipLast", // equip-last-v1
 };
 
 std::optional<json> binds_from(const json& web_row)
@@ -294,14 +297,10 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             positive("adsSensitivity", settings.ads);
             positive("scopedSensitivity", settings.scope);
             // graphics-preset-v1: Video > Graphics preset (BiMsX6Xn.js: Compatibility .5, Performance
-            // .75, Balanced 1, Quality 1.25 + shadows). Same steps as native render_scale_options.
-            // aim-native-video-v1 sunShadows (below) still wins when the player set it.
+            // .75, Balanced 1, Quality 1.25). Same steps as native render_scale_options.
             if (d.contains("renderScale") && d["renderScale"].is_number() &&
                 valid_render_scale(d["renderScale"].get<double>())) {
                 settings.render_scale = d["renderScale"].get<double>();
-            }
-            if (d.contains("shadows") && d["shadows"].is_boolean()) {
-                settings.sun_shadows = d["shadows"].get<bool>();
             }
             // port: app/site/next/js/BiMsX6Xn.js (R_ aspectMethod/screenScaling/resolution, vA)
             if (d.contains("aspectMethod") && d["aspectMethod"].is_string()) {
@@ -549,6 +548,21 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
         }
     }
 
+    // audio-mix-v1: Settings > Audio "Gun shot volume" / "Kill sound volume" (audio-mix.js).
+    if (const auto* v = text(storage, "al-audio-mix-v1")) {
+        if (const auto mix = object(*v)) {
+            const auto read = [&](const char* key, float& out) {
+                if (mix->contains(key) && (*mix)[key].is_number())
+                    out = static_cast<float>(std::clamp((*mix)[key].get<double>(), 0.0, 200.0) / 100.0);
+            };
+            read("gun", settings.gun_volume);
+            read("kill", settings.kill_volume);
+            ok("al-audio-mix-v1");
+        } else {
+            bad("al-audio-mix-v1");
+        }
+    }
+
     if (const auto* v = text(storage, "aim-agent"); v && !v->empty() && v->size() <= 32) {
         prefs.agent = *v;
         ok("aim-agent");
@@ -560,7 +574,18 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
     };
     for (const auto& [key, weapon] : skins) {
         if (const auto* v = text(storage, key); v && !v->empty() && v->size() <= 64) {
-            prefs.equip_skin(weapon, *v);
+            // prelude-chaos-native-v1: the menu's Prelude to Chaos plays the full skin here
+            // (4 chromas, inspect/reload effects), not openVaim's purple prelude-vandal.
+            // prelude-chromas-v1: the chroma comes from es-prelude-chroma (collection.js).
+            std::string skin = *v;
+            if (skin == "prelude-vandal") {
+                std::string chroma = "standard";
+                if (const auto* c = text(storage, "es-prelude-chroma");
+                    c && (*c == "green" || *c == "white" || *c == "blue"))
+                    chroma = *c;
+                skin = "prelude-chaos-vandal-" + chroma;
+            }
+            prefs.equip_skin(weapon, skin);
             ok(key);
         }
     }
@@ -656,11 +681,19 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
     }
     if (const auto* v = text(storage, "aim-map-culling-v1")) { settings.map_culling = *v != "off"; ok("aim-map-culling-v1"); }
     if (const auto* v = text(storage, "aim-bot-ragdoll-v1")) { settings.bot_ragdoll = *v != "off"; ok("aim-bot-ragdoll-v1"); }
-    if (const auto* v = text(storage, "aim-anti-aliasing-v1")) {
-        // AimVal: 0 none, 1 FXAA (closest to the web's SMAA), 2 MSAA 2x, 3 MSAA 4x.
-        const int aa = *v == "off" ? 0 : *v == "smaa" ? 1 : *v == "msaa" ? 3 : -1;
-        if (aa >= 0) { settings.anti_aliasing = aa; ok("aim-anti-aliasing-v1"); }
-        else bad("aim-anti-aliasing-v1");
+    // video-rows-v1: the web Anti-aliasing row (aim-anti-aliasing-v1) is gone; native-video-setting.js moved its
+    // choice into aim-native-video-v1 "aa" once.
+    // auto-equip-v1: Settings > Controls auto-equip rows (auto-equip-setting.js).
+    if (const auto* v = text(storage, "aim-auto-equip-v1")) {
+        if (const auto ae = object(*v)) {
+            if (ae->contains("strongest") && (*ae)["strongest"].is_boolean())
+                settings.auto_equip_strongest = (*ae)["strongest"].get<bool>();
+            if (ae->contains("skipMelee") && (*ae)["skipMelee"].is_boolean())
+                settings.auto_equip_skip_melee = (*ae)["skipMelee"].get<bool>();
+            ok("aim-auto-equip-v1");
+        } else {
+            bad("aim-auto-equip-v1");
+        }
     }
     // native-video-v1: Settings > Video > Native engine (native-video-setting.js), applied last.
     if (const auto* v = text(storage, "aim-native-video-v1")) {
@@ -677,9 +710,7 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             };
             pick("aa", {0, 1, 2, 3}, settings.anti_aliasing);
             pick("af", {1, 2, 4, 8, 16}, settings.anisotropic_filtering);
-            pick("agentShadows", {0, 1}, settings.agent_shadows);
-            on("sunShadows", settings.sun_shadows);
-            on("cascades", settings.shadow_cascades);
+            pick("display", {0, 1, 2}, settings.display_mode); // display-mode-v1
             on("ssao", settings.ssao);
             on("mapVfx", settings.map_vfx);
             on("valorantLighting", settings.valorant_lighting);

@@ -1794,6 +1794,44 @@ TEST_CASE("Tracking counters record covered, coveredHead, trackPct, and trackMs"
         std::round(static_cast<double>(msRes.coveredHead * 2) / 128.0 * 1000.0)));
 }
 
+TEST_CASE("No-gun tracking damage drains a held bot's HP until it dies (track-nogun-v1)")
+{
+    const test::DrillResources resources;
+    const auto run = [&](double dps, bool fire) {
+        auto file = base_drill(2.0);
+        file.doc.rules.scoring = "tracking";
+        file.doc.rules.fireMode = "hold";
+        file.doc.rules.extras["trackNoFire"] = true;
+        if (dps > 0) file.doc.rules.extras["trackDamage"] = dps;
+        else file.doc.rules.extras["targetsInvincible"] = true;
+        auto actor = sphere_actor("sphere");
+        actor.health = 150;
+        file.doc.actors.push_back(actor);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        const auto probe = DrillRound(file, test::rules, resources.bodies, resources.movement,
+                                      resources.weapons, world.collision, world.projectiles);
+        const auto eye = probe.pose().eye;
+        file.doc.spawners.push_back(fixed_spawner("sp", actor, {eye.x, eye.y, eye.z - 6}));
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 1});
+        DrillInput input;
+        input.fire = fire;
+        int ticks = 0, deadAt = -1;
+        while (!round.result().complete) {
+            round.step(input);
+            ++ticks;
+            if (deadAt < 0 && round.result().kills > 0) deadAt = ticks;
+        }
+        return std::pair{round.result(), deadAt};
+    };
+    const auto [hit, deadAt] = run(300, true);   // 150 HP at 300 HP/s = 0.5 s on target
+    CHECK(hit.kills >= 2);                       // it comes back and dies again
+    CHECK(hit.shots == 0);                       // no gun: nothing is fired
+    CHECK(deadAt == doctest::Approx(64).epsilon(0.05));
+    CHECK(run(0, true).first.kills == 0);       // Damage off: can't die (old tracking)
+    CHECK(run(300, false).first.kills == 0);    // not holding fire: no damage
+}
+
 TEST_CASE("Use rides Fracture's B rope to the top (player-ropes-v1)")
 {
     const test::DrillResources resources;
@@ -1859,4 +1897,371 @@ TEST_CASE("Dispatcher firstDelay holds the first appearance (aim-dispatch-first)
     };
     CHECK(firstSpawn(std::nullopt) < 0.1);
     CHECK(firstSpawn(1.5) == doctest::Approx(1.5).epsilon(0.02));
+}
+
+// copycat-hitbox-v1 / raze-bot-anim-v1: the hitboxes play the copycat and Raze bot clips the body
+// is drawn with (the drawn head is pulled to the head hitbox, so a standing hitbox bent the neck).
+TEST_CASE("Drill bodies follow copycat slide / Dismiss and Raze bot clips")
+{
+    const auto bodies = DrillBodies::load(
+        std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/rulesets/upstream-drills.json");
+    ActorBody body;
+    body.shape = BodyShape::humanoid;
+    body.headSize = 1;
+    body.weapon = "vandal";
+    DrillBodies::Shapes standBuf, slideBuf, dismissBuf, razeBuf, jumpBuf;
+    DrillBodies::Pose stand{{0, 0, -8}};
+    const double standHead = bodies.place(body, stand, standBuf)[10].center.y;
+
+    auto slide = stand;
+    slide.ccMs = 2;
+    slide.ccMst = .4;
+    slide.velocity = {0, 0, -6};
+    slide.hasVelocity = true;
+    const double slideHead = bodies.place(body, slide, slideBuf)[10].center.y;
+    if (slideHead == standHead) {
+        MESSAGE("copycat clips not found (original/app/site/local/copycat-anims)");
+        return;
+    }
+    CHECK(slideHead < standHead - .3);
+
+    auto dismiss = stand;
+    dismiss.ccMs = 8;
+    dismiss.ccMst = .5;
+    CHECK(bodies.place(body, dismiss, dismissBuf)[10].center != bodies.place(body, stand, standBuf)[10].center);
+
+    const auto* clips = bodies.raze_clips();
+    REQUIRE(clips != nullptr);
+    CHECK(clips->duration("u.throw") == doctest::Approx(1.5));
+    auto anim = std::make_shared<RazeAnim>();
+    anim->lower = {{"l.jump", .4, 1.0}};
+    anim->from = {"u.equip", .5};
+    anim->to = {"u.idle", 0};
+    anim->upperWeight = .5;
+    anim->pitch = -.3;
+    auto raze = stand;
+    raze.raze = anim;
+    const auto razeShapes = bodies.place(body, raze, razeBuf);
+    auto jump = stand;
+    jump.airPhase = 1;
+    jump.airTime = .4;
+    const auto jumpShapes = bodies.place(body, jump, jumpBuf);
+    for (const auto& s : razeShapes) {
+        CHECK(std::isfinite(s.center.x));
+        CHECK(std::isfinite(s.center.y));
+    }
+    CHECK(razeShapes[10].center.y > 1.2);
+    CHECK(razeShapes[10].center.y < 2.1);
+    CHECK(razeShapes[10].center != jumpShapes[10].center);
+}
+
+TEST_CASE("Cypher Trapwire, Cyber Cage, and Spycam")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(20.0);
+    file.doc.rules.playerMovable = true;
+    file.doc.playerSpawn = {0.0, 0.0, 0.0, 0.0};
+    // Floor at y=0 and two parallel walls at x=-3 and x=+3 (6m apart, within 15m Trapwire max length).
+    std::vector<ProjectileTriangle> tris;
+    const auto add_quad = [&](Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
+        tris.push_back({{a, b, c}, ShotSurface::concrete});
+        tris.push_back({{a, c, d}, ShotSurface::concrete});
+    };
+    add_quad({-10, 0, 10}, {10, 0, 10}, {10, 0, -10}, {-10, 0, -10});
+    add_quad({-3, 0, -10}, {-3, 5, -10}, {-3, 5, 10}, {-3, 0, 10});
+    add_quad({3, 0, 10}, {3, 5, 10}, {3, 5, -10}, {3, 0, -10});
+    const ProjectileWorld world(tris);
+    const std::vector<Triangle> floorTris{
+        Triangle{Vec3{-10, 0, 10}, Vec3{10, 0, 10}, Vec3{10, 0, -10}},
+        Triangle{Vec3{-10, 0, 10}, Vec3{10, 0, -10}, Vec3{-10, 0, -10}},
+    };
+    const CollisionWorld collision(floorTris);
+    DrillRound round(std::move(file), test::rules, resources.bodies,
+                     resources.movement, resources.weapons, collision, world,
+                     DrillOptions{.agent = AgentId::cypher});
+    round.step({});
+    REQUIRE(round.abilities().agent == AgentId::cypher);
+    REQUIRE(round.abilities().enabled);
+    CHECK(round.abilities().cypherTrapCharges == 2);
+    CHECK(round.abilities().cypherCageCharges == 2);
+    CHECK(round.abilities().cypherCamReady);
+
+    // 1. Throw Cyber Cage (Q), let it land, then remote-activate with Use (F).
+    DrillInput in{};
+    in.movement.view = {-std::numbers::pi * 0.5, 0.0}; // Look +X toward x=+3 wall
+    in.ability2 = true;
+    round.step(in);
+    in.ability2 = false;
+    CHECK(round.abilities().cypherCageCharges == 1);
+    REQUIRE(round.ability_state().cyCages.size() == 1);
+    for (int i = 0; i < 128 && !round.ability_state().cyCages[0].landed; ++i) {
+        round.step(in);
+    }
+    CHECK(round.ability_state().cyCages[0].landed);
+    const Vec3 cagePos = round.ability_state().cyCages[0].position;
+    const Vec3 eye = round.pose().eye;
+    in.movement.view = {std::atan2(-(cagePos.x - eye.x), -(cagePos.z - eye.z)),
+                        std::asin(std::clamp((cagePos.y - eye.y) / glm::length(cagePos - eye), -1.0, 1.0))};
+    in.use = true;
+    round.step(in);
+    in.use = false;
+    CHECK(round.ability_state().cyCages[0].activated);
+
+    // 2. Equip Trapwire (C), wait 0.8s equip, aim at x=+3 wall, fire to place.
+    for (int i = 0; i < 100; ++i) round.step(in); // wait Q unequip (0.7s)
+    in.movement.view = {-std::numbers::pi * 0.5, 0.0};
+    in.ability1 = true;
+    round.step(in);
+    in.ability1 = false;
+    CHECK(round.abilities().cypherEquipping == 1);
+    for (int i = 0; i < 110; ++i) round.step(in);
+    CHECK(round.ability_state().cyTrapPreviewValid);
+    in.fire = true;
+    round.step(in);
+    in.fire = false;
+    CHECK(round.abilities().cypherTrapCharges == 1);
+    CHECK(round.ability_state().cyTraps.size() == 1);
+
+    // 3. Equip Spycam (E), wait 0.8s equip, place on x=+3 wall, possess, fire dart.
+    for (int i = 0; i < 150; ++i) round.step(in); // wait recovery
+    in.ability3 = true;
+    round.step(in);
+    in.ability3 = false;
+    CHECK(round.abilities().cypherEquipping == 3);
+    for (int i = 0; i < 110; ++i) round.step(in);
+    CHECK(round.ability_state().cyCamPreviewValid);
+    in.fire = true;
+    round.step(in);
+    in.fire = false;
+    CHECK(round.abilities().cypherCamPlaced);
+    for (int i = 0; i < 150; ++i) round.step(in); // wait recovery
+    in.ability3 = true;
+    round.step(in);
+    in.ability3 = false;
+    CHECK(round.abilities().cypherCamPossessed);
+    in.fire = true;
+    round.step(in);
+    in.fire = false;
+    CHECK(round.abilities().cypherCamDartCooldownSeconds > 5.0f);
+}
+
+TEST_CASE("CrosshairSensor spawner gate respects dwell, delay, resetOnLeave, and sight occlusion")
+{
+    const test::DrillResources resources;
+
+    auto make_case = [&](bool withWall) {
+        auto file = base_drill(10);
+        auto holder = sphere_actor("holder");
+        holder.body.headSize = 0.25;
+        holder.body.radius = 0.25;
+        RespawnBehavior never;
+        never.delay = {0, 0};
+        never.mode = "never";
+        holder.behaviors.push_back({BehaviorKind::respawn, never});
+        file.doc.actors.push_back(holder);
+
+        auto peeker = sphere_actor("peeker");
+        peeker.behaviors.push_back({BehaviorKind::respawn, never});
+        file.doc.actors.push_back(peeker);
+
+        auto hSpawner = fixed_spawner("s_holder", holder, {0, 1.5, -10});
+        hSpawner.spawnDelay = {0, 0};
+        file.doc.spawners.push_back(hSpawner);
+
+        auto pSpawner = fixed_spawner("s_peeker", peeker, {3, 1.5, -10});
+        pSpawner.spawnDelay = {0, 0};
+        CrosshairTrigger ct;
+        ct.targets = {"holder"};
+        ct.requireSight = true;
+        ct.dwell = {0.1, 0.1};
+        ct.delay = {0.05, 0.05};
+        ct.resetOnLeave = true;
+        ct.repeatable = false;
+        pSpawner.crosshairTrigger = ct;
+        file.doc.spawners.push_back(pSpawner);
+
+        if (withWall) {
+            SceneBlock wall;
+            wall.shape = BlockShape::box;
+            wall.position = {0, 1.5, -5};
+            wall.size = {4, 3, 0.5};
+            file.doc.blocks.push_back(wall);
+        }
+        return file;
+    };
+
+    // 1. Wall occlusion blocks crosshair sensor even when aiming directly at holder.
+    {
+        auto file = make_case(true);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 1});
+        for (int i = 0; i < 40; ++i) {
+            round.step({});
+        }
+        CHECK(round.bots().size() == 1);
+        CHECK(round.bots()[0].templateId == "holder");
+    }
+
+    // 2. Looking away, short swipe (resetOnLeave), then full dwell + reaction delay.
+    {
+        auto file = make_case(false);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 1});
+        // Spawn holder first.
+        round.step({});
+        REQUIRE(round.bots().size() == 1);
+        const auto eye = round.pose().eye;
+        const auto holderPos = round.bots()[0].position;
+        const double aimPitch = std::atan2(holderPos.y - eye.y, std::hypot(holderPos.x - eye.x, holderPos.z - eye.z));
+
+        // Look away for 20 ticks: peeker does not spawn.
+        for (int i = 0; i < 20; ++i) {
+            DrillInput in;
+            in.movement.view = {0.8, 0.0};
+            round.step(in);
+        }
+        CHECK(round.bots().size() == 1);
+
+        // Swipe onto holder for 6 ticks (< 0.1s dwell), then look away: resets dwell.
+        for (int i = 0; i < 6; ++i) {
+            DrillInput in;
+            in.movement.view = {0.0, aimPitch};
+            round.step(in);
+        }
+        for (int i = 0; i < 25; ++i) {
+            DrillInput in;
+            in.movement.view = {0.8, 0.0};
+            round.step(in);
+        }
+        CHECK(round.bots().size() == 1);
+
+        // Now hold crosshair on holder for 0.1s (13 ticks) + 0.05s delay (7 ticks).
+        for (int i = 0; i < 15; ++i) {
+            DrillInput in;
+            in.movement.view = {0.0, aimPitch};
+            round.step(in);
+        }
+        // Still waiting on delay or just armed; look away and let delay finish.
+        for (int i = 0; i < 10; ++i) {
+            DrillInput in;
+            in.movement.view = {0.8, 0.0};
+            round.step(in);
+        }
+        REQUIRE(round.bots().size() == 2);
+        CHECK(round.bots()[1].templateId == "peeker");
+    }
+}
+
+TEST_CASE("CrosshairSensor pre-spawned hold-then-swing wakes peeker along path")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(10);
+
+    auto holder = sphere_actor("holder");
+    holder.body.headSize = 0.25;
+    holder.body.radius = 0.25;
+    RespawnBehavior never;
+    never.delay = {0, 0};
+    never.mode = "never";
+    holder.behaviors.push_back({BehaviorKind::respawn, never});
+    file.doc.actors.push_back(holder);
+
+    auto peeker = sphere_actor("peeker");
+    PathBehavior path;
+    path.waypoints = {{4, 1.5, -10}, {0, 1.5, -10}};
+    path.speed = 5.0;
+    path.loop = false;
+    peeker.behaviors.push_back({BehaviorKind::path, path});
+    peeker.behaviors.push_back({BehaviorKind::respawn, never});
+    CrosshairTrigger ct;
+    ct.targets = {"holder"};
+    ct.dwell = {0, 0};
+    ct.delay = {0, 0};
+    peeker.crosshairTrigger = ct;
+    file.doc.actors.push_back(peeker);
+
+    auto hSpawner = fixed_spawner("s_holder", holder, {0, 1.5, -10});
+    hSpawner.spawnDelay = {0, 0};
+    file.doc.spawners.push_back(hSpawner);
+
+    auto pSpawner = fixed_spawner("s_peeker", peeker, {4, 1.5, -10});
+    pSpawner.spawnDelay = {0, 0};
+    file.doc.spawners.push_back(pSpawner);
+
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles, {.seed = 1});
+
+    // Look away for 20 ticks: peeker is spawned at x=4 and stays held there.
+    for (int i = 0; i < 20; ++i) {
+        DrillInput in;
+        in.movement.view = {0.9, 0.0};
+        round.step(in);
+    }
+    REQUIRE(round.bots().size() == 2);
+    CHECK(round.bots()[1].position.x == doctest::Approx(4.0));
+
+    // Aim at holder: peeker wakes and swings toward x=0.
+    const auto eye = round.pose().eye;
+    const auto holderPos = round.bots()[0].position;
+    const double aimPitch = std::atan2(holderPos.y - eye.y, std::hypot(holderPos.x - eye.x, holderPos.z - eye.z));
+    for (int i = 0; i < 25; ++i) {
+        DrillInput in;
+        in.movement.view = {0.0, aimPitch};
+        round.step(in);
+    }
+    CHECK(round.bots()[1].position.x < 3.8);
+}
+
+TEST_CASE("CrosshairSensor head zone ignores body aim and triggers on head")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(10);
+
+    auto holder = sphere_actor("holder");
+    holder.body.shape = BodyShape::humanoid;
+    RespawnBehavior never;
+    never.delay = {0, 0};
+    never.mode = "never";
+    holder.behaviors.push_back({BehaviorKind::respawn, never});
+    file.doc.actors.push_back(holder);
+
+    auto peeker = sphere_actor("peeker");
+    peeker.behaviors.push_back({BehaviorKind::respawn, never});
+    file.doc.actors.push_back(peeker);
+
+    auto hSpawner = fixed_spawner("s_holder", holder, {0, 0, -10});
+    hSpawner.spawnDelay = {0, 0};
+    file.doc.spawners.push_back(hSpawner);
+
+    auto pSpawner = fixed_spawner("s_peeker", peeker, {3, 1.5, -10});
+    pSpawner.spawnDelay = {0, 0};
+    CrosshairTrigger ct;
+    ct.targets = {"holder"};
+    ct.zone = CrosshairZone::head;
+    ct.repeatable = false;
+    pSpawner.crosshairTrigger = ct;
+    file.doc.spawners.push_back(pSpawner);
+
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles, {.seed = 1});
+
+    // Aim at lower torso/legs (pitch = -0.06 rad): should NOT trigger head-only sensor.
+    for (int i = 0; i < 15; ++i) {
+        DrillInput in;
+        in.movement.view = {0.0, -0.06};
+        round.step(in);
+    }
+    CHECK(round.bots().size() == 1);
+
+    // Raise crosshair to head height (pitch = 0.0): triggers peeker.
+    for (int i = 0; i < 5; ++i) {
+        DrillInput in;
+        in.movement.view = {0.0, 0.0};
+        round.step(in);
+    }
+    CHECK(round.bots().size() == 2);
 }

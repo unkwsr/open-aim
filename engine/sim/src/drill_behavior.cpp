@@ -1118,6 +1118,9 @@ std::optional<double> ground(const Frame& frame, Vec3 position, double above, do
 // port: app/site/next/js/BiMsX6Xn.js (beautified 47324-47326) @f74986c
 void initialize(Bot& bot, const Frame& frame)
 {
+    bot.crosshairSensor = {};
+    bot.crosshairSensor.config = bot.actor->crosshairTrigger;
+    bot.crosshairSensor.armedBorn = bot.view.bornTick;
     for (const auto& behavior : bot.actor->behaviors) {
         if (const auto* cross = behavior.as<CrossBehavior>()) {
             restart_cross(bot, *cross, frame);
@@ -1154,10 +1157,37 @@ void update_bot(Bot& bot, const Frame& frame)
     if (bot.actor->studioCrouch) {
         bot.speedScale *= 1 - (1 - frame.settings.crouchSpeedRatio) * bot.view.crouch;
     }
-    bot.view.offset = {};
+    const bool cypherHold = bot.cypherHoldTick == frame.tick; // cypher-trap-stun-v1
+    const auto heldOffset = bot.view.offset;
+    bot.view.offset = cypherHold ? heldOffset : Vec3{};
+    bool crosshairHold = false;
+    if (bot.crosshairSensor.config) {
+        if (bot.view.bornTick != bot.crosshairSensor.armedBorn) {
+            bot.crosshairSensor.armedBorn = bot.view.bornTick;
+            if (bot.crosshairSensor.config->repeatable) {
+                bot.crosshairSensor.dwellAccum = 0.0;
+                bot.crosshairSensor.dwellTarget.reset();
+                bot.crosshairSensor.readyAt.reset();
+                bot.crosshairSensor.fired = false;
+            }
+        }
+        if (bot.view.alive) {
+            crosshairHold = !step_crosshair_sensor(
+                bot.crosshairSensor, bot.rng, frame.actors, frame, false);
+        }
+    }
     for (const auto& behavior : bot.actor->behaviors) {
         if (const auto* respawn = behavior.as<RespawnBehavior>()) {
             respawn_step(bot, *respawn, frame);
+        } else if (cypherHold) {
+            if (const auto* shooter = behavior.as<ShooterBehavior>(); shooter && !bot.cypherDazed) {
+                update_shooter(bot, *shooter, frame);
+            }
+        } else if (crosshairHold) {
+            if (const auto* shooter = behavior.as<ShooterBehavior>();
+                shooter && !bot.crosshairSensor.config->holdShooter) {
+                update_shooter(bot, *shooter, frame);
+            }
         } else if (const auto* cross = behavior.as<CrossBehavior>()) {
             cross_step(bot, *cross, frame);
         } else if (const auto* path = behavior.as<PathBehavior>()) {

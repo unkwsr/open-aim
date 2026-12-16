@@ -118,6 +118,8 @@ Texture decode_ktx2(Bytes bytes, ImageUsage usage)
     constexpr std::uint32_t vk_bc3_srgb = 138;
     constexpr std::uint32_t vk_bc7_unorm = 145;
     constexpr std::uint32_t vk_bc7_srgb = 146;
+    // map-hd-textures-v1: game normal maps (tools/map/hd-map-textures.mjs) are BC5.
+    constexpr std::uint32_t vk_bc5_unorm = 141;
     if (header.m_vk_format == vk_bc1_rgba_unorm || header.m_vk_format == vk_bc1_rgba_srgb) {
         return unpack_native(bytes, header, usage, TextureFormat::bc1, 8, "BC1");
     }
@@ -126,6 +128,9 @@ Texture decode_ktx2(Bytes bytes, ImageUsage usage)
     }
     if (header.m_vk_format == vk_bc7_unorm || header.m_vk_format == vk_bc7_srgb) {
         return unpack_native(bytes, header, usage, TextureFormat::bc7, 16, "BC7");
+    }
+    if (header.m_vk_format == vk_bc5_unorm && usage == ImageUsage::normal) {
+        return unpack_native(bytes, header, usage, TextureFormat::bc5, 16, "BC5");
     }
 
     static std::once_flag initialized;

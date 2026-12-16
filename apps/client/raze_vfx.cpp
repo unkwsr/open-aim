@@ -147,7 +147,7 @@ struct Family {
     bool valid{};
     int s{-1}, m{-1};
     std::string tex, tex2;
-    bool add{}, opaque{}, ribbon{}, decal{};
+    bool add{}, opaque{}, ribbon{}, decal{}, rndSub{};
     std::array<double, 3> cA{}, cE{};
     std::array<double, 2> grid{1, 1};
     double op{};
@@ -181,6 +181,34 @@ Family family(const std::string& mat)
     else if (re("Decal|Graffiti")) { f.decal = true; }
     else f.valid = false;
     f.key = std::to_string(f.s) + f.tex + std::to_string(f.cA[0]) + (f.add ? "a" : "") + std::to_string(f.op);
+    return f;
+}
+
+// copycat-vfx-native-v1: copycat-vfx/systems.json stores the family per emitter (fam), null = not drawn.
+Family stored_family(const json& j)
+{
+    Family f;
+    if (!j.is_object()) return f;
+    f.valid = true;
+    const auto num = [&](const char* k, double d) { return j.contains(k) && j.at(k).is_number() ? j.at(k).get<double>() : d; };
+    const auto str = [&](const char* k) { return j.contains(k) && j.at(k).is_string() ? j.at(k).get<std::string>() : std::string{}; };
+    f.s = j.contains("s") && j.at("s").is_number() ? j.at("s").get<int>() : -1;
+    f.m = j.contains("m") && j.at("m").is_number() ? j.at("m").get<int>() : -1;
+    f.tex = str("tex");
+    f.tex2 = str("tex2");
+    f.add = num("add", 0) != 0;
+    f.opaque = num("opaque", 0) != 0;
+    f.ribbon = num("r", 0) != 0;
+    f.decal = num("d", 0) != 0;
+    f.rndSub = num("rndSub", 0) != 0;
+    f.order = int(num("order", 0));
+    f.op = num("op", 0);
+    for (const auto* k : {"cA", "cE"})
+        if (j.contains(k) && j.at(k).is_array())
+            for (std::size_t i = 0; i < 3 && i < j.at(k).size(); ++i) (k[1] == 'A' ? f.cA : f.cE)[i] = j.at(k).at(i).get<double>();
+    if (j.contains("grid") && j.at("grid").is_array() && j.at("grid").size() >= 2)
+        f.grid = {j.at("grid").at(0).get<double>(), j.at("grid").at(1).get<double>()};
+    f.key = std::to_string(f.s) + f.tex + "|" + f.tex2 + std::to_string(f.cA[0]) + (f.add ? "a" : "") + std::to_string(f.op);
     return f;
 }
 
@@ -377,6 +405,7 @@ float4 ps(VOut i) : SV_Target {
         a = 1.;
     }
     else if (mode == 4) { float t = tex(map, i.uv).r; c *= t; a = saturate(a) * t; }
+    else if (mode == 7) { float t = tex(map, i.uv).r; float t2 = tex(map2, i.uv).r; a = saturate(a) * t * t2; }
     else {
         float f = floor(vDyn.x);
         float2 g = float2(fmod(f, grid.x), grid.y - 1. - floor(f / grid.x));
@@ -432,6 +461,12 @@ float4 ps(VOut i) : SV_Target {
     }
     else if (mode == 3) { float n = tex(map, i.uv * float2(3., 1.)).r; if (n < .34 + a * 1.15) discard; a = 1.; }
     else if (mode == 4) { c *= .6 + .4 * f; a = 1.; }
+    else if (mode == 6) {
+        float n = tex(map, float2(i.uv.x, i.uv.y - age * .5)).r;
+        float n2 = tex(map2, i.uv).r;
+        a = saturate(a) * n * n2;
+        if (a < .01) discard;
+    }
     else { float n = tex(map, float2(i.uv.x * 2., i.uv.y)).r; a = saturate(a * .4) * n; if (a < .02) discard; }
     return float4(tone(c), a);
 }
@@ -545,6 +580,7 @@ glm::dquat from_unit(V3 a, V3 b)
 struct RazeVfx::Impl {
     ComPtr<ID3D11Device> device;
     bool ok{};
+    bool copycat{}; // copycat-vfx-native-v1
     std::map<std::string, std::vector<Emitter>> S;
     struct MeshGeo { ComPtr<ID3D11Buffer> vb, ib; UINT count{}; };
     std::map<std::string, MeshGeo> meshes;
@@ -882,7 +918,8 @@ struct RazeVfx::Impl {
                     if (f.s == 2) dy = {p.f, f.op, t * .5, 0};
                     else if (f.s == 6) dy = {p.f, 1, t, 0};
                     else if (f.s == 3) dy = {std::floor(p.f * 3), 0, 0, em.pivot ? (*em.pivot)[1] : 0};
-                    else if (f.s == 5) dy = {std::min(8.0, one(em.subIdx, t, p.R, t * 8)), 0, 0, 0};
+                    else if (f.s == 5) dy = {f.rndSub ? std::floor(p.f * f.grid[0] * f.grid[1])
+                                                      : std::min(8.0, one(em.subIdx, t, p.R, t * 8)), 0, 0, 0};
                     for (int c = 0; c < 4; ++c) s.dyn[c] = float(dy[std::size_t(c)]);
                     B.items.push_back(s);
                 } else {
@@ -982,15 +1019,20 @@ void upload(ID3D11DeviceContext* context, ID3D11Buffer* b, const void* data, std
 
 } // namespace
 
-RazeVfx::RazeVfx(ID3D11Device* device, const std::filesystem::path& dir) : impl_(std::make_unique<Impl>())
+RazeVfx::RazeVfx(ID3D11Device* device, const std::filesystem::path& dir, bool copycat) : impl_(std::make_unique<Impl>())
 {
     auto& I = *impl_;
     I.device = device;
+    I.copycat = copycat;
     try {
-        const auto systems = json::parse(read_text(dir / "systems.json"));
+        const auto file = json::parse(read_text(dir / "systems.json"));
+        const auto& systems = copycat ? file.at("systems") : file;
         for (const auto& item : systems.items()) {
             auto& list = I.S[item.key()];
-            for (const auto& e : item.value()) list.push_back(parse_emitter(e));
+            for (const auto& e : item.value()) {
+                list.push_back(parse_emitter(e));
+                if (copycat) list.back().fam = stored_family(e.contains("fam") ? e.at("fam") : json());
+            }
         }
         const auto meshes = json::parse(read_text(dir / "meshes.json"));
         for (const auto& item : meshes.items()) {
@@ -1011,14 +1053,18 @@ RazeVfx::RazeVfx(ID3D11Device* device, const std::filesystem::path& dir) : impl_
             geo.count = UINT(i.size() / 2);
             I.meshes.emplace(item.key(), std::move(geo));
         }
-        const char* names[] = {"CoreBoom", "SoftCloud", "SharpCloud", "Wraith_4Xtile92_Grayscale",
+        std::vector<std::string> names{"CoreBoom", "SoftCloud", "SharpCloud", "Wraith_4Xtile92_Grayscale",
                                "Wraith_4Xtile90_blur_Grayscale", "muzzleflash_spikes_1x3_TEX",
                                "D_Flare_Horizontal_Long", "wraith_ribbon_pan_dissolve", "Clouds_TEX",
                                "WindBlast_TFX_Grayscale", "electric_spark_Grayscale"};
+        if (copycat) {
+            names.clear();
+            for (const auto& n : file.at("textures")) names.push_back(n.get<std::string>());
+        }
         ComPtr<ID3D11DeviceContext> context;
         device->GetImmediateContext(&context);
-        for (const char* name : names) {
-            const auto file = dir / (std::string(name) + ".png");
+        for (const auto& name : names) {
+            const auto file = dir / (name + ".png");
             const auto bytes = av::assets::read_asset_bytes(file);
             const auto image = av::assets::decode_image(bytes, file.filename().string(), av::assets::ImageUsage::linear);
             const auto& mip = image.mips.front();
@@ -1178,6 +1224,19 @@ void RazeVfx::led(std::uint64_t id, double t0, bool enemy)
 
 void RazeVfx::set_follow(std::uint64_t id, Vec pos) { impl_->follow_now[id] = V3{pos[0], pos[1], pos[2]}; }
 
+void RazeVfx::play(const std::string& name, Vec pos, double t0, bool enemy, std::optional<std::uint64_t> follow)
+{
+    auto& I = *impl_;
+    if (!I.ok || !I.S.contains(name)) return;
+    const auto& list = I.S.at(name);
+    const V3 at{pos[0], pos[1], pos[2]};
+    if (std::ranges::any_of(list, [](const Emitter& e) { return e.fam.valid && !e.fam.ribbon && !e.ribbon.present; }))
+        I.spawn(name, at, t0, enemy, follow);
+    if (follow)
+        for (const auto& em : list)
+            if (em.ribbon.present && em.fam.valid) I.trails.push_back({&em, *follow, t0, 0, false, {}});
+}
+
 void RazeVfx::clear()
 {
     auto& I = *impl_;
@@ -1212,7 +1271,7 @@ void RazeVfx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
         if (!e.built) {
             e.built = true;
             for (const auto& em : I.S.at(e.name))
-                if (em.fam.valid) e.ems.push_back({&em, {}, -1, 0});
+                if (em.fam.valid && !(I.copycat && em.fam.ribbon)) e.ems.push_back({&em, {}, -1, 0});
         }
         const double target_t = now - e.t0;
         if (target_t < -.05 || (target_t > 12 && !e.follow)) {
@@ -1254,12 +1313,15 @@ void RazeVfx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
         context->IASetInputLayout(I.mesh_layout.Get());
         context->VSSetShader(I.mesh_vs.Get(), nullptr, 0);
         context->PSSetShader(I.mesh_ps.Get(), nullptr, 0);
-        bind_maps(f.tex.empty() ? I.texture("CoreBoom") : I.texture(f.tex), nullptr);
+        if (I.copycat)
+            bind_maps(I.texture(f.tex), f.tex2.empty() ? I.texture("00_White_DIFF") : I.texture(f.tex2));
+        else
+            bind_maps(f.tex.empty() ? I.texture("CoreBoom") : I.texture(f.tex), nullptr);
         if (f.opaque) {
             context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
             context->OMSetDepthStencilState(I.depth_write.Get(), 0);
         } else {
-            context->OMSetBlendState(I.normal_blend.Get(), nullptr, UINT_MAX);
+            context->OMSetBlendState(f.add ? I.add_blend.Get() : I.normal_blend.Get(), nullptr, UINT_MAX);
             context->OMSetDepthStencilState(I.depth_read.Get(), 0);
         }
         const UINT stride = sizeof(MeshVertex), offset = 0;
@@ -1373,8 +1435,10 @@ void RazeVfx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
             context->IASetInputLayout(I.trail_layout.Get());
             context->VSSetShader(I.trail_vs.Get(), nullptr, 0);
             context->PSSetShader(I.trail_ps.Get(), nullptr, 0);
-            bind_maps(I.texture("wraith_ribbon_pan_dissolve"), I.texture("Clouds_TEX"));
-            context->OMSetBlendState(I.normal_blend.Get(), nullptr, UINT_MAX);
+            const auto& F = em.fam;
+            bind_maps(F.tex.empty() ? I.texture("wraith_ribbon_pan_dissolve") : I.texture(F.tex),
+                      F.tex2.empty() ? I.texture("Clouds_TEX") : I.texture(F.tex2));
+            context->OMSetBlendState(F.add ? I.add_blend.Get() : I.normal_blend.Get(), nullptr, UINT_MAX);
             context->OMSetDepthStencilState(I.depth_read.Get(), 0);
             const UINT stride = sizeof(TrailVertex), offset = 0;
             context->IASetVertexBuffers(0, 1, I.trail_vb.GetAddressOf(), &stride, &offset);

@@ -283,40 +283,26 @@ TEST_CASE("Video settings accept only supported modes and preserve older default
     CHECK_FALSE(old.show_packet_loss);
 }
 
-TEST_CASE("Video shadow settings round-trip and retain defaults for invalid values")
+TEST_CASE("Ambient occlusion round-trips and old shadow keys are dropped")
 {
+    // shadows-removed-v1: sun, cascade and agent shadows no longer exist.
     const auto path = fs::path(AV_TEST_SCRATCH) / "video-shadow-settings/settings.json";
-    for (int mode : {0, 1}) {
-        for (bool enabled : {false, true}) {
-            PlayerSettings values;
-            values.shadow_cascades = enabled;
-            values.ssao = !enabled;
-            values.agent_shadows = mode;
-            save_player_settings(path, values);
-            PlayerSettings defaults;
-            defaults.shadow_cascades = !enabled;
-            defaults.ssao = enabled;
-            defaults.agent_shadows = (mode + 1) % 2;
-            const auto loaded = load_player_settings(path, defaults);
-            CHECK(loaded.shadow_cascades == values.shadow_cascades);
-            CHECK(loaded.ssao == values.ssao);
-            CHECK(loaded.agent_shadows == mode);
-        }
+    for (bool enabled : {false, true}) {
+        PlayerSettings values;
+        values.ssao = enabled;
+        save_player_settings(path, values);
+        PlayerSettings defaults;
+        defaults.ssao = !enabled;
+        CHECK(load_player_settings(path, defaults).ssao == enabled);
     }
-    for (const auto json : {R"({})", R"({"video":false})",
-                            R"({"video":{"shadow_cascades":"off","ssao":0,"agent_shadows":"invalid"}})",
-                            R"({"video":{"agent_shadows":1}})"}) {
-        std::ofstream(path) << json;
-        const auto loaded = load_player_settings(path, {});
-        CHECK(loaded.shadow_cascades);
-        CHECK(loaded.ssao);
-        CHECK(loaded.agent_shadows == 1);
-    }
-    std::ofstream(path) << R"({"video":{"agent_shadows":"capsules"}})";
-    const auto migrated = load_player_settings(path, {});
-    CHECK(migrated.agent_shadows == 1);
-    save_player_settings(path, migrated);
-    CHECK(av::read_json(path).at("video").at("agent_shadows") == "blob");
+    std::ofstream(path) << R"({"video":{"shadow_cascades":false,"sun_shadows":false,"agent_shadows":"blob","ssao":0}})";
+    const auto loaded = load_player_settings(path, {});
+    CHECK(loaded.ssao);
+    save_player_settings(path, loaded);
+    const auto video = av::read_json(path).at("video");
+    CHECK_FALSE(video.contains("shadow_cascades"));
+    CHECK_FALSE(video.contains("sun_shadows"));
+    CHECK_FALSE(video.contains("agent_shadows"));
 }
 
 TEST_CASE("1.5.0 video split settings keep upstream defaults and migrate Potato")
@@ -335,14 +321,12 @@ TEST_CASE("1.5.0 video split settings keep upstream defaults and migrate Potato"
     CHECK_FALSE(defaults.flat_map_textures);
     CHECK(defaults.map_culling);
     CHECK(defaults.bot_ragdoll);
-    CHECK(defaults.sun_shadows);
     const auto normal = video_split_effect(video_split_settings(defaults));
     CHECK(normal.point_lamps == 10);
     CHECK(normal.spot_lamps == 4);
     CHECK(normal.map_culling);
     CHECK_FALSE(normal.flat_textures);
     CHECK(normal.bot_ragdoll);
-    CHECK(normal.sun_shadows);
 
     for (const bool value : {false, true}) {
         PlayerSettings settings;
@@ -350,14 +334,12 @@ TEST_CASE("1.5.0 video split settings keep upstream defaults and migrate Potato"
         settings.flat_map_textures = value;
         settings.map_culling = value;
         settings.bot_ragdoll = value;
-        settings.sun_shadows = value;
         save_player_settings(path, settings);
         const auto loaded = load_player_settings(path, {});
         CHECK(loaded.few_map_lamps == value);
         CHECK(loaded.flat_map_textures == value);
         CHECK(loaded.map_culling == value);
         CHECK(loaded.bot_ragdoll == value);
-        CHECK(loaded.sun_shadows == value);
     }
     PlayerSettings saved;
     saved.few_map_lamps = true;
@@ -376,12 +358,10 @@ TEST_CASE("1.5.0 video split settings keep upstream defaults and migrate Potato"
     off.flat_map_textures = true;
     off.map_culling = false;
     off.bot_ragdoll = false;
-    off.sun_shadows = false;
     const auto off_effect = video_split_effect(off);
     CHECK(off_effect.flat_textures);
     CHECK_FALSE(off_effect.map_culling);
     CHECK_FALSE(off_effect.bot_ragdoll);
-    CHECK_FALSE(off_effect.sun_shadows);
 
     for (const auto& potato : {R"({"potato":true})",
                                R"({"potatoMode":true})",
@@ -390,20 +370,18 @@ TEST_CASE("1.5.0 video split settings keep upstream defaults and migrate Potato"
         const auto migrated = load_player_settings(path, {});
         CHECK(migrated.few_map_lamps);
         CHECK(migrated.map_culling);
-        CHECK_FALSE(migrated.sun_shadows);
         CHECK(migrated.bot_ragdoll);
         CHECK_FALSE(migrated.flat_map_textures);
         CHECK(migrated.anti_aliasing == 0);
         CHECK(migrated.interface_mode == InterfaceMode::performance);
     }
     std::ofstream(path) <<
-        R"({"video":{"map_lamps":"bogus","map_textures":3,"map_culling":"off","bot_ragdoll":0,"sun_shadows":1}})";
+        R"({"video":{"map_lamps":"bogus","map_textures":3,"map_culling":"off","bot_ragdoll":0}})";
     const auto invalid = load_player_settings(path, {});
     CHECK_FALSE(invalid.few_map_lamps);
     CHECK_FALSE(invalid.flat_map_textures);
     CHECK(invalid.map_culling);
     CHECK(invalid.bot_ragdoll);
-    CHECK(invalid.sun_shadows);
 }
 
 TEST_CASE("Smooth aim setting defaults off and persists")
@@ -800,7 +778,6 @@ TEST_CASE("S44 Interface mode persists and Compatibility preset sets and restore
     PlayerSettings s;
     s.borderless = false;
     s.monitor = 2;
-    s.sun_shadows = true;
     s.anti_aliasing = 3; // AimVal MSAA 4x
     s.few_map_lamps = false;
     s.map_culling = false;
@@ -809,7 +786,6 @@ TEST_CASE("S44 Interface mode persists and Compatibility preset sets and restore
     apply_graphics_preset(s, GraphicsPreset::compat);
     CHECK_FALSE(s.borderless);
     CHECK(s.monitor == 2);
-    CHECK_FALSE(s.sun_shadows);
     CHECK(s.anti_aliasing == 0);
     CHECK(s.few_map_lamps);
     const auto compat_effect = video_split_effect(video_split_settings(s));
@@ -825,9 +801,8 @@ TEST_CASE("S44 Interface mode persists and Compatibility preset sets and restore
     CHECK(effective_graphics_preset(s) == GraphicsPreset::compat);
     REQUIRE(s.compat_prev.has_value());
 
-    // Switching to Balanced restores all prior choices and turns sun shadows on.
+    // Switching to Balanced restores all prior choices.
     apply_graphics_preset(s, GraphicsPreset::balanced);
-    CHECK(s.sun_shadows);
     CHECK(s.anti_aliasing == 3);
     CHECK_FALSE(s.few_map_lamps);
     CHECK_FALSE(s.map_culling);
@@ -835,10 +810,9 @@ TEST_CASE("S44 Interface mode persists and Compatibility preset sets and restore
     CHECK_FALSE(s.compat_prev.has_value());
     CHECK(effective_graphics_preset(s) == GraphicsPreset::balanced);
 
-    // Switching to Performance restores prior non-shadow choices and turns shadows off.
+    // Switching to Performance restores prior choices.
     apply_graphics_preset(s, GraphicsPreset::compat);
     apply_graphics_preset(s, GraphicsPreset::performance);
-    CHECK_FALSE(s.sun_shadows);
     CHECK(s.anti_aliasing == 3);
     CHECK_FALSE(s.few_map_lamps);
     CHECK_FALSE(s.map_culling);
@@ -860,7 +834,6 @@ TEST_CASE("S44 Interface mode persists and Compatibility preset sets and restore
     CHECK(s.compat_prev->anti_aliasing == 3);
     s.anti_aliasing = 1;
     apply_graphics_preset(s, GraphicsPreset::quality);
-    CHECK(s.sun_shadows);
     CHECK(s.anti_aliasing == 1);
     CHECK_FALSE(s.few_map_lamps);
     CHECK_FALSE(s.map_culling);
@@ -878,7 +851,6 @@ TEST_CASE("S44 video restart flags match upstream restart notes")
     CHECK(video_choice_requires_restart(VideoChoice::reflex));
     CHECK(video_choice_requires_restart(VideoChoice::anti_aliasing));
     CHECK(video_choice_requires_restart(VideoChoice::map_lamps));
-    CHECK(video_choice_requires_restart(VideoChoice::sun_shadows));
 
     CHECK_FALSE(video_choice_requires_restart(VideoChoice::graphics_preset));
     CHECK_FALSE(video_choice_requires_restart(VideoChoice::interface_mode));
@@ -917,14 +889,11 @@ TEST_CASE("S44 video restart flags match upstream restart notes")
     current.reflex = (startup.reflex + 1) % 3;
     CHECK(video_restart_pending(startup, current));
 
-    // Sun shadows, map lamps and anti-aliasing also carry the restart flag,
+    // Map lamps and anti-aliasing also carry the restart flag,
     // as upstream notes (app/video-settings.js:9, app/site/local/potato.mjs:10).
     const PlayerSettings fresh;
     current = fresh;
     CHECK_FALSE(video_restart_pending(fresh, current));
-    current.sun_shadows = false;
-    CHECK(video_restart_pending(fresh, current));
-    current.sun_shadows = fresh.sun_shadows;
     current.few_map_lamps = true;
     CHECK(video_restart_pending(fresh, current));
     current.few_map_lamps = fresh.few_map_lamps;
@@ -933,7 +902,7 @@ TEST_CASE("S44 video restart flags match upstream restart notes")
     current.anti_aliasing = fresh.anti_aliasing;
     CHECK_FALSE(video_restart_pending(fresh, current));
 
-    // Compatibility changes sun shadows, anti-aliasing and map lamps, so picking
+    // Compatibility changes anti-aliasing and map lamps, so picking
     // it raises the restart banner too.
     apply_graphics_preset(current, GraphicsPreset::compat);
     CHECK(video_restart_pending(fresh, current));

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "av/sim/hitscan.hpp"
+#include "av/sim/raze_anim.hpp"
 #include "av/sim/scene_doc.hpp"
 
 #include <array>
@@ -31,6 +32,12 @@ public:
         std::string_view moveDir = "forward";
         int airPhase = 0;
         double airTime = 0;
+        // copycat-hitbox-v1: copycat movement state (DrillBot ccMs/ccMst). The web's
+        // aimWalkDescriptor plays the same copycat clip for the hitboxes as for the body.
+        int ccMs = 0;
+        double ccMst = 0;
+        // raze-bot-anim-v1: COUNTER RAZE ULT bot's layered Raze clips (null = the usual clips).
+        std::shared_ptr<const RazeAnim> raze;
     };
 
     static constexpr std::size_t shapeCount = 22;
@@ -79,6 +86,18 @@ private:
     std::map<std::string, Clip, std::less<>> clips_;
     std::vector<PitchBone> pitchBones_;
     double sphereRadius_ = 0;
+    // copycat-hitbox-v1: clip lengths of app/site/local/copycat-anims/body-clips.mjs.
+    std::map<std::string, double, std::less<>> ccLength_;
+    void load_copycat_clips(const std::filesystem::path& rules);
+    std::shared_ptr<const RazeClips> raze_;
+
+public:
+    // raze-bot-anim-v1: anim-clips.mjs for the Raze bot (null when the web files are not there).
+    [[nodiscard]] const RazeClips* raze_clips() const { return raze_.get(); }
+
+private:
+    [[nodiscard]] std::string copycat_motion(const Pose& pose, std::string_view suffix,
+                                             double& seconds) const;
 };
 
 }

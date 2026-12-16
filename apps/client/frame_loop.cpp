@@ -10,6 +10,8 @@
 #include "drill_draw.hpp"
 #include "ability_world_fx.hpp"
 #include "agent_world_fx.hpp" // agent-world-fx-v1
+#include <cstring>
+#include <glm/gtc/type_ptr.hpp>
 #include "studio_sky.hpp" // studio-sky-native-v1
 #include "bladestorm_vfx.hpp" // jett-ult-v1
 #include "tourdeforce_vfx.hpp" // tourdeforce-vfx-v1
@@ -31,6 +33,7 @@
 #include "av/input/raw_input.hpp"
 #include "av/render/d3d11_renderer.hpp"
 #include "crosshair.hpp"
+#include "hang_watch.hpp"
 
 #include "overlay.hpp"
 #include "wall_spray.hpp"
@@ -82,23 +85,26 @@ std::optional<av::sim::Vec3> parse_hex_rgb(const std::optional<std::string>& tex
     return av::sim::Vec3{((value >> 16) & 255) / 255.0, ((value >> 8) & 255) / 255.0, (value & 255) / 255.0};
 }
 
-void mark_host_fullscreen(HWND host)
+bool mark_host_fullscreen(HWND host, bool any_size = false, bool on = true)
 {
     RECT window{};
     MONITORINFO monitor{sizeof(monitor)};
-    if (!host || !IsWindow(host) || !GetWindowRect(host, &window)
+    if (!host || !IsWindow(host)) return false;
+    if (!any_size && (!GetWindowRect(host, &window)
         || !GetMonitorInfoW(MonitorFromWindow(host, MONITOR_DEFAULTTONEAREST), &monitor)
-        || !EqualRect(&window, &monitor.rcMonitor)) {
-        return;
+        || !EqualRect(&window, &monitor.rcMonitor))) {
+        return false;
     }
     const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     ITaskbarList2* taskbar = nullptr;
+    bool marked = false;
     if (SUCCEEDED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER,
                                    IID_PPV_ARGS(&taskbar)))) {
-        if (SUCCEEDED(taskbar->HrInit())) taskbar->MarkFullscreenWindow(host, TRUE);
+        marked = SUCCEEDED(taskbar->HrInit()) && SUCCEEDED(taskbar->MarkFullscreenWindow(host, on ? TRUE : FALSE));
         taskbar->Release();
     }
     if (SUCCEEDED(init)) CoUninitialize();
+    return marked;
 }
 
 using av::FrameStep;
@@ -464,6 +470,20 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // restart-inplace-v1: on the restart bind the page answers "restart" (no quit and reload); the
     // round is rebuilt here from the last loaded drill with a new seed, keeping map, guns and sounds.
     nlohmann::json host_round_drill;
+    nlohmann::json host_watch; // run-replay-v1: the recorded run a "load" with "watch" plays back
+    // replay-controls-v1 (16 Dec 2026): Watch controls. Space pause, Left/Right 5 s, Up/Down speed,
+    // 0-9 jump to 0-90 %, the restart key back to the start.
+    double replay_speed = 1.0;
+    bool replay_paused = false;
+    std::vector<std::size_t> replay_kills; // kill ticks seen so far (kept over seek rebuilds)
+    std::string replay_name;
+    std::optional<double> pending_replay_seek; // a host "watch-control" seek, applied at the next input step
+    // Cursor control: the mouse is not captured while watching, so keys come from GetAsyncKeyState
+    // (window focused only) and the bar takes clicks and drags.
+    std::array<bool, 256> replay_keys_held{};
+    bool replay_click_held = false, replay_dragging = false;
+    int replay_hover = -1;
+    std::optional<float> replay_scrub;
     bool host_carry_loadout = false, host_loadout_changed = false, host_inplace_restart = false;
     bool host_inplace_ready = false; // replay-inplace-v1: stop at "ready" instead of playing
     // Host rounds: the host's scene already carries its enemy rank (openVaim's server applies it), so
@@ -498,17 +518,31 @@ nlohmann::json run(const Options& options, const Settings& settings,
             // window's thread and the host showed "Not Responding" at app start.
         }
     }
-    const auto host_show = [&] {
+    // display-mode-v1: Settings > Video > Display mode (aim-native-video-v1 "display").
+    // 0 Fullscreen = exclusive on the menu's monitor, 1 Windowed fullscreen = monitor-sized borderless (as before),
+    // 2 Windowed = the round covers the menu window's client area, which keeps its frame and taskbar.
+    const auto host_show = [&](int display) {
         const HWND self = window.handle();
-        MONITORINFO info{sizeof(info)};
-        const auto monitor = MonitorFromWindow(
-            host_owner && IsWindow(host_owner) ? host_owner : self, MONITOR_DEFAULTTONEAREST);
-        if (GetMonitorInfoW(monitor, &info)) {
-            const auto& r = info.rcMonitor;
-            SetWindowPos(self, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top,
-                         SWP_SHOWWINDOW);
+        const bool owned = host_owner && IsWindow(host_owner);
+        RECT client{};
+        if (display == 2 && owned && GetClientRect(host_owner, &client) && client.right > 0 && client.bottom > 0) {
+            POINT origin{0, 0};
+            ClientToScreen(host_owner, &origin);
+            SetWindowPos(self, HWND_TOP, origin.x, origin.y, client.right, client.bottom, SWP_SHOWWINDOW);
+            (void)mark_host_fullscreen(self, true, false);
+            (void)mark_host_fullscreen(host_owner, true, false);
         } else {
-            ShowWindow(self, SW_SHOW);
+            MONITORINFO info{sizeof(info)};
+            const auto monitor = MonitorFromWindow(owned ? host_owner : self, MONITOR_DEFAULTTONEAREST);
+            if (GetMonitorInfoW(monitor, &info)) {
+                const auto& r = info.rcMonitor;
+                SetWindowPos(self, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                             SWP_SHOWWINDOW);
+            } else {
+                ShowWindow(self, SW_SHOW);
+            }
+            (void)mark_host_fullscreen(self, true, true);
+            if (owned) (void)mark_host_fullscreen(host_owner, true, true);
         }
         // The host just had the user's click, so it may hand over the foreground; attaching to
         // the foreground thread's input covers the cases where Windows would refuse.
@@ -518,6 +552,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
         SetForegroundWindow(self);
         SetFocus(self);
         if (attach) AttachThreadInput(me, front, FALSE);
+        // Carried out by the drawing thread at its next frame (the round may draw on a worker thread).
+        renderer.request_exclusive(display == 0);
     };
     // give_focus: hand the foreground to the host (Escape, round end). Not after a focus loss:
     // the player went somewhere else on purpose.
@@ -528,9 +564,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
         ClipCursor(nullptr);
         // handback-focus-v2: hand the foreground to the host while this window still owns it, then
         // hide. Hiding first let Windows activate the taskbar in between, and it stayed on top.
+        // display-mode-v1: leave exclusive fullscreen before the menu comes back.
+        renderer.request_exclusive(false);
         if (give_focus && host_owner && IsWindow(host_owner)) SetForegroundWindow(host_owner);
         ShowWindow(window.handle(), SW_HIDE);
-        if (give_focus) mark_host_fullscreen(host_owner);
     };
     av::RoundPriority priority;
     av::ViewAngles view;
@@ -663,7 +700,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
         marker(frame, FrameStep::render_submit_start, LatencyMarker::render_submit_start);
         frame.trace.record(FrameStep::render);
         auto video = options.map_video;
-        auto agent_shadow_mode = av::AgentShadowMode::blob;
         const int aa = menus ? menus->settings().anti_aliasing : options.anti_aliasing.value_or(0);
         const auto split_effect = menus
             ? video_split_effect(video_split_settings(menus->settings()))
@@ -673,8 +709,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
             video.anisotropy = menus->settings().anisotropic_filtering;
             video.valorant_lighting |= menus->settings().valorant_lighting;
             video.skybox = video.skybox && menus->settings().skybox;
-            video.shadows &= split_effect.sun_shadows;
-            video.shadow_cascades &= menus->settings().shadow_cascades;
             video.ssao &= menus->settings().ssao;
             video.map_vfx &= menus->settings().map_vfx;
             video.map_vfx_density = menus->settings().map_vfx_density;
@@ -682,8 +716,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
             video.spot_lamps = split_effect.spot_lamps;
             video.flat_textures = split_effect.flat_textures;
             video.map_culling = split_effect.map_culling;
-            agent_shadow_mode = static_cast<av::AgentShadowMode>(
-                std::clamp(menus->settings().agent_shadows, 0, 1));
         }
         auto layout = render_scale_layout(renderer.width(), renderer.height(),
             menus ? menus->settings().render_scale : render_scale_default);
@@ -711,10 +743,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         // buffer, so the HUD, crosshair and menus below stay at native size.
         scene.reset(renderer.device(), layout.scene_width, layout.scene_height, video.samples, aa == 1);
         video.samples = 1;
-        const av::agents::GroundShadows* agent_shadows = nullptr;
         if (drill_draw) {
-            agent_shadows = &drill_draw->prepare_agent_shadows(renderer.context(),
-                options.agent_shadows.value_or(agent_shadow_mode), frame.agents, frame.map_camera);
             drill_draw->set_blood_anchors(frame.blood_anchors);
         }
         std::optional<std::array<float, 3>> muzzle_view;
@@ -752,7 +781,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.fx_seconds, frame.agents, frame.tracers, frame.decals,
                              frame.flash_throws,
                              frame.flash_rules ? *frame.flash_rules : empty_flash, frame.blind,
-                             frame.bursts, video.anisotropy, video.ssao, map != nullptr,
+                             frame.bursts, video.anisotropy, video.ssao,
                              frame.blood_impacts, frame.effects_epoch,
                              frame.head_wall_lines ? std::span<const HeadWallLine>{*frame.head_wall_lines}
                                                    : std::span<const HeadWallLine>{},
@@ -792,6 +821,24 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                            shell_state, drill->round().cloudburst_rules());
                 }
                 // agent-world-fx-v1: Iso shield orb/bar and bot shield, Raze satchel/blast/rocket.
+                // raze-bot-fx-v1: COUNTER RAZE ULT bot's packs, blasts, rocket and launcher.
+                RazeBotFx raze_bot;
+                raze_bot.fx = drill->round().raze_intercept_fx();
+                if (raze_bot.fx.actorId) {
+                    for (const auto& bot : drill->bots()) {
+                        if (bot.id != raze_bot.fx.actorId || !bot.alive) continue;
+                        raze_bot.launcher = bot.razeLauncher;
+                        raze_bot.gun_clip = bot.razeGunClip;
+                        raze_bot.gun_time = bot.razeGunTime;
+                        if (drill_draw->has_agents()) {
+                            if (const auto hand = drill_draw->agents().hand(bot.id)) {
+                                DirectX::XMFLOAT4X4 m{};
+                                std::memcpy(&m, glm::value_ptr(*hand), sizeof(m));
+                                raze_bot.hand = m;
+                            }
+                        }
+                    }
+                }
                 if (agent_world_fx) {
                     // iso-arena-native-v1: Studio drills test against the drill's own depth too, so the
                     // Iso shield hides behind the Kill Contract covers.
@@ -799,7 +846,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                          depth ? depth : drill_draw->depth_view(), w, h, frame.map_camera,
                                          frame.drill_seconds,
                                          static_cast<std::int64_t>(drill->round().tick()),
-                                         drill->round().ability_state(), drill->round().bots());
+                                         drill->round().ability_state(), drill->round().bots(),
+                                         raze_bot.fx.actorId ? &raze_bot : nullptr);
                 }
                 // jett-ult-v1: Blade Storm world knife trails and wind swirl.
                 if (bladestorm_vfx && !frame.tracers.empty()) {
@@ -862,6 +910,19 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             smoke_nodes.push_back(std::move(node));
                         }
                     }
+                    // copycat-smoke-native-v1: copycat Cloudbursts get the same real cloud as yours
+                    // (OkAdunfX.js __aimCopycatZones joins them to your zones, team enemy).
+                    for (const auto& smoke : drill->round().copycat_smokes()) {
+                        agent_smoke->warm(renderer.context(), "jett", "enemy");
+                        SmokeNode node;
+                        node.id = "copycat-jett-" + std::to_string(smoke.owner) + "-" + std::to_string(smoke.bornTick);
+                        node.agent = "jett";
+                        node.team = "enemy";
+                        node.at = double(smoke.bornTick) * av::sim::tick_seconds;
+                        node.position = {float(smoke.position.x), float(smoke.position.y - .65),
+                                         float(smoke.position.z)};
+                        smoke_nodes.push_back(std::move(node));
+                    }
                     // drill-smoke-cloud-v1: the drill's smoke props (Omen and the other agents) get
                     // the same real cloud (OkAdunfX.js y0(F.props); team pC: "ally" else "enemy").
                     const auto& extras = drill->drill_file().doc.extras;
@@ -869,6 +930,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         props != extras.end() && props->is_array()) {
                         for (const auto& prop : *props) {
                             if (!prop.is_object() || prop.value("kind", std::string()) != "smoke") continue;
+                            if (prop.value("agent", std::string()) == "cypher") continue;
                             const auto at = prop.find("position");
                             if (at == prop.end() || !at->is_object()) continue;
                             SmokeNode node;
@@ -888,14 +950,37 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                       double(drill->round().tick()) * av::sim::tick_seconds,
                                       smoke_nodes);
                 }
+                if (agent_world_fx) {
+                    std::vector<CypherCageProp> cypher_cages;
+                    const auto& extras = drill->drill_file().doc.extras;
+                    if (const auto props = extras.find("props");
+                        props != extras.end() && props->is_array()) {
+                        for (const auto& prop : *props) {
+                            if (!prop.is_object() || prop.value("kind", std::string()) != "smoke") continue;
+                            if (prop.value("agent", std::string()) != "cypher") continue;
+                            const auto at = prop.find("position");
+                            if (at == prop.end() || !at->is_object()) continue;
+                            cypher_cages.push_back({{at->value("x", 0.0), at->value("y", 0.0), at->value("z", 0.0)},
+                                                    std::max(0.0, prop.value("at", 0.0)),
+                                                    prop.value("life", 0.0)});
+                        }
+                    }
+                    if (!cypher_cages.empty()) {
+                        agent_world_fx->draw_cypher_cages(
+                            renderer.context(), target, depth ? depth : drill_draw->depth_view(),
+                            w, h, frame.map_camera,
+                            double(drill->round().tick()) * av::sim::tick_seconds, cypher_cages);
+                    }
+                }
+                // xray-overlay-v1: revealed bodies stay visible through smokes and the Cyber Cage.
+                if (drill_draw) drill_draw->agents().draw_xray_overlay(renderer.context(), target, w, h);
             }
         };
         if (map) {
             map_stats = map->draw(renderer.context(), scene.target(), layout.scene_width,
                                    layout.scene_height, frame.map_camera, map_environment,
                                    video, options.pvs && video.map_culling, -1,
-                                   drill_draw ? av::MapOpaquePass(draw_shapes) : av::MapOpaquePass{},
-                                   agent_shadows);
+                                   drill_draw ? av::MapOpaquePass(draw_shapes) : av::MapOpaquePass{});
         } else if (drill_draw) {
             renderer.clear(background);
             const auto* studio = drill ? drill->studio_light() : nullptr;
@@ -1002,7 +1087,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
             ingame_hud->draw(renderer.context(), hud_target, hud_w,
                              hud_h, frame.ingame_hud);
         }
-        if (frame.combat_report && frame.fade < 1 && !match_overlay_visible && !buy_menu_visible) {
+        // player-death-cam-v2: the user asked for no Combat Report panel over the death camera; the
+        // report still marks the player as dead (no crosshair, flash or kill banner above).
+        constexpr bool show_death_report = false;
+        if (show_death_report && frame.combat_report && frame.fade < 1 && !match_overlay_visible &&
+            !buy_menu_visible) {
             menus->draw_combat_report(renderer, *frame.combat_report, 1 - frame.fade);
         }
         if (kill_banner && frame.kill_banner && !frame.combat_report && frame.fade < 1) {
@@ -1136,6 +1225,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (audio) {
             audio->set_volume(player_settings().volume, menus ? menus->ui_prefs().sfx_volume : 1.0f);
             audio->set_feedback_sounds(player_settings().hit_sound, player_settings().kill_sound);
+            audio->set_mix(player_settings().gun_volume, player_settings().kill_volume); // audio-mix-v1
             audio->set_hit_kit(player_settings().hit_kit); // hit-kit-v1 // settings-forward-v1
         }
     };
@@ -1149,6 +1239,41 @@ nlohmann::json run(const Options& options, const Settings& settings,
             render_thread->flush();
             render_thread.reset();
         }
+        renderer.apply_exclusive(); // display-mode-v1: nobody else draws now
+    };
+    // display-mode-v1: background viewmodel jobs get a stand-in render target with the window target's
+    // description, never the live one (a Fullscreen switch rebuilds the swap chain under them).
+    const auto stand_in_target = [&]() -> Microsoft::WRL::ComPtr<ID3D11RenderTargetView> {
+        // Same description as the swap chain's back buffer (module.cpp create_swapchain).
+        Microsoft::WRL::ComPtr<ID3D11RenderTargetView> view;
+        D3D11_TEXTURE2D_DESC desc{std::max(renderer.width(), 1u), std::max(renderer.height(), 1u), 1, 1,
+                                  DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_DEFAULT,
+                                  D3D11_BIND_RENDER_TARGET};
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+        if (SUCCEEDED(renderer.device()->CreateTexture2D(&desc, nullptr, &texture))) {
+            (void)renderer.device()->CreateRenderTargetView(texture.Get(), nullptr, &view);
+        }
+        return view;
+    };
+    // agent-key-v1 (16 Dec 2026): the agent picker key is Settings > Controls > Training "Change agent"
+    // (agentPicker, N by default); players who use N for inspect in VALORANT can move it.
+    const auto agent_keys = [&]() -> std::vector<unsigned> {
+        std::vector<unsigned> keys;
+        if (menus && menus->settings().binds.contains("agentPicker")) {
+            for (const auto& key : menus->settings().binds.at("agentPicker"))
+                if (key.is_number_integer() && key.get<long long>() > 0) keys.push_back(key.get<unsigned>());
+            return keys;
+        }
+        return {unsigned('N')};
+    };
+    const auto agent_key_held = [&] {
+        return std::ranges::any_of(agent_keys(), [](unsigned vk) { return (GetAsyncKeyState(int(vk)) & 0x8000) != 0; });
+    };
+    const auto agent_key_pressed = [&](const auto& edges) {
+        const auto keys = agent_keys();
+        return std::ranges::any_of(edges, [&](const av::KeyEdge& edge) {
+            return edge.down && std::ranges::find(keys, edge.key) != keys.end();
+        });
     };
     const auto active_ui_prefs = [&]() -> UiPreferences {
         if (options.output && options.play_test) {
@@ -1183,7 +1308,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 slot_skins[slot] = drill_skin;
                 slot_load_status[slot] = drill_skin_status;
                 slot_viewmodels[slot] = viewmodel;
-                viewmodel->prepare(renderer.target(), renderer.width(), renderer.height());
+                viewmodel->prepare(stand_in_target().Get(), renderer.width(), renderer.height()); // display-mode-v2: never the live target off the drawing thread
                 continue;
             }
             const auto preference = skin_key_fn(slot);
@@ -1217,7 +1342,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 if (!slot_viewmodels[slot]) slot_viewmodels[slot] = std::make_shared<av::Viewmodel>(
                     renderer.device(), candidate.pack, root, candidate.id);
                 buy_cache[buy_cache_key(candidate)] = slot_viewmodels[slot];
-                slot_viewmodels[slot]->prepare(renderer.target(), renderer.width(), renderer.height());
+                slot_viewmodels[slot]->prepare(stand_in_target().Get(), renderer.width(), renderer.height()); // display-mode-v2: never the live target off the drawing thread
             };
             try {
                 load_slot_pack(skin);
@@ -1253,7 +1378,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (!skin.pack.empty()) {
             try {
                 loaded = std::make_shared<av::Viewmodel>(renderer.device(), skin.pack, root, skin.id);
-                loaded->prepare(renderer.target(), renderer.width(), renderer.height());
+                loaded->prepare(stand_in_target().Get(), renderer.width(), renderer.height()); // display-mode-v2: never the live target off the drawing thread
             } catch (const std::exception& error) {
                 av::log(av::LogLevel::warning, std::format("Ability viewmodel {} failed to load: {}",
                                                            skin.pack.string(), error.what()));
@@ -1274,10 +1399,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
             : agent == AgentId::chamber ? "chamber-player-arms"
             : agent == AgentId::reyna ? "reyna-player-arms"
             : agent == AgentId::iso ? "iso-player-arms"
-            : agent == AgentId::raze ? "raze-player-arms" : "jett-player-arms";
+            : agent == AgentId::raze ? "raze-player-arms"
+            : agent == AgentId::cypher ? "cypher-player-arms" : "jett-player-arms";
         const char* kit = agent == AgentId::reyna ? "reyna-kit"
             : agent == AgentId::iso ? "iso-kit"
             : agent == AgentId::raze ? "raze-kit"
+            : agent == AgentId::cypher ? "cypher-kit"
             : agent == AgentId::jett ? "jett-kit"
             : agent == AgentId::neon ? "neon-kit" : "";
         for (int slot = 0; slot < int(slot_viewmodels.size()); ++slot) {
@@ -1302,11 +1429,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // one by one on a worker, so a buy shows its model at once.
     struct BuyPreloadShared {
         std::mutex lock;
+        std::atomic<bool> stop{false}; // preload-no-freeze-v1: set on exit, ends after the current gun
         std::vector<std::pair<std::string, std::shared_ptr<av::Viewmodel>>> done;
     };
     auto buy_preload_shared = std::make_shared<BuyPreloadShared>();
     std::unordered_set<std::string> buy_preload_pending;
     std::future<void> buy_preload_job;
+    // Destroyed before buy_preload_job (declared after it, so destroyed first), so exit does not wait for every shop gun.
+    struct BuyPreloadStop {
+        std::shared_ptr<BuyPreloadShared> shared;
+        ~BuyPreloadStop() { shared->stop = true; }
+    } buy_preload_stop{buy_preload_shared};
     std::vector<BuyLoad> buy_loads;
     std::array<std::uint64_t, 3> buy_generation{};
     const auto start_buy_load = [&](int slot, av::sim::AgentId agent) {
@@ -1348,14 +1481,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
             : agent == AgentId::chamber ? "chamber-player-arms"
             : agent == AgentId::reyna ? "reyna-player-arms"
             : agent == AgentId::iso ? "iso-player-arms"
-            : agent == AgentId::raze ? "raze-player-arms" : "jett-player-arms";
+            : agent == AgentId::raze ? "raze-player-arms"
+            : agent == AgentId::cypher ? "cypher-player-arms" : "jett-player-arms";
         const std::string kit = agent == AgentId::reyna ? "reyna-kit"
             : agent == AgentId::iso ? "iso-kit"
             : agent == AgentId::raze ? "raze-kit"
+            : agent == AgentId::cypher ? "cypher-kit"
             : agent == AgentId::jett ? "jett-kit"
             : agent == AgentId::neon ? "neon-kit" : "";
         auto* device = renderer.device();
-        auto* target = renderer.target();
+        auto target = stand_in_target(); // display-mode-v1
         const auto width = renderer.width(), height = renderer.height();
         const auto fallback = select_drill_skin(root, weapon_w, L"");
         BuyLoad load{slot, generation, {}};
@@ -1364,7 +1499,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 -> std::pair<DrillSkin, std::shared_ptr<av::Viewmodel>> {
                 const auto build = [&](const DrillSkin& from) {
                     auto built = std::make_shared<av::Viewmodel>(device, from.pack, root, from.id);
-                    built->prepare(target, width, height);
+                    built->prepare(target.Get(), width, height);
                     built->preload_agent(arms, kit);
                     return built;
                 };
@@ -1434,7 +1569,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             it = buy_loads.erase(it);
         }
     };
-    const auto start_buy_preload = [&](av::sim::AgentId agent) {
+    const auto start_buy_preload = [&](av::sim::AgentId agent,
+                                       std::initializer_list<std::string_view> only = {}) {
         if (buy_preload_job.valid() &&
             buy_preload_job.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
         using av::sim::AgentId;
@@ -1442,16 +1578,19 @@ nlohmann::json run(const Options& options, const Settings& settings,
             : agent == AgentId::chamber ? "chamber-player-arms"
             : agent == AgentId::reyna ? "reyna-player-arms"
             : agent == AgentId::iso ? "iso-player-arms"
-            : agent == AgentId::raze ? "raze-player-arms" : "jett-player-arms";
+            : agent == AgentId::raze ? "raze-player-arms"
+            : agent == AgentId::cypher ? "cypher-player-arms" : "jett-player-arms";
         const std::string kit = agent == AgentId::reyna ? "reyna-kit"
             : agent == AgentId::iso ? "iso-kit"
             : agent == AgentId::raze ? "raze-kit"
+            : agent == AgentId::cypher ? "cypher-kit"
             : agent == AgentId::jett ? "jett-kit"
             : agent == AgentId::neon ? "neon-kit" : "";
         const auto prefs = active_ui_prefs();
         std::vector<std::pair<std::string, DrillSkin>> todo;
         for (const auto& tile : buy_menu_tiles()) {
             if (tile.gear) continue;
+            if (only.size() && std::find(only.begin(), only.end(), tile.id) == only.end()) continue;
             const std::string id(tile.id);
             auto selected = prefs.equipped_skin(id);
             const auto skin = select_drill_skin(root, std::wstring(id.begin(), id.end()),
@@ -1464,17 +1603,19 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         if (todo.empty()) return;
         auto* device = renderer.device();
-        auto* target = renderer.target();
+        auto target = stand_in_target(); // display-mode-v1
+        if (!target) return;
         const auto width = renderer.width(), height = renderer.height();
         buy_preload_job = std::async(std::launch::async,
             [shared = buy_preload_shared, todo = std::move(todo), device, target, width, height,
              root = root, arms, kit] {
                 SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
                 for (const auto& [key, skin] : todo) {
+                    if (shared->stop) break;
                     std::shared_ptr<av::Viewmodel> built;
                     try {
                         built = std::make_shared<av::Viewmodel>(device, skin.pack, root, skin.id);
-                        built->prepare(target, width, height);
+                        built->prepare(target.Get(), width, height);
                         built->preload_agent(arms, kit);
                     } catch (const std::exception& error) {
                         av::log(av::LogLevel::warning, std::format("Shop gun preload {} failed: {}",
@@ -1606,6 +1747,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         {"shots", rec.shots}};
                 }
             }
+            if (drill && drill->playback()) {
+                // run-replay-v1: a watched run is not a round of the viewer's; say if it gave the recorded result.
+                const auto& want = drill->playback_result();
+                const bool same = want.is_object() && want.value("score", -1.0) == result.score &&
+                    want.value("kills", std::uint64_t{0}) == result.kills && want.value("hits", std::uint64_t{0}) == result.hits &&
+                    want.value("shots", std::uint64_t{0}) == result.shots;
+                body["watch"] = {{"verified", same}, {"recorded", want}, {"played", drill->playback_pos()},
+                                 {"inputs", drill->playback_size()}, {"tick", drill->round().tick()}};
+            } else if (drill) {
+                if (auto file = drill->save_run(); !file.empty()) body["runFile"] = file;
+            }
             host->send("result", std::move(body));
             if (audio) {
                 audio->stop_ambience();
@@ -1703,6 +1855,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
     double last_death_age{};
     std::uint64_t last_death_frame_ns{};
     std::uint64_t death_born{};
+    // player-death-cam-v2: the player's own body playing a VALORANT death clip (same clip pick
+    // and agent models as killed bots, bot_ragdoll.hpp) while the death camera pulls back.
+    std::optional<av::agents::Instance> self_corpse;
+    std::string self_corpse_look;
+    std::string self_corpse_clip;
+    double self_corpse_hold{};
     // hud-parity-v1: web VitalsReadout damage arc, frozen at the hit, fades over 1.2 s.
     std::uint64_t damage_arc_hits{};
     std::optional<float> damage_arc_yaw;
@@ -1718,6 +1876,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     const auto load_off_window_thread = [&](auto work, std::function<void()> keepalive = {}) {
         auto done = std::async(std::launch::async, std::move(work));
         while (done.wait_for(std::chrono::milliseconds(15)) != std::future_status::ready) {
+            hang_watch_beat();
             if (!window.pump_messages()) {
                 quit_during_load = true;
             }
@@ -1776,6 +1935,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
         }
     };
+    // replay-controls-v1: the page's Watch controls (same as the keys): {seek: seconds, speed, paused}.
+    const auto apply_watch_control = [&](const nlohmann::json& m) {
+        if (m.contains("seek") && m["seek"].is_number()) pending_replay_seek = m["seek"].get<double>();
+        if (m.contains("speed") && m["speed"].is_number()) {
+            const double v = m["speed"].get<double>();
+            for (const double s : {.25, .5, 1., 2., 4.}) if (std::abs(v - s) < 1e-6) replay_speed = s;
+        }
+        if (m.contains("paused") && m["paused"].is_boolean()) replay_paused = m["paused"].get<bool>();
+    };
     // One host message per call; returns the menu action it stands for.
     const auto host_step = [&]() -> MenuAction {
         if (!host->connected()) {
@@ -1819,9 +1987,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const auto type = message->at("type").get<std::string>();
         if (handback_pending) { // "handback", or any other message first: hide now.
             handback_pending = false;
-            host_hide();
+            // pr52-auto-restart-v1: an auto-restart replays straight after the result; keep the
+            // window (last frame) up so the menu and taskbar never show between the rounds.
+            if (type != "replay") host_hide();
         }
         if (type == "handback") return MenuAction::none;
+        if (type == "watch-control") {
+            apply_watch_control(*message);
+            return MenuAction::none;
+        }
         const auto refuse = [&](std::string text) {
             if (std::exchange(restart_hold, false)) host_hide();
             host->send("error", {{"msg", std::move(text)}, {"for", type}});
@@ -1838,6 +2012,19 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             try {
                 std::string file;
+                // run-replay-v1: a watched run plays the drill exactly as it was recorded (the page gives
+                // every round a new seed, and the start gun can carry over from the last round).
+                host_watch = nullptr;
+                replay_speed = 1.0;
+                replay_paused = false;
+                replay_kills.clear();
+                replay_name = message->value("watchName", std::string());
+                if (message->contains("watch") && message->at("watch").is_string()) {
+                    std::ifstream in(std::filesystem::path(message->at("watch").get<std::string>()), std::ios::binary);
+                    host_watch = nlohmann::json::parse(in, nullptr, false);
+                    if (!host_watch.is_object() || !host_watch.contains("inputs") || !host_watch.contains("doc"))
+                        return refuse("watch file is not a recorded run");
+                }
                 if (message->contains("drill")) {
                     // An inline drill is written as a Creator file, the folder the drill
                     // loader already reads; it is removed again once the round has loaded.
@@ -1847,7 +2034,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     std::filesystem::create_directories(folder);
                     file = "host-round.json";
                     std::ofstream out(folder / file, std::ios::binary | std::ios::trunc);
-                    out << message->at("drill").dump();
+                    auto drill_json = message->at("drill");
+                    if (host_watch.is_object() && drill_json.contains("scene") && drill_json["scene"].is_object())
+                        drill_json["scene"]["doc"] = host_watch["doc"];
+                    out << drill_json.dump();
                     if (!out) return refuse("cannot write the drill file");
                     out.close();
                     // The lobby list skips files it cannot read without saying why; check this
@@ -1860,7 +2050,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         return refuse(std::string("drill not readable: ") + bad.what());
                     }
                     menus->refresh_creator_drills();
-                    host_round_drill = message->at("drill");
+                    host_round_drill = std::move(drill_json);
                 } else {
                     file = message->at("file").get<std::string>();
                     host_round_drill = nullptr;
@@ -1958,9 +2148,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const auto prepare_inplace = [&]() -> std::optional<std::string> {
             try {
                 auto next = host_round_drill;
-                std::random_device entropy;
-                next["scene"]["doc"]["meta"]["seed"] =
-                    static_cast<std::int64_t>(entropy() % 2147483647u);
+                // run-replay-v1: a watched run replays with its recorded seed, never a new one.
+                if (!host_watch.is_object()) {
+                    std::random_device entropy;
+                    next["scene"]["doc"]["meta"]["seed"] =
+                        static_cast<std::int64_t>(entropy() % 2147483647u);
+                }
                 const auto* appdata = _wgetenv(L"APPDATA");
                 if (!appdata || !*appdata) return std::string("APPDATA is not set");
                 const auto folder = std::filesystem::path(appdata) / "AimVal" / "creator";
@@ -2120,9 +2313,29 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     av::log(av::LogLevel::warning,
                             std::format("resume settings not applied: {}", error.what()));
                 }
+                // pr52-skin-swap-v1 (open-aim PR 52 "Change skin" in the pause menu): a gun whose
+                // equipped skin changed while paused reloads like a buy, keeping the round.
+                if (type == "resume" && drill) {
+                    bool changed = false;
+                    for (int slot = 0; slot < 3; ++slot) {
+                        if (drill->slot_weapon(slot).empty()) continue;
+                        const auto preference = drill->skin_key(slot);
+                        auto selected = active_ui_prefs().equipped_skin(preference);
+                        if (preference == "melee" && selected == "default") selected.clear();
+                        const auto weapon = drill->viewmodel_weapon(slot);
+                        const auto skin = select_drill_skin(root, std::wstring(weapon.begin(), weapon.end()),
+                                                            {selected.begin(), selected.end()});
+                        if (skin.pack.empty() || skin.id == slot_skins[std::size_t(slot)].id) continue;
+                        start_buy_load(slot, drill->round().ability_state().agent);
+                        if (audio) audio->preload(drill->slot_weapon(slot), slot_skins[std::size_t(slot)].id);
+                        changed = true;
+                    }
+                    if (changed) drill->set_tracer_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
+                }
             }
             restart_hold = false;
-            host_show();
+            host_show(player_settings().display_mode);
+            overlay.restart_meter(); // meter-resume-v1
             host_phase = HostPhase::playing;
             host_had_focus = false;
             host_pause_reason = "escape";
@@ -2146,8 +2359,24 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // Sent once setup is done, so the host knows messages are read from now on.
     if (host && host_owner && IsWindow(host_owner)) { // owner-after-setup-v1
         SetWindowLongPtrW(window.handle(), GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(host_owner));
+        // taskbar-flash-v1: mark the round window fullscreen once, here, not during a focus
+        // handover: when it takes the foreground the taskbar then stays down at once instead of
+        // showing while Windows decides. (A first try called it inside host_show, under
+        // AttachThreadInput, and a round froze with the taskbar up.)
+        (void)mark_host_fullscreen(window.handle(), true);
+        // pause-taskbar-v1: mark the menu window too, once, before any handover. It was marked
+        // only after each hide (and only when exactly monitor-sized), so on Esc the taskbar
+        // showed in the gap between this window hiding and Windows treating the menu as fullscreen.
+        if (host_owner && IsWindow(host_owner)) (void)mark_host_fullscreen(host_owner, true);
     }
     if (host) host->send("hello", {{"protocol", 1}});
+    // menu-gun-preload-v1: the first round after launch spent ~5 s reading the equipped gun packs
+    // (Vandal 1.7 s + other slots 3.7 s, native-round.log). Read the equipped Vandal and Classic
+    // in the background while the player is still in the menus; the round load takes them from
+    // buy_cache (waiting for the job if it is still running instead of reading them twice).
+    if (host && !options.play_test && !options.script)
+        start_buy_preload(av::sim::AgentId::jett, {"vandal", "classic"});
+    if (host) hang_watch_start(); // hang-watch-v1
     for (std::uint64_t id = 1; !options.frames || id <= options.frames;) {
         if (menus) {
             const auto request = menus->poll_match_overlay();
@@ -2234,6 +2463,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
             }
         }
+        if (!render_thread) renderer.apply_exclusive(); // display-mode-v1: main thread draws (or nothing does)
         const bool focused = window.focused();
         const bool minimized = IsIconic(window.handle());
         const bool menu_open = menus && menus->open();
@@ -2260,6 +2490,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                               foreground);
         }
         if (menu_open) {
+            hang_watch_beat();
             if (!window.pump_messages()) {
                 break;
             }
@@ -2408,6 +2639,30 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             host_timings["mapMs"] = 0.0;
                             host_timings["overlapMs"] = 0.0;
                         }
+                        // menu-gun-preload-v1: finish the background gun read and keep its guns.
+                        if (buy_preload_job.valid()) {
+                            // preload-no-freeze-v1: the round-start preload builds every shop gun
+                            // (tens of seconds). A replay after a quick death waited for all of it
+                            // here without pumping: "Not responding", closed by the player. Wait at
+                            // most 2 s while pumping; guns still building arrive via finish_buy_loads.
+                            const auto give_up = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+                            while (buy_preload_job.wait_for(std::chrono::milliseconds(15)) !=
+                                       std::future_status::ready &&
+                                   std::chrono::steady_clock::now() < give_up) {
+                                hang_watch_beat();
+                                if (!window.pump_messages()) quit_during_load = true;
+                                input.drain(false);
+                            }
+                            std::vector<std::pair<std::string, std::shared_ptr<av::Viewmodel>>> done;
+                            {
+                                std::scoped_lock guard(buy_preload_shared->lock);
+                                done.swap(buy_preload_shared->done);
+                            }
+                            for (auto& [key, built] : done) {
+                                buy_preload_pending.erase(key);
+                                if (built && !buy_cache.contains(key)) buy_cache[key] = std::move(built);
+                            }
+                        }
                         load_off_window_thread([&] {
                             const auto skin_stage = std::chrono::steady_clock::now();
                             drill_skin = select_drill_skin(root,
@@ -2477,6 +2732,37 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             launch.aim_rush,
                             host && !host_rank_id,
                         };
+                        // run-replay-v1: a watched run starts with the loadout it was played with.
+                        if (host && host_watch.is_object() && host_watch.contains("launch") && host_watch["launch"].is_object()) {
+                            const auto& l = host_watch["launch"];
+                            session_launch.start_weapon = l.value("start", session_launch.start_weapon);
+                            session_launch.secondary_weapon = l.value("secondary", session_launch.secondary_weapon);
+                            session_launch.primary_weapon = l.value("primary", session_launch.primary_weapon);
+                        } else if (host && host_watch.is_object() && host_watch.contains("events")) {
+                            // Runs saved before "launch" was recorded: rebuild the carried guns from the
+                            // recorded switches, so they sit in their slots and their viewmodels preload
+                            // with the round instead of loading at the switch.
+                            const auto loadout_rules = DrillLoadoutRules::load(root / "data/rulesets/player-loadout.json");
+                            for (const auto& e : host_watch["events"]) {
+                                if (e.value("kind", "") != "equip") continue;
+                                const auto name = e.value("weapon", "");
+                                if (!name.empty() && loadout_rules.slot_for(name) == 0) {
+                                    session_launch.primary_weapon = name; // the first primary the player drew
+                                    break;
+                                }
+                            }
+                        }
+                        if (host && host_watch.is_object()) {
+                            // replay-controls-v1: the recorded drill already carries the player's tweaks
+                            // and rank; the viewer's own must not be applied on top of it.
+                            session_launch.tweaks.reset();
+                            session_launch.aim_rush.reset();
+                            if (host_watch.contains("rank")) {
+                                const auto& r = host_watch["rank"];
+                                session_launch.scene_rank = !r.is_string();
+                                session_launch.rank_id = r.is_string() ? std::optional(r.get<std::string>()) : std::nullopt;
+                            }
+                        }
                         const auto drill_stage = std::chrono::steady_clock::now();
                         load_off_window_thread([&] {
                             drill.emplace(root, chosen, rank, menus->ui_prefs().agent,
@@ -2488,6 +2774,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             host_timings["sessionMs"] = std::chrono::duration<double, std::milli>(
                                 slots_stage - drill_stage).count();
                             if (host) drill->set_easy_aids(host_easy_aids);
+                            if (host && host_watch.is_object()) drill->set_playback(host_watch);
                             preload_viewmodels(*drill);
                             host_timings["slotViewmodelsMs"] = std::chrono::duration<double, std::milli>(
                                 std::chrono::steady_clock::now() - slots_stage).count();
@@ -2564,6 +2851,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 }
                             }
                             }
+                            // smoke-reset-v1: clouds are keyed by smoke id; a rebuilt round (Play again)
+                            // reuses the ids, so the old round's clouds lingered as a white wall.
+                            if (agent_smoke) agent_smoke->reset();
                             drill_draw->reset(chosen.map);
                             if (map_future.valid()) {
                                 const auto wait_stage = std::chrono::steady_clock::now();
@@ -2637,7 +2927,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     menus->error({});
                     menus->set_screen(Screen::playing);
                     awaiting_escape_release = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
-                    awaiting_agent_release = (GetAsyncKeyState('N') & 0x8000) != 0;
+                    awaiting_agent_release = agent_key_held();
                     first_game_frame = true;
                     previous_frame_time = av::monotonic_ns();
                     round_started = previous_frame_time;
@@ -2652,15 +2942,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         restart_hold = false;
                         if (std::exchange(host_inplace_ready, false)) {
                             // replay-inplace-v1: frozen until "start", like a loaded round.
+                            // replay-warm-v1: draw the frozen spawn frame first, hidden, like a
+                            // normal load (start-preview-v1); without it Play again showed a white
+                            // sky and far map for ~0.3 s once the round was on screen.
                             stop_render_thread();
-                            if (audio) audio->mixer.stop();
-                            menus->set_screen(Screen::pause);
-                            host_phase = HostPhase::ready;
-                            host->send("ready", {{"drill", drill->id()}, {"map", menus->selected().map},
+                            host_ready_shot = true;
+                            host_ready_payload = nlohmann::json{{"drill", drill->id()},
+                                {"map", menus->selected().map},
                                 {"rank", menus->settings().rank}, {"replay", true},
                                 {"loadMs", std::chrono::duration<double, std::milli>(
                                     std::chrono::steady_clock::now() - host_load_started).count()},
-                                {"timings", host_timings}});
+                                {"timings", host_timings}};
                         } else {
                         host_phase = HostPhase::playing;
                         host_had_focus = false;
@@ -2729,13 +3021,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         marker(frame, FrameStep::simulation_start, LatencyMarker::simulation_start);
         frame.trace.record(FrameStep::pump_messages);
-        if (!window.pump_messages()) {
+        hang_watch_beat();
+            if (!window.pump_messages()) {
             break;
         }
         frame.trace.record(FrameStep::drain);
         input.set_smooth_aim(player_settings().smooth_aim);
         input.set_buffered(player_settings().raw_input_buffer);
-        const auto& raw = input.drain(options.capture && !ui_overlay && !buy_open);
+        const auto& raw = input.drain(options.capture && !ui_overlay && !buy_open && !(drill && drill->playback()));
         av::InputSample switch_sample;
         if (options.switch_test && drill && switch_stage < switch_stages.size()) {
             const auto& stage = switch_stages[switch_stage];
@@ -2794,7 +3087,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (awaiting_escape_release && !(GetAsyncKeyState(VK_ESCAPE) & 0x8000)) {
             awaiting_escape_release = false;
         }
-        if (awaiting_agent_release && !(GetAsyncKeyState('N') & 0x8000)) {
+        if (awaiting_agent_release && !agent_key_held()) {
             awaiting_agent_release = false;
         }
         const bool flow_pause = options.menu_flow &&
@@ -2802,7 +3095,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         // buy-menu-v1 (port: OkAdunfX.js BuyMenuLayer f/v): the buy key opens the shop and freezes
         // the round; a gun click buys and resumes, armor keeps it open, the key closes, Esc pauses.
         if (!buy_loads.empty() || !buy_preload_pending.empty()) finish_buy_loads();
-        const bool buy_allowed = menus && drill && !options.play_test && !options.script &&
+        const bool buy_allowed = menus && drill && !drill->playback() && !options.play_test && !options.script &&
             !drill->result().complete && !drill->result().playerDied && menus->selected().buy_menu;
         bool buy_to_pause = false;
         if (buy_open && !buy_allowed) {
@@ -2896,8 +3189,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         bool host_focus_lost = false;
         if (host && host_phase == HostPhase::playing) {
+            // display-mode-v2: entering Fullscreen (exclusive) briefly gives the foreground to Windows'
+            // "ForegroundStaging" window. Pausing there left Fullscreen, and resuming entered it again.
+            wchar_t front_class[32]{};
+            const bool staging = !window.focused() &&
+                GetClassNameW(GetForegroundWindow(), front_class, 32) &&
+                std::wstring_view(front_class) == L"ForegroundStaging";
+            const bool settling = renderer.exclusive_settling();
             if (window.focused()) {
                 host_had_focus = true;
+            } else if (host_had_focus && (staging || settling)) {
+                if (!staging) SetForegroundWindow(window.handle()); // take it back once Windows is done
             } else if (host_had_focus) {
                 host_focus_lost = true;
                 host_pause_reason = "focus";
@@ -2920,12 +3222,161 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (host_focus_lost) buy_open = false;
         // agent-picker-host-v1: N in a host round pauses like Escape with reason "agent"; Electron
         // then opens its own agent picker (agent-picker.js) over the pause screen.
-        const bool host_agent_pick = host && host_phase == HostPhase::playing && !buy_open &&
-            !awaiting_agent_release && std::ranges::any_of(sample.edges, [](const av::KeyEdge& edge) {
-                return edge.down && edge.key == 'N';
-            });
+        // drill-locks-v1 (16 Dec 2026): a drill with rules.lockAgent keeps its agent, so the agent key
+        // does nothing there (it used to pause and hand the window back to the app).
+        // replay-controls-v1: Watch keys. The agent key, restart key and wall spray do not leave the replay.
+        const bool replay_on = host && host_phase == HostPhase::playing && drill && drill->playback() &&
+            !host_focus_lost && !drill->result().complete;
+        // During play the host queue is only read here, for the Watch controls; the rest waits for the menu.
+        if (host && drill && drill->playback())
+            for (const auto& m : host->take("watch-control")) apply_watch_control(m);
+        std::optional<double> replay_seek = replay_on ? pending_replay_seek : std::nullopt; // seconds from the start
+        bool replay_to_pause = false; // Esc while watching (the mouse is free, so raw Esc never arrives)
+        pending_replay_seek.reset();
+        if (replay_on) {
+            const double duration = static_cast<double>(drill->playback_size()) * av::sim::tick_seconds;
+            double at = static_cast<double>(drill->playback_pos()) * av::sim::tick_seconds;
+            static constexpr std::array<double, 5> speeds{.25, .5, 1., 2., 4.};
+            const auto bound = [&](const char* bind, unsigned vk) {
+                if (!menus->settings().binds.contains(bind)) return false;
+                for (const auto& key : menus->settings().binds.at(bind))
+                    if (key.is_number_integer() && key.get<long long>() == static_cast<long long>(vk)) return true;
+                return false;
+            };
+            // Pressed this frame (the window must be focused: GetAsyncKeyState sees every window).
+            std::vector<unsigned> pressed;
+            const bool focused = window.focused();
+            const auto poll_key = [&](unsigned vk) {
+                const bool now = focused && (GetAsyncKeyState(static_cast<int>(vk)) & 0x8000) != 0;
+                if (now && !replay_keys_held[vk]) pressed.push_back(vk);
+                replay_keys_held[vk] = now;
+            };
+            for (const unsigned vk : {unsigned(VK_SPACE), unsigned(VK_LEFT), unsigned(VK_RIGHT), unsigned(VK_UP),
+                                      unsigned(VK_DOWN), unsigned(VK_ESCAPE)}) poll_key(vk);
+            for (unsigned vk = '0'; vk <= '9'; ++vk) poll_key(vk);
+            for (unsigned vk = VK_NUMPAD0; vk <= VK_NUMPAD9; ++vk) poll_key(vk);
+            if (menus->settings().binds.contains("restart"))
+                for (const auto& key : menus->settings().binds.at("restart"))
+                    if (key.is_number_integer() && key.get<long long>() > 0 && key.get<long long>() < 256 &&
+                        key.get<long long>() != VK_LBUTTON) poll_key(static_cast<unsigned>(key.get<long long>()));
+            // The bar under the cursor (same pixels the HUD draws in; see the buy menu for the mapping).
+            replay_hover = -1;
+            std::optional<float> cursor_x;
+            POINT cursor{};
+            RECT client{};
+            if (focused && GetCursorPos(&cursor) && ScreenToClient(window.handle(), &cursor) &&
+                GetClientRect(window.handle(), &client) && client.right > 0 && client.bottom > 0) {
+                float x = float(cursor.x) * float(renderer.width()) / float(client.right);
+                float y = float(cursor.y) * float(renderer.height()) / float(client.bottom);
+                float hud_w = float(renderer.width()), hud_h = float(renderer.height());
+                if (shown_frame[2] > 0 && shown_frame[3] > 0) {
+                    x -= shown_frame[0];
+                    y -= shown_frame[1];
+                    hud_w = shown_frame[2];
+                    hud_h = shown_frame[3];
+                }
+                const auto lay = ReplayBarLayout::at(hud_w, hud_h);
+                replay_hover = lay.hit(x, y);
+                cursor_x = x;
+                const bool click = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+                const bool click_edge = click && !replay_click_held;
+                replay_click_held = click;
+                if (click_edge) {
+                    if (replay_hover == ReplayBarLayout::play) replay_paused = !replay_paused;
+                    else if (replay_hover >= ReplayBarLayout::speed0 && replay_hover < ReplayBarLayout::speed0 + 5)
+                        replay_speed = ReplayBarLayout::speeds[static_cast<std::size_t>(replay_hover - ReplayBarLayout::speed0)];
+                    else if (replay_hover == ReplayBarLayout::timeline) replay_dragging = true;
+                }
+                if (replay_dragging) {
+                    replay_scrub = lay.time_at(x, static_cast<float>(duration));
+                    if (!click) { // let go: jump there
+                        replay_dragging = false;
+                        replay_seek = at = *replay_scrub;
+                        replay_scrub.reset();
+                    }
+                }
+            } else {
+                replay_click_held = false;
+                if (replay_dragging && replay_scrub) replay_seek = at = *replay_scrub;
+                replay_dragging = false;
+                replay_scrub.reset();
+            }
+            for (const unsigned k : pressed) {
+                if (k == VK_ESCAPE) { replay_to_pause = true; continue; }
+                if (bound("restart", k)) { replay_seek = 0.; at = 0.; replay_paused = false; }
+                else if (k == VK_SPACE) replay_paused = !replay_paused;
+                else if (k == VK_LEFT) { at = std::max(0., replay_seek.value_or(at) - 5.); replay_seek = at; }
+                else if (k == VK_RIGHT) { at = std::min(duration, replay_seek.value_or(at) + 5.); replay_seek = at; }
+                else if (k == VK_UP || k == VK_DOWN) {
+                    auto it = std::ranges::find(speeds, replay_speed);
+                    std::size_t i = it == speeds.end() ? 2 : static_cast<std::size_t>(it - speeds.begin());
+                    if (k == VK_UP && i + 1 < speeds.size()) ++i;
+                    if (k == VK_DOWN && i > 0) --i;
+                    replay_speed = speeds[i];
+                } else if ((k >= '0' && k <= '9') || (k >= VK_NUMPAD0 && k <= VK_NUMPAD9)) {
+                    const unsigned digit = k >= VK_NUMPAD0 ? k - VK_NUMPAD0 : k - '0';
+                    at = duration * digit / 10.;
+                    replay_seek = at;
+                }
+            }
+        }
+        if (replay_seek) {
+            // Seek: forward runs the skipped ticks at once (no sound); back builds the round again from
+            // memory (same drill, worlds and launch) and runs forward to the target.
+            const auto size = drill->playback_size();
+            const auto target = std::min<std::size_t>(size > 2 ? size - 2 : 0,
+                static_cast<std::size_t>(std::max(0., *replay_seek) / av::sim::tick_seconds));
+            const auto keep_kills = [&] {
+                for (const auto t : drill->playback_kill_ticks())
+                    if (std::ranges::find(replay_kills, t) == replay_kills.end()) replay_kills.push_back(t);
+            };
+            keep_kills();
+            const auto seek_start = std::chrono::steady_clock::now();
+            const auto seek_from = drill->playback_pos();
+            const bool rebuilt = target < seek_from;
+            if (target < drill->playback_pos()) {
+                auto file = drill->drill_file();
+                auto collision = drill->collision();
+                auto projectiles = *drill->camera_world();
+                projectiles.set_block_range_enabled(0, drill->projectile_block_count(), true);
+                auto ground = drill->ground_world();
+                auto launch = drill->build_launch();
+                launch.tweaks.reset();
+                launch.aim_rush.reset();
+                const int rank = drill->build_rank();
+                auto agent = drill->build_agent();
+                auto ruleset = drill->build_ruleset();
+                // Queued frames may still point into this round: let them finish (flush stops the
+                // worker), then start a new render thread for the rebuilt round.
+                const bool threaded_render = render_thread.has_value();
+                if (render_thread) {
+                    render_thread->flush();
+                    render_thread.reset();
+                }
+                drill.reset();
+                drill.emplace(root, std::move(file), rank, std::move(collision), std::move(projectiles),
+                              std::move(ground), std::move(agent), std::move(ruleset), std::move(launch));
+                drill->set_easy_aids(host_easy_aids);
+                drill->set_playback(host_watch);
+                preload_viewmodels(*drill);
+                drill->set_tracer_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
+                if (threaded_render) render_thread.emplace(settings.lag, draw, id - 1);
+            }
+            for (int guard = 0; drill->playback_pos() < target && !drill->result().complete && guard < 100000; ++guard) {
+                drill->advance(std::max(av::sim::tick_seconds,
+                    std::min(1.0, static_cast<double>(target - drill->playback_pos()) * av::sim::tick_seconds)), nullptr);
+            }
+            keep_kills();
+            if (audio) audio->skip_to(drill->round()); // no burst of the skipped shots and kills
+            previous_frame_time = av::monotonic_ns();
+            if (host) host->send("watch-seek", {{"from", seek_from}, {"to", drill->playback_pos()}, {"rebuilt", rebuilt},
+                {"ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - seek_start).count()}});
+        }
+        const bool agent_locked = drill && drill->drill_file().doc.rules.extras.contains("lockAgent");
+        const bool host_agent_pick = host && host_phase == HostPhase::playing && !buy_open && !replay_on &&
+            !awaiting_agent_release && !agent_locked && agent_key_pressed(sample.edges);
         if (host_agent_pick) host_pause_reason = "agent";
-        const bool host_restart = host && host_phase == HostPhase::playing && !buy_open &&
+        const bool host_restart = host && host_phase == HostPhase::playing && !buy_open && !replay_on &&
             !host_focus_lost && !host_agent_pick && menus->settings().binds.contains("restart") &&
             std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
                 if (!edge.down) return false;
@@ -2934,7 +3385,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 return false;
             });
         if (host_restart) host_pause_reason = "restart";
-        if (flow_pause || host_focus_lost || buy_to_pause || host_agent_pick || host_restart || std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
+        if (replay_to_pause) host_pause_reason = "escape";
+        if (flow_pause || host_focus_lost || buy_to_pause || replay_to_pause || host_agent_pick || host_restart || std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
             return !awaiting_escape_release && edge.down &&
                 std::ranges::find(exit_keys, edge.key) != exit_keys.end();
         })) {
@@ -2966,7 +3418,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             continue;
         }
         // wall-spray-v1 (web OkAdunfX.js Ct(s,"wallSpray") -> onWallSpray): spray the wall in front.
-        if (drill && menus && !buy_open && !options.play_test &&
+        if (drill && menus && !buy_open && !options.play_test && !drill->playback() &&
             !drill->result().complete && menus->settings().binds.contains("wallSpray") &&
             std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
                 if (!edge.down) return false;
@@ -2978,10 +3430,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                       0, audio ? &audio->mixer : nullptr);
         }
         if (menus && !host && !options.menu_flow && !options.play_test &&
-            !awaiting_agent_release &&
-            std::ranges::any_of(sample.edges, [](const av::KeyEdge& edge) {
-                return edge.down && edge.key == 'N';
-            })) {
+            !awaiting_agent_release && agent_key_pressed(sample.edges)) {
             stop_render_thread();
             if (audio) {
                 audio->mixer.stop();
@@ -3040,7 +3489,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     ? av::sim::tick_seconds
                     : fast_test ? .1
                     : std::min(.1, static_cast<double>(now - previous_frame_time) / 1e9);
-                drill->advance(elapsed, audio ? &*audio : nullptr);
+                drill->advance(drill->playback() ? (replay_paused ? 0.0 : elapsed * replay_speed) : elapsed,
+                               audio ? &*audio : nullptr);
                 // studio-take-native-v1: a Studio recording round streams its take to the page
                 // (native-round.js -> native-game-bridge.mjs -> window.__aimStudioTake).
                 if (host) {
@@ -3079,6 +3529,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
             const auto throws = drill->flash_throws();
             frame.flash_throws.assign(throws.begin(), throws.end());
             const auto xray_id = drill->next_bot_xray_id(presentation->hud.bot_order);
+            // cypher-reveal-xray-v1: bots tethered by a Trapwire or pinged by the Spycam dart show their own
+            // body through walls (the agent x-ray pass) instead of a floating capsule.
+            const auto cypher_revealed = [&, cy_tick = static_cast<std::int64_t>(drill->round().tick())](std::uint32_t id) {
+                const auto& st = drill->round().ability_state();
+                if (st.agent != av::sim::AgentId::cypher) return false;
+                for (const auto& t : st.cyTraps)
+                    if (t.active && t.triggeredAtTick >= 0 && t.triggeredBotId == id) return true;
+                for (const auto& p : st.cyDartPings)
+                    if (p.botId == id && p.lastPingTick >= 0 && cy_tick - p.lastPingTick <= 80) return true;
+                return false;
+            };
             const auto& cloud = drill->round().ability_state().cloudburst;
             const auto& cloud_rules = drill->round().cloudburst_rules();
             const auto cloud_tick = static_cast<std::int64_t>(drill->round().tick());
@@ -3128,6 +3589,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         bot_ragdolls.start(bot.id, bot.bornTick, ragdoll_frame, tick_position.y,
                             bot_air, tick_position.x, tick_position.z, feet[0], feet[2],
                             death->region, death->damage, ragdoll_now,
+                            drill->floor_below(tick_position.x, tick_position.y, tick_position.z),
                             [&](std::string_view region, std::string_view side, double damage) {
                                 return drill_draw->agents().death_clip(region, side, damage);
                             });
@@ -3158,6 +3620,27 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         // copycat-anim-native-v1: slide / dash / Updraft / glide / satchel clips.
                         agent.cc_ms = bot.ccMs;
                         agent.cc_mst = bot.ccMst;
+                        // copycat-ghost-native-v1: Dismiss (state 8) draws her as the purple ghost.
+                        if (bot.ccMs == 8) agent.ghost = static_cast<float>(std::max(0.0, 1 - bot.ccMst / .35));
+                        agent.cc_velocity = {float(pose.velocity.x), float(pose.velocity.z)};
+                        agent.cc_has_velocity = pose.hasVelocity;
+                        // raze-bot-anim-v1: COUNTER RAZE ULT bot in its layered Raze clips, drawn
+                        // between ticks like the web (razeLocalPose dt = (alpha - 1) / 128).
+                        if (bot.razeAnim) {
+                            if (const auto* clips = drill->bodies().raze_clips()) {
+                                std::array<av::sim::Vec3, av::sim::RazeClips::slots> rt{};
+                                std::array<glm::dquat, av::sim::RazeClips::slots> rq{};
+                                clips->local_pose(*bot.razeAnim, (alpha - 1) * av::sim::tick_seconds, rt, rq);
+                                auto lp = std::make_shared<av::agents::Instance::LocalPose>();
+                                const auto bones = clips->slot_bones();
+                                for (std::size_t k = 0; k < rt.size(); ++k) {
+                                    lp->bones.push_back(static_cast<unsigned>(bones[k]));
+                                    lp->translations.emplace_back(rt[k]);
+                                    lp->rotations.emplace_back(glm::quat(rq[k]));
+                                }
+                                agent.local_pose = std::move(lp);
+                            }
+                        }
                         // bot-red-display-v1: BOT TRACKING's grey bot with red lights.
                         agent.red_display = drill->drill_file().doc.rules.extras.value("botLook", std::string{}) == "red-display";
                         agent.outline_color =
@@ -3187,7 +3670,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 agent.outline_color_rgb = glm::vec3{lin(rgb->x), lin(rgb->y), lin(rgb->z)};
                             }
                         }
-                        agent.xray = xray_id && bot.id == *xray_id;
+                        agent.xray = (xray_id && bot.id == *xray_id) || cypher_revealed(bot.id);
                         place_agent_head(agent, shapes, drill->bodies());
                         frame.agents.push_back(agent);
                         bot_ragdolls.shown(agent, ragdoll_frame);
@@ -3252,6 +3735,23 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     tag += hud_keybind_label(menus->settings().binds, "buyMenu", "B") + " buy menu";
                 }
                 frame.ingame_hud.arena_tag = std::move(tag);
+            }
+            if (drill && drill->playback()) {
+                // replay-controls-v1: the Watch bar; no agent or buy hint while watching.
+                frame.ingame_hud.arena_tag.clear();
+                ReplayHud rp;
+                rp.name = replay_name;
+                rp.seconds = static_cast<float>(static_cast<double>(drill->playback_pos()) * av::sim::tick_seconds);
+                rp.duration = static_cast<float>(static_cast<double>(drill->playback_size()) * av::sim::tick_seconds);
+                rp.speed = static_cast<float>(replay_speed);
+                rp.paused = replay_paused;
+                rp.hover = replay_hover;
+                rp.scrub = replay_scrub;
+                for (const auto t : replay_kills) rp.kills.push_back(static_cast<float>(static_cast<double>(t) * av::sim::tick_seconds));
+                for (const auto t : drill->playback_kill_ticks())
+                    if (std::ranges::find(replay_kills, t) == replay_kills.end())
+                        rp.kills.push_back(static_cast<float>(static_cast<double>(t) * av::sim::tick_seconds));
+                frame.ingame_hud.replay = std::move(rp);
             }
             // ability-key-labels-v1: the ability bar shows the bound keys (agent keybinds from the
             // host map onto ability1..ultimate), not fixed C/Q/E/X.
@@ -3446,6 +3946,29 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 death_look = {};
                 allowed_smoothed = std::numeric_limits<float>::infinity();
                 death_born = id;
+                self_corpse.reset();
+                if (drill && drill_draw && drill_draw->has_agents() && menus) {
+                    // Model faces +Z turned by yaw; the camera looks along (-sin yaw, -cos yaw).
+                    const float body_yaw = death_camera->yaw + std::numbers::pi_v<float>;
+                    const auto& killed = drill->player_death();
+                    const auto from = killed.from.value_or(std::array<float, 3>{
+                        death_feet[0] - std::sin(body_yaw), death_feet[1],
+                        death_feet[2] - std::cos(body_yaw)}); // unknown: from the front
+                    const auto side = BotRagdolls::damage_side(body_yaw,
+                        from[0] - death_feet[0], from[2] - death_feet[2]);
+                    if (auto clip = drill_draw->agents().death_clip(killed.region, side, killed.damage)) {
+                        self_corpse_look = menus->ui_prefs().agent;
+                        self_corpse_clip = std::move(clip->key);
+                        self_corpse_hold = clip->hold;
+                        av::agents::Instance body{0x7fffff00u, death_born,
+                            glm::vec3(death_feet[0], death_feet[1], death_feet[2]), body_yaw, 1.f, 0.f,
+                            self_corpse_look, "stand", {}, false};
+                        body.outline = false;
+                        body.xray = false;
+                        body.dead = true;
+                        self_corpse = body;
+                    }
+                }
             }
             const double death_dt = started ? 0.0
                 : options.play_test_fixed_step ? av::sim::tick_seconds
@@ -3454,7 +3977,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             last_death_age = age;
             frame.death_age = age;
 
-            const double path_age = age;
+            const double path_age = age * 2; // death-cam-fast-v1: pull-back in 0.5 s (was 1 s)
 
             av::InputSample look_sample = game_input;
             if (options.death_shot && !suppress_game_input && !started) {
@@ -3530,6 +4053,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 allowed_smoothed,
             });
 
+            // Hidden for the first moment, while the camera is still inside the head.
+            if (self_corpse && path_age >= .08) {
+                auto body = *self_corpse;
+                body.death_clip = self_corpse_clip;
+                body.death_seconds = std::min(age, self_corpse_hold);
+                frame.agents.push_back(body);
+            }
             if (presentation->killer_id) {
                 const auto killer = std::ranges::find(frame.agents, presentation->killer_id,
                                                       &av::agents::Instance::id);
@@ -3544,11 +4074,42 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.combat_report = std::move(presentation->combat_report);
         } else {
             death_camera.reset();
+            self_corpse.reset();
             death_feet = {};
             death_look = {};
             allowed_smoothed = std::numeric_limits<float>::infinity();
             last_death_age = 0;
             last_death_frame_ns = 0;
+        }
+        if (drill && !frame.ingame_hud.dead && drill->round().ability_state().cyCamPossessed
+            && drill->round().ability_state().cyCam.active) {
+            const auto& cam = drill->round().ability_state().cyCam;
+            frame.map_camera.eye = {static_cast<float>(cam.position.x),
+                                    static_cast<float>(cam.position.y),
+                                    static_cast<float>(cam.position.z)};
+            frame.map_camera.yaw = static_cast<float>(cam.yaw);
+            frame.map_camera.pitch = static_cast<float>(cam.pitch);
+            frame.hud.scope = 0;
+            frame.viewmodel.reset();
+        }
+        if (menus && drill && !frame.ingame_hud.dead && frame.ingame_hud.rope_hint.empty()) {
+            const auto& st = drill->round().ability_state();
+            if (st.enabled && st.agent == av::sim::AgentId::cypher && !st.cyCages.empty()) {
+                const auto fwd = av::map_forward(frame.map_camera.yaw, frame.map_camera.pitch);
+                const glm::dvec3 eye(frame.map_camera.eye[0], frame.map_camera.eye[1], frame.map_camera.eye[2]);
+                const glm::dvec3 aim(fwd[0], fwd[1], fwd[2]);
+                const double cosMax = std::cos(30.0 * std::numbers::pi / 180.0);
+                for (const auto& cage : st.cyCages) {
+                    if (!cage.landed || cage.activated) continue;
+                    const glm::dvec3 to = cage.position - eye;
+                    const double len = glm::length(to);
+                    if (len < 1e-4 || glm::dot(aim, to / len) >= cosMax) {
+                        const auto use = hud_keybind_label(menus->settings().binds, "use", "F");
+                        frame.ingame_hud.rope_hint = "Press " + use + " to trigger Cyber Cage";
+                        break;
+                    }
+                }
+            }
         }
         if (presentation) frame.fade = static_cast<float>(presentation->fade);
         if (audio && (drill || free_camera)) {
@@ -3613,7 +4174,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         if (death_captured && !options.play_test) break;
         if (presentation && presentation->result && presentation->result->stats.complete &&
-            (!presentation->death_age || presentation->fade >= 1)) {
+            (!presentation->death_age || presentation->fade >= 1) && !presentation->win_coast) {
             stop_render_thread();
             (void)input.drain(false);
             show_results(*presentation->result);

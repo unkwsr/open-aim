@@ -194,6 +194,8 @@ struct DrillBloodImpact {
     double seconds{};
     // Actor the blood follows, 0 for a fixed impact.
     std::uint32_t actor{};
+    // headshot-fx-v1: the 'flash' headshot look (VALORANT HeadShot without the dark mist).
+    bool fx{};
 };
 
 enum class ImpactRoute {
@@ -342,6 +344,7 @@ struct SessionPresentation {
     std::optional<CombatReport> combat_report;
     std::optional<double> death_age;
     double fade{};
+    bool win_coast{}; // win-coast-v1: round cleared, player still moving before results
     std::uint32_t killer_id{};
 };
 
@@ -368,6 +371,27 @@ public:
                  DrillLaunchOptions launch = {});
 
     void apply_input(const av::InputSample&, const PlayerSettings&, const Settings&);
+    // run-replay-v1 (16 Dec 2026): Watch. Plays a recorded run (save_run's file) instead of the
+    // player's input; the camera follows the recorded aim. False if the file does not fit.
+    bool set_playback(const nlohmann::json& run);
+    [[nodiscard]] bool playback() const { return playback_; }
+    [[nodiscard]] std::size_t playback_pos() const { return playback_pos_; }
+    [[nodiscard]] std::size_t playback_size() const { return playback_inputs_.size(); }
+    // The recorded result when watching (null otherwise).
+    [[nodiscard]] const nlohmann::json& playback_result() const { return playback_result_; }
+    // replay-controls-v1 (16 Dec 2026): ticks (playback positions) at which the watched player got a
+    // kill so far; a rebuild for a seek starts a fresh list, so callers keep their own union.
+    [[nodiscard]] const std::vector<std::size_t>& playback_kill_ticks() const { return playback_kill_ticks_; }
+    // How this session was built, so a replay seek can build the same round again from memory.
+    [[nodiscard]] int build_rank() const { return build_rank_; }
+    [[nodiscard]] const std::string& build_agent() const { return agent_; }
+    [[nodiscard]] const std::string& build_ruleset() const { return build_ruleset_; }
+    [[nodiscard]] const DrillLaunchOptions& build_launch() const { return build_launch_; }
+    [[nodiscard]] const av::sim::ProjectileWorld& ground_world() const noexcept { return ground_; }
+    [[nodiscard]] std::size_t projectile_block_count() const noexcept { return projectile_blocks_.size(); }
+    // Writes this round's input recording once (AIMVAL_RECORD_DIR, else %TEMP%/aimval-runs);
+    // returns its path, empty when watching or not finished.
+    std::string save_run();
     void set_headshot_effect(HeadshotEffect effect) { shot_effects_.set_headshot_effect(effect); }
     void set_tracer_skins(std::array<std::string, 3> skins) { tracer_skins_ = std::move(skins); }
     void advance(double elapsed, DrillAudio* audio);
@@ -477,6 +501,21 @@ public:
     [[nodiscard]] const DrillShotEffects& shot_effects() const { return shot_effects_; }
     [[nodiscard]] std::span<const DrillKillEvent> kill_events() const { return kill_events_; }
     [[nodiscard]] std::span<const DrillBotDeath> bot_deaths() const { return bot_deaths_; }
+    [[nodiscard]] std::optional<double> floor_below(double x, double y, double z) const
+    {
+        const double start_y = y + 0.25;
+        if (const auto hit = ground_.raycast_solid({x, start_y, z}, {0.0, -1.0, 0.0}, 50.0)) {
+            return start_y - hit->distance;
+        }
+        return std::nullopt;
+    }
+    // player-death-cam-v2: the hit that killed the player, for their own body's death clip.
+    struct PlayerDeath {
+        std::string_view region = "Normal"; // Headshot, Legshot or Normal
+        double damage = 999;
+        std::optional<std::array<float, 3>> from; // shooter position, for the clip's side
+    };
+    [[nodiscard]] const PlayerDeath& player_death() const { return player_death_; }
     [[nodiscard]] av::InputSample scripted_input(const PlayerSettings&, const Settings&);
     [[nodiscard]] bool script_seeing_target() const { return script_target_since_.has_value(); }
 
@@ -538,6 +577,20 @@ private:
     std::array<double, 3> wall_lines_view_{};
     void write_minimap_markers(std::vector<MinimapMarker>& markers, bool with_order) const;
     std::string agent_;
+    int build_rank_{};
+    std::string build_ruleset_;
+    DrillLaunchOptions build_launch_;
+    std::vector<std::size_t> playback_kill_ticks_;
+    // run-replay-v1 (16 Dec 2026, test): with AIMVAL_RECORD_DIR set, every tick's input is kept and the
+    // run is written there when the round ends, so apps/tests/sim_replay_tests.cpp can replay it.
+    nlohmann::json run_record_;
+    bool run_record_saved_ = false;
+    std::string run_file_;
+    bool playback_ = false;
+    std::vector<av::sim::DrillInput> playback_inputs_;
+    nlohmann::json playback_events_, playback_result_;
+    std::size_t playback_pos_ = 0, playback_event_ = 0;
+    void record_run_event(std::string_view kind, nlohmann::json detail);
     av::sim::DrillRound round_;
     // bot-tracking-v1 (OkAdunfX.js av __tnf): tracking scoring + rules.trackNoFire.
     bool track_no_fire_ = drill_.doc.rules.scoring == "tracking" && drill_.doc.rules.extras.value("trackNoFire", false);
@@ -547,6 +600,9 @@ private:
     av::sim::DrillRound::TrackOn track_last_{};
     DrillLoadout loadout_;
     std::optional<int> pending_slot_;
+    bool auto_strongest_{}, auto_skip_melee_{}, gun_taken_{}; // auto-equip-v1
+    int held_slot_{-1}, last_slot_{-1}; // equip-last-v1: the slot held now and the one before it
+    [[nodiscard]] int auto_equip_slot(int from) const; // auto-equip-v1 rule for a returning gun
     double equip_start_{}, equip_ready_{};
     std::optional<double> inspect_start_;
     std::uint32_t seen_equip_count_{}; // ability-equip-v1
@@ -567,6 +623,9 @@ private:
     CombatReport combat_report_;
     std::uint32_t killer_id_{};
     std::optional<double> death_age_;
+    std::optional<double> win_age_; // win-coast-v1
+    static constexpr double win_coast_seconds = .7;
+    PlayerDeath player_death_;
     std::vector<DrillKillEvent> kill_events_;
     std::vector<DrillBotDeath> bot_deaths_;
     double multikill_seconds_{3}, last_kill_time_{-1e9};
@@ -589,6 +648,8 @@ private:
     av::vm::LandingCameraShake land_shake_;
     std::optional<double> last_spring_yaw_, last_spring_pitch_;
     bool jump_{}, reload_{}, alternate_{}, inspect_{}, click_{}, release_fire_{}, ads_held_{}, zoom2_held_{};
+    // ads-after-draw-v3: ADS held through a draw comes on when the new gun is ready; a toggle press during it waits.
+    bool ads_toggle_mode_{}, ads_after_draw_{};
     double scope_opened_at_{-1e9};
     bool crouch_last_pressed_{}, crouch_toggled_{};
     std::array<bool, 5> ability_edge_{}; // C, Q, E, X, weapon select.

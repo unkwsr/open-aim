@@ -195,11 +195,9 @@ WeaponState equip_weapon(const WeaponDefinition& weapon)
 // OkAdunfX.js (beautified 13079-13105) @f74986c
 void update_weapon_zoom(WeaponState& state, const WeaponDefinition& weapon, std::optional<int> level)
 {
-    // web-equip-v1: no ADS while the draw clip plays (OkAdunfX.js setEquipZoomBlocked).
-    const bool equipping = state.tick < state.equipReadyTick;
-    if (equipping) {
-        state.zoomLevel = 0;
-    } else if (level && (*level <= 0 || state.tick + 1 > state.zoomUnlockTick)) {
+    // ads-during-draw-v1: VALORANT lets you aim before the draw finishes (user-confirmed 16 Dec);
+    // only firing waits for equipReadyTick. Was web-equip-v1 (OkAdunfX.js setEquipZoomBlocked).
+    if (level && (*level <= 0 || state.tick + 1 > state.zoomUnlockTick)) {
         state.zoomLevel = std::clamp(*level, 0, static_cast<int>(weapon.levels.size()));
     }
     const bool ads = state.zoomLevel > 0;
@@ -381,9 +379,14 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
     const bool burst = ads && model.burstShots > 0;
     const bool continueBurst = burst && state.burstRemaining > 0;
     const auto cadence = interval(burst ? model.burstRate : ads ? weapon.zoomFireRate : weapon.fireRate);
-    const bool needsCadence = burst || input.holdFire;
+    const auto trigger = trigger_rule(weapon.id);
+    const bool needsCadence = burst || input.holdFire || trigger.semiAuto;
     const bool ready = !needsCadence || state.tick - state.lastFireTick >= cadence;
-    const bool newPress = input.holdFire || !state.firedThisPress;
+    const bool heldRefire = trigger.semiAuto && trigger.heldRefireSeconds > 0 && input.fire &&
+        !input.alternate && state.tick - state.lastFireTick >=
+            std::max(cadence, duration_ticks(trigger.heldRefireSeconds));
+    const bool newPress = trigger.semiAuto ? !state.firedThisPress || heldRefire
+                                           : input.holdFire || !state.firedThisPress;
     std::optional<WeaponShot> result;
     if (!input.blocked && !equipping && ready && (continueBurst || (firing && newPress))) {
         state.firedThisPress = true;

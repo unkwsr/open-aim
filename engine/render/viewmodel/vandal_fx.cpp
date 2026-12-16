@@ -82,7 +82,7 @@ Pixel vs_main(Vertex v) {
         float2 across = float2(-ray.y, ray.x);
         across /= max(length(across), 1e-5);
         float unit = length(float3(world[0][0], world[1][0], world[2][0]));
-        p.xy += across * unit * 3.4 * v.uv.y;
+        p.xy += across * unit * 0.55 * v.uv.y;
         view_p = p.xyz;
         o.uv = float2(v.p.x, v.uv.y);
     } else if (kind == 11) {
@@ -185,11 +185,10 @@ float4 ps_main(Pixel i) : SV_Target {
         float band = frac(x / 62.0 - t * 0.54);
         float sweep = exp(-115.0 * (band - 0.5) * (band - 0.5));
         float tip = smoothstep(38.0, 44.3, x);
-        float rim = exp(-y * 17.0);
-        float halo = exp(-y * y * 5.0) * (1.0 - smoothstep(0.72, 1.0, y));
-        float power = color_a.a * smoothstep(2.0, 14.0, x) * (0.78 + 0.45 * sweep + 0.28 * tip);
-        float3 glow = sqrt(max(color_a.rgb, 0.0)) * (0.38 * rim + 0.24 * halo)
-                    + float3(0.13 * rim, 0.13 * rim, 0.13 * rim);
+        float rim = exp(-y * 18.0);
+        float power = color_a.a * smoothstep(2.0, 14.0, x) * (0.65 + 0.35 * sweep + 0.22 * tip);
+        float3 glow = sqrt(max(color_a.rgb, 0.0)) * (0.28 * rim)
+                    + float3(0.06 * rim, 0.06 * rim, 0.06 * rim);
         c = glow * power;
         a = 1.0;
     } else if (kind == 11) {

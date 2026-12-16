@@ -1,6 +1,8 @@
 #include "sources.hpp"
 
 #include "av/assets/map_visual.hpp"
+#include <cstring>
+#include <string_view>
 #include "av/core/json.hpp"
 #include "av/core/melee_motion.hpp"
 #include "av/core/sight.hpp"
@@ -10,6 +12,7 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -167,6 +170,125 @@ void merge_visual(assets::Scene& scene, const json& sidecar,
     }
 }
 
+// map-texture-fix-v1: some map materials lost their textures in the export because they
+// inherit them from a parent material instance. An entry with "from" copies the texture slots
+// of a named material that uses the same game textures (keepColor keeps the entry's own tint).
+// map-hd-textures-v1: an entry with "baseColor" swaps in a larger copy of the same game
+// texture (tools/map/hd-map-textures.mjs) and keeps the slot's UV set and transform;
+// "normal" adds the game's normal map on the colour texture's UVs.
+void fix_material_textures(assets::Scene& scene, const json& sidecar,
+                           const std::map<std::pair<std::string, ImageUsage>, std::uint32_t>& textures)
+{
+    for (const auto& fix : visual_entries(sidecar, "textureFixes")) {
+        const auto name = fix.at("name").get<std::string>();
+        std::optional<assets::Material> donor;
+        std::uint32_t image = assets::no_index;
+        std::uint32_t normal = assets::no_index;
+        if (fix.contains("baseColor") || fix.contains("normal")) {
+            if (fix.contains("baseColor")) {
+                image = textures.at({visual_image(fix, "baseColor"), ImageUsage::color});
+            }
+            if (fix.contains("normal")) {
+                normal = textures.at({visual_image(fix, "normal"), ImageUsage::normal});
+            }
+        } else {
+            const auto from = fix.at("from").get<std::string>();
+            const auto source = std::ranges::find(scene.materials, from, &assets::Material::name);
+            if (source == scene.materials.end() ||
+                source->base_color_texture.texture == assets::no_index) {
+                throw std::runtime_error("Map texture fix source has no base texture: " + from);
+            }
+            donor = *source;
+        }
+        const bool keep_color = fix.value("keepColor", false);
+        bool matched = false;
+        for (auto& material : scene.materials) {
+            if (material.name != name) {
+                continue;
+            }
+            matched = true;
+            if (!donor) {
+                if (material.base_color_texture.texture == assets::no_index) {
+                    throw std::runtime_error("Map HD texture target has no base texture: " + name);
+                }
+                if (image != assets::no_index) {
+                    material.base_color_texture.texture = image;
+                }
+                // map-hd-tint-v1: the old textures had the game's DiffuseColor multiplier
+                // baked in; the raw game texture needs it back as a colour factor.
+                if (fix.contains("tint")) {
+                    const auto tint = fix.at("tint").get<std::array<float, 3>>();
+                    for (std::size_t c = 0; c < 3; ++c) {
+                        material.base_color[c] *= tint[c];
+                    }
+                }
+                if (normal != assets::no_index) {
+                    // UE samples the normal map with the same UVs as the colour texture.
+                    material.normal_texture = material.base_color_texture;
+                    material.normal_texture.texture = normal;
+                    // map-hd-normal-strength-v1: "hdNormalStrength" in the sidecar (or
+                    // "normalStrength" per entry) tones down the game's surface relief.
+                    material.normal_scale = std::clamp(fix.value("normalStrength",
+                        sidecar.value("hdNormalStrength", 1.0f)), 0.0f, 2.0f);
+                }
+                continue;
+            }
+            material.base_color_texture = donor->base_color_texture;
+            material.normal_texture = donor->normal_texture;
+            material.metallic_roughness_texture = donor->metallic_roughness_texture;
+            material.occlusion_texture = donor->occlusion_texture;
+            if (!keep_color) {
+                material.base_color = donor->base_color;
+            }
+            material.metallic = donor->metallic;
+            material.roughness = donor->roughness;
+        }
+        if (!matched) {
+            throw std::runtime_error("Unknown map texture fix material " + name);
+        }
+    }
+}
+
+// map-layout-fix-v1: some shipped maps draw pieces from an older game build in place of the
+// current level's own pieces, which are kept in the file but left out of the scene. showNodes
+// puts a parentless node back in the scene; hideNodes takes every node of that name out.
+void fix_scene_nodes(assets::Scene& scene, const json& sidecar)
+{
+    if (!sidecar.contains("nodeFixes")) {
+        return;
+    }
+    const auto& fixes = sidecar.at("nodeFixes");
+    const auto names = [&](const char* key) {
+        return fixes.contains(key) ? fixes.at(key).get<std::vector<std::string>>()
+                                   : std::vector<std::string>{};
+    };
+    for (const auto& name : names("hideNodes")) {
+        bool matched = false;
+        for (std::uint32_t i = 0; i < scene.nodes.size(); ++i) {
+            if (scene.nodes[i].name != name) {
+                continue;
+            }
+            matched = true;
+            std::erase(scene.roots, i);
+            scene.nodes[i].mesh = assets::no_index;
+        }
+        if (!matched) {
+            throw std::runtime_error("Unknown map node to hide " + name);
+        }
+    }
+    for (const auto& name : names("showNodes")) {
+        const auto node = std::ranges::find(scene.nodes, name, &assets::Node::name);
+        if (node == scene.nodes.end() || node->parent != assets::no_index ||
+            node->mesh == assets::no_index) {
+            throw std::runtime_error("Map node to show must be a parentless mesh node: " + name);
+        }
+        const auto index = static_cast<std::uint32_t>(node - scene.nodes.begin());
+        if (std::ranges::find(scene.roots, index) == scene.roots.end()) {
+            scene.roots.push_back(index);
+        }
+    }
+}
+
 void add_visual_floors(assets::Scene& scene, const json& sidecar)
 {
     constexpr std::array<float, 16> identity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -255,6 +377,8 @@ assets::Pack Inputs::build(std::uint64_t source_key) const
         }
         const auto sidecar = read_json(map_visual->path);
         merge_visual(pack.scene, sidecar, textures);
+        fix_material_textures(pack.scene, sidecar, textures);
+        fix_scene_nodes(pack.scene, sidecar);
         add_visual_floors(pack.scene, sidecar);
         for (const auto& emitter : assets::read_map_emitters(sidecar)) {
             if (!emitter.mesh.empty() &&
@@ -349,6 +473,14 @@ Inputs Sources::map(const std::string& id) const
                 }
             }
         }
+        for (const auto& fix : visual_entries(sidecar, "textureFixes")) {
+            if (fix.contains("baseColor")) {
+                visual_textures.emplace(visual_image(fix, "baseColor"), ImageUsage::color);
+            }
+            if (fix.contains("normal")) {
+                visual_textures.emplace(visual_image(fix, "normal"), ImageUsage::normal);
+            }
+        }
         for (const auto& [name, usage] : visual_textures) {
             inputs.map_visual_textures.push_back({require(name), name, usage});
         }
@@ -365,7 +497,26 @@ Inputs Sources::map(const std::string& id) const
         }
     }
     for (const auto* suffix : {".collision.json", ".lightmaps.json", ".lights.json", ".pvs.json"}) {
-        append(inputs, require(prefix + suffix));
+        auto file = require(prefix + suffix);
+        // map-lightmap-flat-v1: pieces whose baked lightmap is a few texels stretched over
+        // metres (black blobs) get their entry replaced, e.g. pointed at one typical texel.
+        if (std::string_view(suffix) == ".lightmaps.json" && inputs.map_visual) {
+            const auto sidecar = read_json(inputs.map_visual->path);
+            if (sidecar.contains("lightmapOverrides")) {
+                auto metadata = read_json(file.path);
+                for (const auto& [id, entry] : sidecar.at("lightmapOverrides").items()) {
+                    metadata.at("inst").at(id).update(entry);
+                }
+                const auto text = metadata.dump();
+                assets::PackedBlob blob{file.name, {}};
+                blob.bytes.resize(text.size());
+                std::memcpy(blob.bytes.data(), text.data(), text.size());
+                inputs.generated.push_back(std::move(blob));
+                inputs.dependencies.push_back(std::move(file));
+                continue;
+            }
+        }
+        append(inputs, std::move(file));
     }
     for (const auto* suffix : {".json", ".surfaces.json", ".ropes.json", ".minimap.json"}) {
         if (auto file = resolve(prefix + suffix)) {
@@ -464,6 +615,10 @@ Inputs Sources::viewmodel(const std::string& id) const
     if (!bin && is_ayakashi) {
         bin = resolve(dir + "ayakashi-phantom.bin");
     }
+    // pr52-legion-v1: Aemondir Vandal (open-aim PR 52) colors share the Standard mesh.
+    if (!bin && id.starts_with("legion-vandal-v")) {
+        bin = resolve(dir + "legion-vandal.bin");
+    }
     if (!bin && id == "holo-meridian-level-2") {
         bin = resolve(dir + "holo-meridian.bin");
     }
@@ -488,7 +643,7 @@ Inputs Sources::viewmodel(const std::string& id) const
         (is_reaver && id != "reaver-karambit") ||
         (is_kogitsune && id != "kogitsune") ||
         (is_ayakashi && id != "ayakashi-phantom") ||
-        id == "champions-vandal-mvp" ||
+        id == "champions-vandal-mvp" || id.starts_with("legion-vandal-v") ||
         is_champions_karambit_mvp) {
         const std::string fallback_stem = is_kuronami_vandal ? "kuronami-vandal-white"
             : is_sigil_2026 ? "vct-2026-sigil"
@@ -501,6 +656,7 @@ Inputs Sources::viewmodel(const std::string& id) const
             : is_ayakashi ? "ayakashi-phantom"
             : id == "champions-vandal-mvp" ? "champions-vandal"
             : is_champions_karambit_mvp ? "champions-2021-karambit"
+            : id.starts_with("legion-vandal-v") ? "legion-vandal"
             : "naru-kami";
         for (const auto* extension : {".equip.json", ".equip.bin"}) {
             if (!resolve(dir + id + extension)) {

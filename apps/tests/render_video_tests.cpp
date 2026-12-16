@@ -1,10 +1,9 @@
 #include "av/render/scene_target.hpp"
 #include "av/assets/pack.hpp"
 #include "av/core/file_layers.hpp"
-#include "agents/ground_shadows.hpp"
 #include "../client/drill_draw.hpp"
 #include "../../engine/render/src/map_vfx.hpp"
-#include "../../engine/render/src/shadow_cascades.hpp"
+#include "../../engine/render/src/map_data.hpp" // sunset-blotch-v1
 
 #include <algorithm>
 #include <cmath>
@@ -17,21 +16,17 @@
 
 using Microsoft::WRL::ComPtr;
 
-TEST_CASE("Map, arena and agent shadow shaders compile")
+TEST_CASE("Map, arena and agent shaders compile")
 {
     constexpr char source[] =
-#include "agents/ground_shadow_shader.inc"
 #include "src/ssao_shader.inc"
-#include "src/sun_shadow_shader.inc"
 #include "../../engine/render/src/map_shader.inc"
     ;
     constexpr char arena[] =
-#include "agents/ground_shadow_shader.inc"
 #include "src/ssao_shader.inc"
 #include "../client/drill_geometry_shader.inc"
     ;
     constexpr char agent[] =
-#include "src/sun_shadow_shader.inc"
 #include "agents/agent_shader.inc"
     ;
     const auto compile = [](std::string_view text, const char* entry, const char* profile) {
@@ -43,7 +38,7 @@ TEST_CASE("Map, arena and agent shadow shaders compile")
                      : std::string_view{}));
         CHECK(SUCCEEDED(hr));
     };
-    for (const char* entry : {"map_vs", "screen_vs", "map_ps", "cutout_ps", "shadow_ps",
+    for (const char* entry : {"map_vs", "screen_vs", "map_ps", "cutout_ps", "depth_cutout_ps",
                               "copy_ps", "sky_ps", "decode_ps", "ssao_ps", "map_vfx_vs",
                               "map_vfx_ps"}) {
         compile(source, entry, std::string_view(entry).ends_with("_vs") ? "vs_5_0" : "ps_5_0");
@@ -160,7 +155,7 @@ TEST_CASE("Map VFX cards fade against scene depth and switch off at either sampl
     desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
     REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &staging)));
     av::MapVideo video;
-    video.shadows = video.ssao = false;
+    video.ssao = false;
     const auto sample_green = [&](float density, bool enabled) {
         video.map_vfx_density = density;
         video.map_vfx = enabled;
@@ -235,9 +230,8 @@ TEST_CASE("Map without visual sidecar preserves the pre-section 6 WARP pixels")
     REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &staging)));
 
     av::MapVideo video;
-    const auto pixels = [&](const av::agents::GroundShadows* shadows = nullptr) {
-        CHECK(map.draw(context.Get(), target.Get(), size, size, {}, {}, video, false, -1,
-                       {}, shadows).drawn == 1);
+    const auto pixels = [&]() {
+        CHECK(map.draw(context.Get(), target.Get(), size, size, {}, {}, video, false, -1).drawn == 1);
         context->OMSetRenderTargets(0, nullptr, nullptr);
         context->CopyResource(staging.Get(), texture.Get());
         D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -262,104 +256,6 @@ TEST_CASE("Map without visual sidecar preserves the pre-section 6 WARP pixels")
     const auto unshadowed = pixels();
     CHECK(unshadowed.first == pre_section_6);
 
-    if (baked) {
-        return;
-    }
-    av::agents::GroundShadows shadows(AV_TEST_SOURCE_ROOT);
-    av::agents::Instance caster{.position = {.25f, -.5f, -3.55f}};
-    shadows.prepare(context.Get(), av::AgentShadowMode::blob, {&caster, 1}, {});
-    CHECK(pixels(&shadows).first == pre_section_6);
-    {
-        aimval::DrillDraw drill_draw(device.Get(), std::filesystem::path(AV_TEST_SOURCE_ROOT));
-        const std::array floor{
-            av::sim::Triangle{av::sim::Vec3{-4, 0, -4}, av::sim::Vec3{4, 0, -4},
-                              av::sim::Vec3{4, 0, 4}},
-            av::sim::Triangle{av::sim::Vec3{-4, 0, -4}, av::sim::Vec3{4, 0, 4},
-                              av::sim::Vec3{-4, 0, 4}},
-        };
-        const av::MapCamera floor_cam{{0, 2.f, 0}, 0, -.78539816f};
-        const auto floor_center = [&](av::AgentShadowMode mode, float caster_y) {
-            av::agents::Instance foot_caster{.position = {0.f, caster_y, -2.f}};
-            drill_draw.prepare_agent_shadows(context.Get(), mode, {&foot_caster, 1}, floor_cam);
-            constexpr float sky[]{.07f, .10f, .13f, 1};
-            context->ClearRenderTargetView(target.Get(), sky);
-            drill_draw.draw(context.Get(), target.Get(), nullptr, size, size, floor_cam, {}, floor,
-                            {}, 0, {}, {}, {}, {}, {}, {}, {}, 1, false);
-            context->OMSetRenderTargets(0, nullptr, nullptr);
-            context->CopyResource(staging.Get(), texture.Get());
-            D3D11_MAPPED_SUBRESOURCE mapped{};
-            REQUIRE(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
-            const auto* bytes = static_cast<const unsigned char*>(mapped.pData);
-            const unsigned green = bytes[size / 2 * mapped.RowPitch + size / 2 * 4 + 1];
-            context->Unmap(staging.Get(), 0);
-            return green;
-        };
-        const int baseline_green = static_cast<int>(floor_center(av::AgentShadowMode::off, 0.f));
-        CHECK(baseline_green > 50);
-        for (const float height : {0.f, 0.5f}) {
-            const float t = std::clamp((height - .1f) / 1.4f, 0.f, 1.f);
-            const float fade = 1.f - t * t * (3.f - 2.f * t);
-            const int expected = static_cast<int>(std::lround(baseline_green * (1.f - .35f * fade)));
-            const int actual = static_cast<int>(floor_center(av::AgentShadowMode::blob, height));
-            CHECK(std::abs(actual - expected) <= 2);
-        }
-    }
-    const auto passes = [&](float x) {
-        av::MapCamera camera;
-        camera.eye[0] = x;
-        return map.draw(context.Get(), target.Get(), size, size, camera, {}, video, false)
-            .shadow_passes;
-    };
-    (void)passes(0);
-    // An unchanged view reuses every cascade; any move refits and redraws the near two.
-    CHECK(passes(0) == 0);
-    CHECK(passes(.5f) == 2);
-    CHECK(passes(1.5f) == 3);
-    CHECK(passes(1.5f) == 0);
-    CHECK(passes(2.f) == 2);
-    video.cache_far_shadow = false;
-    CHECK(passes(2.f) == 1);
-    CHECK(passes(2.f) == 0);
-    CHECK(passes(3.f) == 3);
-}
-
-TEST_CASE("Shadow cascade projections cover the camera slices and blend overlap")
-{
-    using namespace av::map_detail;
-    CHECK(cascade_splits == std::array{8.f, 24.f, 60.f});
-    CHECK(cascade_blend_start(0) == doctest::Approx(7.21f));
-    CHECK(cascade_blend_start(1) == doctest::Approx(22.4f));
-    CHECK(cascade_blend_start(2) == doctest::Approx(56.4f));
-    const auto eye = XMVectorSet(3, 5, -4, 1);
-    const auto view = XMMatrixLookToRH(eye, XMVectorSet(.4f, -.1f, 1, 0),
-                                       XMVectorSet(0, 1, 0, 0)) * XMMatrixRotationZ(.3f);
-    const auto projection = XMMatrixPerspectiveFovRH(1, 2, camera_near, 200);
-    const auto sun = XMVector3Normalize(XMVectorSet(1, 2, 1, 0));
-    const BoundingBox map_bounds{{0, 0, 0}, {100, 100, 100}};
-    for (unsigned index = 0; index < cascade_splits.size(); ++index) {
-        const auto fit = fit_shadow_cascade(index, view, projection, shadow_light_view(sun), map_bounds);
-        BoundingFrustum slice;
-        BoundingFrustum::CreateFromMatrix(slice, projection, true);
-        slice.Near = index ? cascade_blend_start(index - 1) : camera_near;
-        slice.Far = cascade_splits[index];
-        std::array<XMFLOAT3, 8> corners;
-        slice.GetCorners(corners.data());
-        for (const auto& corner : corners) {
-            const auto world = XMVector3TransformCoord(XMLoadFloat3(&corner),
-                                                       XMMatrixInverse(nullptr, view));
-            const auto clip = XMVector3TransformCoord(world, XMLoadFloat4x4(&fit.matrix));
-            CHECK(std::abs(XMVectorGetX(clip)) < 1.f);
-            CHECK(std::abs(XMVectorGetY(clip)) < 1.f);
-            CHECK(XMVectorGetZ(clip) > 0.f);
-            CHECK(XMVectorGetZ(clip) < 1.f);
-            XMFLOAT3 caster_center;
-            XMStoreFloat3(&caster_center, world + sun * 10);
-            BoundingBox caster_light_space;
-            BoundingBox{caster_center, {.1f, .1f, .1f}}.Transform(caster_light_space,
-                                                                 shadow_light_view(sun));
-            CHECK(fit.casters.Intersects(caster_light_space));
-        }
-    }
 }
 
 TEST_CASE("Arena SSAO darkens a junction and can be switched off again")
@@ -444,7 +340,7 @@ TEST_CASE("Cloudburst shader renders a visible zone")
     context->ClearRenderTargetView(target.Get(), black);
     const std::array clouds{aimval::CloudburstVisual{{0, 0, -5}, 2, 1, 0, false}};
     draw.draw(context.Get(), target.Get(), nullptr, size, size, {}, {}, {}, {}, 0,
-              {}, {}, {}, {}, {}, {}, {}, 1, false, false, {}, 0, {}, 0, clouds);
+              {}, {}, {}, {}, {}, {}, {}, 1, false, {}, 0, {}, 0, clouds);
     context->OMSetRenderTargets(0, nullptr, nullptr);
     context->CopyResource(staging.Get(), texture.Get());
     D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -644,3 +540,59 @@ TEST_CASE("Texture filtering changes preserve addressing and mip limits")
         CHECK(desc.MaxLOD == D3D11_FLOAT32_MAX);
     }
 }
+
+// sunset-blotch-v1: ported from xBambooz/aimval e5948cfd.
+TEST_CASE("Lightmap chart prefilter smooths inside each chart and keeps alpha and padding")
+{
+    using namespace av::map_detail;
+    const auto make_texture = [](unsigned width, unsigned height) {
+        av::assets::Texture texture;
+        texture.format = av::assets::TextureFormat::rgba8;
+        texture.mips.push_back({width, height, std::vector<std::uint8_t>(
+            static_cast<std::size_t>(width) * height * 4, 0)});
+        return texture;
+    };
+    const auto metadata = nlohmann::json{
+        {"inst", {{"1", {{"a", 0}, {"cs", {0.5, 0.5}}, {"cb", {0.0, 0.0}}}}}}};
+    // Constant chart: sRGB prefilter must not sRGB-decode and drop the alpha exponent byte.
+    {
+        auto source = make_texture(8, 8);
+        auto& input = source.mips.front().bytes;
+        for (unsigned y = 0; y < 4; ++y) {
+            for (unsigned x = 0; x < 4; ++x) {
+                const auto at = (y * 8 + x) * 4;
+                input[at] = input[at + 1] = input[at + 2] = 128;
+                input[at + 3] = 250;
+            }
+        }
+        input[(5 * 8 + 5) * 4] = 9;
+        input[3] = 251;
+        const auto filtered = prefilter_lightmap_charts(source, metadata, 0, true);
+        const auto& bytes = filtered.mips.front().bytes;
+        CHECK(bytes[3] == 251);
+        CHECK(bytes[(1 * 8 + 1) * 4 + 3] == 250);
+        CHECK(bytes[(1 * 8 + 1) * 4] == 128);
+        CHECK(bytes[(5 * 8 + 5) * 4] == 9);
+    }
+    // A single bright texel spreads to its neighbours and leaves other charts and padding alone.
+    {
+        auto source = make_texture(8, 8);
+        auto& bytes = source.mips.front().bytes;
+        bytes[(1 * 8 + 1) * 4] = 200;
+        bytes[(1 * 8 + 1) * 4 + 3] = 250;
+        bytes[(6 * 8 + 6) * 4] = 77;
+        bytes[(6 * 8 + 6) * 4 + 3] = 255;
+        const auto meta = nlohmann::json{{"inst", {{"1", {{"a", 0}, {"cs", {0.5, 0.5}},
+                                                          {"cb", {0.0, 0.0}}}}}}};
+        const auto filtered = prefilter_lightmap_charts(source, meta, 0, false);
+        const auto& out = filtered.mips.front().bytes;
+        CHECK(out[(0 * 8 + 1) * 4] > 0);
+        CHECK(out[(1 * 8 + 1) * 4] < 200);
+        CHECK(out[(1 * 8 + 1) * 4 + 3] == 250);
+        CHECK(out[(6 * 8 + 6) * 4] == 77);
+        CHECK(out[(6 * 8 + 6) * 4 + 3] == 255);
+        CHECK(prefilter_lightmap_charts(source, meta, 1, false).mips.front().bytes ==
+              source.mips.front().bytes);
+    }
+}
+

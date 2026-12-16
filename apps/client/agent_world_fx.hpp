@@ -20,11 +20,30 @@
 #include <cstdint>
 #include <deque>
 #include <filesystem>
+#include <map>
 #include <memory>
+#include <optional>
+#include <set>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace aimval {
+
+// raze-bot-fx-v1 (raze-intercept-display.mjs): the COUNTER RAZE ULT bot's effects and launcher.
+struct RazeBotFx {
+    av::sim::DrillRazeFx fx;
+    std::optional<DirectX::XMFLOAT4X4> hand; // R_WeaponPoint world matrix (agents renderer)
+    bool launcher{};
+    int gun_clip{};                          // 0 idle, 1 equip, 2 fire
+    double gun_time{};
+};
+
+struct CypherCageProp {
+    av::sim::Vec3 position{};
+    double at = 0.0;
+    double life = 0.0; // 0 = default sustain (6.4s)
+};
 
 class AgentWorldFx {
 public:
@@ -33,7 +52,10 @@ public:
     void draw(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
               unsigned width, unsigned height, const av::MapCamera&, double seconds,
               std::int64_t tick, const av::sim::AbilityState&,
-              std::span<const av::sim::DrillBot> bots);
+              std::span<const av::sim::DrillBot> bots, const RazeBotFx* raze_bot = nullptr);
+    void draw_cypher_cages(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
+                           unsigned width, unsigned height, const av::MapCamera&, double seconds,
+                           std::span<const CypherCageProp> cages);
     void reset();
 
 private:
@@ -144,6 +166,29 @@ private:
                   const av::sim::AbilityState&, std::span<const av::sim::DrillBot> bots);
     void draw_raze(ID3D11DeviceContext*, const float* view_projection, const av::MapCamera&,
                    double seconds, std::int64_t tick, const av::sim::AbilityState&);
+    void draw_cypher(ID3D11DeviceContext*, const float* view_projection, const av::MapCamera&,
+                     double seconds, std::int64_t tick, const av::sim::AbilityState&,
+                     std::span<const av::sim::DrillBot> bots);
+    void draw_raze_bot(ID3D11DeviceContext*, const float* view_projection, double seconds,
+                       std::int64_t tick, const RazeBotFx&);
+    struct LauncherPart {
+        Microsoft::WRL::ComPtr<ID3D11Buffer> vertices, indices;
+        unsigned count{};
+        int bone{};
+        bool display{};
+    };
+    struct LauncherClip {
+        unsigned frames{};
+        double duration{};
+        std::vector<float> data;
+    };
+    struct Launcher {
+        std::vector<int> parent;
+        std::vector<std::array<float, 7>> rest; // position xyz, quaternion xyzw
+        std::vector<int> moving;
+        std::map<std::string, LauncherClip> clips;
+        std::vector<LauncherPart> parts;
+    };
 
     void bind_mesh(ID3D11DeviceContext*);
     void bind_quad(ID3D11DeviceContext*);
@@ -151,7 +196,7 @@ private:
               ID3D11Buffer* vertices, unsigned stride, ID3D11Buffer* indices,
               unsigned index_count, const float tint[4], int mode, float time, float reveal,
               float boost, const Texture* map, const Texture* map2, bool additive, bool depth,
-              float enemy = 0.f);
+              float enemy = 0.f, bool alpha_blend = false, bool depth_test = true);
     void quad(ID3D11DeviceContext*, const float* view_projection, const float center[3],
               const float right[3], const float up[3], float size, const float tint[4], int mode,
               float spin = 0.f, float frac = 1.f, float sheet = 0.f, const Texture* map = nullptr,
@@ -178,10 +223,16 @@ private:
     unsigned sphere_count_{}, capsule_count_{}, satchel_count_{};
     unsigned reyna_orb_count_{}, reyna_disc_count_{};
     ShieldMesh shield_capsule_, shield_frame_, shield_bottom_, shield_hexa_, shield_pillar_;
+    ShieldMesh cypher_spycam_, cypher_cage_disc_, cypher_trapwire_, cypher_cage_wall_;
     Texture orb_shapes_, orb_frame_, orb_glow_, frame_thin_, folding_, hexa_, triangle_, clouds_;
     Texture soft_cloud_, sharp_cloud_, core_boom_, flare_, wraith92_, spikes_, satchel_color_;
+    Texture cypher_color_, cypher_cage_noise_, cypher_cage_scan_;
     Texture wraith90_; // raze-vfx.mjs:65-66 smoke noise (Wraith_4Xtile90_blur_Grayscale)
     Texture reyna_flare_;
+    Texture launcher_color_, launcher_display_; // raze-bot-fx-v1
+    Launcher launcher_;
+    std::set<std::uint64_t> bot_fx_done_;       // raze-intercept-display.mjs once()
+    std::int64_t bot_fx_tick_{-1};
     std::vector<ReynaOrb> reyna_orbs_;
     std::vector<ReynaOrbExit> reyna_exits_;
     std::vector<LiveOrb> orbs_;
@@ -190,6 +241,18 @@ private:
     std::vector<BotBurst> bot_bursts_;
     std::vector<Particle> particles_;
     std::unique_ptr<RazeVfx> raze_vfx_; // raze-vfx-v1: the web Raze particle player
+    // copycat-vfx-native-v1 (copycat-vfx-display.mjs): copycat bots' Neon / Jett / Raze movement effects.
+    struct CopycatFx {
+        std::uint64_t born{};
+        int ms{};
+        double mst{};
+        std::uint64_t token{};
+        std::int64_t seen{};
+    };
+    std::unique_ptr<RazeVfx> copycat_vfx_;
+    std::map<std::uint32_t, CopycatFx> copycat_fx_;
+    std::uint64_t copycat_token_{};
+    bool draw_copycats(std::span<const av::sim::DrillBot> bots, std::int64_t tick);
     bool satchel_armed_{};
     std::deque<TrailPoint> rocket_trail_;
     std::vector<TrailVertex> trail_vertices_data_;

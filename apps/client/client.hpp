@@ -37,7 +37,6 @@ struct Options {
     std::optional<std::filesystem::path> output;
     std::optional<std::filesystem::path> death_shot;
     av::MapVideo map_video;
-    std::optional<av::AgentShadowMode> agent_shadows;
     std::optional<int> anti_aliasing;
     std::optional<bool> kayo_arms;
     // Overrides for --shot, so a probe from a validation report can be looked at.

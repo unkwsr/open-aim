@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <numbers>
 #include <glm/geometric.hpp>
 
 namespace av::sim::drill_detail {
@@ -66,6 +67,20 @@ bool gate_open(SpawnGate& gate, std::span<const Bot> bots, std::string_view id,
         }
         gate.crossed = true;
         nextAt = frame.elapsed + rng.range(delay);
+    }
+    if (gate.crosshair.config) {
+        if (std::ranges::any_of(bots, [&](const Bot& b) {
+                return b.view.spawnerId == id && b.view.alive;
+            })) {
+            return false;
+        }
+        if (!step_crosshair_sensor(gate.crosshair, rng, bots, frame, true)) {
+            return false;
+        }
+        if (gate.afterKill.empty()) {
+            nextAt = frame.elapsed;
+            return true;
+        }
     }
     if (gate.afterKill.empty()) {
         return true;
@@ -352,6 +367,7 @@ std::vector<Spawner> make_spawners(const SceneDoc& doc, Random random)
             gate.trigger = node.trigger;
             gate.afterKill = node.afterKill;
             gate.firstKillDelay = node.afterKillFirst;
+            gate.crosshair.config = node.crosshairTrigger;
             spawners.push_back({&node, &actor(doc, node.actorTemplateId), rng,
                                 std::move(gate), start});
         }
@@ -556,6 +572,126 @@ void spawn_bots(std::vector<Bot>& bots, std::vector<Spawner>& spawners,
         }
         step_dispatcher(dispatcher, bots, lastId, events, frame);
     }
+}
+
+namespace {
+
+bool crosshair_hits_target(const CrosshairTrigger& cfg, std::span<const Bot> bots,
+                           const Frame& frame)
+{
+    if (!frame.bodies) {
+        return false;
+    }
+    const double cosPitch = std::cos(frame.playerPitch);
+    const Vec3 dir{-std::sin(frame.playerYaw) * cosPitch, std::sin(frame.playerPitch),
+                   -std::cos(frame.playerYaw) * cosPitch};
+    std::optional<double> wallDist;
+    auto wall_distance = [&]() -> double {
+        if (!wallDist) {
+            const auto hit = frame.projectiles.raycast_solid(frame.eye, dir);
+            wallDist = hit ? hit->distance : std::numeric_limits<double>::infinity();
+        }
+        return *wallDist;
+    };
+    const bool useCone = cfg.coneDeg > 0.0;
+    const double cosThresh = useCone ? std::cos(cfg.coneDeg * (std::numbers::pi / 180.0)) : 1.0;
+
+    DrillBodies::Shapes shapes;
+    for (const auto& bot : bots) {
+        if (!bot.view.alive || !bot.view.body) {
+            continue;
+        }
+        if (std::ranges::find(cfg.targets, bot.view.templateId) == cfg.targets.end()) {
+            continue;
+        }
+        const auto placed = frame.bodies->place(*bot.view.body, bot_pose(bot.view), shapes);
+        for (const auto& shape : placed) {
+            if (cfg.zone == CrosshairZone::head && shape.zone != HitZone::head) {
+                continue;
+            }
+            if (cfg.zone == CrosshairZone::body && shape.zone == HitZone::head) {
+                continue;
+            }
+            if (!useCone) {
+                const auto hit = ray_hit_shape(frame.eye, dir, shape);
+                if (!hit || *hit < 0.0) {
+                    continue;
+                }
+                if (cfg.requireSight) {
+                    if (*hit > wall_distance() + 1e-4) {
+                        continue;
+                    }
+                    if (smoke_blocks(frame.eye, frame.eye + dir * (*hit), frame)) {
+                        continue;
+                    }
+                }
+                return true;
+            } else {
+                const Vec3 toShape = shape.center - frame.eye;
+                const double dist = glm::length(toShape);
+                if (dist <= 1e-6) {
+                    continue;
+                }
+                const double cosAngle = glm::dot(dir, toShape / dist);
+                if (cosAngle < cosThresh) {
+                    continue;
+                }
+                if (cfg.requireSight) {
+                    if (!frame.projectiles.sight_clear(frame.eye, shape.center)
+                        || smoke_blocks(frame.eye, shape.center, frame)) {
+                        continue;
+                    }
+                }
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+bool step_crosshair_sensor(Bot::CrosshairSensor& state, Random& rng,
+                           std::span<const Bot> bots, const Frame& frame,
+                           bool consume)
+{
+    if (!state.config) {
+        return true;
+    }
+    const auto& cfg = *state.config;
+    if (state.fired) {
+        return !consume;
+    }
+    if (state.readyAt) {
+        if (frame.elapsed < *state.readyAt) {
+            return false;
+        }
+        state.readyAt.reset();
+        state.dwellAccum = 0.0;
+        state.dwellTarget.reset();
+        state.fired = !(consume && cfg.repeatable);
+        return true;
+    }
+    if (crosshair_hits_target(cfg, bots, frame)) {
+        if (!state.dwellTarget) {
+            state.dwellTarget = rng.range(cfg.dwell);
+        }
+        state.dwellAccum += tick_seconds;
+        if (state.dwellAccum >= *state.dwellTarget) {
+            const double delay = rng.range(cfg.delay);
+            if (delay <= 0.0) {
+                state.dwellAccum = 0.0;
+                state.dwellTarget.reset();
+                state.fired = !(consume && cfg.repeatable);
+                return true;
+            }
+            state.readyAt = frame.elapsed + delay;
+        }
+    } else if (cfg.resetOnLeave) {
+        state.dwellAccum = 0.0;
+        state.dwellTarget.reset();
+    }
+    return false;
 }
 
 }

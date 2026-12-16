@@ -7,6 +7,7 @@
 
 #include "av/assets/image.hpp"
 #include "av/assets/pack.hpp"
+#include "av/core/log.hpp"
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
 
@@ -30,7 +31,6 @@ using namespace DirectX;
 using namespace av::sim;
 
 constexpr char shader[] =
-#include "agents/ground_shadow_shader.inc"
 #include "src/ssao_shader.inc"
 #include "drill_geometry_shader.inc"
 ;
@@ -59,7 +59,6 @@ struct CrateConstants {
 
 struct GeometryConstants {
     XMFLOAT4X4 view_projection;
-    av::agents::GroundShadowParams shadows;
     av::map_detail::SsaoParams ssao;
 };
 
@@ -253,7 +252,7 @@ std::filesystem::path find_flash_glow(const std::filesystem::path& root)
 
 // Upstream app/site/next/js/OkAdunfX.js:412-425 @ f74986c (textured, camera facing).
 constexpr char burst_shader[] = R"(
-    cbuffer Camera : register(b0) { row_major float4x4 camera; float4 uv; float4 tint; };
+    cbuffer Camera : register(b0) { row_major float4x4 camera; float4 uv; float4 tint; float4 hs; };
     Texture2D atlas : register(t0);
     SamplerState spriteSampler : register(s0);
     struct Vertex { float4 position : SV_POSITION; float2 uv : TEXCOORD0; float alpha : COLOR0; };
@@ -271,6 +270,19 @@ constexpr char burst_shader[] = R"(
             float opacity = radius <= .45 ? lerp(1, .85, radius / .45)
                                           : .85 * saturate((1 - radius) / .55);
             sampleColor = float4(1, 1, 1, opacity);
+        }
+        if (hs.x > 0) {
+            // warm-tint-v1: OkAdunfX.js headshot-warm-shards-v3 recolors the white warm-shards flipbook.
+            float2 local = (vertex.uv - uv.zw) / uv.xy;
+            local.y = 1 - local.y;
+            float age = hs.y;
+            float luma = dot(sampleColor.rgb, float3(.2126, .7152, .0722));
+            float height = smoothstep(.18, .55, local.y);
+            float3 base = lerp(float3(1, .20, .015), float3(.90, .018, .008), smoothstep(.15, .95, age) * .65);
+            float3 warm = lerp(base, float3(.85, .005, .015), height);
+            float3 color = lerp(float3(.35, .005, .010), warm, smoothstep(.02, .85, luma));
+            float core = (1 - smoothstep(.025, .13, length(local - float2(.5, .15625)))) * smoothstep(.50, .95, luma);
+            sampleColor.rgb = lerp(color, float3(1, .85, .60), core * (1 - age * .5));
         }
         return sampleColor * float4(tint.xyz, vertex.alpha);
     }
@@ -596,7 +608,7 @@ XMFLOAT4X4 camera_view_projection(const av::MapCamera& camera, unsigned width, u
 }
 
 DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
-    : device_(device), agents_(device, root), ground_shadows_(root)
+    : device_(device), agents_(device, root)
 {
     const auto vs = compile("vs", "vs_5_0");
     const auto ps = compile("ps", "ps_5_0");
@@ -854,7 +866,8 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
     for (const auto& [set, dir] : {
              std::pair{&blood_headshot_, "aim-impact/val-headshot-blood"},
              std::pair{&blood_body_, "aim-impact/val-bodyshot-blood"},
-             std::pair{&blood_leg_, "aim-impact/val-legshot-blood"}}) {
+             std::pair{&blood_leg_, "aim-impact/val-legshot-blood"},
+             std::pair{&blood_fx_, "aim-impact/val-headshot"}}) { // headshot-fx-v1
         const auto json_file = layers.resolve(std::string(dir) + "/emitters.json");
         if (!json_file) {
             continue;
@@ -876,10 +889,13 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
                 D3D11_USAGE_DYNAMIC, D3D11_BIND_VERTEX_BUFFER, D3D11_CPU_ACCESS_WRITE};
             require(device->CreateBuffer(&vb_desc, nullptr, &set->vertex_buffer),
                     "Create emitter vertex buffer");
-        } catch (const std::exception&) {
+        } catch (const std::exception& error) {
             set->sim.reset();
+            if (set == &blood_fx_) av::log(av::LogLevel::warning, std::string("headshot-fx: load failed: ") + error.what());
         }
     }
+    av::log(av::LogLevel::info, blood_fx_.sim ? "headshot-fx: VALORANT headshot sparks loaded"
+                                              : "headshot-fx: not loaded (old flash is used)");
 
     const auto fx_path = root / "data/render/hit-fx.json";
     std::error_code error;
@@ -909,6 +925,7 @@ DrillDraw::DrillDraw(ID3D11Device* device, const std::filesystem::path& root)
             continue;
         }
         burst_atlases_.push_back(load_sprite(device, *file));
+        burst_warm_.push_back(variant.get<std::string>() == "warm-shards"); // manifest warmTint
     }
 }
 
@@ -990,14 +1007,6 @@ void DrillDraw::resolve_tracers(std::span<DrillTracer> tracers, const av::MapCam
     });
 }
 
-const av::agents::GroundShadows& DrillDraw::prepare_agent_shadows(
-    ID3D11DeviceContext* context, av::AgentShadowMode mode, std::span<const av::agents::Instance> instances,
-    const av::MapCamera& camera)
-{
-    ground_shadows_.prepare(context, mode, instances, camera.eye);
-    return ground_shadows_;
-}
-
 void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                      ID3D11DepthStencilView* depth, unsigned width, unsigned height,
                      const av::MapCamera& camera, const av::MapEnvironment& environment,
@@ -1006,7 +1015,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      std::span<const DrillTracer> tracers, std::span<const DrillDecal> decals,
                      std::span<const DrillFlashThrow> flash_throws, const FlashRules& flashRules,
                      const DrillBlind& blind, std::span<const DrillHitBurst> bursts, unsigned anisotropy,
-                     bool ssao, bool map_shadows_bound,
+                     bool ssao,
                      std::span<const DrillBloodImpact> blood_impacts,
                      std::uint64_t effects_epoch, std::span<const HeadWallLine> head_wall_lines,
                      double player_floor, std::span<const CloudburstVisual> clouds,
@@ -1133,7 +1142,7 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         draw_geometry(context, target, depth, width, height, camera, false, ssao && !mapped);
     }
     agents_.draw(context, target, depth, width, height, camera, environment, mapped,
-                 agent_seconds >= 0 ? agent_seconds : seconds, agents, anisotropy, &ground_shadows_, map_shadows_bound);
+                 agent_seconds >= 0 ? agent_seconds : seconds, agents, anisotropy);
     draw_clouds(context, target, depth, width, height, camera, clouds);
 
     mesh_.clear();
@@ -1581,7 +1590,7 @@ void DrillDraw::draw_clouds(ID3D11DeviceContext* context, ID3D11RenderTargetView
 std::size_t DrillDraw::blood_live_count() const
 {
     std::size_t total = 0;
-    for (const auto* set : {&blood_headshot_, &blood_body_, &blood_leg_}) {
+    for (const auto* set : {&blood_headshot_, &blood_body_, &blood_leg_, &blood_fx_}) {
         if (set->sim) {
             total += set->sim->live();
         }
@@ -1591,7 +1600,7 @@ std::size_t DrillDraw::blood_live_count() const
 
 void DrillDraw::clear_blood_emitters()
 {
-    for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_}) {
+    for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_, &blood_fx_}) {
         if (set->sim) {
             set->sim->clear();
         }
@@ -1611,7 +1620,7 @@ void DrillDraw::update_blood_emitters(double seconds, const av::MapCamera& camer
 {
     if (effects_epoch != 0 && effects_epoch != last_effects_epoch_) {
         if (last_effects_epoch_ != 0) {
-            for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_}) {
+            for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_, &blood_fx_}) {
                 if (set->sim) {
                     set->sim->clear();
                 }
@@ -1631,7 +1640,8 @@ void DrillDraw::update_blood_emitters(double seconds, const av::MapCamera& camer
             continue;
         }
         last_blood_impact_id_ = impact.id;
-        auto* set = impact.zone == HitZone::head ? &blood_headshot_
+        auto* set = impact.fx && blood_fx_.sim ? &blood_fx_ // headshot-fx-v1
+                  : impact.zone == HitZone::head ? &blood_headshot_
                   : impact.zone == HitZone::legs ? &blood_leg_
                                                  : &blood_body_;
         const double spawn_tick = seconds_to_impact_tick(impact.seconds);
@@ -1645,6 +1655,10 @@ void DrillDraw::update_blood_emitters(double seconds, const av::MapCamera& camer
         }
         if (set->sim &&
             set->sim->spawn(impact.point, spawn_tick, impact.direction, camera_eye, key)) {
+            if (set == &blood_fx_ && !fx_logged_) {
+                fx_logged_ = true;
+                av::log(av::LogLevel::info, "headshot-fx: played VALORANT headshot sparks");
+            }
             continue;
         }
         const bool headshot = impact.zone == HitZone::head && !burst_atlases_.empty();
@@ -1678,7 +1692,7 @@ void DrillDraw::update_blood_emitters(double seconds, const av::MapCamera& camer
         const auto pose = std::ranges::find(blood_anchors_, actor, &BloodAnchorPose::actor);
         if (pose != blood_anchors_.end() && zone < pose->zone.size()) {
             auto& last = it->second;
-            for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_}) {
+            for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_, &blood_fx_}) {
                 if (set->sim) {
                     set->sim->follow(key, last.origin, pose->zone[zone], pose->yaw - last.yaw);
                 }
@@ -1694,7 +1708,7 @@ void DrillDraw::update_blood_emitters(double seconds, const av::MapCamera& camer
     });
 
     const double tick = seconds_to_impact_tick(seconds);
-    for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_}) {
+    for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_, &blood_fx_}) {
         if (set->sim) {
             set->sim->update(tick, camera);
         }
@@ -1713,7 +1727,7 @@ void DrillDraw::draw_blood_emitters(ID3D11DeviceContext* context, ID3D11RenderTa
     constexpr std::array<std::array<float, 2>, 4> corners{{
         {-0.5f, -0.5f}, {0.5f, -0.5f}, {-0.5f, 0.5f}, {0.5f, 0.5f}
     }};
-    for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_}) {
+    for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_, &blood_fx_}) {
         set->cpu_vertices.clear();
         if (!set->sim || !set->vertex_buffer) {
             continue;
@@ -1770,7 +1784,7 @@ void DrillDraw::draw_blood_emitters(ID3D11DeviceContext* context, ID3D11RenderTa
 
     constexpr UINT stride = sizeof(EmitterBatchVertex);
     constexpr UINT offset = 0;
-    for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_}) {
+    for (auto* set : {&blood_headshot_, &blood_body_, &blood_leg_, &blood_fx_}) {
         if (set->cpu_vertices.empty()) {
             continue;
         }
@@ -1936,7 +1950,11 @@ void DrillDraw::draw_impact_sprites(ID3D11DeviceContext* context, ID3D11RenderTa
         const auto length = glm::length(away);
         const Vec3 toward = length > 1e-9 ? away / length * double(burst_lift_) : Vec3{};
         append_quad(burst.point + toward + up * lift_offset, right * half, up * half, 1.f);
-        draw_sprites(constants, burst_atlases_[burst.variant % burst_atlases_.size()].Get());
+        const auto index = burst.variant % burst_atlases_.size();
+        constants.hs = {index < burst_warm_.size() && burst_warm_[index] ? 1.f : 0.f,
+                        float(age / burst_life_), 0, 0};
+        draw_sprites(constants, burst_atlases_[index].Get());
+        constants.hs = {};
     }
     ID3D11ShaderResourceView* none = nullptr;
     context->PSSetShaderResources(0, 1, &none);
@@ -1973,9 +1991,6 @@ void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetVi
                                                      float(width) / height, .1f, 200);
     GeometryConstants constants{};
     XMStoreFloat4x4(&constants.view_projection, view * projection);
-    if (!effects) {
-        constants.shadows = ground_shadows_.parameters();
-    }
     if (ssao) {
         arena_ao_.reset(device_.Get(), (width + 1) / 2, (height + 1) / 2);
         XMFLOAT4X4 proj;
@@ -2103,7 +2118,6 @@ void DrillDraw::draw_geometry(ID3D11DeviceContext* context, ID3D11RenderTargetVi
     context->OMSetRenderTargets(1, &target, depth);
     context->OMSetDepthStencilState(effects ? effect_depth_.Get() : nullptr, 0);
     context->PSSetShader(ps_.Get(), nullptr, 0);
-    views[2] = constants.shadows.count ? ground_shadows_.view() : nullptr;
     context->PSSetShaderResources(12, 3, views);
     {
         const CrateConstants crate{{camera.eye[0], camera.eye[1], camera.eye[2], 1},

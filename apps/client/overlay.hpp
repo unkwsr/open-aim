@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -178,7 +179,12 @@ public:
               const OverlayNetworkStats& network, std::optional<float> damage_angle = {},
               int frame_meter = 1, float minimap_bottom = 0.f);
 
+    // meter-resume-v1: start a fresh FPS window at the next drawn frame (any thread). Without it the
+    // first frame after a pause counted the whole pause as one frame and pulled the FPS down for 1 s.
+    void restart_meter() noexcept { restart_meter_.store(true); }
+
 private:
+    std::atomic<bool> restart_meter_{false};
     ImGuiContext* context_{};
     ImFont* fps_font_{};
     FrameMetrics metrics_;

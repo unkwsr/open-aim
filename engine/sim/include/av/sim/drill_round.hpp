@@ -43,14 +43,44 @@ struct DrillBot {
     // copycat-reyna-iso-native-v1
     bool ccDismiss = false;
     bool isoShield = false;
+    // raze-bot-anim-v1 (raze-intercept.mjs bodyState / gunAnim): the COUNTER RAZE ULT bot's body
+    // state, launcher shown, and the launcher's own clip (0 idle, 1 equip, 2 fire) and time.
+    std::shared_ptr<const RazeAnim> razeAnim;
+    bool razeLauncher = false;
+    int razeGunClip = 0;
+    double razeGunTime = 0;
 };
 
 [[nodiscard]] inline DrillBodies::Pose bot_pose(const DrillBot& bot)
 {
     return {bot.position + bot.offset, bot.yaw, bot.scale, bot.crouch, bot.pitch,
             bot.walkTime, bot.poseMoving, bot.poseRunning, bot.walkVelocity,
-            bot.hasWalkVelocity, bot.moveDir, bot.airPhase, bot.airTime};
+            bot.hasWalkVelocity, bot.moveDir, bot.airPhase, bot.airTime, bot.ccMs, bot.ccMst, bot.razeAnim};
 }
+
+// raze-bot-fx-v1 (raze-intercept-display.mjs): what the COUNTER RAZE ULT bot's effects draw.
+struct DrillRazeFx {
+    struct Satchel { Vec3 position{}; std::uint32_t index = 0; bool armed = false, stuck = false; };
+    struct Boom { Vec3 position{}; std::int64_t tick = -1; bool armed = false; };
+    struct Rocket { Vec3 position{}, direction{}; std::int64_t born = -1; };
+    std::uint32_t actorId = 0;
+    int attempt = 0;
+    std::vector<Satchel> satchels;
+    std::vector<Boom> satchelBooms;
+    std::optional<Rocket> rocket;
+    std::optional<Boom> rocketBoom;
+};
+
+// bot-sounds-native-v1 (copycat-audio.mjs copycatSoundEvents, aim-audio/raze-intercept.mjs observe):
+// one ability sound a bot made this tick. cue = aim-audio path without "-N" / ".wav" (a literal);
+// variants = how many "-N" files to pick from (1 = no suffix); spatial false = heard flat (no position).
+struct DrillBotSound {
+    std::string_view cue;
+    int variants = 1;
+    Vec3 position{};
+    double level = .4;
+    bool spatial = true;
+};
 
 struct DrillSpawn {
     std::uint32_t id;
@@ -388,6 +418,8 @@ public:
     ~DrillRound();
 
     void step(const DrillInput& input);
+    // win-coast-v1: movement-only tick after a cleared round (no-op otherwise).
+    void coast(const DrillInput& input);
     // port: app/site/local/weapon-loadout.mjs (select) @f74986c
     // port: app/site/next/js/CnrSARj_.js (switch request and equipTick) @f74986c
     // Apply a slot switch at a tick boundary. The caller owns the inactive slots.
@@ -407,8 +439,14 @@ public:
     [[nodiscard]] std::optional<DrillHoldDot> hold_dot() const;
     [[nodiscard]] std::optional<DrillIsoDuel> iso_duel() const; // iso-arena-native-v1
     [[nodiscard]] std::vector<Vec3> copycat_rockets() const;
+    // copycat-smoke-native-v1 (OkAdunfX.js __aimCopycatZones): live copycat Cloudburst smokes
+    // (landing spot, tick thrown) for the Jett cloud renderer.
+    struct CopycatSmoke { Vec3 position{}; std::int64_t bornTick = -1; std::uint32_t owner = 0; };
+    [[nodiscard]] std::vector<CopycatSmoke> copycat_smokes() const;
     [[nodiscard]] std::vector<std::pair<Vec3, std::int64_t>> copycat_booms() const;
     [[nodiscard]] std::vector<Vec3> intercept_satchels() const;
+    // raze-bot-fx-v1: COUNTER RAZE ULT bot's satchels, blasts and rocket for the effects.
+    [[nodiscard]] DrillRazeFx raze_intercept_fx() const;
     [[nodiscard]] bool track_enemy_outline() const;
     [[nodiscard]] bool has_drop_blocks() const;
     // studio-take-native-v1: rows recorded since the last call while the scene has
@@ -427,6 +465,7 @@ public:
     [[nodiscard]] std::span<const DrillBot> bots() const;
     [[nodiscard]] std::span<const DrillSpawn> spawns() const;
     [[nodiscard]] std::span<const DrillEnemyShot> enemy_shots() const;
+    [[nodiscard]] std::span<const DrillBotSound> bot_sounds() const;
     [[nodiscard]] double health() const;
     [[nodiscard]] std::optional<double> armor() const;
     [[nodiscard]] double armor_max() const;

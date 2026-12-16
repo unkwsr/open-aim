@@ -175,10 +175,11 @@ TEST_CASE("Collection catalog includes registry skins, melee, agents and UI pref
     const auto* melee = catalog.find_weapon("melee");
     REQUIRE(vandal);
     REQUIRE(melee);
-    CHECK(catalog.agents.size() == 3);
+    CHECK(catalog.agents.size() == 4);
     CHECK(catalog.find_agent("jett") != nullptr);
     CHECK(catalog.find_agent("neon") != nullptr);
     CHECK(catalog.find_agent("chamber") != nullptr);
+    CHECK(catalog.find_agent("cypher") != nullptr);
 
     const bool has_prelude_standard = std::ranges::any_of(
         vandal->skins, [](const aimval::SkinItem& s) {

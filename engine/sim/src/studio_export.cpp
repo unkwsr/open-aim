@@ -818,10 +818,11 @@ StudioDrill import_drill_impl(const DrillFile& file)
             if (text(prop, "kind") != "smoke") {
                 continue;
             }
+            const std::string agent = text(prop, "agent", "omen") == "cypher" ? "cypher" : "omen";
             json smoke{{"id", studio_new_id("smoke")}, {"kind", "smoke"},
                 {"x", number(prop["position"], "x", 0.0)},
                 {"y", number(prop["position"], "y", 0.0)},
-                {"z", number(prop["position"], "z", 0.0)}, {"agent", "omen"},
+                {"z", number(prop["position"], "z", 0.0)}, {"agent", agent},
                 {"at", number(prop, "at", 0.0)}, {"height", 0},
                 {"life", number(prop, "life", 0.0)}};
             drill["items"].push_back(smoke);
@@ -1299,6 +1300,7 @@ StudioDrill import_drill_impl(const DrillFile& file)
     // Actors a spawner or dispatcher owns, so a trade can find the bot it waits for.
     std::map<std::string, std::string> actor_bot;
     std::vector<json> trade_waiting;
+    std::vector<json> crosshair_waiting;
 
     auto add_bot = [&](json bot, const std::vector<const SceneActor*>& members) {
         actor_bot[members.front()->id] = bot["id"].get<std::string>();
@@ -1359,6 +1361,27 @@ StudioDrill import_drill_impl(const DrillFile& file)
                     spawner.afterKillFirst->max});
             }
             trade_waiting.push_back(std::move(waiting));
+        }
+        const auto record_ct = [&](const CrosshairTrigger& ct, const char* mode) {
+            const char* zoneStr = ct.zone == CrosshairZone::head ? "head"
+                : ct.zone == CrosshairZone::body ? "body" : "any";
+            crosshair_waiting.push_back(json{
+                {"index", index},
+                {"targets", ct.targets},
+                {"mode", mode},
+                {"zone", zoneStr},
+                {"coneDeg", ct.coneDeg},
+                {"requireSight", ct.requireSight},
+                {"dwell", ct.dwell.min},
+                {"delay", ct.delay.min},
+                {"resetOnLeave", ct.resetOnLeave},
+                {"repeatable", ct.repeatable},
+                {"holdShooter", ct.holdShooter}});
+        };
+        if (spawner.crosshairTrigger) {
+            record_ct(*spawner.crosshairTrigger, "spawn");
+        } else if (actor->crosshairTrigger) {
+            record_ct(*actor->crosshairTrigger, "hold");
         }
     }
 
@@ -1679,6 +1702,33 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 item["tradeStartMin"] = first[0];
                 item["tradeStartMax"] = first[1];
             }
+        }
+    }
+
+    for (const auto& cw : crosshair_waiting) {
+        std::set<std::string> targets;
+        for (const auto& id : cw["targets"]) {
+            if (!id.is_string()) {
+                continue;
+            }
+            const auto found = actor_bot.find(id.get<std::string>());
+            if (found != actor_bot.end()) {
+                targets.insert(found->second);
+            }
+        }
+        auto& item = drill["items"][cw["index"].get<std::size_t>()];
+        if (targets.size() == 1 && *targets.begin() != item["id"].get<std::string>()) {
+            item["crosshairTrigger"] = json{
+                {"target", *targets.begin()},
+                {"mode", cw["mode"]},
+                {"zone", cw["zone"]},
+                {"coneDeg", cw["coneDeg"]},
+                {"requireSight", cw["requireSight"]},
+                {"dwell", cw["dwell"]},
+                {"delay", cw["delay"]},
+                {"resetOnLeave", cw["resetOnLeave"]},
+                {"repeatable", cw["repeatable"]},
+                {"holdShooter", cw["holdShooter"]}};
         }
     }
 

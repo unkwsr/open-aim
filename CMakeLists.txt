@@ -7,6 +7,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 if(MSVC)
     # /fp:precise is the MSVC default and does not contract a * b + c into FMA.
     add_compile_options(/utf-8 /fp:precise)
+    # hang-watch-v1: release builds keep symbols (aimval.pdb) so hang reports name functions.
+    add_compile_options($<$<CONFIG:Release>:/Z7>)
+    add_link_options($<$<CONFIG:Release>:/DEBUG:FULL> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
 else()
     # Replays must match bit for bit between the Windows client and the Linux server.
     add_compile_options(-ffp-contract=off)
@@ -50,7 +53,7 @@ target_sources(av_sim PRIVATE engine/sim/src/movement.cpp engine/sim/src/movemen
 target_sources(av_sim PRIVATE
     engine/sim/src/weapons.cpp engine/sim/src/weapon_rules.cpp engine/sim/src/weapon_spray.cpp)
 target_sources(av_sim PRIVATE engine/sim/src/hitscan.cpp engine/sim/src/projectile_world.cpp)
-target_sources(av_sim PRIVATE engine/sim/src/drill_body.cpp)
+target_sources(av_sim PRIVATE engine/sim/src/drill_body.cpp engine/sim/src/raze_anim.cpp)
 target_sources(av_sim PRIVATE engine/sim/src/abilities.cpp)
 target_sources(av_sim PRIVATE
     engine/sim/src/drill_behavior.cpp
@@ -157,7 +160,6 @@ if(NOT AIMVAL_HEADLESS)
         engine/render/agents/agent_renderer.cpp
         engine/render/agents/kayo_face.cpp
         engine/render/agents/kayo_tints.cpp
-        engine/render/agents/ground_shadows.cpp
         engine/render/src/map_data.cpp
         engine/render/src/map_pvs.cpp
         engine/render/src/map_samples.cpp

@@ -564,12 +564,37 @@ input.text {
     line-height: 32px;
     padding: 0 14px;
 }
+/* The strip scrolls sideways: arrows, the mouse wheel, and a half-visible last tile show
+   that more skins are past the edge. */
+.col-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
 .col-tiles {
     display: flex;
     flex-direction: row;
+    flex: 1;
+    min-width: 0;
     gap: 10px;
-    overflow-x: auto;
+    overflow-x: hidden;
     padding-bottom: 8px;
+}
+.col-arrow {
+    flex-shrink: 0;
+    width: 34px;
+    height: 112px;
+    line-height: 110px;
+    margin-bottom: 8px;
+    padding: 0;
+    text-align: center;
+    font-size: 22px;
+    font-weight: bold;
+    border-width: 1px;
+}
+.col-arrow-off {
+    visibility: hidden;
 }
 .col-tile {
     display: flex;

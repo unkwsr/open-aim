@@ -28,6 +28,14 @@ struct Batch {
     unsigned count{};
     std::vector<unsigned> pvs_bits;
     std::string label;
+    // object-pvs-native-v1: each merged map object's index range in this batch and its bit in
+    // node in Geometry::object_sets (-1 = not in the bake, always drawn). Empty without data.
+    struct ObjectRange {
+        unsigned start{};
+        unsigned count{};
+        int object{-1};
+    };
+    std::vector<ObjectRange> objects;
 };
 
 struct Geometry {
@@ -42,6 +50,11 @@ struct Geometry {
     // name is missing, so a non-zero count here means culling is not trustworthy.
     unsigned pvs_unmatched{};
     unsigned pvs_total{};
+    // object-pvs-native-v1: merged objects, and how many found their baked object.
+    unsigned objects_total{};
+    unsigned objects_matched{};
+    // Baked object bits of each map node (all its "~n" parts).
+    std::vector<std::vector<int>> object_sets;
 };
 
 struct Light {
@@ -68,8 +81,15 @@ struct Lighting {
 [[nodiscard]] json map_json(const assets::Pack& pack, const std::string& name);
 [[nodiscard]] const assets::Texture* find_image(const assets::Pack& pack, const std::string& name);
 [[nodiscard]] std::vector<Atlas> read_atlases(const assets::Pack& pack, const json& metadata);
+// sunset-blotch-v1 (xBambooz/aimval e5948cfd): the packed lightmap previews keep each chart at one eighth of
+// the authored resolution with single texel shadow detail; filtering inside each chart's own rectangle removes
+// that aliasing (Sunset B black blotches) before upload without bleeding between packed charts.
+[[nodiscard]] assets::Texture prefilter_lightmap_charts(const assets::Texture& source,
+                                                        const json& metadata, int atlas,
+                                                        bool srgb);
 [[nodiscard]] Geometry build_geometry(const assets::Scene& scene, const json& metadata,
-                                      const json& pvs, bool remove_details = true);
+                                      const json& pvs, bool remove_details = true,
+                                      const json* object_pvs = nullptr);
 [[nodiscard]] Lighting read_lighting(const json& metadata);
 [[nodiscard]] float srgb_to_linear(float value);
 

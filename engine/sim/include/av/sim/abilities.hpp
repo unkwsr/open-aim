@@ -53,7 +53,7 @@ void step_cloudburst(CloudburstState&, const CloudburstRules&, bool unlimited,
 // port: app/site/next/js/CnrSARj_.js (Tailwind EP/IP/PP, Blade Storm YD, Chamber
 //       chamber-kit-v1, step order) @f74986c
 
-enum class AgentId : std::uint8_t { none, jett, neon, chamber, reyna, iso, raze };
+enum class AgentId : std::uint8_t { none, jett, neon, chamber, reyna, iso, raze, cypher };
 
 [[nodiscard]] AgentId agent_from_string(std::string_view id);
 [[nodiscard]] std::string_view agent_name(AgentId id);
@@ -262,6 +262,59 @@ struct RazeRules {
     std::vector<RazeRocketSpeedKey> rocketSpeed;
 };
 
+struct CypherRules {
+    int trapwireCharges;
+    double trapwireEquipSeconds;
+    double trapwireChannelSeconds;
+    double trapwireRecoverySeconds;
+    double trapwireUnequipSeconds;
+    double trapwireRange;
+    double trapwireMaxLength;
+    double trapwireMinLength;
+    double trapwireArmSeconds;
+    double trapwireHealth;
+    double trapwireTriggerRadius;
+    double trapwireStealthRadius;
+    double trapwireTetherSeconds;
+    double trapwireSlowFactor;
+    double trapwireMaxTetherLength;
+    double trapwireZapDamage;
+    double trapwireZapDuration;
+    double trapwireRearmSeconds;
+    double trapwirePickupDistance;
+    int cageCharges;
+    double cageThrowSpeed;
+    double cageGravity;
+    double cageBounciness;
+    double cageFriction;
+    double cageStopSpeed;
+    double cageStopFloorDeg;
+    double cageUnequipSeconds;
+    double cageRadius;
+    double cageHeight;
+    double cageDeploySeconds;
+    double cageSustainSeconds;
+    double cageContractSeconds;
+    double cageActivateConeDeg;
+    int cameraCharges;
+    double cameraEquipSeconds;
+    double cameraChannelSeconds;
+    double cameraRecoverySeconds;
+    double cameraUnequipSeconds;
+    double cameraRange;
+    double cameraMaxHeightDiff;
+    double cameraHealth;
+    double cameraStealthRadius;
+    double cameraPickupDistance;
+    double cameraPickupCooldown;
+    double cameraDestroyCooldown;
+    double dartCooldown;
+    double dartSpeed;
+    double dartRadius;
+    double dartPingInterval;
+    double dartAssistSeconds;
+};
+
 struct AbilityRules {
     bool enabled = true;
     JettRules jett;
@@ -270,6 +323,7 @@ struct AbilityRules {
     ReynaRules reyna;
     IsoRules iso;
     RazeRules raze;
+    CypherRules cypher;
 
     // Reads the "abilities" object. A missing object is a data error, not a silent
     // disable, because every ability rule value has to come from this file.
@@ -408,6 +462,72 @@ struct AbilityState {
     std::optional<Vec3> rzSatchelBoom;
     std::int64_t rzSatchelBoomTick = -1;
     bool rzSatchelBoomArmed = false; // studio-take-native-v1: armed state of the last satchel blast.
+
+    // Cypher (Gumshoe) C Trapwire, Q Cyber Cage, E Spycam (no ultimate).
+    struct CypherTrapwire {
+        std::uint64_t id = 0;
+        Vec3 a{}, b{};
+        Vec3 normalA{0, 1, 0};
+        std::int64_t bornTick = 0;
+        std::int64_t armedAtTick = 0;
+        std::int64_t triggeredAtTick = -1;
+        std::uint32_t triggeredBotId = 0;
+        std::int64_t zappedAtTick = -1;
+        std::int64_t rearmAtTick = -1;
+        double health = 20.0;
+        bool active = true;
+    };
+    struct CypherCage {
+        std::uint64_t id = 0;
+        Vec3 position{}, velocity{};
+        bool landed = false;
+        bool activated = false;
+        std::int64_t bornTick = 0;
+        std::int64_t activateTick = -1;
+    };
+    struct CypherCamera {
+        bool active = false;
+        Vec3 position{};
+        Vec3 normal{0, 0, 1};
+        double baseYaw = 0;
+        double basePitch = 0;
+        double yaw = 0;
+        double pitch = 0;
+        std::int64_t bornTick = 0;
+        double health = 1.0;
+    };
+    struct CypherDartPing {
+        std::uint32_t botId = 0;
+        std::int64_t taggedTick = 0;
+        std::int64_t nextPingTick = 0;
+        std::int64_t lastPingTick = -1;
+        int pingsRemaining = 0;
+    };
+    int cyTrapCharges = 2;
+    int cyCageCharges = 2;
+    std::int64_t cyCamCooldownUntilTick = -1;
+    int cyEquipping = 0; // 0 none, 1 trapwire, 3 camera
+    std::int64_t cyEquipAtTick = -1;
+    std::int64_t cyEquipReadyTick = -1;
+    std::int64_t cyHandsFreeTick = -1;
+    bool cyCamPossessed = false;
+    std::int64_t cyDartCooldownUntilTick = -1;
+    std::int64_t cyDartShotTick = -1;
+    Vec3 cyDartShotFrom{}, cyDartShotTo{};
+    std::int64_t cyCageThrowAt = -1;
+    std::int64_t cyTrapPlaceAt = -1;
+    std::int64_t cyCamPlaceAt = -1;
+    bool cyTrapPreviewAim = false;
+    bool cyTrapPreviewValid = false;
+    Vec3 cyTrapPreviewA{}, cyTrapPreviewB{};
+    bool cyCamPreviewAim = false;
+    bool cyCamPreviewValid = false;
+    Vec3 cyCamPreviewPos{}, cyCamPreviewNormal{0, 0, 1};
+    std::vector<CypherTrapwire> cyTraps;
+    std::vector<CypherCage> cyCages;
+    CypherCamera cyCam;
+    std::vector<CypherDartPing> cyDartPings;
+    std::uint64_t cyNextId = 1;
 };
 
 enum class AbilityEventType : std::uint8_t {
@@ -504,6 +624,24 @@ struct AbilityView {
     std::int64_t razeSatchelBoomTick = -1;
     std::optional<Vec3> razeRocketBoomPos;
     std::int64_t razeRocketBoomTick = -1;
+
+    // Cypher.
+    int cypherTrapCharges = 0;
+    int cypherCageCharges = 0;
+    bool cypherCamReady = false;
+    bool cypherCamPlaced = false;
+    bool cypherCamPossessed = false;
+    float cypherCamCooldownSeconds = 0.f;
+    float cypherCamDartCooldownSeconds = 0.f;
+    bool cypherHandsBusy = false;
+    int cypherEquipping = 0;
+    std::int64_t cypherEquipAt = -1;
+    std::int64_t cypherCageThrowAt = -1;
+    std::int64_t cypherTrapPlaceAt = -1;
+    std::int64_t cypherCamPlaceAt = -1;
+    Vec3 cypherCamPos{};
+    double cypherCamYaw = 0;
+    double cypherCamPitch = 0;
 };
 
 enum class AbilityWeaponRequest : std::uint8_t { none, bladeStorm, chamberHeadhunter, chamberTourdeForce };
@@ -619,6 +757,34 @@ void step_raze(AbilityState& state, const AbilityRules& rules, std::int64_t tick
                const std::function<std::optional<RazeRayHit>(Vec3, Vec3, double)>& ray,
                const std::function<void(Vec3, double radius, double inner, double maxDmg, double minDmg)>& hurt,
                std::vector<AbilityEvent>& events);
+
+// Cypher (Gumshoe) C Trapwire, Q Cyber Cage, E Spycam helpers.
+struct CypherBotTarget {
+    std::uint32_t id = 0;
+    Vec3 feet{};
+    double height = 1.8;
+    double radius = 0.42;
+};
+
+struct CypherBotEffect {
+    std::uint32_t botId = 0;
+    double speedMultiplier = 1.0;
+    double damage = 0.0;
+    bool revealed = false;
+    bool concussed = false;
+    std::optional<Vec3> pullTo;
+};
+
+[[nodiscard]] bool cypher_hands_busy(const AbilityState& state, std::int64_t tick);
+[[nodiscard]] bool cypher_holster(AbilityState& state);
+void step_cypher(AbilityState& state, const AbilityRules& rules, std::int64_t tick,
+                 bool cPressed, bool qPressed, bool ePressed,
+                 bool firePressed, bool usePressed, bool weaponKeyPressed,
+                 Vec3 eye, ViewAngles view,
+                 const ProjectileWorld& world,
+                 std::span<const CypherBotTarget> bots,
+                 std::vector<CypherBotEffect>& botEffects,
+                 std::vector<AbilityEvent>& events);
 
 // Convenience for a player simulation driven by a button bitfield (Duel bot). Ability
 // bits sit above the movement bits so a Duel bot can emit them without a new protocol.

@@ -527,6 +527,58 @@ SpawnerTrigger parse_trigger(const json& value, std::string_view drill, const st
     return SpawnerTrigger{ax, az, bx, bz};
 }
 
+CrosshairTrigger parse_crosshair_trigger(const json& value, std::string_view drill, const std::string& path)
+{
+    const auto& object = require_object(value, drill, path);
+    CrosshairTrigger out;
+    out.targets = parse_string_array(
+        require_member(object, "targets", drill, path), drill, path + ".targets");
+    if (out.targets.empty()) {
+        fail(drill, path + ".targets", "expected at least one target template id");
+    }
+    if (const auto* zone = optional_member(object, "zone")) {
+        const auto text = require_string(*zone, drill, path + ".zone");
+        if (text == "any") out.zone = CrosshairZone::any;
+        else if (text == "head") out.zone = CrosshairZone::head;
+        else if (text == "body") out.zone = CrosshairZone::body;
+        else fail(drill, path + ".zone", "expected 'any', 'head', or 'body'");
+    }
+    if (const auto* coneDeg = optional_member(object, "coneDeg")) {
+        out.coneDeg = require_number(*coneDeg, drill, path + ".coneDeg");
+        if (out.coneDeg < 0.0 || out.coneDeg > 90.0) {
+            fail(drill, path + ".coneDeg", "must be in [0, 90]");
+        }
+    }
+    if (const auto* requireSight = optional_member(object, "requireSight")) {
+        out.requireSight = require_bool(*requireSight, drill, path + ".requireSight");
+    }
+    const auto parse_time_range = [&](const char* key, SceneRange& dst) {
+        if (const auto* v = optional_member(object, key)) {
+            if (v->is_number()) {
+                const double s = require_number(*v, drill, path + "." + key);
+                dst = {s, s};
+            } else {
+                dst = parse_range(*v, drill, path + "." + key);
+            }
+            if (dst.min < 0.0 || dst.max < dst.min) {
+                fail(drill, path + "." + key, "expected non-negative [min, max]");
+            }
+        }
+    };
+    parse_time_range("dwell", out.dwell);
+    parse_time_range("delay", out.delay);
+    if (const auto* resetOnLeave = optional_member(object, "resetOnLeave")) {
+        out.resetOnLeave = require_bool(*resetOnLeave, drill, path + ".resetOnLeave");
+    }
+    if (const auto* repeatable = optional_member(object, "repeatable")) {
+        out.repeatable = require_bool(*repeatable, drill, path + ".repeatable");
+    }
+    if (const auto* holdShooter = optional_member(object, "holdShooter")) {
+        out.holdShooter = require_bool(*holdShooter, drill, path + ".holdShooter");
+    }
+    return out;
+}
+
 SceneSpawner parse_spawner(const json& value, std::string_view drill, const std::string& path)
 {
     const auto& object = require_object(value, drill, path);
@@ -602,11 +654,14 @@ SceneSpawner parse_spawner(const json& value, std::string_view drill, const std:
             spawner.afterKillFirst = parse_range(*afterKillFirst, drill, path + ".afterKillFirst");
         }
     }
+    if (const auto* ct = optional_member(object, "crosshairTrigger")) {
+        spawner.crosshairTrigger = parse_crosshair_trigger(*ct, drill, path + ".crosshairTrigger");
+    }
     spawner.extras = extras_of(object,
         {"id", "kind", "actorTemplateId", "position", "size", "maxAlive", "spawnDelay",
             "faceTarget", "groundSnap", "name", "rotationY", "pacing", "slotCount", "columns",
             "rows", "minShowGap", "minAngularGap", "minAngularGapFromPrevious", "trigger",
-            "afterKill", "afterKillFirst"});
+            "afterKill", "afterKillFirst", "crosshairTrigger"});
     return spawner;
 }
 
@@ -1146,6 +1201,9 @@ SceneActor parse_actor(const json& value, std::string_view drill, const std::str
     if (const auto* studioCrouch = optional_member(object, "studioCrouch")) {
         actor.studioCrouch = parse_studio_crouch(*studioCrouch, drill, path + ".studioCrouch");
     }
+    if (const auto* ct = optional_member(object, "crosshairTrigger")) {
+        actor.crosshairTrigger = parse_crosshair_trigger(*ct, drill, path + ".crosshairTrigger");
+    }
     actor.behaviors = [&] {
         const auto& array = require_array(
             require_member(object, "behaviors", drill, path), drill, path + ".behaviors");
@@ -1159,7 +1217,7 @@ SceneActor parse_actor(const json& value, std::string_view drill, const std::str
     }();
     actor.extras = extras_of(
         object, {"id", "name", "body", "color", "health", "armor", "hitSlow", "leaveAfter",
-                 "dotBody", "studioCrouch", "behaviors"});
+                 "dotBody", "studioCrouch", "crosshairTrigger", "behaviors"});
     return actor;
 }
 

@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <numbers>
 
 namespace {
@@ -416,6 +417,11 @@ TEST_CASE("Warden and Bandit match extracted upstream stats, damage, cadence, re
     for (int i = 0; i < 24; ++i) {
         CHECK_FALSE(step_weapon(banditState, bandit, input, player, {}, random));
     }
+    // semi-auto-v2: the Bandit refires only after its 0.24 s held delay.
+    CHECK_FALSE(step_weapon(banditState, bandit, input, player, {}, random));
+    input.fire = false;
+    CHECK_FALSE(step_weapon(banditState, bandit, input, player, {}, random));
+    input.fire = true;
     REQUIRE(step_weapon(banditState, bandit, input, player, {}, random));
     input.fire = false;
     input.reload = true;
@@ -643,4 +649,48 @@ TEST_CASE("Naru Kami form switch thresholds, committed guard, equip reset and sw
     CHECK(round.weapon_state().naru.form == av::melee::NaruForm::katana);
     CHECK_FALSE(round.weapon_state().melee.inspect);
     CHECK_FALSE(round.weapon_state().melee.transform);
+}
+
+TEST_CASE("Semi-auto trigger rules follow the VALORANT gun blueprints")
+{
+    ShotRandom random(1);
+    PlayerState player;
+    const auto shots = [&](std::string_view id, bool hold_mode, bool tap) {
+        const auto& weapon = rules().weapon(id);
+        auto state = equip_weapon(weapon);
+        state.equipReadyTick = 0;
+        WeaponInput input;
+        input.holdFire = hold_mode;
+        input.limitedAmmo = false;
+        int count = 0;
+        for (int tick = 0; tick < 128; ++tick) { // one second
+            input.fire = !tap || tick % 2 == 0;  // tap = click every other tick
+            if (step_weapon(state, weapon, input, player, {}, random)) ++count;
+        }
+        return count;
+    };
+    // Press-only guns: holding fires once in either drill fire mode.
+    for (const auto* id : {"shorty", "bucky", "marshal", "outlaw", "operator"}) {
+        CAPTURE(id);
+        CHECK(shots(id, true, false) == 1);
+        CHECK(shots(id, false, false) == 1);
+    }
+    // AutoPrimaryRefireDelay: holding refires slower than the fire rate (128 ticks/s).
+    CHECK(shots("sheriff", true, false) == 3);  // 0.46 s
+    CHECK(shots("guardian", true, false) == 3); // 0.33 s = 43 ticks
+    CHECK(shots("classic", false, false) == 5); // 0.24 s
+    CHECK(shots("ghost", false, false) == 5);
+    // Spam clicks stay at the gun's fire rate.
+    for (const auto* id : {"sheriff", "guardian", "ghost", "classic", "marshal", "shorty"}) {
+        CAPTURE(id);
+        const int rate = static_cast<int>(std::ceil(rules().weapon(id).fireRate));
+        CHECK(shots(id, true, true) <= rate);
+        CHECK(shots(id, false, true) <= rate);
+        CHECK(shots(id, false, true) >= 1);
+    }
+    // IsDown guns stay automatic.
+    CHECK(shots("vandal", true, false) >= 9);
+    CHECK(shots("odin", true, false) >= 11);
+    CHECK(shots("judge", true, false) >= 3);
+    CHECK(shots("frenzy", true, false) >= 9);
 }

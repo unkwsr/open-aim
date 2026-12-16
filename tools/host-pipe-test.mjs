@@ -31,7 +31,6 @@ const steps = loadOnly
             'al-keybinds-v1': JSON.stringify({ crouch: ['KeyC', null], fire: ['Mouse0', null], updraft: ['KeyQ', null] }),
             'aim-agent': 'jett',
             'es-vandal-skin': 'prime-vandal',
-            'aim-anti-aliasing-v1': 'fxaa',
         } },
         { type: 'bogus' },
         { type: 'quit-round' },

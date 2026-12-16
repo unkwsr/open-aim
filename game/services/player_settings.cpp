@@ -17,8 +17,6 @@ namespace fs = std::filesystem;
 using nlohmann::json;
 namespace {
 
-constexpr std::array agent_shadow_names{"off", "blob"};
-
 template<class T>
 void read(const json& doc, const char* key, T& value)
 {
@@ -229,21 +227,9 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
         read(*viewmodel, "kayo_arms", value.kayo_arms);
     }
     if (const auto video = doc.find("video"); video != doc.end() && video->is_object()) {
-        read(*video, "shadow_cascades", value.shadow_cascades);
         read(*video, "ssao", value.ssao);
         read(*video, "map_vfx", value.map_vfx);
         read_range(*video, "map_vfx_density", value.map_vfx_density, 0.0f, 1.0f);
-        std::string mode;
-        read(*video, "agent_shadows", mode);
-        if (mode == "capsules") {
-            value.agent_shadows = 1;
-        } else {
-            const auto choice = std::ranges::find(agent_shadow_names, mode);
-            if (choice != agent_shadow_names.end()) {
-                value.agent_shadows = static_cast<int>(choice - agent_shadow_names.begin());
-            }
-        }
-        value.agent_shadows = std::clamp(value.agent_shadows, 0, 1);
         std::string lamps;
         read(*video, "map_lamps", lamps);
         if (lamps == "few") {
@@ -260,7 +246,6 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
         }
         read(*video, "map_culling", value.map_culling);
         read(*video, "bot_ragdoll", value.bot_ragdoll);
-        read(*video, "sun_shadows", value.sun_shadows);
         read(*video, "smooth_aim", value.smooth_aim);
         std::string ui_mode;
         read(*video, "interface_mode", ui_mode);
@@ -311,7 +296,6 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
         const auto split = video_split_from_potato(video_split_settings(value));
         value.few_map_lamps = split.few_map_lamps;
         value.map_culling = split.map_culling;
-        value.sun_shadows = split.sun_shadows;
         value.anti_aliasing = 0;
         value.interface_mode = InterfaceMode::performance;
     }
@@ -335,12 +319,10 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
 
 void save_player_settings(const fs::path& path, const PlayerSettings& value)
 {
-    const auto shadow_mode = static_cast<unsigned>(value.agent_shadows);
     json tracer_skins_json = json::object();
     for (std::size_t i = 0; i < value.tracers.skins.size(); ++i)
         tracer_skins_json[tracer_skins[i].id] = write_tracer_look(value.tracers.skins[i], false);
     json video_json{
-        {"shadow_cascades", value.shadow_cascades},
         {"ssao", value.ssao},
         {"map_vfx", value.map_vfx},
         {"map_vfx_density", value.map_vfx_density},
@@ -348,15 +330,12 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"map_textures", value.flat_map_textures ? "flat" : "normal"},
         {"map_culling", value.map_culling},
         {"bot_ragdoll", value.bot_ragdoll},
-        {"sun_shadows", value.sun_shadows},
         {"smooth_aim", value.smooth_aim},
         {"render_scale", value.render_scale},
         {"performance_counter", performance_counter_names[
             static_cast<std::size_t>(std::clamp(value.performance_counter, 0, 2))]},
         {"interface_mode", interface_mode_name(value.interface_mode)},
-        {"graphics_preset", graphics_preset_name(effective_graphics_preset(value))},
-        {"agent_shadows", shadow_mode < agent_shadow_names.size()
-            ? agent_shadow_names[shadow_mode] : agent_shadow_names.back()}
+        {"graphics_preset", graphics_preset_name(effective_graphics_preset(value))}
     };
     if (value.compat_prev) {
         video_json["compat_prev"] = {

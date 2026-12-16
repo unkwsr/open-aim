@@ -2,6 +2,7 @@
   "spatial": {
     "status": "movement, reload and equip ranges measured from Wwise curves; enemy gunfire, elevation, occlusion and the cue binding are provisional",
     "range_m": { "enemy": 90, "step": 52.5, "jump": 32.5, "land": 42.5, "reload": 22.5, "equip": 7.5 },
+    "falloff_power": { "step": 3, "jump": 2, "land": 2 },
     "suppressed_fire_range_m": { "ghost": 55, "phantom": 55, "spectre": 55 },
     "elevation_m": 2,
     "above_pitch": 1.08,

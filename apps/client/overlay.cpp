@@ -75,7 +75,7 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
     }
     // port: app/frame-meter.js:32-58 @91eb5be. Switching the mode starts a fresh
     // sample window, as setEnabled and setMode do upstream. Off records nothing.
-    if (frame_meter != frame_meter_mode_) {
+    if (frame_meter != frame_meter_mode_ || restart_meter_.exchange(false)) {
         frame_meter_mode_ = frame_meter;
         metrics_.reset();
         metrics_clock_ms_ = 0;

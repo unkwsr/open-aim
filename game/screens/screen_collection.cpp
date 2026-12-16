@@ -340,15 +340,65 @@ void PlayerScreens::update_collection()
             markup(shown->id), sel ? "es-red-line es-red-wash" : "es-line",
             thumb, markup(group.front()->name), badge);
     }
+    if (auto* strip = document_->GetElementById("col-tiles")) {
+        // Rebuilding the tiles resets the scroll: put it back once the new tiles are laid out.
+        collection_scroll_pending_ = strip->GetScrollLeft();
+    }
     set_text(document_, "col-tiles", tiles_rml);
+}
+
+void PlayerScreens::scroll_collection_strip(float pixels)
+{
+    auto* strip = document_ ? document_->GetElementById("col-tiles") : nullptr;
+    if (!strip) {
+        return;
+    }
+    const float limit = std::max(0.f, strip->GetScrollWidth() - strip->GetClientWidth());
+    const float to = std::clamp(strip->GetScrollLeft() + pixels, 0.f, limit);
+    strip->ScrollTo(Rml::Vector2f(to, 0.f), Rml::ScrollBehavior::Smooth);
+    collection_scroll_pending_ = -1.f;
+}
+
+// Called every frame on the Collection screen: restores the scroll after a rebuild and
+// shows each arrow only while there are more skins past that edge.
+void PlayerScreens::sync_collection_strip()
+{
+    auto* strip = document_ ? document_->GetElementById("col-tiles") : nullptr;
+    if (!strip) {
+        return;
+    }
+    const float limit = std::max(0.f, strip->GetScrollWidth() - strip->GetClientWidth());
+    if (collection_scroll_pending_ >= 0.f && strip->GetNumChildren() > 0 && limit > 0.f) {
+        strip->SetScrollLeft(std::min(collection_scroll_pending_, limit));
+        collection_scroll_pending_ = -1.f;
+    }
+    const float left = strip->GetScrollLeft();
+    if (auto* prev = document_->GetElementById("col-prev")) {
+        prev->SetClass("col-arrow-off", left <= 1.f);
+    }
+    if (auto* next = document_->GetElementById("col-next")) {
+        next->SetClass("col-arrow-off", left >= limit - 1.f);
+    }
 }
 
 bool PlayerScreens::handle_collection_action(const std::string& action, Rml::Element* element)
 {
     const std::string field = element->GetAttribute<Rml::String>("field", {});
+    if (action == "col-scroll") {
+        // Page by most of the visible width so one tile stays in view as an anchor.
+        auto* strip = document_->GetElementById("col-tiles");
+        const int dir = element->GetAttribute<int>("index", 0);
+        if (strip && dir) {
+            scroll_collection_strip(static_cast<float>(dir) * strip->GetClientWidth() * .8f);
+        }
+        return false; // nothing to rebuild
+    }
     if (action == "col-tab" && !field.empty()) {
         collection_tab_ = field;
         collection_preview_id_.clear();
+        if (auto* strip = document_->GetElementById("col-tiles")) {
+            strip->SetScrollLeft(0.f);
+        }
         return true;
     }
     if (action == "col-pick" && !field.empty()) {

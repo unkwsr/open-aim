@@ -1,7 +1,6 @@
 R"(
 cbuffer Camera : register(b0) {
     row_major float4x4 camera;
-    AgentShadowParams agentShadows;
     SsaoParams ssaoParams;
 };
 
@@ -222,8 +221,7 @@ float4 ps(Vertex vertex) : SV_TARGET {
         float3 facing = dot(normal, crateEye.xyz - vertex.world) < 0 ? -normal : normal;
         vertex.color.rgb = studio_lit(vertex.color.rgb, vertex.world, facing);
     }
-    float visibility = agent_ground_visibility(vertex.world, normal, agentShadows);
-    visibility *= sample_ssao(vertex.position.xy, vertex.depth, ssaoParams);
+    float visibility = sample_ssao(vertex.position.xy, vertex.depth, ssaoParams);
     return float4(vertex.color.rgb * visibility, vertex.color.a);
 }
 

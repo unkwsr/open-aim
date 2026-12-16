@@ -330,6 +330,14 @@ struct DrillRound::State {
     };
     StudioTake take;
     std::optional<DrillRound::TrackOn> trackOn;
+    bool cypherPrevFire = false;
+    bool cypherFireBuffered = false;
+    bool cypherWaitFireRelease = false;
+    bool cypherPrevUse = false;
+    ViewAngles cypherPrevView{};
+    bool cypherWasCamPossessed = false;
+    std::vector<CypherBotTarget> cypherBots;
+    std::vector<CypherBotEffect> cypherEffects;
     std::int64_t takeKnifeTick = -1;
     bool takeKnifeBurst = false;
     int takeKnifeBefore = 5;
@@ -598,7 +606,7 @@ struct DrillRound::State {
             || scene.extras.contains(agentKey) && !scene.extras.at(agentKey).is_null();
         const bool kitEnabled = (ability.agent == AgentId::chamber
             || ability.agent == AgentId::reyna || ability.agent == AgentId::iso
-            || ability.agent == AgentId::raze) ? !melee : sceneOptIn;
+            || ability.agent == AgentId::raze || ability.agent == AgentId::cypher) ? !melee : sceneOptIn;
         ability.enabled = abilityRules.enabled && scene.abilities.value_or(true) && kitEnabled;
         ability.tailwindCharges = abilityRules.jett.tailwind.maxCharges;
         ability.updraftCharges = abilityRules.jett.updraft.maxCharges;
@@ -3169,6 +3177,83 @@ struct DrillRound::State {
             if (abilityStep.blockFire && weapon->runSpeed > 0) {
                 abilityStep.runSpeedOverride = abilityRules.raze.runSpeed;
             }
+        } else if (ability.enabled && ability.agent == AgentId::cypher) {
+            if (!input.fire) cypherWaitFireRelease = false;
+            if (actions.cPressed || actions.ePressed) cypherFireBuffered = false;
+            const bool fireEdge = input.fire && !cypherPrevFire;
+            if (fireEdge && ability.cyEquipping != 0) cypherFireBuffered = true;
+            if (!input.fire && ability.cyEquipping == 0) cypherFireBuffered = false;
+            const bool fireForCypher = ability.cyEquipping != 0
+                ? (fireEdge || input.fire || cypherFireBuffered)
+                : fireEdge;
+            const bool usePressed = input.use && !cypherPrevUse;
+            cypherPrevFire = input.fire;
+            cypherPrevUse = input.use;
+            const int prevEquipping = ability.cyEquipping;
+            const ViewAngles rawView = move.view;
+            if (ability.cyCamPossessed) {
+                if (cypherWasCamPossessed) {
+                    const double dyaw = std::remainder(rawView.yaw - cypherPrevView.yaw, 2.0 * std::numbers::pi);
+                    const double dpitch = rawView.pitch - cypherPrevView.pitch;
+                    const double maxYaw = 85.0 * std::numbers::pi / 180.0;
+                    const double maxPitch = 80.0 * std::numbers::pi / 180.0;
+                    double relYaw = std::remainder(ability.cyCam.yaw + dyaw - ability.cyCam.baseYaw, 2.0 * std::numbers::pi);
+                    relYaw = std::clamp(relYaw, -maxYaw, maxYaw);
+                    ability.cyCam.yaw = ability.cyCam.baseYaw + relYaw;
+                    ability.cyCam.pitch = std::clamp(ability.cyCam.pitch + dpitch, -maxPitch, maxPitch);
+                }
+                move.view = player.view;
+                move.forward = 0;
+                move.strafe = 0;
+                move.jump = false;
+                move.crouch = false;
+            }
+            cypherPrevView = rawView;
+            player.view = move.view;
+            const Vec3 preEye = movement.interpolate(player, player, 1).eye;
+            cypherBots.clear();
+            for (const auto& bot : actors) {
+                if (!bot.view.alive || !bot.view.visible || bot.view.ccDismiss) continue;
+                const double rawH = bot.view.body ? bot.view.body->bodyHeight.value_or(0.0) : 0.0;
+                const double rawR = bot.view.body ? bot.view.body->radius.value_or(0.0) : 0.0;
+                const double h = (rawH > 0.2 ? rawH : 1.8) * bot.view.scale;
+                const double r = (rawR > 0.05 ? rawR : 0.42) * bot.view.scale;
+                cypherBots.push_back({bot.view.id, bot.view.position + bot.view.offset, h, r});
+            }
+            step_cypher(ability, abilityRules, tick, actions.cPressed, actions.qPressed, actions.ePressed,
+                        fireForCypher, usePressed, actions.weaponKeyPressed, preEye, move.view,
+                        projectiles, cypherBots, cypherEffects, abilityStep.events);
+            cypherWasCamPossessed = ability.cyCamPossessed;
+            if (prevEquipping != 0 && ability.cyEquipping == 0) {
+                cypherFireBuffered = false;
+                if (input.fire) cypherWaitFireRelease = true;
+            }
+            for (const auto& ef : cypherEffects) {
+                for (auto& bot : actors) {
+                    if (bot.view.id != ef.botId || !bot.view.alive) continue;
+                    if (ef.damage > 0.0) {
+                        bot.view.health -= ef.damage;
+                        if (bot.view.health <= 0.0) {
+                            killed(bot);
+                        }
+                    }
+                    // cypher-trap-stun-v1: the tether holds the bot in place, the zap also stops its fire.
+                    if (ef.speedMultiplier < 1.0 || ef.concussed) {
+                        bot.cypherHoldTick = tick;
+                        bot.cypherDazed = ef.concussed;
+                    }
+                    if (ef.pullTo) {
+                        const Vec3 to = *ef.pullTo - bot.view.position;
+                        const double len = std::hypot(to.x, to.z);
+                        if (len > 1e-4) {
+                            const double stepPull = std::min(len, 8.0 * tick_seconds);
+                            bot.view.position.x += (to.x / len) * stepPull;
+                            bot.view.position.z += (to.z / len) * stepPull;
+                        }
+                    }
+                }
+            }
+            abilityStep.blockFire = cypher_hands_busy(ability, tick) || cypherWaitFireRelease;
         } else {
             abilityStep = ability_before_movement(ability, abilityRules, tick, actions, move,
                 player, previousGrounded, player.hitWall, player.wallNormal,
@@ -3274,6 +3359,8 @@ struct DrillRound::State {
                     projectiles, botGround, weapons, {}, hasSmokes, propSmokes,
                     &mirrorHistory, player.view.yaw, &hunterState};
         frame.faceAlways = noGun();
+        frame.playerPitch = player.view.pitch;
+        frame.bodies = &bodies;
 
         spawns.clear();
         enemyShots.clear();
@@ -3460,6 +3547,22 @@ struct DrillRound::State {
                     ++result.coveredHead;
                 }
                 coverage += trackingZones && hitZone != HitZone::head ? trackingBody : 1.0;
+                // track-nogun-v1 (16 Dec 2026): Studio "No gun" Damage: the held bot loses
+                // rules.trackDamage HP per second (head x2 with Head counts double), then dies.
+                if (noGun()) {
+                    const double dps = drill.doc.rules.extras.value("trackDamage", 0.0);
+                    const auto bot = std::ranges::find_if(actors, [&](const Bot& item) {
+                        return item.view.id == hitId;
+                    });
+                    if (dps > 0 && bot != actors.end() && bot->view.alive) {
+                        const double dealt = dps * tick_seconds
+                            * (trackingZones && hitZone == HitZone::head ? 2.0 : 1.0);
+                        bot->view.health -= dealt; // no DrillHit: the tracking blip is the feedback
+                        if (bot->view.health <= 0) {
+                            killed(*bot);
+                        }
+                    }
+                }
             }
         }
         if (shot) {
@@ -3757,6 +3860,34 @@ const CloudburstRules& DrillRound::cloudburst_rules() const { return state_->abi
 std::span<const AbilityEvent> DrillRound::ability_events() const
 {
     return state_->abilityEvents;
+}
+void DrillRound::coast(const DrillInput& input) { (void)input; }
+std::span<const DrillBotSound> DrillRound::bot_sounds() const { return {}; }
+std::vector<DrillRound::CopycatSmoke> DrillRound::copycat_smokes() const
+{
+    return {};
+}
+DrillRazeFx DrillRound::raze_intercept_fx() const
+{
+    DrillRazeFx out;
+    if (state_->razeIntercept && state_->razeIntercept->active) {
+        const auto& s = *state_->razeIntercept;
+        out.actorId = s.actorId;
+        out.attempt = s.attempt;
+        for (std::size_t i = 0; i < s.packs.size(); ++i) {
+            const auto& p = s.packs[i];
+            if (p.thrown && !p.done) {
+                out.satchels.push_back({p.pos, static_cast<std::uint32_t>(i), p.boomT > p.stickT, s.seconds >= p.stickT});
+            }
+        }
+        if (s.rocketActive) {
+            out.rocket = DrillRazeFx::Rocket{s.rocketPos, s.rocketDir, s.rocketBorn};
+        }
+        if (s.boomPos && s.boomTick >= 0) {
+            out.rocketBoom = DrillRazeFx::Boom{*s.boomPos, s.boomTick, false};
+        }
+    }
+    return out;
 }
 
 }

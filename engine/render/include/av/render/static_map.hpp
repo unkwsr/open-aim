@@ -12,10 +12,6 @@
 
 namespace av {
 
-namespace agents { class GroundShadows; }
-
-enum class AgentShadowMode { off, blob };
-
 struct MapCamera {
     std::array<float, 3> eye{};
     float yaw{};
@@ -38,15 +34,12 @@ struct MapEnvironment {
 struct MapVideo {
     unsigned samples{1};
     float scale{1};
-    bool shadows{true};
     unsigned anisotropy{1};
     bool valorant_lighting{false};
     bool skybox{true};
-    bool shadow_cascades{true};
     bool ssao{true};
     bool map_vfx{true};
     float map_vfx_density{1};
-    bool cache_far_shadow{true};
     // openVaim 1.5.0 potato split: map lamps (all or 2 nearest, no spots),
     // flat map textures (1x1 mip) and map culling (baked PVS).
     unsigned point_lamps{10};
@@ -75,8 +68,8 @@ struct MapDrawStats {
     unsigned pvs_hidden{};
     unsigned frustum_hidden{};
     unsigned tiny_hidden{};
+    unsigned object_hidden{}; // object-pvs-native-v1: batches whose objects are all hidden
     unsigned triangles{};
-    unsigned shadow_passes{};
 };
 
 struct ViewmodelLocalLight {
@@ -95,16 +88,10 @@ struct ViewmodelLighting {
     std::array<float, 3> sky_color{0.55f, 0.62f, 0.72f};
     std::array<float, 3> sky_up{0.0f, 1.0f, 0.0f};
     std::array<float, 16> view_to_world{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
-    std::array<float, 16> shadow_matrix{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
-    std::array<float, 3> shadow_params{};
-    ID3D11ShaderResourceView* shadow_view{};
-    ID3D11SamplerState* shadow_sampler{};
     std::array<ViewmodelLocalLight, 4> locals{};
     unsigned local_count{};
 };
 
-// StaticMap leaves map sun shadow constants (PS b3), textures (t10/t11) and sampler (s7)
-// bound for this callback. Agents use these bindings to receive the same sun shadows.
 using MapOpaquePass = std::function<void(ID3D11RenderTargetView*, ID3D11DepthStencilView*,
                                          unsigned, unsigned)>;
 
@@ -134,7 +121,6 @@ public:
                                     const MapEnvironment& environment, const MapVideo& video,
                                     bool use_pvs = true, int extra_batch = -1,
                                     const MapOpaquePass& opaque = {},
-                                    const agents::GroundShadows* agent_shadows = nullptr,
                                     MapGpuProfiler* profiler = nullptr);
     [[nodiscard]] ViewmodelLighting viewmodel_lighting(const MapCamera& camera,
                                                        const MapEnvironment& environment,

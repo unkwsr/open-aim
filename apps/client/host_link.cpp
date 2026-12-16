@@ -59,6 +59,21 @@ std::optional<nlohmann::json> HostLink::poll()
     return message;
 }
 
+std::vector<nlohmann::json> HostLink::take(std::string_view type)
+{
+    std::vector<nlohmann::json> taken;
+    std::scoped_lock lock(queue_mutex_);
+    for (auto it = queue_.begin(); it != queue_.end();) {
+        if (it->is_object() && it->value("type", std::string()) == type) {
+            taken.push_back(std::move(*it));
+            it = queue_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    return taken;
+}
+
 void HostLink::send(std::string_view type, nlohmann::json body)
 {
     if (!connected_) return;

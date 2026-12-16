@@ -1,6 +1,7 @@
 #include "vfx/descriptor.hpp"
 #include "../client/ability_world_fx.hpp"
 #include "../client/agent_world_fx.hpp"
+#include "../client/bot_ragdoll.hpp"
 
 #include "av/core/json.hpp"
 #include "av/assets/image.hpp"
@@ -586,6 +587,108 @@ TEST_CASE("Prelude ADS rings render circular across viewports and chromas")
     }
 }
 
+TEST_CASE("Bot killed in the air plays its death clip on the death clock")
+{
+    // bot-death-air-v1: the COUNTER RAZE ULT bot dies in the air in her layered Raze pose.
+    BotRagdolls ragdolls;
+    av::agents::Instance raze{};
+    raze.id = 3;
+    raze.born = 10;
+    raze.position = {0.f, 4.f, -8.f};
+    raze.air_phase = 1;
+    raze.air_time = .6;
+    raze.cc_ms = 6;
+    raze.cc_mst = .4;
+    raze.local_pose = std::make_shared<av::agents::Instance::LocalPose>();
+    ragdolls.seen(3, 10, true, false, 0.0);
+    ragdolls.shown(raze, 1);
+    REQUIRE(ragdolls.start(3, 10, 2, 4.0, true, 0.0, -8.0, 0.0, 0.0, "Normal", 999, 0.0,
+        [](std::string_view, std::string_view, double) {
+            return std::optional<av::agents::DeathClip>(av::agents::DeathClip{"deathTest", 1.0, 2.0});
+        }));
+    ragdolls.update(.5);
+    std::vector<av::agents::Instance> out;
+    ragdolls.emit(out);
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].death_clip == "deathTest");
+    CHECK(out[0].death_seconds == doctest::Approx(.5));
+    CHECK(out[0].air_phase == 0);
+    CHECK(out[0].cc_ms == 0);
+    CHECK(!out[0].local_pose);
+    CHECK(out[0].position.y < 4.f); // falls to the ground while the clip plays
+}
+
+TEST_CASE("AgentWorldFx draws copycat Neon slide, Jett dash and Updraft effects")
+{
+    // copycat-vfx-native-v1: copycat-vfx-display.mjs systems on copycat bots (ccMs 2 / 3 / 4).
+    using Microsoft::WRL::ComPtr;
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                        D3D11_SDK_VERSION, &device, nullptr, &context)));
+    const std::filesystem::path root = AV_TEST_SOURCE_ROOT;
+    if (!std::filesystem::exists(root.parent_path() / "original" / "app" / "site" / "local" / "copycat-vfx")) return;
+    aimval::AgentWorldFx fx(device.Get(), root);
+    constexpr unsigned w = 320, h = 180;
+    D3D11_TEXTURE2D_DESC td{w, h, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0},
+                            D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET};
+    ComPtr<ID3D11Texture2D> rt, stg, dt;
+    ComPtr<ID3D11RenderTargetView> rtv;
+    ComPtr<ID3D11DepthStencilView> dsv;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&td, nullptr, &rt)));
+    REQUIRE(SUCCEEDED(device->CreateRenderTargetView(rt.Get(), nullptr, &rtv)));
+    td.Usage = D3D11_USAGE_STAGING;
+    td.BindFlags = 0;
+    td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&td, nullptr, &stg)));
+    D3D11_TEXTURE2D_DESC dd{w, h, 1, 1, DXGI_FORMAT_D24_UNORM_S8_UINT, {1, 0},
+                            D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL};
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&dd, nullptr, &dt)));
+    REQUIRE(SUCCEEDED(device->CreateDepthStencilView(dt.Get(), nullptr, &dsv)));
+    const auto lit = [&]() {
+        context->CopyResource(stg.Get(), rt.Get());
+        D3D11_MAPPED_SUBRESOURCE m{};
+        REQUIRE(SUCCEEDED(context->Map(stg.Get(), 0, D3D11_MAP_READ, 0, &m)));
+        const auto* px = static_cast<const unsigned char*>(m.pData);
+        int n = 0;
+        for (unsigned y = 0; y < h; ++y)
+            for (unsigned x = 0; x < w; ++x) {
+                const auto* q = px + y * m.RowPitch + x * 4;
+                if (q[0] > 4 || q[1] > 4 || q[2] > 4) ++n;
+            }
+        context->Unmap(stg.Get(), 0);
+        return n;
+    };
+    av::MapCamera cam{};
+    cam.eye = {0.f, 1.6f, 0.f};
+    cam.fov_16_9 = 103.f;
+    constexpr float clear[4]{0.f, 0.f, 0.f, 1.f};
+    for (const int ms : {2, 3, 4}) {
+        CAPTURE(ms);
+        av::sim::DrillBot bot{};
+        bot.id = 7;
+        bot.bornTick = std::uint64_t(ms);
+        bot.position = {0.0, 0.0, -3.0};
+        bot.ccMs = ms;
+        int best = 0;
+        for (std::int64_t tick = 1000; tick < 1040; ++tick) {
+            bot.ccMst = double(tick - 1000) / 128.0;
+            bot.position.x = (ms == 4 ? 0.0 : -1.0 + bot.ccMst * 6.0);
+            context->ClearRenderTargetView(rtv.Get(), clear);
+            context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, 1.f, 0);
+            fx.draw(context.Get(), rtv.Get(), dsv.Get(), w, h, cam, double(tick) / 128.0, tick,
+                    av::sim::AbilityState{}, std::span<const av::sim::DrillBot>(&bot, 1));
+            best = (std::max)(best, lit());
+        }
+        CHECK(best > 200);
+        // The state ends: nothing breaks and the bot leaves.
+        bot.ccMs = 0;
+        fx.draw(context.Get(), rtv.Get(), dsv.Get(), w, h, cam, 1040 / 128.0, 1040,
+                av::sim::AbilityState{}, std::span<const av::sim::DrillBot>(&bot, 1));
+        fx.draw(context.Get(), rtv.Get(), dsv.Get(), w, h, cam, 1041 / 128.0, 1041, av::sim::AbilityState{}, {});
+    }
+}
+
 TEST_CASE("AgentWorldFx renders Reyna soul orb, devour beam, and dismiss screen tint")
 {
     using Microsoft::WRL::ComPtr;
@@ -697,5 +800,16 @@ TEST_CASE("AgentWorldFx renders Reyna soul orb, devour beam, and dismiss screen 
     context->ClearRenderTargetView(rtv.Get(), clear);
     context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, 1.f, 0);
     jett_fx.draw(context.Get(), rtv.Get(), dsv.Get(), w, h, cam, 0.5, 510, jett, cb_rules);
+    CHECK(count_nonblack() > 100);
+
+    // Verify Cypher Trapwire / Cyber Cage / Spycam world FX renders non-black pixels.
+    av::sim::AbilityState cy{};
+    cy.agent = av::sim::AgentId::cypher;
+    cy.enabled = true;
+    cy.cyTraps.push_back({1, {-1.0, 1.5, -3.0}, {1.0, 1.5, -3.0}, {1, 0, 0}, 400, 500, -1, 0, -1, -1, 20.0, true});
+    cy.cyCages.push_back({2, {0.0, 0.0, -4.0}, {}, true, true, 400, 450});
+    context->ClearRenderTargetView(rtv.Get(), clear);
+    context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, 1.f, 0);
+    fx.draw(context.Get(), rtv.Get(), dsv.Get(), w, h, cam, 0.5, 510, cy, {});
     CHECK(count_nonblack() > 100);
 }

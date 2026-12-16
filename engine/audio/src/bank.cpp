@@ -40,6 +40,9 @@ constexpr Skin skins[] = {
     // Meridian levels fire fire1..5 (+ tail); only Level 2 has its own kill set.
     {"vandal", "holo-meridian-level-2", "holo-meridian", "fire", ".wav", .76f, .65f, 5},
     {"vandal", "holo-meridian", "holo-meridian", "fire", "", .76f, .65f, 5},
+    // pr52-legion-v1 (open-aim PR 52 local-customization.js): Aemondir Vandal and its colors fire
+    // fire1..5 at .73 and kill with kill1..5 at .65.
+    {"vandal", "legion-vandal", "legion-vandal", "fire", ".wav", .73f, .65f, 5},
     {"phantom", "blastx-phantom", "blastx-phantom", "fire", ".mp3", 1, .65f},
     {"phantom", "recon-phantom", "recon-phantom", "", ".mp3", 1, .65f},
     {"phantom", "recon-phantom-red", "recon-phantom", "", ".mp3", 1, .65f},
@@ -115,7 +118,7 @@ constexpr std::array rifle_folders{
     "evori-vandal", "solarstride-vandal", "vct-2025-vandal", "singularity-vandal",
     "prelude-vandal", "default-phantom", "blastx-phantom", "oni-phantom",
     "helix-phantom-purple", "recon-phantom", "default-operator", "rogue-operator",
-    "kuronami-sheriff", "ayakashi-phantom"
+    "kuronami-sheriff", "ayakashi-phantom", "legion-vandal"
 };
 
 bool matches(std::string_view weapon, std::string_view id, std::string_view skin_weapon,
@@ -300,11 +303,25 @@ Bank::Bank(const std::filesystem::path& root)
             break;
         }
     }
+    // loudness-trims-v1: gun shots and kill sequences at one loudness (tools: measured 13 Dec 2026).
+    if (const auto file = root / "data/audio/loudness-trims.json"; std::filesystem::is_regular_file(file)) {
+        try {
+            const auto table = read_json(file);
+            for (const auto& [key, value] : table.value("fire", nlohmann::json::object()).items())
+                if (value.is_number()) fire_trims_.emplace(key, value.get<float>());
+            for (const auto& [key, value] : table.value("kill", nlohmann::json::object()).items())
+                if (value.is_number()) kill_trims_.emplace(key, value.get<float>());
+        } catch (...) {
+            fire_trims_.clear();
+            kill_trims_.clear();
+        }
+    }
     const auto cues_file = root / "data/audio/duel-cues.json";
     if (std::filesystem::is_regular_file(cues_file)) {
         const auto cues = read_json(cues_file);
         const auto& spatial = cues.at("spatial");
         const auto& ranges = spatial.at("range_m");
+        const auto powers = spatial.value("falloff_power", nlohmann::json::object());
         for (const auto& [weapon, range] : spatial.at("suppressed_fire_range_m").items()) {
             suppressed_fire_ranges_.emplace(weapon, range.get<float>());
         }
@@ -331,6 +348,9 @@ Bank::Bank(const std::filesystem::path& root)
             const auto name = cue_names[i];
             if (const auto range = ranges.find(name); range != ranges.end()) {
                 ranges_[i] = range->get<float>();
+            }
+            if (const auto power = powers.find(name); power != powers.end() && power->is_number()) {
+                falloff_powers_[i] = power->get<float>();
             }
             if (const auto clip = fallback.find(name); clip != fallback.end()) {
                 extra_clips_[i] = {clip->at("path").get<std::string>(), clip->at("gain").get<float>()};
@@ -564,6 +584,16 @@ void Bank::add_local_skins(const nlohmann::json& registry)
     }
 }
 
+float Bank::trim(const std::map<std::string, float, std::less<>>& table, std::string_view path)
+{
+    if (table.empty()) return 1;
+    if (const auto it = table.find(path); it != table.end()) return it->second;
+    if (const auto slash = path.rfind('/'); slash != std::string_view::npos) {
+        if (const auto it = table.find(path.substr(0, slash + 1)); it != table.end()) return it->second;
+    }
+    return 1;
+}
+
 std::optional<std::filesystem::path> Bank::resolve(const std::string& path) const
 {
     for (const auto& layer : layers_) {
@@ -595,6 +625,8 @@ std::vector<std::string> Bank::references() const
         }
     }
     refs.insert("media/kuronami-sheriff/inspect.wav");
+    refs.insert("media/ayakashi-phantom/inspect.wav");
+    refs.insert("media/legion-vandal/inspect.wav"); // pr52-legion-v1
     for (const auto* name : {"equip", "inspect", "attack1", "attack1-recovery", "attack2-rightclick"})
         refs.insert(std::string("media/blackmarket-butterfly/") + name + ".wav");
     for (const auto* name : {"equip", "attack1", "attack2", "attack3"})
@@ -742,6 +774,7 @@ std::string Bank::rifle_folder(std::string_view weapon, std::string_view skin)
     if (weapon == "sheriff") return skin.starts_with("kuronami-sheriff-") ? "kuronami-sheriff" : "";
     if (weapon != "vandal") return {};
     if (skin == "holo-meridian-level-2") return "holo-meridian"; // PR 44 rifleFolder
+    if (skin.starts_with("legion-vandal")) return "legion-vandal"; // pr52-legion-v1
     if (skin == "champions-vandal" || skin == "champions-vandal-mvp") return "champions-vandal";
     for (const auto& [prefix, folder] : std::array{
              std::pair{"rgx-vandal-", "rgx-vandal-yellow"}, std::pair{"gaia-vandal-", "gaia-vandal-orange"},
@@ -898,6 +931,9 @@ SpatialMix Bank::spatial_mix(Cue cue, glm::vec3 listener, glm::vec3 source, bool
         }
         if (!(distance < range)) return {0, 1};
         gain = 1 - distance / range;
+        if (const auto power = falloff_powers_[static_cast<unsigned>(cue)]; power > 0) {
+            gain = std::pow(gain, power);
+        }
     }
     if (cue == Cue::enemy && directional_gunfire_ && shot_direction) {
         const auto aspect = gunfire_aspect(listener, source, *shot_direction);
@@ -960,13 +996,18 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         !position && (cue == Cue::fire || cue == Cue::alternate || cue == Cue::step ||
                       cue == Cue::land || cue == Cue::jump) ? VoiceGroup::local_player :
         VoiceGroup::general;
+    // audio-mix-v1 + loudness-trims-v1: only your own shots and your kill sequences.
+    const bool own_fire = !position && (cue == Cue::fire || cue == Cue::alternate);
     const auto emit = [&](const Clip& clip, float pitch = 1) {
         if (clip.path.empty() || mix.gain <= 0) return false;
+        const float level = cue == Cue::kill ? kill_volume_ * trim(kill_trims_, clip.path)
+                          : own_fire ? gun_volume_ * trim(fire_trims_, clip.path) : 1.f;
+        if (level <= 0 && !preload) return false;
         const auto [entry, inserted] = resolved_.try_emplace(clip.path);
         if (inserted) entry->second = resolve(clip.path);
         const auto& path = entry->second;
         return path && (preload ? mixer.preload(*path) :
-            mixer.play(*path, clip.gain * mix.gain, pitch * mix.pitch, position, group, clip.delay_ms));
+            mixer.play(*path, clip.gain * mix.gain * level, pitch * mix.pitch, position, group, clip.delay_ms));
     };
     const auto& fallback = extra_clips_[static_cast<unsigned>(cue)];
     if (cue >= Cue::jump) return emit(fallback);
@@ -1038,6 +1079,8 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
             played |= emit({"media/holo-meridian/" + action_file("holo-meridian", "inspect"), .8f});
         if (weapon == "phantom" && skin.starts_with("ayakashi-phantom"))
             played |= emit({"media/ayakashi-phantom/inspect.wav", .8f});
+        if (weapon == "vandal" && skin.starts_with("legion-vandal")) // pr52-legion-v1
+            played |= emit({"media/legion-vandal/inspect.wav", .8f});
         if (weapon == "vandal" && (skin == "champions-vandal" || skin == "champions-vandal-mvp")) {
             played |= emit({"media/champions-vandal/inspect.wav", .75f});
             played |= emit({"media/champions-vandal/inspect-music.wav", .32f});

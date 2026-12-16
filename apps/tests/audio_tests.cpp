@@ -721,7 +721,8 @@ TEST_CASE("Positioned footstep mixer pans and fades to silence at the configured
     const auto farther = energy({range / 2, 0, 0});
     CHECK(left[0] > left[1]);
     CHECK(right[1] > right[0]);
-    CHECK(farther[1] == doctest::Approx(right[1] * 2 / 3));
+    // step-falloff-v1: step gain is (1 - d / range) ^ 3, so half range is (2/3)^3 of quarter range.
+    CHECK(farther[1] == doctest::Approx(right[1] * 8 / 27));
     CHECK(energy({range, 0, 0}) == std::array<double, 2>{});
 
     const av::audio::Bank bank(test::root);
@@ -970,7 +971,7 @@ TEST_CASE("Measured Wwise attenuation curves and directional gunfire follow the 
 
     av::audio::Bank legacy(test::root);
     CHECK(legacy.spatial_mix(Cue::step, {}, {0, 0, -10}, false).gain ==
-          doctest::Approx(1 - 10.f / 52.5f));
+          doctest::Approx(std::pow(1 - 10.f / 52.5f, 3.f)));
     CHECK(legacy.spatial_mix(Cue::enemy, {}, source, false, "vandal", false,
                              glm::vec3{0, 0, 1}).gain == doctest::Approx(1 - 10.f / 90));
     fs::remove_all(root);

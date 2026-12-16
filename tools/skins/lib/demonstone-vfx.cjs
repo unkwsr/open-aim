@@ -135,10 +135,17 @@ function build({ work, out, ids, descriptor }) {
   let translated;
   const translation = () => {
     if (translated) return translated;
-    const lookup = spawnSync('python', [path.join(__dirname, '../../asset_index/assetdb.py'), '--json',
-      'skin', 'Prelude', 'to', 'Chaos', 'Vandal'], { encoding: 'utf8' });
-    assert.equal(lookup.status, 0, lookup.stderr || 'assetdb skin lookup failed');
-    const skin = JSON.parse(lookup.stdout);
+    // The asset index only supplies the skin root and codename; fall back to the known values
+    // when tools/asset_index is not set up.
+    const assetdb = path.join(__dirname, '../../asset_index/assetdb.py');
+    let skin = { root: '/Game/Equippables/Guns/Rifles/AK/DemonStone', codename: 'DemonStone' };
+    const index = path.join(work, '../../index/valorant.sqlite');
+    if (fs.existsSync(assetdb) && fs.existsSync(index)) {
+      const lookup = spawnSync('python', [assetdb, '--json', 'skin', 'Prelude', 'to', 'Chaos', 'Vandal'],
+        { encoding: 'utf8' });
+      assert.equal(lookup.status, 0, lookup.stderr || 'assetdb skin lookup failed');
+      skin = JSON.parse(lookup.stdout);
+    }
     translated = require('./fx-translate.cjs').translate({
       work, family: 'prelude-chaos-vandal', root: skin.root, codename: skin.codename,
       variants: [{ id: 'standard', folder: '' }, { id: 'green', folder: 'v1' },

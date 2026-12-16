@@ -5,7 +5,6 @@
 #include "av/render/static_map.hpp"
 #include "av/sim/hitscan.hpp"
 #include "agents/agent_renderer.hpp"
-#include "agents/ground_shadows.hpp"
 #include "src/ssao_targets.hpp"
 #include "drill_session.hpp"
 #include "impact_emitters.hpp"
@@ -52,9 +51,6 @@ public:
     {
         blood_anchors_.assign(poses.begin(), poses.end());
     }
-    const av::agents::GroundShadows& prepare_agent_shadows(
-        ID3D11DeviceContext*, av::AgentShadowMode, std::span<const av::agents::Instance>,
-        const av::MapCamera&);
     void draw(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
               unsigned width, unsigned height, const av::MapCamera&,
               const av::MapEnvironment&, std::span<const av::sim::Triangle>,
@@ -64,7 +60,6 @@ public:
               std::span<const av::sim::DrillFlashThrow>,
               const av::sim::FlashRules&, const av::sim::DrillBlind&,
               std::span<const DrillHitBurst>, unsigned anisotropy = 1, bool ssao = true,
-              bool map_shadows_bound = false,
               std::span<const DrillBloodImpact> blood_impacts = {},
               std::uint64_t effects_epoch = 0,
               std::span<const HeadWallLine> head_wall_lines = {}, double player_floor = 0,
@@ -133,6 +128,7 @@ private:
         std::array<std::array<float, 4>, 4> camera;
         std::array<float, 4> uv;
         std::array<float, 4> tint{1, 1, 1, 0};
+        std::array<float, 4> hs{};
     };
     struct EmitterBatchVertex {
         float corner[2];
@@ -156,7 +152,6 @@ private:
     };
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     av::agents::Renderer agents_;
-    av::agents::GroundShadows ground_shadows_;
     av::map_detail::SsaoTargets arena_ao_;
     unsigned arena_samples_{};
     Microsoft::WRL::ComPtr<ID3D11VertexShader> vs_;
@@ -223,6 +218,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Buffer> burst_vertices_, burst_constants_;
     Microsoft::WRL::ComPtr<ID3D11SamplerState> burst_sampler_;
     std::vector<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>> burst_atlases_;
+    std::vector<bool> burst_warm_;
     std::vector<SpriteVertex> burst_mesh_;
     unsigned burst_capacity_{};
     unsigned burst_frames_{18}, burst_columns_{6}, burst_rows_{3};
@@ -234,6 +230,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Buffer> emitter_indices_, emitter_constants_;
     Microsoft::WRL::ComPtr<ID3D11BlendState> emitter_blend_;
     EmitterBatchSet blood_headshot_, blood_body_, blood_leg_;
+    bool fx_logged_{};
+    EmitterBatchSet blood_fx_; // headshot-fx-v1: VALORANT HeadShot (non-blood sparks) ('flash' setting)
     struct BloodAnchorLast {
         av::sim::Vec3 origin;
         double yaw;

@@ -161,7 +161,7 @@ void Menus::settings_page(double fov, bool reflex_available)
                                    "Restart required to apply these video changes.");
             } else {
                 ImGui::TextDisabled(
-                    "Display mode, Monitor, FPS cap, Reflex, Pipeline, Anti-aliasing, Map lamps, and Sun shadows changes require restart.");
+                    "Display mode, Monitor, FPS cap, Reflex, Pipeline, Anti-aliasing and Map lamps changes require restart.");
             }
             const auto active_preset = effective_graphics_preset(settings_);
             int preset_idx = active_preset == GraphicsPreset::compat ? 0
@@ -228,7 +228,6 @@ void Menus::settings_page(double fov, bool reflex_available)
                 settings_.flat_map_textures = textures == 1;
                 changed = true;
             }
-            changed |= ImGui::Checkbox("Sun shadows", &settings_.sun_shadows);
             changed |= ImGui::Checkbox("Map culling", &settings_.map_culling);
             changed |= ImGui::Checkbox("Bot ragdoll", &settings_.bot_ragdoll);
             changed |= ImGui::Checkbox("Smooth aim", &settings_.smooth_aim);
@@ -260,14 +259,11 @@ void Menus::settings_page(double fov, bool reflex_available)
                 settings_.headshot_effect = headshot_fx == 1 ? HeadshotEffect::blood : HeadshotEffect::flash;
                 changed = true;
             }
-            changed |= ImGui::Checkbox("Cascaded sun shadows", &settings_.shadow_cascades);
             changed |= ImGui::Checkbox("Ambient occlusion", &settings_.ssao);
             changed |= ImGui::Checkbox("Map effects", &settings_.map_vfx);
             ImGui::SetNextItemWidth(260);
             changed |= ImGui::SliderFloat("Map effect density", &settings_.map_vfx_density,
                                           0.0f, 1.0f, "%.2f");
-            ImGui::SetNextItemWidth(260);
-            changed |= ImGui::Combo("Agent shadows", &settings_.agent_shadows, "Off\0Blob\0");
             const auto count = GetSystemMetrics(SM_CMONITORS);
             const auto current = std::to_string(settings_.monitor);
             ImGui::SetNextItemWidth(260);

@@ -2300,6 +2300,37 @@
     "max": 5,
     "maxLife": 1800,
     "agents": {
+      "cypher": {
+        "delay": 0,
+        "expand": 0.35,
+        "life": 6.4,
+        "contract": 0.5,
+        "telegraph": 0,
+        "radius": 3.35,
+        "lift": 0,
+        "height": 2.9,
+        "cylinder": true,
+        "expandCurve": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "contractCurve": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            0
+          ]
+        ]
+      },
       "brimstone": {
         "delay": 1,
         "expand": 0.75,

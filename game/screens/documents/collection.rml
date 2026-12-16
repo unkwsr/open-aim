@@ -23,7 +23,11 @@
     </div>
     <div class="col-strip es-chrome es-line">
         <div id="col-tabs" class="col-tabs"></div>
-        <div id="col-tiles" class="col-tiles"></div>
+        <div class="col-row">
+            <button id="col-prev" action="col-scroll" index="-1" class="col-arrow es-control col-arrow-off">&lt;</button>
+            <div id="col-tiles" class="col-tiles"></div>
+            <button id="col-next" action="col-scroll" index="1" class="col-arrow es-control col-arrow-off">&gt;</button>
+        </div>
     </div>
 </body>
 </rml>

@@ -14,6 +14,9 @@
 #include "av/sim/abilities.hpp"
 
 #include <d3dcompiler.h>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/gtc/type_ptr.hpp>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -200,6 +203,45 @@ float4 ps(Out input) : SV_Target {
     if (mode == 17) { // iso-bot-shield.mjs:132-133 break flash capsule
         float f = 1. - abs(dot(n, v));
         return float4((float3(.9, .7, 1.) * (.35 + f * f * 1.6) + float3(1., .1, .12) * f * f) * a, 1.);
+    }
+    if (mode == 18) { // Cypher Cyber Cage (cypher-cage-vfx-v2): StaticWall look from the game's own
+        // textures. map0.rgb square_noise_blur, map0.a AnglesMask_TEX, map1 scanlines. params.z = wall height (m).
+        // extra.x picks the half: 0 = far side (inner faces), 1 = near side, so the far wall is drawn first.
+        float nv = dot(n, v);
+        if ((extra.x > .5) != (nv > 0.)) discard;
+        float H = max(params.z, .05);
+        float u = input.uv.x;
+        float y = saturate(input.uv.y) * H; // metres above the floor
+        float stepT = floor(time * 12.);
+        float row = floor(y * 4.);
+        float jr = h31(float3(row, stepT, 7.));
+        float glitch = jr > .92 ? 1. : 0.;
+        float jitter = glitch * (h31(float3(row, stepT, 3.)) - .5) * .05;
+        // cypher-cage-vfx-v3 (matched to an in-game shot): milky white wall, big dark angular shards,
+        // fine pixel static, yellow/violet aberration on the silhouette, bright thin base line.
+        float shardA = map0.Sample(smp, d3d(float2(u * 9. + jitter + time * .004, y / 1.8))).a;
+        float shardB = map0.Sample(smp, d3d(float2(u * 8. - time * .006 + .37, y / 2.2 + .5))).a;
+        float scan = map1.Sample(smp, d3d(float2(u * 48. + jitter * 6., y / .45 - time * .25))).r;
+        scan = saturate((scan - .38) / .24);
+        float shard = smoothstep(.30, .36, shardA) * .6 + smoothstep(.62, .68, shardB) * .4;
+        float lum = .90 - .10 * shard - .28 * (1. - smoothstep(.0, .18, min(shardA, shardB))) + .06 * (scan - .5) + glitch * .05;
+        float3 col = lum * float3(.95, .98, 1.02);
+        col = lerp(col, float3(.55, .58, .66), saturate(1. - smoothstep(.10, .20, shardA)) * .55);
+        float fres = 1. - saturate(abs(nv));
+        // CAbbColors: yellow / violet bands only at the silhouette, broken into vertical blocks.
+        float band = h31(float3(floor(y * 7.), floor(u * 90.), stepT * .25));
+        float rim = smoothstep(.55, .85, fres);
+        col = lerp(col, band > .5 ? float3(1., .92, .25) : float3(.62, .45, 1.), rim * step(.35, band) * .85);
+        // Base: a thin bright white-cyan line plus a short glow.
+        float foot = exp(-y / .05);
+        float footSoft = exp(-y / .35);
+        col = lerp(col, float3(.85, 1., 1.), saturate(foot + footSoft * .45));
+        col += float3(.3, .8, .9) * foot * .6;
+        float top = 1. - smoothstep(H * .72, H, y);
+        float alpha = (.97 + .03 * fres) * top; // VALORANT cage blocks sight: opaque
+        alpha = max(alpha, foot * top);
+        if (nv < 0.) col *= .92;
+        return float4(col, saturate(alpha * a));
     }
     return float4(tint.rgb * a, a); // 11 flat, additive (iso-bot-shield.mjs:119 hexMat)
 }
@@ -528,6 +570,9 @@ std::filesystem::path find_local_dir(const std::filesystem::path& root, const ch
     if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
         dirs.push_back(std::filesystem::path(upstream) / "app" / "site" / "local" / name);
     }
+    if (const auto* assets = _wgetenv(L"AIMVAL_ASSETS"); assets && *assets) {
+        dirs.push_back(std::filesystem::path(assets) / name);
+    }
     dirs.push_back(root.parent_path() / "original" / "app" / "site" / "local" / name);
     dirs.push_back(root / "assets-local" / name);
     std::error_code ec;
@@ -654,6 +699,33 @@ AgentWorldFx::AgentWorldFx(ID3D11Device* device, const std::filesystem::path& ro
         D3D11_SUBRESOURCE_DATA cidata{ci.data()};
         require(device->CreateBuffer(&cib, &cidata, &capsule_index_), "capsule index buffer");
 
+        // Procedural double-sided hollow open-ended cylinder (radius 1, y in [0, 1]) for Cyber Cage.
+        {
+            constexpr int kCageSegs = 48;
+            std::vector<float> cw;
+            std::vector<std::uint16_t> cwi;
+            cw.reserve((kCageSegs + 1) * 2 * 8);
+            for (int i = 0; i <= kCageSegs; ++i) {
+                const float u = float(i) / float(kCageSegs);
+                const float a = u * 2.f * 3.14159265f;
+                const float x = std::cos(a), z = std::sin(a);
+                cw.insert(cw.end(), {x, 0.f, z, x, 0.f, z, u, 0.f});
+                cw.insert(cw.end(), {x, 1.f, z, x, 0.f, z, u, 1.f});
+            }
+            for (int i = 0; i < kCageSegs; ++i) {
+                const auto b0 = std::uint16_t(i * 2), t0 = std::uint16_t(i * 2 + 1);
+                const auto b1 = std::uint16_t((i + 1) * 2), t1 = std::uint16_t((i + 1) * 2 + 1);
+                cwi.insert(cwi.end(), {b0, b1, t0, t0, b1, t1});
+            }
+            cypher_cage_wall_.count = unsigned(cwi.size());
+            D3D11_BUFFER_DESC cwb{UINT(cw.size() * sizeof(float)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER};
+            D3D11_SUBRESOURCE_DATA cwdata{cw.data()};
+            require(device->CreateBuffer(&cwb, &cwdata, &cypher_cage_wall_.vertices), "cypher cage wall vertices");
+            D3D11_BUFFER_DESC cwib{UINT(cwi.size() * 2), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER};
+            D3D11_SUBRESOURCE_DATA cwidata{cwi.data()};
+            require(device->CreateBuffer(&cwib, &cwidata, &cypher_cage_wall_.indices), "cypher cage wall indices");
+        }
+
         D3D11_BUFFER_DESC mcb{sizeof(MeshConstants), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER};
         require(device->CreateBuffer(&mcb, nullptr, &mesh_constants_), "mesh constants");
         mcb.ByteWidth = sizeof(QuadConstants);
@@ -722,6 +794,60 @@ AgentWorldFx::AgentWorldFx(ID3D11Device* device, const std::filesystem::path& ro
             require(device->CreateBuffer(&sib, &sidata, &satchel_index_), "satchel indices");
         } catch (const std::exception& e) {
             av::log(av::LogLevel::warning, std::string("Raze satchel mesh unavailable: ") + e.what());
+        }
+    }
+    // raze-bot-fx-v1: the Showstopper launcher with its own third-person tracks
+    // (local/raze-intercept/launcher.json, tools/raze-intercept/build-launcher.cjs): rigid parts on bones.
+    if (const auto dir = find_local_dir(root, "raze-intercept", "launcher.json"); !dir.empty()) {
+        try {
+            const auto json = nlohmann::json::parse(std::string(
+                reinterpret_cast<const char*>(read_file(dir / "launcher.json").data()),
+                std::filesystem::file_size(dir / "launcher.json")));
+            Launcher l;
+            for (const auto& b : json.at("bones")) {
+                l.parent.push_back(b.at("parent").get<int>());
+                const auto r = b.at("r").get<std::vector<float>>();
+                if (r.size() != 7) throw std::runtime_error("bone transform");
+                l.rest.push_back({r[0], r[1], r[2], r[3], r[4], r[5], r[6]});
+            }
+            l.moving = json.at("moving").get<std::vector<int>>();
+            for (const auto& [name, c] : json.at("clips").items()) {
+                LauncherClip clip{c.at("frames").get<unsigned>(), c.at("duration").get<double>(),
+                                  decode_floats(c.at("data").get<std::string>())};
+                if (clip.data.size() != std::size_t(clip.frames) * l.moving.size() * 7) continue;
+                l.clips.emplace(name, std::move(clip));
+            }
+            for (const auto& part : json.at("parts")) {
+                const auto position = decode_floats(part.at("position").get<std::string>());
+                const auto normal = decode_floats(part.at("normal").get<std::string>());
+                const auto uv = decode_floats(part.at("uv").get<std::string>());
+                const auto index = decode_u16(part.at("index").get<std::string>());
+                std::vector<float> verts;
+                for (std::size_t i = 0; i < position.size() / 3; ++i) {
+                    verts.insert(verts.end(), {position[i * 3], position[i * 3 + 1], position[i * 3 + 2],
+                                               i * 3 + 2 < normal.size() ? normal[i * 3] : 0.f,
+                                               i * 3 + 2 < normal.size() ? normal[i * 3 + 1] : 1.f,
+                                               i * 3 + 2 < normal.size() ? normal[i * 3 + 2] : 0.f,
+                                               i * 2 + 1 < uv.size() ? uv[i * 2] : 0.f,
+                                               i * 2 + 1 < uv.size() ? uv[i * 2 + 1] : 0.f});
+                }
+                LauncherPart p;
+                p.bone = part.at("bone").get<int>();
+                p.display = part.value("material", std::string{}).find("Display") != std::string::npos;
+                p.count = unsigned(index.size());
+                if (verts.empty() || index.empty() || p.bone < 0 || p.bone >= int(l.parent.size())) continue;
+                D3D11_BUFFER_DESC vb{UINT(verts.size() * sizeof(float)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER};
+                D3D11_SUBRESOURCE_DATA vdata{verts.data()};
+                require(device->CreateBuffer(&vb, &vdata, &p.vertices), "launcher vertices");
+                D3D11_BUFFER_DESC ib{UINT(index.size() * 2), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER};
+                D3D11_SUBRESOURCE_DATA idata{index.data()};
+                require(device->CreateBuffer(&ib, &idata, &p.indices), "launcher indices");
+                l.parts.push_back(std::move(p));
+            }
+            launcher_ = std::move(l);
+        } catch (const std::exception& e) {
+            launcher_ = {};
+            av::log(av::LogLevel::warning, std::string("Raze launcher mesh unavailable: ") + e.what());
         }
     }
 
@@ -846,13 +972,68 @@ AgentWorldFx::AgentWorldFx(ID3D11Device* device, const std::filesystem::path& ro
             av::log(av::LogLevel::warning, std::string("Reyna FX meshes unavailable: ") + e.what());
         }
     }
+    if (const auto cdir = find_local_dir(root, "cypher-fx", "meshes.json"); !cdir.empty()) {
+        try {
+            const auto bytes = read_file(cdir / "meshes.json");
+            const auto json = nlohmann::json::parse(
+                reinterpret_cast<const char*>(bytes.data()),
+                reinterpret_cast<const char*>(bytes.data()) + bytes.size());
+            const auto upload_cypher = [&](const char* key, ShieldMesh& dst, const char* tag) {
+                const auto& entry = json.at(key);
+                const auto position = decode_floats(entry.at("position").get<std::string>());
+                const auto normal = decode_floats(entry.at("normal").get<std::string>());
+                const auto uv = decode_floats(entry.at("uv").get<std::string>());
+                const auto index = decode_u16(entry.at("index").get<std::string>());
+                std::vector<float> verts;
+                verts.reserve((position.size() / 3) * 8);
+                for (std::size_t i = 0; i < position.size() / 3; ++i) {
+                    verts.insert(verts.end(), {
+                        position[i * 3], position[i * 3 + 1], position[i * 3 + 2],
+                        i * 3 + 2 < normal.size() ? normal[i * 3] : 0.f,
+                        i * 3 + 2 < normal.size() ? normal[i * 3 + 1] : 1.f,
+                        i * 3 + 2 < normal.size() ? normal[i * 3 + 2] : 0.f,
+                        i * 2 + 1 < uv.size() ? uv[i * 2] : 0.f,
+                        i * 2 + 1 < uv.size() ? uv[i * 2 + 1] : 0.f});
+                }
+                dst.count = unsigned(index.size());
+                D3D11_BUFFER_DESC vbd{UINT(verts.size() * sizeof(float)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER};
+                D3D11_SUBRESOURCE_DATA vdata{verts.data()};
+                require(device->CreateBuffer(&vbd, &vdata, &dst.vertices), tag);
+                D3D11_BUFFER_DESC ibd{UINT(index.size() * 2), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER};
+                D3D11_SUBRESOURCE_DATA idata{index.data()};
+                require(device->CreateBuffer(&ibd, &idata, &dst.indices), tag);
+            };
+            upload_cypher("spycam", cypher_spycam_, "cypher spycam mesh");
+            upload_cypher("cage_disc", cypher_cage_disc_, "cypher cage disc mesh");
+            upload_cypher("trapwire", cypher_trapwire_, "cypher trapwire mesh");
+            if (std::filesystem::exists(cdir / "cypher-color.png")) {
+                load(cypher_color_, cdir / "cypher-color.png");
+            }
+            if (std::filesystem::exists(cdir / "cage-noise.png")) {
+                load(cypher_cage_noise_, cdir / "cage-noise.png");
+            }
+            if (std::filesystem::exists(cdir / "cage-scan.png")) {
+                load(cypher_cage_scan_, cdir / "cage-scan.png");
+            }
+        } catch (const std::exception& e) {
+            av::log(av::LogLevel::warning, std::string("Cypher FX meshes unavailable: ") + e.what());
+        }
+    }
 
     if (const auto raze_dir = find_local_dir(root, "raze-vfx", "systems.json"); !raze_dir.empty()) {
         raze_vfx_ = std::make_unique<RazeVfx>(device, raze_dir); // raze-vfx-v1
         if (!raze_vfx_->ready()) raze_vfx_.reset();
     }
+    if (const auto dir = find_local_dir(root, "copycat-vfx", "systems.json"); !dir.empty()) {
+        copycat_vfx_ = std::make_unique<RazeVfx>(device, dir, true); // copycat-vfx-native-v1
+        if (!copycat_vfx_->ready()) copycat_vfx_.reset();
+    }
     if (const auto satchel = find_local_dir(root, "raze-intercept", "satchel-color.png"); !satchel.empty()) {
         load(satchel_color_, satchel / "satchel-color.png");
+        if (!launcher_.parts.empty()) {
+            load(launcher_color_, satchel / "launcher-color.png");
+            load(launcher_display_, satchel / "launcher-display.png");
+        }
     }
     if (const auto reyna = find_local_dir(root, "reyna-fx", "orb-flare.png"); !reyna.empty()) {
         load(reyna_flare_, reyna / "orb-flare.png");
@@ -943,14 +1124,16 @@ void AgentWorldFx::mesh(ID3D11DeviceContext* context, const float* vp, const flo
                         ID3D11Buffer* vertices, unsigned stride_bytes, ID3D11Buffer* indices,
                         unsigned index_count, const float tint[4], int mode, float time, float reveal,
                         float boost, const Texture* map, const Texture* map2, bool additive,
-                        bool depth, float enemy)
+                        bool depth, float enemy, bool alpha_blend, bool depth_test)
 {
     if (!index_count) return;
     const UINT stride = stride_bytes, offset = 0;
     context->IASetVertexBuffers(0, 1, &vertices, &stride, &offset);
     context->IASetIndexBuffer(indices, DXGI_FORMAT_R16_UINT, 0);
-    context->OMSetBlendState(additive ? additive_.Get() : nullptr, nullptr, UINT_MAX);
-    context->OMSetDepthStencilState(depth ? depth_write_.Get() : depth_read_.Get(), 0);
+    context->OMSetBlendState(additive ? additive_.Get() : (alpha_blend ? alpha_blend_.Get() : nullptr),
+                             nullptr, UINT_MAX);
+    context->OMSetDepthStencilState(!depth_test ? depth_none_.Get()
+                                                : (depth ? depth_write_.Get() : depth_read_.Get()), 0);
     MeshConstants c{};
     std::memcpy(c.view_projection, vp, sizeof(c.view_projection));
     std::memcpy(c.model, model, sizeof(c.model));
@@ -1135,15 +1318,19 @@ void AgentWorldFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* ta
                         ID3D11DepthStencilView* depth, unsigned width, unsigned height,
                         const av::MapCamera& camera, double seconds, std::int64_t tick,
                         const av::sim::AbilityState& state,
-                        std::span<const av::sim::DrillBot> bots)
+                        std::span<const av::sim::DrillBot> bots, const RazeBotFx* raze_bot)
 {
     if (!width || !height) return;
+    if (raze_bot && raze_bot->fx.actorId == 0) raze_bot = nullptr;
+    const bool copycats = draw_copycats(bots, tick);
     const bool any_shield = !shields_.empty() || !bot_bursts_.empty() ||
         std::any_of(bots.begin(), bots.end(), [](const av::sim::DrillBot& b) { return b.alive && b.isoShield; });
     const bool agent_fx = state.agent == av::sim::AgentId::reyna ||
-        state.agent == av::sim::AgentId::iso || state.agent == av::sim::AgentId::raze;
-    if (!agent_fx && !any_shield) {
+        state.agent == av::sim::AgentId::iso || state.agent == av::sim::AgentId::raze ||
+        state.agent == av::sim::AgentId::cypher;
+    if (!agent_fx && !any_shield && !raze_bot) {
         reset();
+        if (copycats) copycat_vfx_->draw(context, target, depth, width, height, camera, double(tick) * av::sim::tick_seconds);
         return;
     }
     eye_ = {float(camera.eye[0]), float(camera.eye[1]), float(camera.eye[2])};
@@ -1169,17 +1356,75 @@ void AgentWorldFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* ta
         draw_iso(context, &matrix.m[0][0], camera, width, height, seconds, tick, state, bots);
     } else if (state.agent == av::sim::AgentId::raze) {
         draw_raze(context, &matrix.m[0][0], camera, seconds, tick, state);
+    } else if (state.agent == av::sim::AgentId::cypher) {
+        draw_cypher(context, &matrix.m[0][0], camera, seconds, tick, state, bots);
     }
+    if (raze_bot) draw_raze_bot(context, &matrix.m[0][0], seconds, tick, *raze_bot);
     draw_bot_shields(context, &matrix.m[0][0], camera, seconds, bots);
     draw_particles(context, &matrix.m[0][0], camera, width, height);
     if (raze_vfx_) {
-        if (state.agent == av::sim::AgentId::raze)
+        if (state.agent == av::sim::AgentId::raze || raze_bot)
             raze_vfx_->draw(context, target, depth, width, height, camera, double(tick) * av::sim::tick_seconds);
         else
             raze_vfx_->clear();
     }
+    if (copycats) copycat_vfx_->draw(context, target, depth, width, height, camera, double(tick) * av::sim::tick_seconds);
     context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
     context->OMSetDepthStencilState(nullptr, 0);
+}
+
+// copycat-vfx-native-v1 (port: copycat-vfx-display.mjs update): on each copycat movement state start
+// (bot ccMs: 1 Neon High Gear, 2 Neon slide, 3 Jett dash, 4 Updraft, 5 drift, 6 Raze satchel launch)
+// its systems play at their spot on the body; the ones without a fixed spot follow the bot until the
+// state ends. Returns whether the copycat player has anything to draw this frame.
+bool AgentWorldFx::draw_copycats(std::span<const av::sim::DrillBot> bots, std::int64_t tick)
+{
+    if (!copycat_vfx_) return false;
+    struct System { const char* name; double up, back, side; bool fixed; };
+    static const std::vector<System> systems[7] = {
+        {},
+        {{"neonSprint", 1.3, .18, 0, false}},
+        {{"neonSlide", .25, 0, 0, false}, {"neonFootL", .12, -.35, -.14, false}, {"neonFootR", .12, -.35, .14, false}},
+        {{"jettDash", 1, 0, 0, false}, {"jettDashOrigin", 1, 0, 0, true}},
+        {{"jettUpdraft", 0, 0, 0, true}},
+        {{"jettDrift", .9, 0, 0, false}},
+        {{"razeBoost", .2, 0, 0, true}, {"razeTrail", 1, 0, 0, false}},
+    };
+    const double now = double(tick) * av::sim::tick_seconds;
+    bool any = false;
+    for (const auto& a : bots) {
+        auto it = copycat_fx_.find(a.id);
+        if (a.ccMs == 0 && it == copycat_fx_.end()) continue;
+        if (it == copycat_fx_.end() || it->second.born != a.bornTick)
+            it = copycat_fx_.insert_or_assign(a.id, CopycatFx{a.bornTick, 0, 0, 0, tick}).first;
+        auto& st = it->second;
+        st.seen = tick;
+        any = true;
+        const int ms = a.alive && a.visible && a.ccMs >= 1 && a.ccMs <= 6 ? a.ccMs : 0;
+        const double mst = a.ccMst;
+        const double yaw = a.yaw;
+        const double px = a.position.x + a.offset.x, py = a.position.y, pz = a.position.z + a.offset.z;
+        const auto place = [&](const System& s) -> RazeVfx::Vec {
+            const double sn = std::sin(yaw), cs = std::cos(yaw);
+            return {float(px - sn * s.back + cs * s.side), float(py + s.up), float(pz - cs * s.back - sn * s.side)};
+        };
+        const bool restart = ms == st.ms && ms != 0 && mst < st.mst - .02;
+        if (ms != st.ms || restart) {
+            st.token = ++copycat_token_;
+            st.ms = ms;
+            for (std::size_t n = 0; n < systems[ms].size(); ++n) {
+                const auto& s = systems[ms][n];
+                copycat_vfx_->play(s.name, place(s), now, true,
+                                   s.fixed ? std::nullopt : std::optional<std::uint64_t>(st.token * 8 + n));
+            }
+        }
+        for (std::size_t n = 0; n < systems[st.ms].size(); ++n)
+            if (!systems[st.ms][n].fixed) copycat_vfx_->set_follow(st.token * 8 + n, place(systems[st.ms][n]));
+        st.mst = mst;
+    }
+    std::erase_if(copycat_fx_, [&](const auto& e) { return e.second.seen != tick; });
+    if (!any) copycat_vfx_->clear();
+    return any;
 }
 
 void AgentWorldFx::draw_reyna(ID3D11DeviceContext* context, const float* vp,
@@ -1942,6 +2187,379 @@ void AgentWorldFx::draw_raze(ID3D11DeviceContext* context, const float* vp, cons
     if (!state.rzRocketBoom) rocket_boom_tick_ = -1;
     (void)tick;
     (void)tick_seconds;
+}
+
+// raze-bot-fx-v1 (port: raze-intercept-display.mjs update): the COUNTER RAZE ULT bot's packs (mesh,
+// armed LED), pack blasts, rocket trail and blast, and the launcher in her hand. All enemy-coloured;
+// each effect starts once (the web's once(key)).
+void AgentWorldFx::draw_cypher(ID3D11DeviceContext* context, const float* vp,
+                               const av::MapCamera& camera, double seconds, std::int64_t tick,
+                               const av::sim::AbilityState& state,
+                               std::span<const av::sim::DrillBot> bots)
+{
+    using namespace DirectX;
+    bind_mesh(context);
+    const auto draw_sphere = [&](const av::sim::Vec3& p, float r, const float tint[4], bool additive, bool depth) {
+        XMFLOAT4X4 m{};
+        XMStoreFloat4x4(&m, XMMatrixScaling(r, r, r) * XMMatrixTranslation(float(p.x), float(p.y), float(p.z)));
+        mesh(context, vp, &m.m[0][0], sphere_.Get(), sizeof(float) * 8, sphere_index_.Get(),
+             sphere_count_, tint, 11, float(seconds), 1.f, 1.f, nullptr, nullptr, additive, depth);
+    };
+    const auto draw_beam = [&](const av::sim::Vec3& a, const av::sim::Vec3& b, float radius, const float tint[4], bool depth) {
+        const XMVECTOR va = XMVectorSet(float(a.x), float(a.y), float(a.z), 0.f);
+        const XMVECTOR vb = XMVectorSet(float(b.x), float(b.y), float(b.z), 0.f);
+        const XMVECTOR diff = vb - va;
+        const float len = XMVectorGetX(XMVector3Length(diff));
+        if (len < 1e-4f) return;
+        const XMVECTOR dir = diff / len;
+        const XMVECTOR up = XMVectorSet(0.f, 1.f, 0.f, 0.f);
+        XMVECTOR axis = XMVector3Cross(up, dir);
+        const float axisLen = XMVectorGetX(XMVector3Length(axis));
+        const float dot = std::clamp(XMVectorGetX(XMVector3Dot(up, dir)), -1.f, 1.f);
+        XMMATRIX rot = XMMatrixIdentity();
+        if (axisLen > 1e-5f) {
+            rot = XMMatrixRotationAxis(axis / axisLen, std::acos(dot));
+        } else if (dot < 0.f) {
+            rot = XMMatrixRotationX(XM_PI);
+        }
+        const XMVECTOR mid = (va + vb) * 0.5f;
+        XMFLOAT4X4 m{};
+        XMStoreFloat4x4(&m, XMMatrixScaling(radius, len * 0.5f, radius) * rot * XMMatrixTranslationFromVector(mid));
+        mesh(context, vp, &m.m[0][0], sphere_.Get(), sizeof(float) * 8, sphere_index_.Get(),
+             sphere_count_, tint, 11, float(seconds), 1.f, 1.f, nullptr, nullptr, true, depth);
+    };
+
+    const auto orient_x_to = [&](const av::sim::Vec3& dirVec) -> XMMATRIX {
+        const XMVECTOR n = XMVector3Normalize(XMVectorSet(float(dirVec.x), float(dirVec.y), float(dirVec.z), 0.f));
+        const XMVECTOR xAxis = XMVectorSet(1.f, 0.f, 0.f, 0.f);
+        const XMVECTOR axis = XMVector3Cross(xAxis, n);
+        const float axisLen = XMVectorGetX(XMVector3Length(axis));
+        const float d = std::clamp(XMVectorGetX(XMVector3Dot(xAxis, n)), -1.f, 1.f);
+        if (axisLen > 1e-5f) return XMMatrixRotationAxis(axis / axisLen, std::acos(d));
+        if (d < 0.f) return XMMatrixRotationY(XM_PI);
+        return XMMatrixIdentity();
+    };
+    const auto draw_cypher_prop = [&](const ShieldMesh& sm, const av::sim::Vec3& pos,
+                                      const av::sim::Vec3& normal, float scale,
+                                      const float tint[4], bool textured, bool additive) {
+        XMFLOAT4X4 m{};
+        XMStoreFloat4x4(&m, XMMatrixScaling(scale, scale, scale) * orient_x_to(normal) *
+            XMMatrixTranslation(float(pos.x), float(pos.y), float(pos.z)));
+        const int drawMode = (textured && cypher_color_.ready) ? 7 : 11;
+        const Texture* tex = (textured && cypher_color_.ready) ? &cypher_color_ : nullptr;
+        mesh(context, vp, &m.m[0][0], sm.vertices.Get(), sizeof(float) * 8, sm.indices.Get(),
+             sm.count, tint, drawMode, float(seconds), 1.f, 1.f, tex, nullptr, additive, true);
+    };
+
+    // 1. Placement previews (Trapwire C / Spycam E) — cyan when valid, red when invalid (Ability_Gumshoe_4_TripWire).
+    if (state.cyEquipping == 1 && state.cyTrapPreviewAim) {
+        const float previewTint[4]{
+            state.cyTrapPreviewValid ? 0.15f : 0.90f,
+            state.cyTrapPreviewValid ? 0.80f : 0.10f,
+            state.cyTrapPreviewValid ? 1.00f : 0.08f,
+            0.70f,
+        };
+        draw_sphere(state.cyTrapPreviewA, 0.065f, previewTint, true, true);
+        if (state.cyTrapPreviewValid) {
+            draw_sphere(state.cyTrapPreviewB, 0.065f, previewTint, true, true);
+        }
+        draw_beam(state.cyTrapPreviewA, state.cyTrapPreviewB, 0.018f, previewTint, true);
+    }
+    if (state.cyEquipping == 3 && state.cyCamPreviewAim) {
+        const float camPreviewTint[4]{
+            state.cyCamPreviewValid ? 0.18f : 0.90f,
+            state.cyCamPreviewValid ? 0.85f : 0.10f,
+            state.cyCamPreviewValid ? 1.00f : 0.08f,
+            0.75f,
+        };
+        if (cypher_spycam_.count) {
+            const av::sim::Vec3 wallPos = state.cyCamPreviewPos - state.cyCamPreviewNormal * 0.16;
+            draw_cypher_prop(cypher_spycam_, wallPos, state.cyCamPreviewNormal, 1.4f, camPreviewTint, false, true);
+        } else {
+            draw_sphere(state.cyCamPreviewPos, 0.11f, camPreviewTint, true, true);
+        }
+    }
+
+    // 2. Placed Trapwires.
+    for (const auto& trap : state.cyTraps) {
+        if (!trap.active) continue;
+        const bool armed = tick >= trap.armedAtTick;
+        const bool triggered = trap.triggeredAtTick >= 0;
+        const float wireTint[4]{
+            triggered ? 1.0f : armed ? 0.30f : 0.55f,
+            triggered ? 0.25f : armed ? 0.82f : 0.65f,
+            triggered ? 0.20f : armed ? 1.00f : 0.75f,
+            triggered ? 0.95f : armed ? 0.75f : 0.45f,
+        };
+        const float whiteTint[4]{1.0f, 1.0f, 1.0f, 1.0f};
+        const float nodeTint[4]{0.20f, 0.70f, 0.95f, 0.90f};
+        if (cypher_trapwire_.count && cypher_color_.ready) {
+            const av::sim::Vec3 ab = trap.b - trap.a;
+            const av::sim::Vec3 ba = trap.a - trap.b;
+            draw_cypher_prop(cypher_trapwire_, trap.a, ab, 1.8f, whiteTint, true, false);
+            draw_cypher_prop(cypher_trapwire_, trap.b, ba, 1.8f, whiteTint, true, false);
+        } else {
+            draw_sphere(trap.a, 0.055f, nodeTint, false, true);
+            draw_sphere(trap.b, 0.055f, nodeTint, false, true);
+        }
+        draw_beam(trap.a, trap.b, triggered ? 0.025f : 0.012f, wireTint, true);
+    }
+
+    // 3. Cyber Cages (landed disc & active 3.45m radius x 7.26m height hollow cylinder).
+    for (const auto& cage : state.cyCages) {
+        if (cypher_cage_disc_.count && cypher_color_.ready) {
+            const float whiteTint[4]{1.0f, 1.0f, 1.0f, 1.0f};
+            draw_cypher_prop(cypher_cage_disc_, {cage.position.x, cage.position.y + 0.015, cage.position.z},
+                             {0.0, 1.0, 0.0}, 2.0f, whiteTint, true, false);
+        } else if (!cage.activated) {
+            const float discTint[4]{0.25f, 0.80f, 1.0f, 0.90f};
+            XMFLOAT4X4 m{};
+            XMStoreFloat4x4(&m, XMMatrixScaling(0.18f, 0.04f, 0.18f) *
+                XMMatrixTranslation(float(cage.position.x), float(cage.position.y + 0.02), float(cage.position.z)));
+            mesh(context, vp, &m.m[0][0], sphere_.Get(), sizeof(float) * 8, sphere_index_.Get(),
+                 sphere_count_, discTint, 11, float(seconds), 1.f, 1.f, nullptr, nullptr, false, true);
+        }
+        if (cage.activated) {
+            const double age = static_cast<double>(tick - cage.activateTick) * av::sim::tick_seconds;
+            const double deploy = 0.35, sustain = 6.4, contract = 0.5;
+            double hScale = 1.0;
+            if (age < deploy) hScale = std::clamp(age / deploy, 0.05, 1.0);
+            else if (age > deploy + sustain) hScale = std::clamp(1.0 - (age - deploy - sustain) / contract, 0.0, 1.0);
+            if (hScale > 0.01) {
+                // cypher-cage-vfx-v2: the gameplay radius (cageRadius 3.45 m), not a smaller look-alike.
+                const float r = 3.35f; // Zone_Gumshoe_Q_Cage CapsuleRadius 335
+                const float fullH = float(2.9 * hScale);
+                // Ground perimeter glow ring (mode 5 peaks at r=0.85 of half-size).
+                {
+                    context->RSSetState(no_cull_.Get());
+                    context->OMSetBlendState(additive_.Get(), nullptr, UINT_MAX);
+                    context->OMSetDepthStencilState(depth_read_.Get(), 0);
+                    bind_quad(context);
+                    const float cpos[3]{float(cage.position.x), float(cage.position.y + 0.02), float(cage.position.z)};
+                    const float right_v[3]{1.f, 0.f, 0.f};
+                    const float up_v[3]{0.f, 0.f, 1.f};
+                    const float ringTint[4]{0.45f, 0.92f, 1.0f, float(hScale) * 0.10f};
+                    quad(context, vp, cpos, right_v, up_v, r * 2.f / 0.85f, ringTint, 5);
+                    bind_mesh(context);
+                }
+                const float cageTint[4]{1.0f, 1.0f, 1.0f, float(hScale)};
+                XMFLOAT4X4 m{};
+                XMStoreFloat4x4(&m, XMMatrixScaling(r, fullH, r) *
+                    XMMatrixTranslation(float(cage.position.x), float(cage.position.y), float(cage.position.z)));
+                // Far half first, then the near half (the shader keeps one half per pass by facing), so
+                // the near wall always lies over the far one whatever the triangle winding.
+                context->RSSetState(no_cull_.Get());
+                for (float half : {0.f, 1.f}) {
+                    mesh(context, vp, &m.m[0][0], cypher_cage_wall_.vertices.Get(), sizeof(float) * 8,
+                         cypher_cage_wall_.indices.Get(), cypher_cage_wall_.count, cageTint, 18,
+                         float(seconds), fullH, r,
+                         cypher_cage_noise_.ready ? &cypher_cage_noise_ : nullptr,
+                         cypher_cage_scan_.ready ? &cypher_cage_scan_ : nullptr,
+                         false, false, half, true, true);
+                }
+                context->RSSetState(no_cull_.Get());
+            }
+        }
+    }
+
+    // 4. Placed Spycam & Dart Tracer.
+    if (state.cyCam.active && !state.cyCamPossessed) {
+        if (cypher_spycam_.count && cypher_color_.ready) {
+            const float whiteTint[4]{1.0f, 1.0f, 1.0f, 1.0f};
+            const av::sim::Vec3 wallPos = state.cyCam.position - state.cyCam.normal * 0.16;
+            draw_cypher_prop(cypher_spycam_, wallPos, state.cyCam.normal, 1.4f, whiteTint, true, false);
+            const float eyeTint[4]{0.35f, 0.95f, 1.0f, 0.95f};
+            draw_sphere(state.cyCam.position + state.cyCam.normal * 0.04, 0.025f, eyeTint, true, true);
+        } else {
+            const float camTint[4]{0.25f, 0.90f, 1.0f, 0.95f};
+            draw_sphere(state.cyCam.position, 0.09f, camTint, false, true);
+        }
+    }
+    if (state.cyDartShotTick >= 0 && tick - state.cyDartShotTick <= 25) {
+        const float a = float(1.0 - double(tick - state.cyDartShotTick) / 25.0);
+        const float dartTint[4]{1.0f, 0.85f, 0.25f, a};
+        draw_beam(state.cyDartShotFrom, state.cyDartShotTo, 0.018f, dartTint, true);
+    }
+
+    // 5. Revealed bots: drawn by the agent renderer's x-ray pass (frame_loop.cpp cypher-reveal-xray-v1).
+    (void)bots;
+    (void)camera;
+}
+
+void AgentWorldFx::draw_raze_bot(ID3D11DeviceContext* context, const float* vp, double seconds,
+                                 std::int64_t tick, const RazeBotFx& bot)
+{
+    constexpr double tick_seconds = av::sim::tick_seconds;
+    const double now = double(tick) * tick_seconds;
+    if (tick < bot_fx_tick_) bot_fx_done_.clear();
+    bot_fx_tick_ = tick;
+    const auto once = [&](std::uint64_t key) { return bot_fx_done_.insert(key).second; };
+    const std::uint64_t attempt = std::uint64_t(std::max(0, bot.fx.attempt)) << 40;
+    const auto& fx = bot.fx;
+
+    // Packs: the satchel mesh flying / stuck (scale 1, spinning like the web), LED once armed.
+    for (const auto& pack : fx.satchels) {
+        const float pos[3] = {float(pack.position.x), float(pack.position.y), float(pack.position.z)};
+        if (satchel_ && satchel_count_) {
+            const auto model = XMMatrixRotationX(.2f) * XMMatrixRotationY(float(seconds) * 2.f)
+                             * XMMatrixRotationZ(.4f) * XMMatrixTranslation(pos[0], pos[1], pos[2]);
+            XMFLOAT4X4 m{};
+            XMStoreFloat4x4(&m, model);
+            bind_mesh(context);
+            context->RSSetState(back_cull_.Get());
+            const float tint[4] = {1, 1, 1, 1};
+            mesh(context, vp, &m.m[0][0], satchel_.Get(), sizeof(float) * 8, satchel_index_.Get(),
+                 satchel_count_, tint, 7, float(seconds), 1.f, 1.f, &satchel_color_, nullptr, false, true);
+            context->RSSetState(no_cull_.Get());
+        }
+        if (raze_vfx_) {
+            const std::uint64_t key = (3ull << 62) | attempt | pack.index;
+            raze_vfx_->set_follow(key, {pos[0], pos[1], pos[2]});
+            if (pack.armed && once(key)) raze_vfx_->led(key, now, true);
+        }
+    }
+    if (raze_vfx_) {
+        for (const auto& boom : fx.satchelBooms) {
+            if (tick - boom.tick >= 40 || !once((1ull << 61) | std::uint64_t(boom.tick))) continue;
+            raze_vfx_->satchel_boom({float(boom.position.x), float(boom.position.y), float(boom.position.z)},
+                                    double(boom.tick) * tick_seconds, true, boom.armed);
+        }
+        if (fx.rocket) {
+            const std::uint64_t key = (1ull << 60) | std::uint64_t(fx.rocket->born);
+            raze_vfx_->set_follow(key, {float(fx.rocket->position.x), float(fx.rocket->position.y),
+                                        float(fx.rocket->position.z)});
+            if (once(key)) raze_vfx_->rocket(key, now, true);
+        }
+        if (fx.rocketBoom && tick - fx.rocketBoom->tick < 60 &&
+            once((1ull << 59) | std::uint64_t(fx.rocketBoom->tick))) {
+            const auto& b = fx.rocketBoom->position;
+            raze_vfx_->rocket_boom({float(b.x), float(b.y), float(b.z)},
+                                   double(fx.rocketBoom->tick) * tick_seconds, true);
+        }
+    }
+
+    // Launcher: at R_WeaponPoint, barrel along the weapon point's Z, top along -Y (mirrored skeleton).
+    if (!bot.launcher || !bot.hand || launcher_.parts.empty()) return;
+    const glm::mat4 hand = glm::make_mat4(&bot.hand->m[0][0]);
+    glm::vec3 bx = glm::normalize(glm::vec3(hand[2]));
+    glm::vec3 by = glm::normalize(-glm::vec3(hand[1]));
+    const glm::vec3 bz = glm::normalize(glm::cross(bx, by));
+    by = glm::cross(bz, bx);
+    glm::mat4 root(1.f);
+    root[0] = glm::vec4(bx, 0);
+    root[1] = glm::vec4(by, 0);
+    root[2] = glm::vec4(bz, 0);
+    root[3] = hand[3];
+    auto local = launcher_.rest;
+    const char* name = bot.gun_clip == 2 ? "fire" : bot.gun_clip == 1 ? "equip" : "idle";
+    if (const auto it = launcher_.clips.find(name); it != launcher_.clips.end() && it->second.frames) {
+        const auto& c = it->second;
+        const std::size_t n = launcher_.moving.size();
+        const double x = std::min(double(c.frames - 1), std::max(0.0, bot.gun_time / c.duration * c.frames));
+        const std::size_t a = std::size_t(x), b = std::min<std::size_t>(c.frames - 1, a + 1);
+        const float u = float(x - double(a));
+        for (std::size_t i = 0; i < n; ++i) {
+            const int bone = launcher_.moving[i];
+            if (bone < 0 || bone >= int(local.size())) continue;
+            const float* A = &c.data[(a * n + i) * 7];
+            const float* B = &c.data[(b * n + i) * 7];
+            const glm::quat qa(A[6], A[3], A[4], A[5]), qb(B[6], B[3], B[4], B[5]);
+            const glm::quat q = glm::slerp(qa, qb, u);
+            local[bone] = {A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u, A[2] + (B[2] - A[2]) * u,
+                           q.x, q.y, q.z, q.w};
+        }
+    }
+    std::vector<glm::mat4> world(local.size());
+    for (std::size_t i = 0; i < local.size(); ++i) {
+        const auto& r = local[i];
+        const glm::mat4 m = glm::translate(glm::mat4(1.f), {r[0], r[1], r[2]})
+                          * glm::mat4_cast(glm::quat(r[6], r[3], r[4], r[5]));
+        const int parent = launcher_.parent[i];
+        world[i] = (parent >= 0 && parent < int(i) ? world[parent] : root) * m;
+    }
+    bind_mesh(context);
+    context->RSSetState(no_cull_.Get());
+    const float tint[4] = {1, 1, 1, 1};
+    for (const auto& part : launcher_.parts) {
+        const auto& texture = part.display ? launcher_display_ : launcher_color_;
+        mesh(context, vp, glm::value_ptr(world[part.bone]), part.vertices.Get(), sizeof(float) * 8,
+             part.indices.Get(), part.count, tint, 7, float(seconds), 1.f, 1.f,
+             texture.ready ? &texture : &satchel_color_, nullptr, false, true);
+    }
+}
+
+void AgentWorldFx::draw_cypher_cages(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                                     ID3D11DepthStencilView* depth, unsigned width, unsigned height,
+                                     const av::MapCamera& camera, double seconds,
+                                     std::span<const CypherCageProp> cages)
+{
+    if (cages.empty() || !width || !height || !cypher_cage_wall_.count) {
+        return;
+    }
+    const auto matrix = view_projection(camera, width, height);
+    const float* vp = &matrix.m[0][0];
+    context->OMSetRenderTargets(1, &target, depth);
+    const D3D11_VIEWPORT viewport{0, 0, float(width), float(height), 0, 1};
+    context->RSSetViewports(1, &viewport);
+    context->RSSetState(no_cull_.Get());
+    bind_mesh(context);
+    for (const auto& cage : cages) {
+        const double age = seconds - cage.at;
+        if (age < 0.0) {
+            continue;
+        }
+        const double deploy = 0.35, sustain = cage.life > 0.0 ? cage.life : 6.4, contract = 0.5;
+        if (age >= deploy + sustain + contract) {
+            continue;
+        }
+        double hScale = 1.0;
+        if (age < deploy) {
+            hScale = std::clamp(age / deploy, 0.05, 1.0);
+        } else if (age > deploy + sustain) {
+            hScale = std::clamp(1.0 - (age - deploy - sustain) / contract, 0.0, 1.0);
+        }
+        if (hScale <= 0.01) {
+            continue;
+        }
+        if (cypher_cage_disc_.count && cypher_color_.ready) {
+            const float whiteTint[4]{1.0f, 1.0f, 1.0f, 1.0f};
+            XMFLOAT4X4 dm{};
+            XMStoreFloat4x4(&dm, XMMatrixScaling(2.0f, 2.0f, 2.0f) * XMMatrixRotationZ(XM_PIDIV2) *
+                XMMatrixTranslation(float(cage.position.x), float(cage.position.y + 0.015), float(cage.position.z)));
+            mesh(context, vp, &dm.m[0][0], cypher_cage_disc_.vertices.Get(), sizeof(float) * 8,
+                 cypher_cage_disc_.indices.Get(), cypher_cage_disc_.count, whiteTint, 7, float(seconds),
+                 1.f, 1.f, &cypher_color_, nullptr, false, true);
+        }
+        const float r = 3.35f;
+        const float fullH = float(2.9 * hScale);
+        {
+            context->RSSetState(no_cull_.Get());
+            context->OMSetBlendState(additive_.Get(), nullptr, UINT_MAX);
+            context->OMSetDepthStencilState(depth_read_.Get(), 0);
+            bind_quad(context);
+            const float cpos[3]{float(cage.position.x), float(cage.position.y + 0.02), float(cage.position.z)};
+            const float right_v[3]{1.f, 0.f, 0.f};
+            const float up_v[3]{0.f, 0.f, 1.f};
+            const float ringTint[4]{0.45f, 0.92f, 1.0f, float(hScale) * 0.10f};
+            quad(context, vp, cpos, right_v, up_v, r * 2.f / 0.85f, ringTint, 5);
+            bind_mesh(context);
+        }
+        const float cageTint[4]{1.0f, 1.0f, 1.0f, float(hScale)};
+        XMFLOAT4X4 m{};
+        XMStoreFloat4x4(&m, XMMatrixScaling(r, fullH, r) *
+            XMMatrixTranslation(float(cage.position.x), float(cage.position.y), float(cage.position.z)));
+        context->RSSetState(no_cull_.Get());
+        for (float half : {0.f, 1.f}) {
+            mesh(context, vp, &m.m[0][0], cypher_cage_wall_.vertices.Get(), sizeof(float) * 8,
+                 cypher_cage_wall_.indices.Get(), cypher_cage_wall_.count, cageTint, 18,
+                 float(seconds), fullH, r,
+                 cypher_cage_noise_.ready ? &cypher_cage_noise_ : nullptr,
+                 cypher_cage_scan_.ready ? &cypher_cage_scan_ : nullptr,
+                 false, false, half, true, true);
+        }
+    }
+    context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+    context->OMSetDepthStencilState(nullptr, 0);
 }
 
 } // namespace aimval

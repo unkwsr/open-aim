@@ -1,4 +1,4 @@
-add_executable(aimval WIN32 main.cpp frame_loop.cpp host_link.cpp host_settings.cpp)
+add_executable(aimval WIN32 main.cpp frame_loop.cpp host_link.cpp host_settings.cpp hang_watch.cpp)
 # Antigravity request (user OK 8 Dec night): the crosshair decoder is its own TU.
 target_sources(aimval PRIVATE host_settings_crosshair.cpp)
 target_compile_definitions(aimval PRIVATE AIMVAL_HOST_SETTINGS_CROSSHAIR_LINKED)

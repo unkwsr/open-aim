@@ -11,11 +11,7 @@ namespace av {
 
 // GPU passes inside one StaticMap::draw call that the bench can time separately.
 enum class MapPass : unsigned {
-    full_shadow = 0,
-    cascade0,
-    cascade1,
-    cascade2,
-    ssao_depth,
+    ssao_depth = 0,
     ssao_ao,
     map_draw,
     // Client passes after the map, timed when the frame loop owns the profiler frame.
@@ -24,7 +20,7 @@ enum class MapPass : unsigned {
     ui,
 };
 
-inline constexpr unsigned map_pass_count = 10;
+inline constexpr unsigned map_pass_count = 6;
 
 [[nodiscard]] const char* map_pass_name(MapPass pass);
 

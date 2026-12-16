@@ -119,9 +119,6 @@ float4 ps(Pixel input) : SV_TARGET {
         }
     }
     float3 normal = normalize(input.normal);
-    // StaticMap binds the shadow resources through its opaque callback.
-    float mapVisibility = environmentSun.w > 0
-        ? sun_shadow(input.world, input.depth, normal) : 1;
     float diffuseT = saturate(dot(normal, sunDirection.xyz) * .5 + .5) * 32 - .5;
     int band = clamp((int)floor(diffuseT), 0, 30);
     float direct = lerp(lightRamp[band], lightRamp[band + 1],
@@ -129,7 +126,7 @@ float4 ps(Pixel input) : SV_TARGET {
     float3 hemi = lerp(groundLight.rgb, sky.rgb, normal.y * .5 + .5);
     if (actorOptions.y > 0) {
         float3 lambert = base *
-            ((hemi + max(dot(normal, sunDirection.xyz), 0) * sun.rgb * mapVisibility / sun.w) / 3.14159265
+            ((hemi + max(dot(normal, sunDirection.xyz), 0) * sun.rgb / sun.w) / 3.14159265
              + .38 * sky.w);
         return float4(srgb(environmentSky.w > 0 ? aces(lambert) : saturate(lambert)), 1);
     }
@@ -146,17 +143,15 @@ float4 ps(Pixel input) : SV_TARGET {
     float sunAngle = acos(clamp(dot(reflected, sunDirection.xyz), -1, 1));
     float broad = saturate(1 - sunAngle / (.55 + roughness));
     float tight = saturate(1 - sunAngle / (.12 + roughness));
-    reflection += environmentSun.rgb * mapVisibility * (1.4 * broad * broad + 8 * tight * tight) *
+    reflection += environmentSun.rgb * (1.4 * broad * broad + 8 * tight * tight) *
                   (1 - roughness);
     float3 specular = lerp(.12 * (1 - roughness), base, packed.b);
     float3 color = base * (1 - packed.b) * packed.r *
-                   (direct * sun.rgb * mapVisibility + hemi * (.3 / 3.14159265));
+                   (direct * sun.rgb + hemi * (.3 / 3.14159265));
     // Three.js applies the stylized .3 gain to hemisphere diffuse and adds the IBL
     // diffuse through RE_IndirectSpecular_Physical at its normal strength.
     color += environmentSky.w * packed.r * (indirect * base * (1 - packed.b) *
              (1 - .12 * (1 - roughness)) + reflection * specular * (1 - .5 * roughness));
-    float feet = 1 - smoothstep(.03, .45, (input.world.y - contact.x) / max(contact.y, .01));
-    color *= 1 - contact.z * feet;
     if (teamTint.w > 0) {
         color += teamTint.rgb * max(emissiveMask * .55, accentMask * .22);
     }
@@ -250,6 +245,23 @@ GlowPixel vs_glow(Vtx input) {
 float4 ps_glow(GlowPixel input) : SV_TARGET {
     if ((input.head >= .5) != (contact.x > 1.5)) discard;
     return float4(srgb(teamTint.rgb), teamTint.w);
+}
+
+// copycat-ghost-native-v1 (port: copycat-vfx-display.mjs GHOST_F): Reyna's Dismiss as enemies see it,
+// 3P_Vampire_E_FX_Inst values (BaseColor, BaseHighlight, BaseHighlightB power 5, Fresnel_Alpha, birth
+// flash). teamTint.x = birth (1 -> 0 over .35 s).
+float4 ps_ghost(Pixel input) : SV_TARGET {
+    float n2 = dot(input.normal, input.normal);
+    float3 normal = n2 > 1e-12 ? input.normal * rsqrt(n2) : float3(0, 1, 0);
+    float3 toEye = eye.xyz - input.world;
+    float v2 = dot(toEye, toEye);
+    float3 view = v2 > 1e-12 ? toEye * rsqrt(v2) : float3(0, 0, 1);
+    float f = 1 - abs(dot(normal, view));
+    float3 c = float3(.003, 0, .052) + float3(.62, 0, 1.5) * f * .6
+        + float3(2, 0, 1.36) * pow(max(f, 0), 5) * .5 + float3(1, .05, .78) * teamTint.x;
+    c = 1 - exp(-c * 1.2);
+    c = pow(saturate(c), 1 / 2.2);
+    return float4(c, saturate(.6 + .75 * f));
 }
 
 // port: app/site/next/js/CnrSARj_.js:260 (next-bot-xray-v1) @91eb5be

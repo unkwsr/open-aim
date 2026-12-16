@@ -267,6 +267,7 @@ StudioDrill new_bot(std::string_view move, const ScenePoint& at)
         {"flash", json{{"on", false}, {"agent", "phoenix"}, {"curve", "right"}, {"wait", 1},
                           {"height", 2.2}, {"at", 1}, {"target", nullptr}, {"bounce", "wall"}}},
         {"trigger", nullptr},
+        {"crosshairTrigger", nullptr},
         {"track", nullptr},
         {"playback", "loop"},
         {"replaySpeed", 1},
@@ -406,9 +407,11 @@ void normalize(StudioDrill& drill)
         drill["items"] = json::array();
     }
     for (auto& item : drill["items"]) {
-        if (studio_detail::text(item, "kind") == "smoke"
-            && studio_detail::text(item, "agent", "omen") != "omen") {
-            item["agent"] = "omen";
+        if (studio_detail::text(item, "kind") == "smoke") {
+            const auto agent = studio_detail::text(item, "agent", "omen");
+            if (agent != "omen" && agent != "cypher") {
+                item["agent"] = "omen";
+            }
         }
         const auto kind = studio_detail::text(item, "kind");
         if (kind == "wall" || kind == "block") {
@@ -430,7 +433,7 @@ void normalize(StudioDrill& drill)
         "coverWait", "flash", "unpredictable", "hitSlow", "jump", "jumpHeight", "jumpMin",
         "jumpMax", "crouchRandom", "crouchStill", "crouchMin", "crouchMax", "crouchGapMin",
         "crouchMax", "crouchGapMin", "crouchGapMax", "track", "playback", "replaySpeed", "mirror",
-        "randomStart", "fireWhen", "trigger", "mirrorSide", "mirrorDepth", "mirrorDelay",
+        "randomStart", "fireWhen", "trigger", "crosshairTrigger", "mirrorSide", "mirrorDepth", "mirrorDelay",
         "mirrorReach", "hunterHold", "hunterJiggle", "hunterFight", "hunterPeek", "hunterLine",
         "hunterPose", "hunterJiggle2", "hunterStop", "hunterDots", "hunterVias", "hunterMoves",
         "hunterAfter", "hunterFights", "hunterChaos"};

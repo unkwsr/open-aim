@@ -1481,10 +1481,19 @@ json target_template(const json& zone, const json& drill, const std::string& id)
                   {"mode", "reSpawner"}});
     const auto size = text(zone, "size", "medium");
     const double radius = size == "small" ? 0.12 : size == "large" ? 0.32 : 0.2;
-    return json{{"id", id}, {"name", item_name(drill, zone)},
+    json actor{{"id", id}, {"name", item_name(drill, zone)},
         {"body", json{{"shape", "sphere"}, {"headSize", radius}, {"radius", radius}}},
-        {"color", target_color(drill)}, {"studioTargetContrast", true},
-        {"behaviors", behaviors}};
+        {"color", target_color(drill)}, {"studioTargetContrast", true}};
+    // zone-hp-v1 (16 Dec 2026): HP like a dot (every hit = body shot); 1 = one hit.
+    const double raw_hp = zone.contains("dotHp") && zone["dotHp"].is_number()
+            && std::isfinite(zone["dotHp"].get<double>())
+        ? zone["dotHp"].get<double>() : 1.0;
+    if (raw_hp > 1.0) {
+        actor["health"] = std::min(1000L, static_cast<long>(js_round(raw_hp)));
+        actor["dotBody"] = true;
+    }
+    actor["behaviors"] = behaviors;
+    return actor;
 }
 
 // ---------- spots, zones, trades, waves ----------
@@ -2307,7 +2316,31 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
         }
         doc["playerSpawns"] = spawns;
     }
-    if (text(round, "goal") == "track") {
+    // track-nogun-v1 (16 Dec 2026, port of app/studio/drill.js): Tracking "No gun" = BOT TRACKING
+    // style; trackDamage = HP per second a held bot loses (0 = can't die).
+    const bool no_gun = text(round, "goal") == "track" && flag(round, "noGun", false);
+    const double raw_damage = no_gun ? number(round, "trackDamage", 0.0) : 0.0;
+    const long track_damage = std::isfinite(raw_damage) && raw_damage > 0
+        ? std::min(1000L, static_cast<long>(js_round(raw_damage))) : 0L;
+    if (no_gun) {
+        doc["rules"]["trackNoFire"] = true;
+    }
+    // drill-locks-v1 (16 Dec 2026, port of app/studio/drill.js): locked gun = no buy menu, locked agent.
+    if (flag(round, "lockGun", false)) {
+        doc["rules"]["buyMenu"] = false;
+    }
+    {
+        const auto agent = text(round, "lockAgent", "");
+        for (const char* id : {"jett", "neon", "chamber", "reyna", "iso", "raze", "cypher"}) {
+            if (agent == id) {
+                doc["rules"]["lockAgent"] = agent;
+            }
+        }
+    }
+    if (track_damage > 0) {
+        doc["rules"]["trackDamage"] = track_damage;
+    }
+    if (text(round, "goal") == "track" && track_damage == 0) {
         doc["rules"]["targetsInvincible"] = true;
     }
     if (flag(round, "die", false)) {
@@ -2449,11 +2482,12 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
         } else if (kind == "smoke") {
             const double lift = clamp(number_in(item, "height", 0.0), 0.0, 30.0);
             const double life = clamp(number_in(item, "life", 0.0), 0.0, 1800.0);
+            const std::string agent = text(item, "agent", "omen") == "cypher" ? "cypher" : "omen";
             json prop{{"kind", "smoke"}, {"id", "smoke-" + std::to_string(n)},
                 {"position", point_json(number(item, "x", 0.0),
                                  number_in(item, "y", 0.0) + lift,
                                  number(item, "z", 0.0))},
-                {"agent", "omen"}, {"at", std::max(0.0, number(item, "at", 0.0))}};
+                {"agent", agent}, {"at", std::max(0.0, number(item, "at", 0.0))}};
             if (life > 0) {
                 prop["life"] = r2(life);
             }
@@ -2584,7 +2618,11 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
             }
             const bool flash_on = item.contains("flash") && item["flash"].is_object()
                 && flag(item["flash"], "on", false);
+            const bool has_crosshair = item.contains("crosshairTrigger")
+                && item["crosshairTrigger"].is_object()
+                && !text(item["crosshairTrigger"], "target").empty();
             const bool turn_taker = one_by_one && !(item.contains("trigger") && item["trigger"].is_object())
+                && !has_crosshair
                 && !(text(bot, "move") == "patrol" && !flash_on)
                 && text(bot, "move") != "copycat" && text(bot, "move") != "mirror"
                 && text(bot, "move") != "hunter";
@@ -2703,8 +2741,39 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                 ++turn_bots;
                 continue;
             }
-            const auto tpl = bot_template(bot, drill, id, item_name(drill, item), start,
+            auto tpl = bot_template(bot, drill, id, item_name(drill, item), start,
                 turn_taker, random, ctx);
+            std::optional<json> compiled_ct;
+            std::string ct_mode = "hold";
+            if (has_crosshair) {
+                const auto& ct = item["crosshairTrigger"];
+                const auto k = item_index.find(text(ct, "target"));
+                if (k != item_index.end()) {
+                    json targets = json::array({"actor-" + std::to_string(k->second)});
+                    for (int v = 0; v < 63; ++v) {
+                        targets.push_back("actor-" + std::to_string(k->second) + "-spot"
+                            + std::to_string(v + 2));
+                    }
+                    ct_mode = text(ct, "mode", "hold");
+                    const double dwell = clamp(number_in(ct, "dwell", 0.0), 0.0, 10.0);
+                    const double delay_s = clamp(number_in(ct, "delay", 0.0), 0.0, 10.0);
+                    json compiled{
+                        {"targets", targets},
+                        {"zone", text(ct, "zone", "any")},
+                        {"coneDeg", r2(clamp(number_in(ct, "coneDeg", 0.0), 0.0, 90.0))},
+                        {"requireSight", flag(ct, "requireSight", true)},
+                        {"dwell", json::array({r2(dwell), r2(dwell)})},
+                        {"delay", json::array({r2(delay_s), r2(delay_s)})},
+                        {"resetOnLeave", flag(ct, "resetOnLeave", true)},
+                        {"repeatable", flag(ct, "repeatable", true)},
+                        {"holdShooter", flag(ct, "holdShooter", false)}};
+                    if (ct_mode == "hold") {
+                        tpl["crosshairTrigger"] = compiled;
+                    } else {
+                        compiled_ct = std::move(compiled);
+                    }
+                }
+            }
             doc["actors"].push_back(tpl);
             json first;
             for (const auto& behavior : tpl["behaviors"]) {
@@ -2769,6 +2838,9 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                                   number(item["trigger"]["a"], "z", 0.0))},
                         {"b", point2_json(number(item["trigger"]["b"], "x", 0.0),
                                   number(item["trigger"]["b"], "z", 0.0))}};
+                }
+                if (compiled_ct) {
+                    spawner["crosshairTrigger"] = *compiled_ct;
                 }
                 doc["spawners"].push_back(spawner);
             }

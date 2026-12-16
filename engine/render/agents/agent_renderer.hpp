@@ -3,7 +3,13 @@
 #include "head_capsule.hpp"
 #include "av/render/static_map.hpp"
 
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+#include <glm/mat4x4.hpp>
+#include <glm/gtc/quaternion.hpp>
+
+#include <memory>
+#include <vector>
 
 #include <optional>
 #include <span>
@@ -50,6 +56,22 @@ struct Instance {
     double air_time{0};
     // copycat-anim-native-v1: recorded movement state of a copycat bot (DrillBot ccMs/ccMst).
     int cc_ms{0};
+    // copycat-hitbox-v1: the sim's walk velocity (DrillBot walkVelocity), so the copycat clip's
+    // direction matches the one the hitboxes use (drill_body.cpp copycat_motion).
+    glm::vec2 cc_velocity{};
+    bool cc_has_velocity{false};
+    // raze-bot-anim-v1: a whole local pose from the sim (the COUNTER RAZE ULT bot's layered Raze
+    // clips): skeleton bone of each joint, its local translation and rotation. Replaces the clip.
+    struct LocalPose {
+        std::vector<unsigned> bones;
+        std::vector<glm::vec3> translations;
+        std::vector<glm::quat> rotations;
+        float ground{-.02f};
+    };
+    std::shared_ptr<const LocalPose> local_pose;
+    // copycat-ghost-native-v1: >= 0 draws the bot as Reyna's Dismiss ghost (value = birth flash 1 -> 0),
+    // with no gun or face; < 0 the usual look.
+    float ghost{-1.f};
     // bot-red-display-v1: BOT TRACKING's rules.botLook "red-display" (grey body, red lights).
     bool red_display{false};
     // bot-tracking-glow-v1 (CnrSARj_.js __aimTrOlSet): cyan shell on the part you track,
@@ -87,11 +109,15 @@ public:
     void reset();
     // World muzzle of an agent's third-person weapon as of the last draw, when it was drawn.
     [[nodiscard]] std::optional<glm::vec3> muzzle(unsigned id) const;
+    // raze-bot-anim-v1: world matrix of the R_WeaponPoint bone of a bot drawn with a local pose
+    // (last draw), for the Raze bot's launcher.
+    [[nodiscard]] std::optional<glm::mat4> hand(unsigned id) const;
     void set_map(std::string_view id);
     void draw(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
               unsigned width, unsigned height, const MapCamera&, const MapEnvironment&,
-              bool mapped, double seconds, std::span<const Instance>, unsigned anisotropy = 1,
-              const GroundShadows* ground_shadows = nullptr, bool map_shadows_bound = false);
+              bool mapped, double seconds, std::span<const Instance>, unsigned anisotropy = 1);
+    // xray-overlay-v1: redraw this frame's x-ray bodies on top (after smokes / Cyber Cage), no depth.
+    void draw_xray_overlay(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width, unsigned height);
 
 private:
     struct Data;

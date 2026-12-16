@@ -1,6 +1,7 @@
 #include "drill_session.hpp"
 #include "map_session.hpp"
 
+#include "av/core/log.hpp"
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
 #include "av/core/melee_motion.hpp"
@@ -15,6 +16,8 @@
 #include <numbers>
 #include <stdexcept>
 #include <glm/geometric.hpp>
+#include <chrono>
+#include <fstream>
 
 namespace aimval {
 namespace {
@@ -92,6 +95,37 @@ DrillFile apply_client_launch(DrillFile loaded, const DrillLaunchOptions& launch
         loaded.doc.rules.weapon = launch.start_weapon;
     }
     return loaded;
+}
+
+// run-replay-v1: one tick's input, every field DrillRound::step reads.
+nlohmann::json encode_run_input(const DrillInput& in)
+{
+    const auto& m = in.movement;
+    return nlohmann::json::array({m.view.yaw, m.view.pitch, m.forward, m.strafe,
+        (m.jump ? 1 : 0) | (m.crouch ? 2 : 0) | (m.walk ? 4 : 0) | (in.fire ? 8 : 0) | (in.reload ? 16 : 0)
+            | (in.alternate ? 32 : 0) | (in.inspect ? 64 : 0) | (in.inspectHeld ? 128 : 0)
+            | (in.naruKami ? 256 : 0) | (in.kuronamiMelee ? 512 : 0) | (in.ability1 ? 1024 : 0)
+            | (in.ability1Held ? 2048 : 0) | (in.ability2 ? 4096 : 0) | (in.ability3 ? 8192 : 0)
+            | (in.ultimate ? 16384 : 0) | (in.glide ? 32768 : 0) | (in.weaponSelect ? 65536 : 0)
+            | (in.use ? 131072 : 0),
+        in.zoom ? nlohmann::json(*in.zoom) : nlohmann::json(nullptr), in.meleeSwingCount});
+}
+
+DrillInput decode_run_input(const nlohmann::json& a)
+{
+    DrillInput in;
+    in.movement.view = {a[0].get<double>(), a[1].get<double>()};
+    in.movement.forward = a[2].get<double>();
+    in.movement.strafe = a[3].get<double>();
+    const auto f = a[4].get<std::uint32_t>();
+    in.movement.jump = f & 1; in.movement.crouch = f & 2; in.movement.walk = f & 4; in.fire = f & 8;
+    in.reload = f & 16; in.alternate = f & 32; in.inspect = f & 64; in.inspectHeld = f & 128;
+    in.naruKami = f & 256; in.kuronamiMelee = f & 512; in.ability1 = f & 1024; in.ability1Held = f & 2048;
+    in.ability2 = f & 4096; in.ability3 = f & 8192; in.ultimate = f & 16384; in.glide = f & 32768;
+    in.weaponSelect = f & 65536; in.use = f & 131072;
+    if (!a[5].is_null()) in.zoom = a[5].get<int>();
+    in.meleeSwingCount = a[6].get<unsigned>();
+    return in;
 }
 
 DrillFile prepare_client_drill(const fs::path& root, const Drill& drill,
@@ -836,6 +870,8 @@ DrillSession::DrillSession(const fs::path& root, const Drill& drill, int rank,
     : DrillSession(make_client_init_state(root, drill, movement_ruleset, launch),
                    root, rank, std::move(agent), launch)
 {
+    run_record_["ruleset"] = movement_ruleset;
+    build_ruleset_ = movement_ruleset;
 }
 
 DrillSession::DrillSession(const fs::path& root, DrillFile drill, int rank,
@@ -847,6 +883,8 @@ DrillSession::DrillSession(const fs::path& root, DrillFile drill, int rank,
                        std::move(ground), movement_ruleset, launch),
                    root, rank, std::move(agent), launch)
 {
+    run_record_["ruleset"] = movement_ruleset;
+    build_ruleset_ = movement_ruleset;
 }
 
 DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
@@ -876,6 +914,21 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
       previous_(round_.player()),
       previous_weapon_(round_.weapon_state())
 {
+    build_rank_ = rank;
+    build_launch_ = launch;
+    {
+        const char* dir = std::getenv("AIMVAL_RECORD_DIR");
+        const auto folder = dir && *dir ? fs::path(dir) : fs::temp_directory_path() / "aimval-runs";
+        run_record_ = {{"version", 1}, {"recordDir", folder.generic_string()}, {"shareCode", drill_.item.shareCode},
+            {"source", drill_.source}, {"collision", collision_path_.generic_string()},
+            {"rank", launch.scene_rank ? nlohmann::json(nullptr)
+                     : nlohmann::json((launch.rank_id && !launch.rank_id->empty())
+                          ? *launch.rank_id : std::string(rank_ids.at(rank)))},
+            {"agent", agent_}, {"doc", av::sim::to_json(drill_.doc)},
+            {"launch", {{"start", launch.start_weapon}, {"secondary", launch.secondary_weapon},
+                        {"primary", launch.primary_weapon}}},
+            {"inputs", nlohmann::json::array()}, {"events", nlohmann::json::array()}};
+    }
     // transparent-walls-v1 (aimval 8850798): transparent drill walls keep pawn collision but are
     // never drawn (and get no head-wall lines). Their triangles collapse in place so the
     // per-triangle colour and drop-block ranges keep their indices.
@@ -1025,6 +1078,8 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
                                const Settings& settings)
 {
     shot_effects_.set_headshot_effect(player.headshot_effect);
+    auto_strongest_ = player.auto_equip_strongest; // auto-equip-v1
+    auto_skip_melee_ = player.auto_equip_skip_melee;
     shot_effects_.set_bullet_holes(player.bullet_holes, player.bullet_hole_tint,
                                   player.bullet_hole_scale, player.bullet_hole_seconds);
     shot_effects_.set_hit_bursts(player.hit_bursts);
@@ -1034,6 +1089,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     // app/site/next/js/OkAdunfX.js:950 at 91eb5be.
     angle_aids_ = active_angle_aids(player);
     minimap_bots_gated_ = player.minimap_bots_configured;
+    if (playback_) return; // run-replay-v1: watching, the recording plays
     used_unranked_aids_ |= !easy_aids() && angle_aids_.any();
     const auto& binds = player.binds;
     slot_keys_ = {
@@ -1099,6 +1155,33 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
                     pending_slot_ = static_cast<int>(slot);
                 }
             }
+            // equip-last-v1: VALORANT "Equip Last Used Weapon" (Controls > Combat "Equip last used item",
+            // equipLast). With an ability gun or hands busy it gives the gun back like auto-equip; else it
+            // swaps to the slot held before, or to the strongest one first when "Auto-equip prioritizes"
+            // is Strongest (EquipmentSetting_ToggleReturnToStrongest_Description), never to melee when
+            // "Don't auto-equip melee" is on.
+            if (fresh_down && binds.contains("equipLast") && bound("equipLast", edge.key)) {
+                const int now = active_slot();
+                const auto has = [&](int s) { return s >= 0 && s < 3 && !slot_weapon(s).empty(); };
+                int target = now;
+                if (gun_taken_) {
+                    target = auto_equip_slot(now);
+                } else {
+                    int strongest = -1;
+                    for (const int s : {0, 1, 2}) if (has(s)) { strongest = s; break; }
+                    if (auto_strongest_ && strongest >= 0 && strongest != now) target = strongest;
+                    else if (has(last_slot_) && last_slot_ != now) target = last_slot_;
+                    else for (const int s : {0, 1, 2}) if (has(s) && s != now) { target = s; break; }
+                    if (auto_skip_melee_ && target == 2) {
+                        for (const int s : {0, 1}) if (has(s) && s != now) { target = s; break; }
+                        if (target == 2) target = now;
+                    }
+                }
+                if (target != now || gun_taken_) {
+                    pending_slot_ = target;
+                    ability_edge_[4] = true;
+                }
+            }
         }
     }
     const auto scroll = scroll_action(sample.wheel, player.scroll_jump, player.scroll_cycle);
@@ -1132,6 +1215,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
         crouch_toggled_ = false;
         intent_.movement.crouch = crouch_last_pressed_;
     }
+    ads_toggle_mode_ = player.ads_toggle;
     if (player.ads_toggle) {
         ads_held_ = false;
         if (ads_down && !definition.levels.empty()) {
@@ -1184,9 +1268,22 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     intent_.ability1Held = pressed("ability1");
 }
 
+int DrillSession::auto_equip_slot(int from) const
+{
+    const auto has = [&](int s) { return !slot_weapon(s).empty(); };
+    int target = from;
+    if (auto_strongest_) {
+        for (const int s : {0, 1, 2}) if (has(s)) { target = s; break; }
+    }
+    if (auto_skip_melee_ && target == 2) {
+        for (const int s : {0, 1}) if (has(s)) { target = s; break; }
+    }
+    return target;
+}
+
 bool DrillSession::buy(const std::string& id)
 {
-    if (id == "light" || id == "heavy" || id == "regen") return round_.buy_armor(id);
+    if (id == "light" || id == "heavy" || id == "regen") { record_run_event("armor", {{"id", id}}); return round_.buy_armor(id); }
     for (int slot = 0; slot < 2; ++slot) {
         if (loadout_.weapon(slot) == id) {
             // Already carried: switch to it (the web refuses this buy with "Detained").
@@ -1198,11 +1295,71 @@ bool DrillSession::buy(const std::string& id)
     auto selection = loadout_.buy(id, round_.weapon_state());
     if (!selection) return false;
     pending_slot_.reset();
+    record_run_event("buy", {{"weapon", selection->weapon}});
     round_.equip(selection->weapon, selection->state, selection->readySeconds);
     equip_start_ = fx_time();
     equip_ready_ = equip_start_ + selection->readySeconds;
     seen_equip_count_ = round_.equip_count();
     return true;
+}
+
+bool DrillSession::set_playback(const nlohmann::json& run)
+{
+    if (!run.is_object() || !run.contains("inputs") || !run["inputs"].is_array()) return false;
+    try {
+        std::vector<DrillInput> inputs;
+        inputs.reserve(run["inputs"].size());
+        for (const auto& a : run["inputs"]) inputs.push_back(decode_run_input(a));
+        playback_inputs_ = std::move(inputs);
+    } catch (const std::exception&) {
+        return false;
+    }
+    playback_events_ = run.value("events", nlohmann::json::array());
+    playback_result_ = run.value("result", nlohmann::json::object());
+    playback_ = true;
+    playback_pos_ = playback_event_ = 0;
+    if (const char* dbg = std::getenv("AIMVAL_WATCH_DEBUG"); dbg && *dbg && run_record_.is_object()) {
+        // run-replay-v1 (debug): what this watch round was actually built from, to diff with the recording.
+        auto built = run_record_;
+        built.erase("inputs");
+        built.erase("events");
+        std::ofstream(fs::path(dbg), std::ios::binary | std::ios::app) << built.dump() << "\n";
+    }
+    run_record_ = nullptr;
+    intent_ = {};
+    return true;
+}
+
+std::string DrillSession::save_run()
+{
+    if (playback_ || run_record_.is_null() || !result().complete) return {};
+    if (run_record_saved_) return run_file_;
+    run_record_saved_ = true;
+    const auto& r = result();
+    run_record_["result"] = {{"score", r.score}, {"kills", r.kills}, {"hits", r.hits}, {"shots", r.shots},
+        {"headshots", r.headshots}, {"time", r.time}, {"endReason", r.endReason}, {"ticks", round_.tick()},
+        {"rank", r.rank}};
+    const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+    const fs::path dir = run_record_["recordDir"].get<std::string>();
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    const auto code = run_record_.value("shareCode", "");
+    const auto path = dir / std::format("run-{}-{}.json", code.empty() ? "local" : code, stamp);
+    std::ofstream out(path, std::ios::binary);
+    out << run_record_.dump();
+    if (!out) return {};
+    run_file_ = path.generic_string();
+    av::log(av::LogLevel::info, std::format("run-replay: saved {} ({} ticks)", run_file_, run_record_["inputs"].size()));
+    return run_file_;
+}
+
+void DrillSession::record_run_event(std::string_view kind, nlohmann::json detail)
+{
+    if (run_record_.is_null()) return;
+    detail["kind"] = kind;
+    detail["at"] = run_record_["inputs"].size();
+    run_record_["events"].push_back(std::move(detail));
 }
 
 void DrillSession::advance(double elapsed, DrillAudio* audio)
@@ -1220,13 +1377,34 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
     while (!result().complete && (tick_budget_ >= tick_seconds || urgent)) {
         // port: app/site/local/weapon-loadout.mjs (select) @f74986c
         // port: app/site/next/js/CnrSARj_.js (switch request at the tick boundary) @f74986c
+        if (playback_) {
+            // run-replay-v1: the recorded switches and buys, at the tick they were made.
+            while (playback_event_ < playback_events_.size() &&
+                   playback_events_[playback_event_].value("at", std::size_t{0}) <= playback_pos_) {
+                const auto& e = playback_events_[playback_event_++];
+                const auto kind = e.value("kind", "");
+                if (kind == "armor") { round_.buy_armor(e.value("id", "")); continue; }
+                const auto name = e.value("weapon", "");
+                if (kind == "buy") { buy(name); continue; }
+                bool slotted = false;
+                for (int slot = 0; slot < 3; ++slot) if (slot_weapon(slot) == name) { pending_slot_ = slot; slotted = true; }
+                // The viewer's loadout may not hold the recorded gun (runs saved before "launch" was
+                // recorded): equip it anyway, as a fresh draw, like the headless replay does.
+                if (!slotted && !name.empty()) buy(name);
+            }
+            if (playback_pos_ >= playback_inputs_.size()) break;
+        }
         if (track_no_fire_) pending_slot_.reset(); // bot-tracking-nogun-v1: no weapon switch
+        bool picked = false; // auto-equip-v1: the player chose a slot this tick
         if (const auto requested = std::exchange(pending_slot_, std::nullopt)) {
+            picked = true;
             round_.cancel_ability_weapon();
             if (auto selection = loadout_.select(*requested, round_.weapon_state())) {
+                record_run_event("equip", {{"weapon", selection->weapon}});
                 round_.equip(selection->weapon, selection->state, selection->readySeconds);
                 equip_start_ = fx_time();
                 equip_ready_ = equip_start_ + selection->readySeconds;
+                ads_after_draw_ = ads_held_;
                 inspect_start_.reset();
                 seen_equip_count_ = round_.equip_count();
             } else if (round_.equip_count() != seen_equip_count_) {
@@ -1235,6 +1413,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                 seen_equip_count_ = round_.equip_count();
                 equip_start_ = fx_time();
                 equip_ready_ = equip_start_ + round_.weapon().equipReadySeconds;
+                ads_after_draw_ = ads_held_;
             }
         }
         auto input = intent_;
@@ -1277,9 +1456,6 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                                       inspect_gun.adsAmount > 0))
             inspect_start_.reset();
         intent_.zoom.reset();
-        // ads-after-draw-v2: port OkAdunfX.js setEquipZoomBlocked + CnrSARj_.js gP. ADS is blocked
-        // for the weapon's ready time only; a held ADS (hold mode) applies the tick it unblocks.
-        const bool drawing = fx_time() < equip_ready_;
         // aim-ads-abilities port (OkAdunfX.js __aimKitBlock): no ADS during Jett's dash or Updraft,
         // while Neon's High Gear has the gun away or she slides, during Reyna's Dismiss, or while
         // Raze's launcher / satchel throw has the hands. Hold ADS comes back when the block ends.
@@ -1288,7 +1464,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         const double kit_now = static_cast<double>(round_.weapon_state().tick) * av::sim::tick_seconds;
         const auto kit_at = [](std::int64_t t) { return static_cast<double>(t) * av::sim::tick_seconds; };
         const bool kit_block = kit.tailwindDashing || kit.updraftActive || kit.holstered || kit.sliding
-            || kit.reynaHandsBusy
+            || kit.reynaHandsBusy || kit.cypherHandsBusy
             || (kit_state.agent == av::sim::AgentId::raze
                 && (kit.razeLauncher
                     || (kit_state.rzThrowAt >= 0 && kit_now - kit_at(kit_state.rzThrowAt) < .7)
@@ -1297,10 +1473,18 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             input.zoom = 0;
             if (ads_held_) intent_.zoom = std::max(1, intent_.zoom.value_or(1));
             else intent_.zoom.reset();
-        } else if (drawing && ads_held_ && intent_.zoom.value_or(0) > 0) {
-            input.zoom = 0;
         } else {
             intent_.zoom.reset();
+            // ads-after-draw-v3 + ads-during-draw-v1: a right click held through a switch (hold ADS)
+            // aims the new gun right away, during its draw; firing still waits for the ready time.
+            // Toggle ADS resets on a switch, as in VALORANT.
+            const auto& levels = round_.weapon().levels;
+            if (ads_after_draw_) {
+                ads_after_draw_ = false;
+                if (ads_held_ && !input.zoom && !levels.empty() && round_.weapon_state().zoomLevel == 0)
+                    input.zoom = zoom2_held_ ? std::min(2, static_cast<int>(levels.size())) : 1;
+            }
+            if (!ads_held_) ads_after_draw_ = false;
         }
         if (release_fire_) {
             release_fire_ = false;
@@ -1317,7 +1501,34 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         const auto kills = result().kills;
         // bot-tracking-nogun-v1: no gun means no ADS (setEquipZoomBlocked(__aimNoGun)).
         if (track_no_fire_) input.zoom = 0;
+        if (playback_) {
+            input = playback_inputs_[playback_pos_++];
+            view_.yaw = input.movement.view.yaw / radians;
+            view_.pitch = input.movement.view.pitch / radians;
+        } else if (!run_record_.is_null()) {
+            run_record_["inputs"].push_back(encode_run_input(input));
+        }
         round_.step(input);
+        if (playback_ && result().kills > kills) playback_kill_ticks_.push_back(playback_pos_);
+        {
+            // auto-equip-v1 (VALORANT EquipmentSetting_AutoEquipPrioritization / IgnoresMelee): when an
+            // ability gives the gun back (ability gun over, hands free again), the sim redraws the gun held
+            // last; switch to the strongest slot and/or away from the knife if the player asked for it.
+            const auto& k = round_.abilities();
+            const bool taken = k.holstered || k.reynaHandsBusy || k.cypherHandsBusy || k.isoHandsBusy ||
+                k.razeHandsBusy || k.razeLauncher || weapon().id != slot_weapon(active_slot());
+            // run-replay-v1: not while watching; the recording already holds the player's own switches.
+            if (gun_taken_ && !taken && !picked && !pending_slot_ && !playback_ && (auto_strongest_ || auto_skip_melee_)) {
+                const int target = auto_equip_slot(active_slot());
+                if (target != active_slot()) pending_slot_ = target;
+            }
+            gun_taken_ = taken;
+            // equip-last-v1: remember the slot held before the current one.
+            if (active_slot() != held_slot_) {
+                if (held_slot_ >= 0) last_slot_ = held_slot_;
+                held_slot_ = active_slot();
+            }
+        }
         // iso-duel-result-native-v1: each new duel after the first puts you back at the spawn,
         // facing the spawn's way (CnrSARj_.js isoDuelStart); the result goes on the session record.
         if (const auto duel = round_.iso_duel()) {
@@ -1351,6 +1562,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             seen_equip_count_ = round_.equip_count();
             equip_start_ = fx_time();
             equip_ready_ = equip_start_ + round_.weapon().equipReadySeconds;
+            ads_after_draw_ = ads_held_;
         }
         if (round_.has_drop_blocks()) {
             auto hidden = round_.hidden_block_ranges();
@@ -1434,6 +1646,13 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             if (shot.trace) shot_effects_.add_remote(*shot.trace, fx_time(), shot.id);
             if (!shot.hit || shot.damage <= 0) continue;
             shot_effects_.damage_from(shot.origin, fx_time());
+            if (shot.healthAfter <= 0 && !player_death_.from) {
+                player_death_.region = shot.zone == HitZone::head ? "Headshot"
+                    : shot.zone == HitZone::legs ? "Legshot" : "Normal";
+                player_death_.damage = shot.damage;
+                player_death_.from = std::array<float, 3>{static_cast<float>(shot.origin.x),
+                    static_cast<float>(shot.origin.y), static_cast<float>(shot.origin.z)};
+            }
             if (drill_.doc.rules.playerDeath == "endRound") {
                 auto& row = participant(shot.id);
                 row.record(false, shot.zone, shot.damage);
@@ -1446,9 +1665,11 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                 }
             }
         }
-        if (result().playerDied) {
-            // The web ends the round at once on playerDead (OkAdunfX.js Du(zv(...)) "died"):
-            // no death camera, straight to results.
+        if (result().playerDied && !death_age_) {
+            // player-death-cam-v2: VALORANT's death camera instead of the web's instant end:
+            // the view pulls back over the player's own body (its death clip) for ~2 s, then
+            // the round ends (frame_loop waits for fade). d3f15a6 had turned this off.
+            death_age_ = 0;
             combat_report_.active = true;
             if (!killer_id_) combat_report_.killer_player_name = "Environment";
             for (const auto& [id, row] : combat_participants_) combat_report_.opponents.push_back(row);
@@ -1516,6 +1737,27 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             break;
         }
     }
+    // win-coast-v1: after the last kill the player keeps looking and walking for
+    // win_coast_seconds (no shots); frame_loop shows the results after it.
+    if (result().complete && !result().playerDied) {
+        if (!win_age_) win_age_ = 0.0;
+        else *win_age_ += elapsed;
+        while (*win_age_ < win_coast_seconds && tick_budget_ >= tick_seconds) {
+            auto input = intent_;
+            input.fire = false;
+            input.movement.jump = std::exchange(jump_, false);
+            previous_ = round_.player();
+            previous_weapon_ = round_.weapon_state();
+            previous_time_ = fx_time();
+            previous_bot_poses_.clear();
+            for (const auto& bot : round_.bots()) {
+                previous_bot_poses_.emplace(bot.id, av::sim::bot_pose(bot));
+            }
+            round_.coast(input);
+            tick_budget_ -= tick_seconds;
+        }
+    }
+    if (result().complete) save_run();
     shot_effects_.expire(fx_time());
     const auto cc_rockets = round_.copycat_rockets();
     const auto cc_booms = round_.copycat_booms();
@@ -1655,6 +1897,7 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     case av::sim::AgentId::reyna: model.player_arms = "reyna-player-arms"; break;
     case av::sim::AgentId::iso: model.player_arms = "iso-player-arms"; break;
     case av::sim::AgentId::raze: model.player_arms = "raze-player-arms"; break;
+    case av::sim::AgentId::cypher: model.player_arms = "cypher-player-arms"; break;
     default: model.player_arms = "jett-player-arms"; break;
     }
     // agent-kits-v1: port DXHU7cEs.js __aimReynaClip / __aimIsoClip / __aimRazeClip.
@@ -1728,11 +1971,55 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
                 model.ability_clip_weight = static_cast<float>(t < len ? 1.0 : 1.0 - (t - len) / outSec);
             }
         }
+    } else if (av.agent == av::sim::AgentId::cypher && !av.cypherCamPossessed) {
+        constexpr double outSec = 0.15;
+        auto play_once = [&](std::int64_t atTick, const char* clip, double clipLen, double playDur) -> bool {
+            if (atTick < 0) return false;
+            const double t = seconds - static_cast<double>(atTick) * av::sim::tick_seconds;
+            if (t < 0 || t >= playDur + outSec) return false;
+            model.ability_kit = "cypher-kit";
+            model.ability_clip = clip;
+            const double mapped = playDur > 1e-4 ? std::min(clipLen, (t / playDur) * clipLen) : 0.0;
+            model.ability_clip_time = static_cast<float>(mapped);
+            model.ability_clip_weight = static_cast<float>(t < playDur ? 1.0 : 1.0 - (t - playDur) / outSec);
+            return true;
+        };
+        if (av.cypherEquipping == 1 && av.cypherEquipAt >= 0) {
+            const double t = std::max(0.0, seconds - static_cast<double>(av.cypherEquipAt) * av::sim::tick_seconds);
+            model.ability_kit = "cypher-kit";
+            if (t < 0.80) {
+                model.ability_clip = "trapEquip";
+                model.ability_clip_time = static_cast<float>((t / 0.80) * 1.63399);
+            } else {
+                model.ability_clip = "trapIdle";
+                model.ability_clip_time = static_cast<float>(std::fmod(t - 0.80, 0.13889));
+            }
+            model.ability_clip_weight = 1.f;
+        } else if (av.cypherEquipping == 3 && av.cypherEquipAt >= 0) {
+            const double t = std::max(0.0, seconds - static_cast<double>(av.cypherEquipAt) * av::sim::tick_seconds);
+            model.ability_kit = "cypher-kit";
+            if (t < 0.80) {
+                model.ability_clip = "camEquip";
+                model.ability_clip_time = static_cast<float>((t / 0.80) * 2.63374);
+            } else {
+                model.ability_clip = "camIdle";
+                model.ability_clip_time = 0.f;
+            }
+            model.ability_clip_weight = 1.f;
+        } else {
+            // Most recent one-shot cast wins (Trapwire place, Spycam place, Cyber Cage throw).
+            const std::int64_t best = std::max({av.cypherTrapPlaceAt, av.cypherCamPlaceAt, av.cypherCageThrowAt});
+            if (best >= 0) {
+                if (best == av.cypherTrapPlaceAt) (void)play_once(av.cypherTrapPlaceAt, "trapFire", 0.93444, 0.90);
+                else if (best == av.cypherCamPlaceAt) (void)play_once(av.cypherCamPlaceAt, "camFire", 1.30081, 0.90);
+                else (void)play_once(av.cypherCageThrowAt, "cageThrow", 0.50052, 0.55);
+            }
+        }
     }
     model.bladestorm_knives = av.blades;
     model.bladestorm_throw_index = av.bladeThrowIndex;
     model.bladestorm_burst = av.bladeBurst;
-    model.hidden = !viewmodel_visible_ || (model.ability_kit.empty()
+    model.hidden = !viewmodel_visible_ || av.cypherCamPossessed || (model.ability_kit.empty()
         && (av.reynaHandsBusy || av.isoHandsBusy || av.razeHandsBusy));
     model.seconds = static_cast<float>(seconds);
     // Upstream publishes equipAt from equipTick; the clip age starts at the last switch.
@@ -2236,9 +2523,14 @@ SessionPresentation DrillSession::presentation() const
     out.damage_angle = shot_effects_.damage_angle(camera(103), fx_time());
     out.kills = kill_events_;
     out.result.emplace(id(), result());
+    out.win_coast = result().complete && !result().playerDied &&
+                    (!win_age_ || *win_age_ < win_coast_seconds);
+    // win-fade-v1: the death camera's fade (0 -> 1 over its last .4 s), here over the last
+    // .3 s of the win moment, so the results come in from the same dark frame.
+    if (win_age_) out.fade = std::clamp((*win_age_ - (win_coast_seconds - .3)) / .3, 0., 1.);
     if (death_age_) {
         out.death_age = death_age_;
-        out.fade = std::clamp((*death_age_ - 1.2) / .8, 0., 1.);
+        out.fade = std::clamp((*death_age_ - .6) / .4, 0., 1.); // death-cam-fast-v1: 1 s total (was 2 s)
         out.killer_id = killer_id_;
         out.combat_report = combat_report_;
     }
@@ -2390,6 +2682,18 @@ SessionPresentation DrillSession::presentation() const
                           av.razeLauncher || av.razeUltSeconds > 0.f, false, "X"};
         h.raze_ult_seconds = av.razeUltSeconds;
         h.raze_satchel_active = av.razeSatchelActive;
+    } else if (av.agent == av::sim::AgentId::cypher) {
+        h.abilities[0] = {av.cypherTrapCharges, 2, av.enabled && av.cypherTrapCharges > 0,
+                          av.cypherEquipping == 1, false, "C"};
+        h.abilities[1] = {av.cypherCageCharges, 2, av.enabled && av.cypherCageCharges > 0,
+                          false, false, "Q"};
+        h.abilities[2] = {av.cypherCamReady || av.cypherCamPlaced ? 1 : 0, 1,
+                          av.enabled && (av.cypherCamReady || av.cypherCamPlaced),
+                          av.cypherCamPossessed || av.cypherEquipping == 3, av.cypherCamPlaced, "E"};
+        h.abilities[3] = {0, 1, false, false, false, "X"};
+        h.cypher_cam_cooldown = av.cypherCamCooldownSeconds;
+        h.cypher_cam_possessed = av.cypherCamPossessed;
+        h.cypher_dart_cooldown = av.cypherCamDartCooldownSeconds;
     }
     // aim-aids-rules-v1: the minimap shows bots only while "Bots on minimap" is on (Hwnlm6zD.js
     // show-bots = workshopBotsShown, the aid for this drill), in every drill type.

@@ -159,7 +159,7 @@ ID3D11ShaderResourceView* CreatorDetailed::render(ID3D11DeviceContext* context,
             }
         }
         d.agents.draw(context, target, depth, w, h, camera, environment, true, 0,
-            instances, video.anisotropy, nullptr, true);
+            instances, video.anisotropy);
     };
     (void)d.map.draw(context, d.target.Get(), width, height, camera, environment, video,
         false, -1, draw_agents);

@@ -9,6 +9,7 @@
 #include <d3d11_1.h>
 #include <dxgi1_5.h>
 #include <wrl/client.h>
+#include <atomic>
 
 namespace av {
 
@@ -32,6 +33,18 @@ public:
     // The window's client size, before any stretch.
     [[nodiscard]] SIZE client_size() const;
     [[nodiscard]] bool present(bool vsync);
+    // display-mode-v1: exclusive fullscreen on the window's monitor (no tearing while on). False = refused.
+    bool set_exclusive(bool on);
+    [[nodiscard]] bool exclusive() const noexcept;
+    // Thread-safe request; carried out by apply_exclusive() on the thread that draws (resize() calls it).
+    void request_exclusive(bool on) noexcept { want_exclusive_.store(on ? 1 : 0); exclusive_tries_.store(0); }
+    void apply_exclusive();
+    // display-mode-v2: true while a Fullscreen switch is pending or ended under 1.5 s ago. Windows hands the
+    // foreground to its own "ForegroundStaging" window during the switch; that is no real focus loss.
+    [[nodiscard]] bool exclusive_settling() const noexcept
+    {
+        return want_exclusive_.load() >= 0 || GetTickCount64() - switch_tick_.load() < 1500;
+    }
     void wait_for_frame() const;
     void clear(const float (&color)[4]);
     void draw_reference(double yaw, double pitch, double fov_16_9,
@@ -40,6 +53,14 @@ public:
 
 private:
     void create_target();
+    void create_swapchain(bool allow_tearing);
+    void drop_swapchain();
+    bool tearing_supported_{};
+    std::atomic<int> want_exclusive_{-1};
+    std::atomic<int> exclusive_tries_{0};
+    std::atomic<unsigned long long> switch_tick_{0};
+    bool is_exclusive_{};
+    unsigned exclusive_wait_{};
 
     HWND window_;
     bool stretched_;

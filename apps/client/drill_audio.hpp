@@ -9,6 +9,9 @@ class DrillAudio {
 public:
     DrillAudio(const std::filesystem::path& root, bool playback, std::string skin = {});
     void step(const av::sim::DrillRound& round, bool alternate);
+    // replay-controls-v1: after a Watch skip, take the round's counters as heard so the skipped shots,
+    // kills, switches and bot foley do not all play at once.
+    void skip_to(const av::sim::DrillRound& round);
     void ability_step(const av::sim::AbilityState&, const av::sim::AbilityView&,
                       std::span<const av::sim::AbilityEvent>, std::uint64_t tick,
                       bool shot, bool alternate, unsigned pellets);
@@ -26,6 +29,7 @@ public:
     void preload(std::string_view weapon, std::string skin);
     void set_volume(float master, float effects);
     void set_feedback_sounds(bool hit_sound, bool kill_sound);
+    void set_mix(float gun, float kill) noexcept { bank_.set_mix(gun, kill); } // audio-mix-v1
     void set_hit_kit(std::string_view kit) { hit_kit_ = kit; }
     // hit-kit-v1: the web hit kit sound for a target that is neither a dot nor a humanoid bot.
     void play_hit_kit();
@@ -149,7 +153,7 @@ private:
     int previous_knife_wall_ = -1;
     AbilityTracker local_ability_{};
     std::map<std::uint64_t, AbilityTracker> remote_abilities_;
-    std::array<unsigned, 51> ability_variants_{};
+    std::array<unsigned, 64> ability_variants_{};
 };
 
 }

@@ -92,7 +92,6 @@ enum class VideoChoice {
     anti_aliasing,
     map_lamps,
     map_textures,
-    sun_shadows,
     map_culling,
     bot_ragdoll,
     smooth_aim,
@@ -104,7 +103,7 @@ struct VideoChoiceMeta {
     bool requires_restart;
 };
 
-inline constexpr std::array<VideoChoiceMeta, 14> video_choice_meta{{
+inline constexpr std::array<VideoChoiceMeta, 13> video_choice_meta{{
     {VideoChoice::graphics_preset, "Graphics preset", false},
     {VideoChoice::interface_mode, "Interface", false},
     {VideoChoice::display_mode, "Display mode", true},
@@ -115,7 +114,6 @@ inline constexpr std::array<VideoChoiceMeta, 14> video_choice_meta{{
     {VideoChoice::anti_aliasing, "Anti-Aliasing", true},
     {VideoChoice::map_lamps, "Map lamps", true},
     {VideoChoice::map_textures, "Map textures", false},
-    {VideoChoice::sun_shadows, "Sun shadows", true},
     {VideoChoice::map_culling, "Map culling", false},
     {VideoChoice::bot_ragdoll, "Bot ragdoll", false},
     {VideoChoice::smooth_aim, "Smooth aim", false},
@@ -144,9 +142,6 @@ struct VideoSplitSettings {
     bool map_culling{true};
     // aim-bot-ragdoll-v1, on (default) | off. Off removes a killed Duel bot at once.
     bool bot_ragdoll{true};
-    // Potato split row: sun shadows were part of the old switch, now their own
-    // choice. On (default) | off.
-    bool sun_shadows{true};
 };
 
 // The renderer values the player choices resolve to.
@@ -156,7 +151,6 @@ struct VideoSplitEffect {
     bool map_culling{true};
     bool flat_textures{false};
     bool bot_ragdoll{true};
-    bool sun_shadows{true};
 };
 
 [[nodiscard]] inline constexpr VideoSplitEffect video_split_effect(
@@ -166,20 +160,18 @@ struct VideoSplitEffect {
             settings.few_map_lamps ? 0u : 4u,
             settings.map_culling,
             settings.flat_map_textures,
-            settings.bot_ragdoll,
-            settings.sun_shadows};
+            settings.bot_ragdoll};
 }
 
 // Upstream turns an old Potato save into the separate choices once:
-// lamps few, anti-aliasing off, culling on, interface Performance, and the
-// sun shadows it switched off stay off. AimVal keeps its own anti-aliasing and
-// menu backend controls, so only the four renderer choices change here.
+// lamps few, anti-aliasing off, culling on, interface Performance. AimVal keeps its
+// own anti-aliasing and menu backend controls, so only the renderer choices change here.
+// shadows-removed-v1 (15 Dec 2026): sun and agent shadows no longer exist in AimVal.
 [[nodiscard]] inline constexpr VideoSplitSettings video_split_from_potato(
     VideoSplitSettings settings) noexcept
 {
     settings.few_map_lamps = true;
     settings.map_culling = true;
-    settings.sun_shadows = false;
     return settings;
 }
 

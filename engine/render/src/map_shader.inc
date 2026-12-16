@@ -22,7 +22,6 @@ cbuffer Frame : register(b0) {
     float4 skyParams;
     float4 skyTint;
     SsaoParams ssaoParams;
-    AgentShadowParams agentShadows;
     float4 skyGround;
     float4 skySH[9];
     float4 arenaBoxes[24];
@@ -197,6 +196,15 @@ float3 surface_normal(Pixel input, float3 normal, float2 uv, float3 bump,
 static const float pi = 3.14159265;
 static const float3 luminance = float3(.2126, .7152, .0722);
 
+// map-highlights-v1 (16 Dec 2026, ported from xBambooz/aimval 66d28167 + 6579cc31): after AO and shadowing,
+// leave surface luminance through 0.25 alone and scale RGB together by one continuous, monotone gain that
+// approaches two stops at high luminance, so bright walls and floors no longer wash out. Maps only (baked
+// lighting); the approved arena look is unchanged.
+float3 highlight_response(float3 rgb) {
+    float excess = max(dot(rgb, luminance) - .25, 0);
+    return rgb * (1 - .75 * excess / (excess + .25));
+}
+
 float3 wall_detail(Pixel input, float3 geometric, inout float3 albedoColor) {
     uint width, height;
     albedo.GetDimensions(width, height);
@@ -214,8 +222,7 @@ float3 wall_detail(Pixel input, float3 geometric, inout float3 albedoColor) {
 }
 
 float3 illuminate(Pixel input, float3 normal, float3 geometric) {
-    float3 direct = sunColor.rgb * saturate(dot(normal, sunDirection.xyz)) *
-                    sun_shadow(input.world, input.depth, geometric);
+    float3 direct = sunColor.rgb * saturate(dot(normal, sunDirection.xyz));
     [loop] for (uint i = 0; i < (uint)eye.w; ++i) {
         LocalLight light = lights[i];
         float3 toLight = light.positionRadius.xyz - input.world;
@@ -277,7 +284,7 @@ float3 valorant_light(Pixel input, float3 normal, float3 geometric, float3 color
         hemisphere(normal) * arena_occlusion(input.world);
     float3 rgb = diffuseColor * (light * ao / pi);
     rgb += ggx_light(normal, view, sunDirection.xyz, ndv, roughness, f0, diffuseColor) *
-           sunColor.rgb * sun_shadow(input.world, input.depth, geometric);
+           sunColor.rgb;
     [loop] for (uint i = 0; i < (uint)eye.w; ++i) {
         LocalLight local = lights[i];
         float3 toLight = local.positionRadius.xyz - input.world;
@@ -315,6 +322,11 @@ float4 shade(Pixel input, bool front, bool masked) {
         float4 sampled = flat ? albedo.SampleLevel(colorSampler, uv, 16)
                               : albedo.Sample(colorSampler, uv);
         color *= sampled;
+        // map-hd-tint-v1: a game DiffuseColor above 1 (textureFixes tint) is clamped like
+        // UE's BaseColor, as the old baked textures were.
+        if (any(baseColor.rgb > 1)) {
+            color.rgb = min(color.rgb, 1);
+        }
         sampledAlbedo = sampled.rgb;
     }
     if (masked) {
@@ -396,10 +408,11 @@ float4 shade(Pixel input, bool front, bool masked) {
         glow = emissive.rgb * ((flags.x & 1) ?
             albedo.Sample(colorSampler, uv_for(input, 0)).rgb : float3(1, 1, 1));
     }
-    float visibility = sample_ssao(input.position.xy, input.depth, ssaoParams) *
-                       agent_ground_visibility(input.world, geometric, agentShadows);
+    float visibility = sample_ssao(input.position.xy, input.depth, ssaoParams);
     float exposure = skyGround.w > 0 ? skyGround.w : 1;
-    rgb = aces((rgb * visibility + glow) * exposure);
+    rgb *= visibility;
+    if (lightmap.x > 0) rgb = highlight_response(rgb); // map-highlights-v1
+    rgb = aces((rgb + glow) * exposure);
     if (valorant) {
         float gray = dot(rgb, luminance);
         rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));
@@ -432,8 +445,8 @@ float4 copy_ps(ScreenVertex input) : SV_Target {
     return screenTexture.SampleLevel(linearClamp, input.uv, 0);
 }
 
-// Depth pass for the sun shadow map: alpha cutouts clip like the colour pass.
-void shadow_ps(Pixel input) {
+// Depth prepass: alpha cutouts clip like the colour pass.
+void depth_cutout_ps(Pixel input) {
     float4 color = baseColor * input.color;
     if (flags.x & 1) {
         color *= albedo.Sample(colorSampler, uv_for(input, 0));

@@ -67,6 +67,16 @@ public:
                double tick_x, double tick_z, double player_x, double player_z,
                std::string_view region, double damage, double now, PickClip&& pick)
     {
+        return start(id, born, frame, tick_y, air, tick_x, tick_z, player_x, player_z,
+                     region, damage, now, std::nullopt, std::forward<PickClip>(pick));
+    }
+
+    template<class PickClip>
+    bool start(std::uint32_t id, std::uint64_t born, std::uint64_t frame, double tick_y, bool air,
+               double tick_x, double tick_z, double player_x, double player_z,
+               std::string_view region, double damage, double now,
+               std::optional<double> world_floor, PickClip&& pick)
+    {
         const auto live = live_.find(id);
         if (live == live_.end() || live->second.frame + 1 != frame
             || live->second.drawn.born != born || corpses_.contains(id)) {
@@ -76,10 +86,15 @@ public:
         const auto side = damage_side(drawn.yaw, player_x - tick_x, player_z - tick_z);
         std::optional<av::agents::DeathClip> clip = pick(region, side, damage);
         if (!clip) return false;
-        const auto floor_y = air ? ground_.contains(id) ? ground_.at(id) : tick_y : tick_y;
+        // Prefer the actual floor below the bot so bots spawned/killed in the air or over lower
+        // ground always fall to the ground instead of freezing mid-air.
+        const double fallback_floor = (air && ground_.contains(id)) ? ground_.at(id) : tick_y;
+        const double floor_y = (world_floor && *world_floor <= tick_y + 0.05)
+            ? std::min(tick_y, *world_floor) : fallback_floor;
+        const double start_y = std::max(tick_y, static_cast<double>(drawn.position.y));
         // The key outlives the corpse: a drawn frame may still hold its name.
         const std::string_view key = *keys_.insert(std::move(clip->key)).first;
-        Corpse c{drawn, born, key, now, tick_y, 0, floor_y, clip->hold, clip->settle};
+        Corpse c{drawn, born, key, now, start_y, 0, floor_y, clip->hold, clip->settle};
         c.drawn.dead = true;
         c.drawn.xray = false;
         c.drawn.firing = c.drawn.hit = c.drawn.reloading = c.drawn.equipping = false;
@@ -88,6 +103,16 @@ public:
         c.drawn.head = {};
         c.drawn.has_velocity = false;
         c.drawn.velocity = {};
+        // bot-death-air-v1: the death clip plays on its own clock. A bot killed in the air (COUNTER
+        // RAZE ULT Raze, copycat jumps) kept its air phase / move state / Raze layers, so the clip
+        // was sampled on the air clock and stood still in its first (standing) frame.
+        c.drawn.air_phase = 0;
+        c.drawn.air_time = 0;
+        c.drawn.cc_ms = 0;
+        c.drawn.cc_mst = 0;
+        c.drawn.cc_has_velocity = false;
+        c.drawn.local_pose.reset();
+        c.drawn.ghost = -1.f;
         auto& stored = corpses_.insert_or_assign(id, std::move(c)).first->second;
         draw(stored, 0);
         return true;

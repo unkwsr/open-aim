@@ -600,6 +600,34 @@ TEST_CASE("Playfix ADS defaults to toggle and supports switching to hold")
         session.advance(tick_seconds, nullptr);
         CHECK_FALSE(session.crosshair(1).ads);
     }
+
+    // ads-after-draw-v3 + ads-during-draw-v1: hold mode, right click held through a switch away
+    // and back to the Vandal aims during the Vandal's draw (VALORANT), without a new press.
+    {
+        player.ads_toggle = false;
+        DrillSession session(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1);
+        const auto press = [&](unsigned key) {
+            av::InputSample s;
+            s.edges.push_back({key, true, 0});
+            session.apply_input(s, player, settings);
+            session.advance(tick_seconds, nullptr);
+            av::InputSample r;
+            r.edges.push_back({key, false, 0});
+            session.apply_input(r, player, settings);
+            session.advance(tick_seconds, nullptr);
+        };
+        av::InputSample down;
+        down.edges.push_back({ads_key, true, 0});
+        session.apply_input(down, player, settings);
+        session.advance(tick_seconds, nullptr);
+        REQUIRE(session.crosshair(1).ads);
+        press(player.binds.at("equipMelee").at(0).get<unsigned>());
+        for (int i = 0; i < 128; ++i) session.advance(tick_seconds, nullptr);
+        press(player.binds.at("equipPrimary").at(0).get<unsigned>());
+        session.advance(tick_seconds, nullptr);
+        CHECK(session.crosshair(1).ads); // aiming while the Vandal still draws
+        CHECK(session.round().weapon_state().tick < session.round().weapon_state().equipReadyTick);
+    }
 }
 
 TEST_CASE("Playfix barrel tracer start matches viewmodel muzzle screen projection")
@@ -1922,4 +1950,101 @@ TEST_CASE("Iso ult dropAt walls disappear from collision and shots at dropAt")
     round.step(input);
     CHECK(round.result().shots == 2);
     CHECK(round.result().hits == 1);
+}
+
+// auto-equip-v1: VALORANT "Auto-Equip Prioritizes" / "Don't Auto-Equip Melee" after an ability gun.
+TEST_CASE("Auto-equip picks the strongest slot or skips melee when Headhunter is put away")
+{
+    const auto run = [](bool strongest, bool skip_melee) {
+        DrillSession session(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1, "chamber");
+        PlayerSettings player;
+        player.binds = av::read_json(source / "data/input/default-binds.json");
+        player.auto_equip_strongest = strongest;
+        player.auto_equip_skip_melee = skip_melee;
+        Settings settings{};
+        settings.yaw_per_count = .07;
+        settings.pitch_limit = 89;
+        const auto tap = [&](const char* action) {
+            const auto code = player.binds.at(action).at(0).get<unsigned>();
+            av::InputSample down, up;
+            down.edges.push_back({code, true, 0});
+            up.edges.push_back({code, false, 0});
+            session.apply_input(down, player, settings);
+            session.advance(av::sim::tick_seconds, nullptr);
+            session.apply_input(up, player, settings);
+            session.advance(av::sim::tick_seconds, nullptr);
+        };
+        tap("equipMelee");
+        session.advance(1.0, nullptr);
+        REQUIRE(session.weapon().id == "melee");
+        tap("ability2"); // Headhunter out
+        session.advance(1.0, nullptr);
+        const std::string ability_gun = session.weapon().id;
+        tap("ability2"); // put away: the sim gives a gun back
+        session.advance(0.2, nullptr);
+        return std::pair{ability_gun, session.active_slot()};
+    };
+    const auto [gun, plain] = run(false, false);
+    REQUIRE(gun != "melee");
+    CHECK(plain == static_cast<int>(DrillWeaponSlot::melee));
+    CHECK(run(true, false).second == static_cast<int>(DrillWeaponSlot::primary));
+    CHECK(run(false, true).second == static_cast<int>(DrillWeaponSlot::primary));
+}
+
+// equip-last-v1: VALORANT "Equip Last Used Weapon" swaps to the slot held before; Strongest goes to the
+// best gun first; "Don't auto-equip melee" never picks the knife.
+TEST_CASE("Equip last used weapon follows VALORANT's auto-equip settings")
+{
+    const auto make = [](bool strongest, bool skip_melee) {
+        auto session = std::make_unique<DrillSession>(source, Drill{"aimval-arena", "", "", "", "vandal", "arena.json"}, 1, "chamber");
+        PlayerSettings player;
+        player.binds = av::read_json(source / "data/input/default-binds.json");
+        player.binds["equipLast"] = nlohmann::json::array({90});
+        player.auto_equip_strongest = strongest;
+        player.auto_equip_skip_melee = skip_melee;
+        return std::pair{std::move(session), player};
+    };
+    const auto tap = [](DrillSession& session, const PlayerSettings& player, const char* action) {
+        Settings settings{};
+        settings.yaw_per_count = .07;
+        settings.pitch_limit = 89;
+        const auto code = player.binds.at(action).at(0).get<unsigned>();
+        av::InputSample down, up;
+        down.edges.push_back({code, true, 0});
+        up.edges.push_back({code, false, 0});
+        session.apply_input(down, player, settings);
+        session.advance(av::sim::tick_seconds, nullptr);
+        session.apply_input(up, player, settings);
+        session.advance(0.8, nullptr);
+    };
+    constexpr int primary = 0, secondary = 1, melee = 2;
+    {
+        auto [s, p] = make(false, false);
+        REQUIRE(s->active_slot() == primary);
+        tap(*s, p, "equipSecondary");
+        REQUIRE(s->active_slot() == secondary);
+        tap(*s, p, "equipLast");
+        CHECK(s->active_slot() == primary);
+        tap(*s, p, "equipLast");
+        CHECK(s->active_slot() == secondary);
+        tap(*s, p, "equipMelee");
+        tap(*s, p, "equipLast");
+        CHECK(s->active_slot() == secondary);
+    }
+    {
+        auto [s, p] = make(true, false); // Strongest: from the knife (last = pistol) to the rifle
+        tap(*s, p, "equipSecondary");
+        tap(*s, p, "equipMelee");
+        tap(*s, p, "equipLast");
+        CHECK(s->active_slot() == primary);
+        tap(*s, p, "equipLast"); // already on the strongest: back to the last one (knife)
+        CHECK(s->active_slot() == melee);
+    }
+    {
+        auto [s, p] = make(false, true); // never the knife
+        tap(*s, p, "equipMelee");
+        tap(*s, p, "equipPrimary");
+        tap(*s, p, "equipLast");
+        CHECK(s->active_slot() == secondary);
+    }
 }

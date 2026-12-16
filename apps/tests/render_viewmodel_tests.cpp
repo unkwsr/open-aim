@@ -1757,3 +1757,88 @@ TEST_CASE("viewmodel idle breathing sways gently in idle and blends out on activ
         }
     }
 }
+
+TEST_CASE("Cypher player arms and kit render cleanly")
+{
+    const auto source = std::filesystem::path(AV_TEST_SOURCE_ROOT);
+    const auto packs = source / "assets-local/content/viewmodels";
+    const auto vm_pack = packs / "default-vandal.pack";
+    if (!std::filesystem::exists(vm_pack)
+        || !std::filesystem::exists(source / "assets-local/aim-viewmodel/cypher-player-arms.json")
+        || !std::filesystem::exists(source / "assets-local/aim-viewmodel/cypher-kit.json")) {
+        MESSAGE("Cypher viewmodel test requires vandal.pack and cypher-player-arms/kit");
+        return;
+    }
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> ctx;
+    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0,
+                                 D3D11_SDK_VERSION, &gpu, nullptr, &ctx))) {
+        MESSAGE("Skipping D3D11 viewmodel test without hardware device");
+        return;
+    }
+    av::Viewmodel model(gpu.Get(), vm_pack, source, "default-vandal");
+    model.preload_agent("cypher-player-arms", "cypher-kit");
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> rt;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> rtv;
+    D3D11_TEXTURE2D_DESC td{320, 180, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0},
+                            D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET};
+    REQUIRE(SUCCEEDED(gpu->CreateTexture2D(&td, nullptr, &rt)));
+    REQUIRE(SUCCEEDED(gpu->CreateRenderTargetView(rt.Get(), nullptr, &rtv)));
+    av::ViewmodelInput in;
+    in.player_arms = "cypher-player-arms";
+    CHECK_NOTHROW(model.prepare(in));
+    CHECK_NOTHROW(model.draw(ctx.Get(), rtv.Get(), 320, 180, in));
+    in.ability_kit = "cypher-kit";
+    in.ability_clip = "trapEquip";
+    in.ability_clip_time = 0.25f;
+    in.ability_clip_weight = 1.f;
+    CHECK_NOTHROW(model.prepare(in));
+    CHECK_NOTHROW(model.draw(ctx.Get(), rtv.Get(), 320, 180, in));
+}
+
+TEST_CASE("Recon Phantom keeps support hand locked to foregrip during equip")
+{
+    const auto source = std::filesystem::path(AV_TEST_SOURCE_ROOT);
+    const auto vm_pack = source / "assets-local/content/viewmodels/recon-phantom.pack";
+    if (!std::filesystem::exists(vm_pack)) {
+        MESSAGE("recon-phantom.pack is required for Recon Phantom grip test");
+        return;
+    }
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0,
+                                 D3D11_SDK_VERSION, &gpu, nullptr, nullptr))) {
+        MESSAGE("Skipping D3D11 viewmodel test without hardware device");
+        return;
+    }
+    av::Viewmodel model(gpu.Get(), vm_pack, source, "recon-phantom");
+
+    av::ViewmodelInput idle;
+    idle.seconds = 2.0f;
+    model.prepare(idle);
+    const auto idle_hand = model.arm_bone_in_gun_space("L_Hand");
+    REQUIRE(idle_hand);
+
+    for (const float equip_t : {0.0f, 0.1f, 0.25f, 0.45f}) {
+        av::ViewmodelInput equipping;
+        equipping.seconds = 3.0f + equip_t;
+        equipping.equip_seconds = equip_t;
+        model.prepare(equipping);
+        const auto equip_hand = model.arm_bone_in_gun_space("L_Hand");
+        REQUIRE(equip_hand);
+        CHECK((*equip_hand)[0] == doctest::Approx((*idle_hand)[0]).epsilon(1e-3));
+        CHECK((*equip_hand)[1] == doctest::Approx((*idle_hand)[1]).epsilon(1e-3));
+        CHECK((*equip_hand)[2] == doctest::Approx((*idle_hand)[2]).epsilon(1e-3));
+    }
+
+    // Reload releases the support hand from the foregrip.
+    av::ViewmodelInput reloading;
+    reloading.seconds = 4.5f;
+    reloading.reload_seconds = 0.25f;
+    model.prepare(reloading);
+    const auto reload_hand = model.arm_bone_in_gun_space("L_Hand");
+    REQUIRE(reload_hand);
+    const float dist = std::hypot((*reload_hand)[0] - (*idle_hand)[0],
+                                  std::hypot((*reload_hand)[1] - (*idle_hand)[1],
+                                             (*reload_hand)[2] - (*idle_hand)[2]));
+    CHECK(dist > 1.0f);
+}

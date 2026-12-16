@@ -204,6 +204,12 @@ private:
     std::string collection_preview_id_;
     // Buddies tab: the gun the picked buddy is equipped on.
     std::string collection_buddy_weapon_{"vandal"};
+    // Skin strip scroll: kept across tile rebuilds and reapplied once the new tiles have
+    // their layout; negative when nothing is pending.
+    float collection_scroll_{0.f};
+    float collection_scroll_pending_{-1.f};
+    void sync_collection_strip();
+    void scroll_collection_strip(float pixels);
     int agent_focus_{};
 
     // Creator state. The draft is the upstream drill object (schema from

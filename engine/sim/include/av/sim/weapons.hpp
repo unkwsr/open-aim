@@ -49,6 +49,25 @@ struct WeaponDefinition;
     return toggle && current == target ? 0 : target;
 }
 
+// semi-auto-v2: trigger rules read from the game files (FiringTriggerInputs and
+// AutoPrimaryRefireDelay on each gun blueprint, inherited from Guns/_Core/Gun = WentDown+IsDown,
+// Gun_Zoomable and Gun_Sniper = WentDown only). Semi-auto guns fire on the press; with a held
+// refire delay, keeping the trigger down fires again after that many seconds (slower than clicking).
+struct TriggerRule {
+    bool semiAuto = false;
+    double heldRefireSeconds = 0; // 0 = holding never fires again
+};
+
+[[nodiscard]] inline TriggerRule trigger_rule(std::string_view id) noexcept
+{
+    if (id == "classic" || id == "ghost" || id == "bandit") return {true, .24};   // BasePistol, Luger, Compact
+    if (id == "sheriff" || id == "headhunter") return {true, .46};                // RevolverPistol, Gun_Deadeye_Q_Pistol
+    if (id == "guardian") return {true, .33};                                     // DMR (hip and zoom)
+    if (id == "shorty" || id == "bucky" || id == "marshal" || id == "outlaw" ||
+        id == "operator" || id == "tourdeforce") return {true, 0};                // Slim, PumpShotgun, snipers
+    return {};                                                                    // IsDown: automatic
+}
+
 class WeaponRules {
 public:
     [[nodiscard]] static WeaponRules load(const std::filesystem::path& weapons,

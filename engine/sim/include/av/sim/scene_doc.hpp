@@ -197,6 +197,20 @@ struct SpawnerTrigger {
     double bz = 0.0;
 };
 
+enum class CrosshairZone { any, head, body };
+
+struct CrosshairTrigger {
+    std::vector<std::string> targets; // template ids of holder/bait bots to watch
+    CrosshairZone zone = CrosshairZone::any;
+    double coneDeg = 0.0;             // 0 = exact hitbox raycast; >0 = angular cone (deg)
+    bool requireSight = true;         // blocked by map geometry & smoke
+    SceneRange dwell{0.0, 0.0};       // seconds crosshair must remain on target
+    SceneRange delay{0.0, 0.0};       // reaction delay (seconds) after trigger before spawn/wake
+    bool resetOnLeave = true;         // reset dwell timer if crosshair leaves target
+    bool repeatable = true;           // allow re-triggering on subsequent cycles/respawns
+    bool holdShooter = false;         // for pre-spawned hold-then-swing: suppress shooting while held
+};
+
 struct SceneSpawner {
     std::string id;
     // fixed places the actor exactly at position; area (and a missing kind)
@@ -221,6 +235,7 @@ struct SceneSpawner {
     std::optional<SpawnerTrigger> trigger;
     std::vector<std::string> afterKill; // template ids that arm this spawner
     std::optional<SceneRange> afterKillFirst; // first delay after a kill, seconds
+    std::optional<CrosshairTrigger> crosshairTrigger;
     nlohmann::json extras = nlohmann::json::object();
 };
 
@@ -450,6 +465,7 @@ struct SceneActor {
     std::optional<double> leaveAfter;
     std::optional<bool> dotBody;
     std::optional<ActorStudioCrouch> studioCrouch;
+    std::optional<CrosshairTrigger> crosshairTrigger;
     std::vector<Behavior> behaviors;
     nlohmann::json extras = nlohmann::json::object();
 };

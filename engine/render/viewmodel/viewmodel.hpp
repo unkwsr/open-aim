@@ -127,6 +127,7 @@ public:
     // ads-crosshair-follow-v1: adsReticleQ forward direction in view space (-z ahead).
     [[nodiscard]] std::optional<std::array<float, 3>> ads_reticle_direction() const;
     [[nodiscard]] std::optional<std::array<float, 3>> knife_marker_view_position(unsigned index) const;
+    [[nodiscard]] std::optional<std::array<float, 3>> arm_bone_in_gun_space(std::string_view name) const;
     [[nodiscard]] const NaruKamiSnapshot* naru_fx_snapshot() const;
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               unsigned width, unsigned height, const ViewmodelInput& input);

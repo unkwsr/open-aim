@@ -58,6 +58,18 @@ inline Material visual_material(Material material, const nlohmann::json& visual)
     if (visual.contains("emissive")) {
         material.emissive = {1, 1, 1};
     }
+    if (visual.contains("alphaMode")) {
+        const auto mode = visual.at("alphaMode").get<std::string>();
+        if (mode == "OPAQUE") {
+            material.alpha_mode = AlphaMode::opaque;
+        } else if (mode == "MASK") {
+            material.alpha_mode = AlphaMode::mask;
+        } else if (mode == "BLEND") {
+            material.alpha_mode = AlphaMode::blend;
+        } else {
+            throw std::runtime_error("Unknown map visual alphaMode " + mode);
+        }
+    }
     material.roughness = visual_number(visual, "roughness",
         visual.contains("mra") ? 1.0f : material.roughness, 0, 1);
     material.metallic = visual_number(visual, "metallic",

@@ -102,7 +102,7 @@ std::string letter_for(const json& item)
         return "T";
     }
     if (kind == "smoke") {
-        return "S";
+        return item.value("agent", std::string()) == "cypher" ? "C" : "S";
     }
     if (kind == "wall") {
         return "W";
@@ -970,6 +970,67 @@ std::string PlayerScreens::creator_props_markup()
                 markup += field("Wait", "wait", item.value("wait", 1.2));
                 markup += field("Width", "width", item.value("width", 3.0));
             }
+            markup += "<div class='creator-field'><label>Crosshair sensor</label></div>"
+                      "<div class='creator-prop-actions'>";
+            const bool ct_on = item.contains("crosshairTrigger") && item["crosshairTrigger"].is_object()
+                && !item["crosshairTrigger"].value("target", std::string()).empty();
+            std::string ct_label = "Off";
+            if (ct_on) {
+                const auto tid = item["crosshairTrigger"].value("target", std::string());
+                ct_label = tid;
+                for (const auto& other : drill["items"]) {
+                    if (other.value("id", std::string()) == tid) {
+                        ct_label = av::sim::item_name(drill, other);
+                        break;
+                    }
+                }
+            }
+            markup += std::format(
+                "<button action='creator-ct-target' class='es-control {}'>Watch: {}</button>",
+                ct_on ? "" : "es-red-wash", PlayerScreens::markup(ct_label));
+            if (ct_on) {
+                markup += "<button action='creator-ct-clear' class='es-control es-red-wash'>Clear</button>";
+            }
+            markup += "</div>";
+            if (ct_on) {
+                const auto& ct = item["crosshairTrigger"];
+                const auto mode = ct.value("mode", std::string("hold"));
+                const auto zone = ct.value("zone", std::string("any"));
+                const bool sight = ct.value("requireSight", true);
+                const bool repeat = ct.value("repeatable", true);
+                const bool reset = ct.value("resetOnLeave", true);
+                const bool hold_shoot = ct.value("holdShooter", false);
+                markup += std::format(
+                    "<div class='creator-prop-actions'>"
+                    "<button action='creator-ct-mode' mode='hold' class='es-control {}'>Hold &amp; swing</button>"
+                    "<button action='creator-ct-mode' mode='spawn' class='es-control {}'>Spawn on aim</button>"
+                    "</div>"
+                    "<div class='creator-prop-actions'>"
+                    "<button action='creator-ct-zone' zone='any' class='es-control {}'>Any</button>"
+                    "<button action='creator-ct-zone' zone='head' class='es-control {}'>Head</button>"
+                    "<button action='creator-ct-zone' zone='body' class='es-control {}'>Body</button>"
+                    "</div>",
+                    mode == "hold" ? "" : "es-red-wash", mode == "spawn" ? "" : "es-red-wash",
+                    zone == "any" ? "" : "es-red-wash", zone == "head" ? "" : "es-red-wash",
+                    zone == "body" ? "" : "es-red-wash");
+                markup += field("Cone (deg)", "ct-cone", ct.value("coneDeg", 0.0));
+                markup += field("Dwell (s)", "ct-dwell", ct.value("dwell", 0.0));
+                markup += field("Delay (s)", "ct-delay", ct.value("delay", 0.0));
+                markup += std::format(
+                    "<div class='creator-prop-actions'>"
+                    "<button action='creator-ct-sight' class='es-control {}'>Sight req.</button>"
+                    "<button action='creator-ct-repeat' class='es-control {}'>Repeatable</button>"
+                    "<button action='creator-ct-reset' class='es-control {}'>Reset leave</button>"
+                    "{}"
+                    "</div>",
+                    sight ? "" : "es-red-wash",
+                    repeat ? "" : "es-red-wash",
+                    reset ? "" : "es-red-wash",
+                    mode == "hold"
+                        ? std::format("<button action='creator-ct-shoot' class='es-control {}'>Hold shoot</button>",
+                              hold_shoot ? "" : "es-red-wash")
+                        : std::string{});
+            }
             markup += std::format(
                 "<div class='creator-prop-actions'>"
                 "<button action='creator-move-here' class='es-control'>Move to cursor</button>"
@@ -978,6 +1039,13 @@ std::string PlayerScreens::creator_props_markup()
                 "</div>");
         }
     } else if (item.value("kind", std::string()) == "smoke") {
+        const auto agent = item.value("agent", std::string("omen"));
+        markup += std::format(
+            "<div class='creator-field'><label>Smoke</label><div class='creator-row'>"
+            "<button action='creator-smoke-omen' class='es-control{}'>Omen</button>"
+            "<button action='creator-smoke-cypher' class='es-control{}'>Cypher</button>"
+            "</div></div>",
+            agent == "omen" ? " is-active" : "", agent == "cypher" ? " is-active" : "");
         markup += field("Height", "height", item.value("height", 0.0));
         markup += field("Life", "life", item.value("life", 0.0));
     }
@@ -1327,6 +1395,18 @@ bool PlayerScreens::handle_creator_field(const std::string& field, const std::st
         item[key] = std::clamp(value, 1.0, 30.0);
     } else if (key == "hunterChaos") {
         item[key] = std::clamp(std::round(value), 0.0, 100.0);
+    } else if (key == "ct-cone") {
+        if (item.contains("crosshairTrigger") && item["crosshairTrigger"].is_object()) {
+            item["crosshairTrigger"]["coneDeg"] = std::clamp(value, 0.0, 90.0);
+        }
+    } else if (key == "ct-dwell") {
+        if (item.contains("crosshairTrigger") && item["crosshairTrigger"].is_object()) {
+            item["crosshairTrigger"]["dwell"] = std::clamp(value, 0.0, 10.0);
+        }
+    } else if (key == "ct-delay") {
+        if (item.contains("crosshairTrigger") && item["crosshairTrigger"].is_object()) {
+            item["crosshairTrigger"]["delay"] = std::clamp(value, 0.0, 10.0);
+        }
     } else {
         item[key] = value;
     }
@@ -1405,6 +1485,14 @@ bool PlayerScreens::handle_creator_action(const std::string& action, Rml::Elemen
             av::sim::new_smoke({creator_cursor_x_, creator_cursor_y_, creator_cursor_z_}));
         creator_remember_top();
         creator_selected_ = static_cast<int>(creator_["items"].size()) - 1;
+    } else if (action == "creator-smoke-omen" || action == "creator-smoke-cypher") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            auto& item = creator_["items"][creator_selected_];
+            if (item.value("kind", std::string()) == "smoke") {
+                item["agent"] = action == "creator-smoke-cypher" ? "cypher" : "omen";
+            }
+        }
     } else if (action == "creator-select") {
         creator_selected_ = element->GetAttribute<int>("index", -1);
     } else if (action == "creator-delete") {
@@ -1441,6 +1529,81 @@ bool PlayerScreens::handle_creator_action(const std::string& action, Rml::Elemen
                     creator_["start"].value("z", 0.0)};
                 item["trigger"] = av::sim::new_trigger(item, start);
                 creator_status_.clear();
+            }
+        }
+    } else if (action == "creator-ct-target") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            auto& item = creator_["items"][creator_selected_];
+            if (item.value("kind", std::string()) == "bot") {
+                const auto self_id = item.value("id", std::string());
+                std::vector<std::string> others;
+                for (const auto& other : creator_["items"]) {
+                    if (other.value("kind", std::string()) == "bot"
+                        && other.value("id", std::string()) != self_id) {
+                        others.push_back(other.value("id", std::string()));
+                    }
+                }
+                if (others.empty()) {
+                    creator_status_ = "Add another bot first to watch with Crosshair sensor.";
+                } else {
+                    if (!item.contains("crosshairTrigger") || !item["crosshairTrigger"].is_object()) {
+                        item["crosshairTrigger"] = json{
+                            {"target", others.front()},
+                            {"mode", "hold"},
+                            {"zone", "any"},
+                            {"coneDeg", 0.0},
+                            {"requireSight", true},
+                            {"dwell", 0.0},
+                            {"delay", 0.0},
+                            {"resetOnLeave", true},
+                            {"repeatable", true},
+                            {"holdShooter", false}};
+                    } else {
+                        const auto cur = item["crosshairTrigger"].value("target", std::string());
+                        const auto it = std::ranges::find(others, cur);
+                        const std::size_t next = (it == others.end())
+                            ? 0
+                            : static_cast<std::size_t>(std::distance(others.begin(), it) + 1) % others.size();
+                        item["crosshairTrigger"]["target"] = others[next];
+                    }
+                    creator_status_.clear();
+                }
+            }
+        }
+    } else if (action == "creator-ct-clear") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            creator_["items"][creator_selected_]["crosshairTrigger"] = nullptr;
+        }
+    } else if (action == "creator-ct-mode" && element) {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            auto& item = creator_["items"][creator_selected_];
+            if (item.contains("crosshairTrigger") && item["crosshairTrigger"].is_object()) {
+                item["crosshairTrigger"]["mode"] = element->GetAttribute<Rml::String>("mode", "hold");
+            }
+        }
+    } else if (action == "creator-ct-zone" && element) {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            auto& item = creator_["items"][creator_selected_];
+            if (item.contains("crosshairTrigger") && item["crosshairTrigger"].is_object()) {
+                item["crosshairTrigger"]["zone"] = element->GetAttribute<Rml::String>("zone", "any");
+            }
+        }
+    } else if (action == "creator-ct-sight" || action == "creator-ct-repeat"
+               || action == "creator-ct-reset" || action == "creator-ct-shoot") {
+        if (creator_selected_ >= 0
+            && static_cast<std::size_t>(creator_selected_) < creator_["items"].size()) {
+            auto& item = creator_["items"][creator_selected_];
+            if (item.contains("crosshairTrigger") && item["crosshairTrigger"].is_object()) {
+                const char* field_key = action == "creator-ct-sight" ? "requireSight"
+                    : action == "creator-ct-repeat" ? "repeatable"
+                    : action == "creator-ct-reset" ? "resetOnLeave"
+                    : "holdShooter";
+                const bool cur = item["crosshairTrigger"].value(field_key, field_key != std::string_view("holdShooter"));
+                item["crosshairTrigger"][field_key] = !cur;
             }
         }
     } else if (action == "creator-goal-score") {

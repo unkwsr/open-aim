@@ -3,7 +3,6 @@
 
 #include "client.hpp"
 #include "agents/agent_renderer.hpp"
-#include "agents/ground_shadows.hpp"
 #include "map_session.hpp"
 #include "av/core/json.hpp"
 #include "crosshair.hpp"
@@ -158,6 +157,63 @@ void save_png(const fs::path& file, std::vector<unsigned char> pixels, unsigned 
     require(encoder->Commit(), "Finish PNG");
 }
 
+void save_jpeg(const fs::path& file, std::vector<unsigned char> pixels, unsigned w, unsigned h)
+{
+    unsigned out_w = w;
+    unsigned out_h = h;
+    if (w > 960 && h > 540) {
+        out_w = w / 2;
+        out_h = h / 2;
+        for (unsigned y = 0; y < out_h; ++y) {
+            const unsigned sy = y * 2;
+            for (unsigned x = 0; x < out_w; ++x) {
+                const unsigned sx = x * 2;
+                const std::size_t i00 = (static_cast<std::size_t>(sy) * w + sx) * 4;
+                const std::size_t i10 = i00 + 4;
+                const std::size_t i01 = i00 + static_cast<std::size_t>(w) * 4;
+                const std::size_t i11 = i01 + 4;
+                const std::size_t dst = (static_cast<std::size_t>(y) * out_w + x) * 3;
+                pixels[dst + 0] = static_cast<unsigned char>((pixels[i00 + 2] + pixels[i10 + 2] + pixels[i01 + 2] + pixels[i11 + 2]) >> 2);
+                pixels[dst + 1] = static_cast<unsigned char>((pixels[i00 + 1] + pixels[i10 + 1] + pixels[i01 + 1] + pixels[i11 + 1]) >> 2);
+                pixels[dst + 2] = static_cast<unsigned char>((pixels[i00 + 0] + pixels[i10 + 0] + pixels[i01 + 0] + pixels[i11 + 0]) >> 2);
+            }
+        }
+    } else {
+        const std::size_t count = static_cast<std::size_t>(w) * h;
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto r = pixels[i * 4 + 0];
+            const auto g = pixels[i * 4 + 1];
+            const auto b = pixels[i * 4 + 2];
+            pixels[i * 3 + 0] = b;
+            pixels[i * 3 + 1] = g;
+            pixels[i * 3 + 2] = r;
+        }
+    }
+    ComApartment apartment;
+    ComPtr<IWICImagingFactory> wic;
+    require(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                              IID_PPV_ARGS(&wic)), "Create WIC factory");
+    ComPtr<IWICStream> stream;
+    require(wic->CreateStream(&stream), "Create JPEG stream");
+    require(stream->InitializeFromFilename(file.c_str(), GENERIC_WRITE), "Open JPEG path");
+    ComPtr<IWICBitmapEncoder> encoder;
+    require(wic->CreateEncoder(GUID_ContainerFormatJpeg, nullptr, &encoder), "Create JPEG encoder");
+    require(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache), "Initialize JPEG encoder");
+    ComPtr<IWICBitmapFrameEncode> frame;
+    require(encoder->CreateNewFrame(&frame, nullptr), "Create JPEG frame");
+    require(frame->Initialize(nullptr), "Initialize JPEG frame");
+    require(frame->SetSize(out_w, out_h), "Set JPEG size");
+    WICPixelFormatGUID pixel_format = GUID_WICPixelFormat24bppBGR;
+    require(frame->SetPixelFormat(&pixel_format), "Set JPEG format");
+    if (pixel_format != GUID_WICPixelFormat24bppBGR) {
+        throw std::runtime_error("JPEG encoder rejected BGR output");
+    }
+    const UINT stride = out_w * 3;
+    require(frame->WritePixels(out_h, stride, stride * out_h, pixels.data()), "Write JPEG pixels");
+    require(frame->Commit(), "Finish JPEG frame");
+    require(encoder->Commit(), "Finish JPEG");
+}
+
 void write_json(const fs::path& file, const json& report)
 {
     std::ofstream output(file);
@@ -282,7 +338,7 @@ json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<Ma
         const auto index = hold_poses ? i * poses.size() / frames : i;
         const auto& pose = poses[index % poses.size()];
         return map.draw(context, output.target.Get(), default_width, default_height, pose.camera,
-                        pose.environment, video, pvs, -1, {}, nullptr, &profiler);
+                        pose.environment, video, pvs, -1, {}, &profiler);
     };
     for (unsigned i = 0; i < warmup; ++i) {
         (void)draw(i);
@@ -311,7 +367,6 @@ json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<Ma
             counts.pvs_hidden += frame.pvs_hidden;
             counts.frustum_hidden += frame.frustum_hidden;
             counts.triangles += frame.triangles;
-            counts.shadow_passes += frame.shadow_passes;
         }
         context->Flush();
         profiler.collect(context, true);
@@ -333,13 +388,11 @@ json benchmark(const Offscreen& output, av::StaticMap& map, const std::vector<Ma
                         {"batches_per_frame", double(counts.drawn) / frames},
                         {"pvs_hidden_per_frame", double(counts.pvs_hidden) / frames},
                         {"frustum_hidden_per_frame", double(counts.frustum_hidden) / frames},
-                        {"triangles_per_frame", double(counts.triangles) / frames},
-                        {"shadow_passes_per_frame", double(counts.shadow_passes) / frames}});
+                        {"triangles_per_frame", double(counts.triangles) / frames}});
     }
     return {{"width", default_width}, {"height", default_height}, {"samples", video.samples},
             {"render_scale", video.scale}, {"pvs", pvs}, {"reflex", "off"},
-            {"shadows", video.shadows}, {"shadow_cascades", video.shadow_cascades},
-            {"ssao", video.ssao}, {"cache_far_shadow", video.cache_far_shadow},
+            {"ssao", video.ssao},
             {"hold_poses", hold_poses},
             {"frames_per_run", frames}, {"warmup_frames", warmup},
             {"adapter", adapter_name(device)}, {"median_fps", median(fps)},
@@ -579,7 +632,6 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
             return;
         }
         std::optional<av::agents::Renderer> agents;
-        std::optional<av::agents::GroundShadows> agent_shadows;
         std::optional<av::agents::Instance> instance;
         std::string look, motion, weapon;
         double agent_seconds{};
@@ -604,15 +656,11 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
             instance->dead = agent.value("dead", false);
             instance->face_vfx = agent.value("face_vfx", true);
             instance->team_tint = agent.value("team_tint", -1);
-            agent_shadows.emplace(root);
-            agent_shadows->prepare(output.context.Get(),
-                options.agent_shadows.value_or(av::AgentShadowMode::blob), {&*instance, 1},
-                pose.camera.eye);
             draw_agent = [&](ID3D11RenderTargetView* target, ID3D11DepthStencilView* depth,
                              unsigned w, unsigned h) {
                 agents->draw(output.context.Get(), target, depth, w, h, pose.camera,
                              pose.environment, true, agent_seconds, {&*instance, 1},
-                             options.map_video.anisotropy, &*agent_shadows, true);
+                             options.map_video.anisotropy);
             };
         }
         av::SceneTarget scene;
@@ -621,8 +669,7 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
         auto video = options.map_video;
         video.samples = 1;
         (void)map.draw(output.context.Get(), scene.target(), width, height, pose.camera,
-                       pose.environment, video, options.pvs, -1, draw_agent,
-                       agent_shadows ? &*agent_shadows : nullptr);
+                       pose.environment, video, options.pvs, -1, draw_agent);
         if (!options.viewmodel.empty()) {
             const auto pack = viewmodel_pack(root, options.viewmodel);
             av::Viewmodel viewmodel(output.device.Get(), pack, root, pack.stem().string());
@@ -679,6 +726,17 @@ void save_render_target_png(const fs::path& file, ID3D11Device* device,
         throw std::runtime_error("PNG capture requires a single-sample RGBA8 render target");
     }
     save_png(file, read_pixels(device, context, color.Get()), desc.Width, desc.Height);
+}
+
+void save_texture_jpeg(const fs::path& file, ID3D11Device* device,
+                       ID3D11DeviceContext* context, ID3D11Texture2D* color)
+{
+    D3D11_TEXTURE2D_DESC desc;
+    color->GetDesc(&desc);
+    if (desc.Format != format || desc.SampleDesc.Count != 1) {
+        throw std::runtime_error("JPEG capture requires a single-sample RGBA8 texture");
+    }
+    save_jpeg(file, read_pixels(device, context, color), desc.Width, desc.Height);
 }
 
 }

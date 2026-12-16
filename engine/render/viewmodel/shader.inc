@@ -13,18 +13,16 @@ cbuffer Model : register(b0) {
     float4 material;
     float4 emissive;
     float4 glowMask;  // x: 0 = glow.rgb, 1 = AEM green, 2 = albedo alpha, 3 = alphaMap; y: 1 = gaia blue bark, 2 = crystal; z: displayBrightness; w: albedoFloor
-    float4 kuronami;  // x: 1 std-steel, 2 blk-steel, 3 std-water, 4 blk-water, 5 shf-w-steel, 6 shf-w-water, 7 shf-b-water
+    float4 kuronami;  // x: 1 std-steel, 2 blk-steel, 3 std-water, 4 blk-water, 5 shf-w-steel, 6 shf-w-water, 7 shf-b-water, 8 packed, 9 legion-edge
     float4 viewTime;  // x: seconds, for the water seam scroll
     float4 surface;
     float4 iridescence;  // mode 1: diffuse offset, contrast, intensity; mode 2: minU, maxU, sheen
-    float4 lightingFlags;  // x = valorant_lighting, y = local_count, z = shadows
+    float4 lightingFlags;  // x = valorant_lighting, y = local_count
     float4 sunDirection;
     float4 sunColor;
     float4 skyLight;
     float4 skyUp;
     row_major float4x4 viewToWorld;
-    row_major float4x4 shadowMatrix;
-    float4 shadowParams;
     ViewmodelLocalLight locals[4];
     float4 armTint;
     float4 armMaskInfo; // x = channel (0..3), y = mask strength (0 = off)
@@ -48,12 +46,10 @@ Texture2D ormMap : register(t2);
 Texture2D glowMap : register(t3);
 Texture2D iridescenceMask : register(t4);
 Texture2D iridescenceGradient : register(t5);
-Texture2D shadowMap : register(t6);
 Texture2D armMask : register(t7);
 Texture2D sigilEnv : register(t8);
 SamplerState materialSampler : register(s0);
 SamplerState clampedSampler : register(s1);
-SamplerComparisonState shadowSampler : register(s2);
 
 struct Vertex {
     float3 p : POSITION;
@@ -159,27 +155,6 @@ float3 ggx_light(float3 normal, float3 view, float3 direction, float ndv,
     float visibility = .25 / (lerp(k, 1, ndv) * lerp(k, 1, ndl));
     float3 fresnel = lerp(f0, 1, pow(1 - vdh, 5));
     return ndl * (diffuseColor * (1 - fresnel) / pi + distribution * visibility * fresnel);
-}
-
-float sun_shadow(float3 world, float3 worldNormal) {
-    if (lightingFlags.z <= 0) {
-        return 1;
-    }
-    float4 p = mul(float4(world + worldNormal * shadowParams.y, 1), shadowMatrix);
-    float3 c = p.xyz / p.w;
-    float2 uv = c.xy * float2(.5, -.5) + .5;
-    if (any(uv < 0) || any(uv > 1) || c.z > 1) {
-        return 1;
-    }
-    float z = c.z + shadowParams.x;
-    float sum = 0;
-    [unroll] for (int y = -1; y <= 1; ++y) {
-        [unroll] for (int x = -1; x <= 1; ++x) {
-            sum += shadowMap.SampleCmpLevelZero(shadowSampler,
-                                                uv + float2(x, y) * shadowParams.z, z);
-        }
-    }
-    return sum / 9;
 }
 
 float sample_arm_mask(float2 uv) {
@@ -409,7 +384,7 @@ float4 ps_main(Pixel i) : SV_Target {
         orm = float3(glow.r, orm.g, orm.r);
         glow = color.rgb * glow.g;
     } else if (kuronami.x > .5) {
-        float ao = kuronami.x > 5.5 ? 1.0 : glow.r;
+        float ao = (kuronami.x > 5.5 && kuronami.x < 7.5) ? 1.0 : glow.r;
         orm = float3(ao, orm.g, orm.r);
     }
     if (iridescence.w > 1.5) {
@@ -458,16 +433,13 @@ float4 ps_main(Pixel i) : SV_Target {
         float3 diffuseColor = color.rgb * (1 - metalness);
         float3 f0 = lerp(.04, color.rgb, metalness);
         float ndv = saturate(dot(n, v));
-        float3 worldPos = mul(float4(i.p, 1), viewToWorld).xyz;
-        float3 worldNormal = normalize(mul(float4(n, 0), viewToWorld).xyz);
-        float shadow = sun_shadow(worldPos, worldNormal);
         float skyLum = max(dot(skyLight.rgb, luminance), 1e-4);
         float3 diffuseSky = skyLight.rgb * max(1.0, 1.25 / skyLum);
         float worldY = dot(n, skyUp.xyz);
         float3 hemiSky = lerp(diffuseSky * .72, diffuseSky * 1.15, worldY * .5 + .5);
         float3 rgb = diffuseColor * (hemiSky * orm.r / pi);
         rgb += ggx_light(n, v, sunDirection.xyz, ndv, roughness, f0, diffuseColor) *
-               sunColor.rgb * shadow;
+               sunColor.rgb;
         [loop] for (uint idx = 0; idx < (uint)lightingFlags.y; ++idx) {
             ViewmodelLocalLight local = locals[idx];
             float3 toLight = local.positionRadius.xyz - i.p;
@@ -498,7 +470,7 @@ float4 ps_main(Pixel i) : SV_Target {
             float ev = acos(clamp(er.y, -1.0, 1.0)) / pi;
             envLight = sigilEnv.Sample(materialSampler, float2(eu, ev)).rgb * surface.y;
         }
-        float bounce = clamp(dot(hemiSky / pi + sunColor.rgb * (shadow * .15), luminance),
+        float bounce = clamp(dot(hemiSky / pi + sunColor.rgb * .15, luminance),
                              .22, 1);
         float3 specEnv = envLight * bounce * orm.r * env_brdf_approx(f0, roughness, ndv) * (1 - step(.5, skyLight.w));
         if (midasMode.x > .5 && midasMode.x < 1.5) {
@@ -518,6 +490,15 @@ float4 ps_main(Pixel i) : SV_Target {
                 emitMask = m.xxx;
             }
             float3 baseEmit = display_emission(emitTint, emitMask) * midasBodyScale;
+        if (kuronami.x > 8.5) {
+            float legionTip = smoothstep(61.0, 72.0, i.localPos.x);
+            float legionBevel = 1.0 - smoothstep(0.0, 0.96, abs(i.localPos.y));
+            float legionFacet = smoothstep(-3.0, 4.6, i.localPos.z);
+            float legionGlow = legionTip * (0.085 + 0.14 * legionFacet + 0.94 * legionBevel);
+            float3 rawEmit = emissive.rgb * emitTint * legionGlow
+                           + float3(0.32, 0.32, 0.32) * (legionTip * pow(legionBevel, 4.0));
+            baseEmit = (rawEmit * (2.51 * rawEmit + 0.03)) / (rawEmit * (2.43 * rawEmit + 0.59) + 0.14);
+        }
             if (glowMask.y > 2.5 && glowMask.y < 3.5) {
                 baseEmit = soulstrife_emission(n, v, i.uv, baseEmit);
             }
@@ -577,6 +558,15 @@ float4 ps_main(Pixel i) : SV_Target {
             emitMask = m.xxx;
         }
         float3 baseEmit = display_emission(emitTint, emitMask) * midasBodyScale;
+        if (kuronami.x > 8.5) {
+            float legionTip = smoothstep(61.0, 72.0, i.localPos.x);
+            float legionBevel = 1.0 - smoothstep(0.0, 0.96, abs(i.localPos.y));
+            float legionFacet = smoothstep(-3.0, 4.6, i.localPos.z);
+            float legionGlow = legionTip * (0.085 + 0.14 * legionFacet + 0.94 * legionBevel);
+            float3 rawEmit = emissive.rgb * emitTint * legionGlow
+                           + float3(0.32, 0.32, 0.32) * (legionTip * pow(legionBevel, 4.0));
+            baseEmit = (rawEmit * (2.51 * rawEmit + 0.03)) / (rawEmit * (2.43 * rawEmit + 0.59) + 0.14);
+        }
         if (glowMask.y > 2.5 && glowMask.y < 3.5) {
             baseEmit = soulstrife_emission(n, v, i.uv, baseEmit);
         }
@@ -643,6 +633,15 @@ float4 ps_emissive(Pixel i) : SV_Target {
         emitMask = m.xxx;
     }
     float3 baseEmit = emissive.rgb * emitTint * emitMask;
+    if (kuronami.x > 8.5) {
+        float legionTip = smoothstep(61.0, 72.0, i.localPos.x);
+        float legionBevel = 1.0 - smoothstep(0.0, 0.96, abs(i.localPos.y));
+        float legionFacet = smoothstep(-3.0, 4.6, i.localPos.z);
+        float legionGlow = legionTip * (0.085 + 0.14 * legionFacet + 0.94 * legionBevel);
+        float3 rawEmit = emissive.rgb * emitTint * legionGlow
+                       + float3(0.32, 0.32, 0.32) * (legionTip * pow(legionBevel, 4.0));
+        baseEmit = (rawEmit * (2.51 * rawEmit + 0.03)) / (rawEmit * (2.43 * rawEmit + 0.59) + 0.14);
+    }
     if (glowMask.y > 2.5 && glowMask.y < 3.5) {
         baseEmit = soulstrife_emission(n, v, i.uv, baseEmit);
     }

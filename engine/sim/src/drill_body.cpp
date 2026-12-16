@@ -2,10 +2,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <glm/gtc/matrix_transform.hpp>
 #include <numbers>
+#include <span>
 #include <stdexcept>
 
 namespace av::sim {
@@ -259,11 +263,136 @@ DrillBodies DrillBodies::load(const std::filesystem::path& file)
             * glm::mat4_cast(rot)
             * glm::scale(glm::dmat4(1.0), Vec3{-100.0, 100.0, 100.0});
     }
+    result.load_copycat_clips(file);
+    result.raze_ = RazeClips::find(file);
     return result;
 }
 
 // port: app/site/next/js/CnrSARj_.js (122-145, 732-746, 1029-1076, 1120-1154) @91eb5be
 // port: app/site/next/js/BiMsX6Xn.js (4276-4304, _S / aimActorPose) @91eb5be
+// copycat-hitbox-v1 (port: copycat-anim-v1 "used by the renderer and the hitboxes alike"):
+// registers the copycat clips of app/site/local/copycat-anims/body-clips.mjs like the renderer
+// does (engine/render/agents/agent_renderer.cpp copycat_clip: entry base + track, ground -.02).
+// Without them a sliding or Dismissing copycat was hit (and its drawn head pulled) as standing.
+void DrillBodies::load_copycat_clips(const std::filesystem::path& rules)
+{
+    namespace fs = std::filesystem;
+    std::vector<fs::path> candidates;
+    const fs::path relative = fs::path("app") / "site" / "local" / "copycat-anims" / "body-clips.mjs";
+    if (const char* upstream = std::getenv("AIMVAL_UPSTREAM"); upstream && *upstream) {
+        candidates.push_back(fs::path(upstream) / relative);
+    }
+    std::error_code error;
+    for (auto dir = fs::absolute(rules, error).parent_path(); !dir.empty(); dir = dir.parent_path()) {
+        candidates.push_back(dir / "original" / relative);
+        if (dir == dir.root_path()) break;
+    }
+    for (const auto& file : candidates) {
+        if (!fs::is_regular_file(file, error)) continue;
+        try {
+            std::ifstream in(file, std::ios::binary);
+            const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            const auto open = text.find('{', text.find("copycatAnimClips"));
+            const auto close = text.rfind('}');
+            if (open == std::string::npos || close == std::string::npos || close < open) return;
+            const auto pack = json::parse(text.substr(open, close - open + 1));
+            const auto& tracks = pack.at("tracks");
+            for (const auto& [name, entry] : pack.at("entries").items()) {
+                const auto trackName = entry.at("track").get<std::string>();
+                const auto& track = tracks.at(trackName);
+                auto base = decode_joints<Joint>(entry.at("base").at("t").get<std::string>(),
+                                                 entry.at("base").at("q").get<std::string>());
+                if (base.size() != animated_.size()) continue;
+                Track decoded;
+                decoded.moving = track.at("moving").get<std::vector<std::uint16_t>>();
+                if (std::ranges::any_of(decoded.moving, [&](auto i) { return i >= animated_.size(); })) continue;
+                decoded.frames = decode_joints<Joint>(track.at("t").get<std::string>(),
+                                                      track.at("q").get<std::string>());
+                Clip clip;
+                clip.frames = track.at("frames").get<unsigned>();
+                clip.duration = track.at("duration").get<double>();
+                clip.ground = -0.02;
+                if (decoded.frames.size() != static_cast<std::size_t>(clip.frames) * decoded.moving.size()) continue;
+                const std::string key = "cc:" + name;
+                clip.base = &bases_.insert_or_assign(key, std::move(base)).first->second;
+                clip.track = &tracks_.insert_or_assign(key, std::move(decoded)).first->second;
+                clips_.insert_or_assign(name, clip);
+                ccLength_[name] = track.value("length", clip.duration);
+            }
+        } catch (const std::exception&) {
+            // The web's file is optional: without it copycats keep the walk-pose hitboxes.
+        }
+        return;
+    }
+}
+
+// Same choice as agent_renderer.cpp copycat_clip (web aimCopycatMotion): "" = not a copycat clip.
+std::string DrillBodies::copycat_motion(const Pose& pose, std::string_view suffix, double& seconds) const
+{
+    const int ms = pose.ccMs;
+    if (ccLength_.empty() || ms < 1 || ms > 10 || ms == 7) return {};
+    constexpr double pi = std::numbers::pi;
+    const double mst = std::max(0.0, pose.ccMst);
+    const double vx = pose.hasVelocity ? pose.velocity.x : 0.0;
+    const double vz = pose.hasVelocity ? pose.velocity.z : 0.0;
+    const double sp = std::isfinite(vx) && std::isfinite(vz) ? std::hypot(vx, vz) : 0.0;
+    const double sn = std::sin(pose.yaw), cs = std::cos(pose.yaw);
+    const double angle = sp > .3 ? std::atan2(vz * sn - vx * cs, vx * sn + vz * cs) : 0.0;
+    struct Dir { double angle; const char* tag; };
+    static constexpr std::array<Dir, 9> dir8{{{-pi, "S"}, {-pi * .75, "SW"}, {-pi * .5, "W"},
+        {-pi * .25, "NW"}, {0, ""}, {pi * .25, "NE"}, {pi * .5, "E"}, {pi * .75, "SE"}, {pi, "S"}}};
+    static constexpr std::array<Dir, 5> dir4{{{-pi, "S"}, {-pi * .5, "W"}, {0, ""}, {pi * .5, "E"}, {pi, "S"}}};
+    const auto named = [&](const std::string& key) {
+        const std::string full = key + std::string(suffix);
+        return !suffix.empty() && ccLength_.contains(full) ? full : key;
+    };
+    const auto pick = [&](const char* family, std::span<const Dir> dirs) {
+        std::size_t j = 0;
+        while (j < dirs.size() - 2 && angle > dirs[j + 1].angle) ++j;
+        const double w = (angle - dirs[j].angle) / (dirs[j + 1].angle - dirs[j].angle);
+        return named(std::string(family) + (w < .5 ? dirs[j].tag : dirs[j + 1].tag));
+    };
+    const auto end = [&](const std::string& name) {
+        const auto it = ccLength_.find(name);
+        return std::max(0.0, (it != ccLength_.end() ? it->second : 0.0) - 1e-4);
+    };
+    std::string clip;
+    if (ms == 1) {
+        if (sp < 1 || !pose.moving) return {};
+        clip = pick("ccSprint", dir8);
+        seconds = pose.walkTime * 5.4 / 7.8;
+    } else if (ms == 2) {
+        clip = pick("ccSlide", dir8);
+        seconds = std::min({mst, .75, end(clip)});
+    } else if (ms == 3) {
+        clip = pick("ccDash", dir8);
+        seconds = std::min(mst, end(clip));
+    } else if (ms == 4) {
+        clip = named("ccUpdraft");
+        seconds = std::min(mst, end(clip));
+    } else if (ms == 5) {
+        clip = named(pose.crouch >= .5 ? "ccCrouchGlide" : "ccGlide");
+        seconds = mst;
+    } else if (ms == 6) {
+        clip = pick("ccJump", dir4);
+        seconds = std::min(mst + .05, end(clip));
+    } else if (ms == 8) {
+        const auto it = ccLength_.find("ccDismissStart");
+        const double s0 = it != ccLength_.end() ? it->second : 1.43;
+        if (sp > 1.5) { clip = pick("ccDismiss", dir4); seconds = std::min(mst, end(clip)); }
+        else if (mst < s0) { clip = named("ccDismissStart"); seconds = mst; }
+        else { clip = named("ccDismissIdle"); seconds = mst - s0; }
+    } else if (ms == 9) {
+        clip = named("ccDismissEnd");
+        seconds = std::min(mst, end(clip));
+    } else if (ms == 10) {
+        if (sp > 1) return {};
+        clip = named("ccIsoCast");
+        seconds = std::min(mst, end(clip));
+    }
+    return clips_.contains(clip) ? clip : std::string{};
+}
+
 std::span<const HitShape> DrillBodies::place(const ActorBody& body, const Pose& pose,
                                              Shapes& output) const
 {
@@ -290,8 +419,20 @@ std::span<const HitShape> DrillBodies::place(const ActorBody& body, const Pose& 
 
     const bool motionValid = !body.motion || body.motion->empty() || is_native_motion(*body.motion);
     const bool template_low = body.motion && body.motion->starts_with("crouch");
+    std::string copycat;
+    if (motionValid) {
+        double ccSeconds = 0.0;
+        copycat = copycat_motion(pose, suffix, ccSeconds);
+        if (!copycat.empty()) seconds = ccSeconds;
+    }
     if (!motionValid) {
         motion = resolve_clip(clips_, "stand", suffix);
+        crouchBlend = 0.0;
+    } else if (pose.raze && raze_) {
+        motion = resolve_clip(clips_, "stand", "");
+        crouchBlend = 0.0;
+    } else if (!copycat.empty()) {
+        motion = std::move(copycat);
         crouchBlend = 0.0;
     } else if (pose.airPhase != 0) {
         const bool low = amount > 0.5 || (body.motion && body.motion->starts_with("crouch"));
@@ -418,12 +559,23 @@ std::span<const HitShape> DrillBodies::place(const ActorBody& body, const Pose& 
         }
     }
 
+    // raze-bot-anim-v1: the Raze bot's hitboxes hang off the same layered pose its body is drawn with
+    // (web pose-sampler.mjs). anim-clips.mjs SLOT_BONE is this rig's animated list, stage +.02 m.
+    const bool raze = pose.raze && raze_ && animated_.size() == RazeClips::slots;
+    if (raze) {
+        std::array<Vec3, RazeClips::slots> rt{};
+        std::array<glm::dquat, RazeClips::slots> rq{};
+        raze_->local_pose(*pose.raze, 0.0, rt, rq);
+        for (std::size_t k = 0; k < RazeClips::slots; ++k) anim[k] = {rt[k], rq[k]};
+        stageY = 0.02;
+    }
+
     std::vector<Joint> local = bind_;
     for (std::size_t k = 0; k < animated_.size(); ++k) {
         local[animated_[k]] = anim[k];
     }
 
-    if (std::abs(pose.pitch) > 1e-4) {
+    if (!raze && std::abs(pose.pitch) > 1e-4) {
         for (const auto& [bi, frac] : pitchBones_) {
             double ax = 0.0, ay = 0.0, az = 0.0, aw = 1.0;
             for (int n = parents_[bi]; n >= 0; n = parents_[n]) {

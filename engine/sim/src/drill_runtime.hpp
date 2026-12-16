@@ -358,6 +358,8 @@ struct Bot {
     HunterBotState hunter;
     HunterH2State hunter2;
     IsoDuelBotState isoDuel; // iso-duel-bot-native-v1
+    std::int64_t cypherHoldTick = -1; // cypher-trap-stun-v1: tethered/zapped this tick -> no moving
+    bool cypherDazed = false;          // zapped: no shooting either
     double reactScale = 1; // iso-duel-bot-v2: replay.reactScale on the shooter's reaction
     double replayVy = 0;
     // copycat-anim-native-v1: replay.moves ([ms, age, look, dir] per frame) read once per behavior.
@@ -385,6 +387,15 @@ struct Bot {
     int tagType = -1;
     double tagTime = 0;
     double swayPhase = 0;
+
+    struct CrosshairSensor {
+        std::optional<CrosshairTrigger> config;
+        double dwellAccum = 0.0;
+        std::optional<double> dwellTarget;
+        std::optional<double> readyAt;
+        bool fired = false;
+        std::uint64_t armedBorn = 0;
+    } crosshairSensor;
 
     // bot-orbit-v1 / bot-tracking-v1 (stopGo)
     enum class StopGoPhase { none, move, stop } stopGoPhase = StopGoPhase::none;
@@ -431,6 +442,8 @@ struct SmokeSpec {
     double radius = 0;
     bool contractInTelegraph = false;
     std::vector<std::array<double, 2>> expandCurve, contractCurve;
+    bool cylinder = false;
+    double height = 0;
 };
 
 // A smoke from the scene's props list. It hides bots from the player's eye like a replay smoke.
@@ -457,6 +470,8 @@ struct Frame {
     HunterSharedState* hunter = nullptr;
     // bot-face-v1 (CnrSARj_.js): no-gun tracking drills turn every bot straight at you.
     bool faceAlways = false;
+    double playerPitch = 0.0;
+    const DrillBodies* bodies = nullptr;
 };
 
 void initialize(Bot& bot, const Frame& frame);
@@ -478,7 +493,12 @@ struct SpawnGate {
     std::optional<double> killWait;
     std::int64_t killSeen = -1;
     bool initialized = false;
+    Bot::CrosshairSensor crosshair;
 };
+
+bool step_crosshair_sensor(Bot::CrosshairSensor& state, Random& rng,
+                           std::span<const Bot> bots, const Frame& frame,
+                           bool consume = false);
 
 struct Spawner {
     const SceneSpawner* node;

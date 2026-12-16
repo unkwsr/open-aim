@@ -124,8 +124,17 @@ public:
     [[nodiscard]] const AnnouncerLine* announcer_line(std::string_view event) const;
     bool play_announcer(Mixer& mixer, std::string_view event, float volume = 1);
     std::size_t play_ambience(Mixer& mixer, std::string_view map);
+    // audio-mix-v1: Settings > Audio "Gun shot volume" and "Kill sound volume" (0..2), for
+    // your own shots and kill sequences only (enemy shots keep their level).
+    void set_mix(float gun, float kill) noexcept { gun_volume_ = gun; kill_volume_ = kill; }
 
 private:
+    // loudness-trims-v1 (data/audio/loudness-trims.json): per file or per folder ("media/x/")
+    // multiplier that puts every gun shot / kill sequence at the same loudness.
+    [[nodiscard]] static float trim(const std::map<std::string, float, std::less<>>& table,
+                                    std::string_view path);
+    std::map<std::string, float, std::less<>> fire_trims_, kill_trims_;
+    float gun_volume_{1}, kill_volume_{1};
     void add_local_skins(const nlohmann::json& registry);
     std::vector<FileLayers> layers_;
     std::map<std::string, std::optional<std::filesystem::path>, std::less<>> resolved_;
@@ -142,6 +151,8 @@ private:
     std::vector<std::vector<Clip>> primordium_reload_, primordium_inspect_;
     std::array<Clip, cue_names.size()> extra_clips_;
     std::array<float, cue_names.size()> ranges_{};
+    // step-falloff-v1: gain = (1 - distance / range) ^ power, so far footsteps fade out.
+    std::array<float, cue_names.size()> falloff_powers_{};
     std::map<std::string, float, std::less<>> suppressed_fire_ranges_;
     std::map<std::string, FalloffCurve, std::less<>> falloff_curves_;
     std::array<const FalloffCurve*, cue_names.size()> cue_curves_{};

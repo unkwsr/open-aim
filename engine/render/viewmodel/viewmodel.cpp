@@ -924,7 +924,9 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
             : kuronami == "black-water" ? 4.f
             : kuronami == "sheriff-white-steel" ? 5.f
             : kuronami == "sheriff-white-water" ? 6.f
-            : kuronami == "sheriff-black-water" ? 7.f : 0.f;
+            : kuronami == "sheriff-black-water" ? 7.f
+            : kuronami == "packed" ? 8.f
+            : kuronami == "legion-edge" ? 9.f : 0.f;
         const auto gaia_blue = optional_string(settings, "gaiaBlueFinish");
         mat.glow_mask.y = gaia_blue == "bark" ? 1.f : (gaia_blue == "crystal" ? 2.f : 0.f);
         mat.glow_mask.z = optional_float(settings, "displayBrightness", 0.f);
@@ -1771,6 +1773,8 @@ struct Viewmodel::Impl {
     glm::vec3 movement_pivot{};
     glm::vec3 punch_pivot{};
     bool scale_fire_to_interval{};
+    // odin-pins-v1: gun bones the fire clip must not move (DXHU7cEs.js gunIdlePins).
+    std::vector<int> gun_idle_pins;
     int muzzle_bone_{-1};
     glm::vec3 muzzle_local_offset_{0.f};
     std::optional<EvaluatedPose> prepared_;
@@ -1833,6 +1837,21 @@ struct Viewmodel::Impl {
     std::unique_ptr<KogitsuneSim> kogitsune_sim;
     std::unique_ptr<ReaverFx> reaver_fx;
     int gun_root_bone{-1};
+    // port: app/site/aim-viewmodel/recon-grip.mjs (createReconGrip)
+    struct ReconGrip {
+        int clavicle{-1};
+        int parent{-1};
+        int gun_root{0};
+        glm::mat4 reference{1};
+        struct Entry {
+            int bone{-1};
+            Bone rest;
+        };
+        std::vector<Entry> branch;
+        float weight{1.f};
+        float last_time{-1.f};
+    };
+    std::optional<ReconGrip> recon_grip;
     struct EvoriFamiliar {
         Rig rig;
         Mesh mesh;
@@ -1928,7 +1947,11 @@ void Viewmodel::Impl::load_player_arms(const std::string& name)
         asset_root.parent_path() / "aim-viewmodel",
         asset_root.parent_path() / "original" / "app" / "site" / "aim-viewmodel",
     };
+    if (const auto* assets = _wgetenv(L"AIMVAL_ASSETS"); assets && *assets) {
+        dirs.insert(dirs.begin(), std::filesystem::path(assets) / "aim-viewmodel");
+    }
     if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
+        dirs.insert(dirs.begin(), std::filesystem::path(upstream) / "site" / "aim-viewmodel");
         dirs.insert(dirs.begin(), std::filesystem::path(upstream) / "app" / "site" / "aim-viewmodel");
     }
     std::error_code ec;
@@ -1992,7 +2015,11 @@ std::shared_ptr<const Viewmodel::Impl::AgentKit> Viewmodel::Impl::load_agent_kit
         asset_root.parent_path() / "original" / "app" / "site" / "aim-viewmodel",
     };
     // jett-neon-hands-v1: kits live in the web game's folder (AIMVAL_UPSTREAM), like agent arms.
+    if (const auto* assets = _wgetenv(L"AIMVAL_ASSETS"); assets && *assets) {
+        dirs.insert(dirs.begin(), std::filesystem::path(assets) / "aim-viewmodel");
+    }
     if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
+        dirs.insert(dirs.begin(), std::filesystem::path(upstream) / "site" / "aim-viewmodel");
         dirs.insert(dirs.begin(), std::filesystem::path(upstream) / "app" / "site" / "aim-viewmodel");
     }
     std::error_code ec;
@@ -2339,6 +2366,14 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     muzzle_local_offset_ = compute_silencer_muzzle_offset(
         manifest, payload, arms, gun, attach_bone, muzzle_bone_, camera, attachment);
     scale_fire_to_interval = manifest.value("scaleFireToInterval", false);
+    gun_idle_pins.clear();
+    if (const auto pins = manifest.find("gunIdlePins"); pins != manifest.end() && pins->is_array()) {
+        for (const auto& name : *pins) {
+            if (const int bone = gun.index(name.get<std::string>()); bone >= 0) {
+                gun_idle_pins.push_back(bone);
+            }
+        }
+    }
     for (const auto& [key, spec] : manifest.at("anims").items()) {
         if (spec.at("bones").empty()) {
             continue;
@@ -2643,6 +2678,42 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         }
     }
     gun_root_bone = gun.index("Root");
+    {
+        const auto skin_id = manifest.contains("skin") && manifest["skin"].is_object()
+            ? manifest["skin"].value("id", std::string{}) : std::string{};
+        const auto idle_source = manifest.contains("anims") && manifest["anims"].is_object() &&
+            manifest["anims"].contains("armsIdle") && manifest["anims"]["armsIdle"].is_object()
+            ? manifest["anims"]["armsIdle"].value("source", std::string{}) : std::string{};
+        if ((skin_id == "recon-phantom" || skin_id == "recon-phantom-red") &&
+            idle_source == "FP_Core_Carbine_SpecOps_IdlePose_Foregrip02_Verticle") {
+            if (const int clav = arms.index("L_Clavicle"); clav >= 0) {
+                ReconGrip grip;
+                grip.clavicle = clav;
+                grip.parent = arms.parents[static_cast<std::size_t>(clav)];
+                grip.gun_root = gun_root_bone >= 0 ? gun_root_bone : 0;
+                Pose idle_gun = gun.bind;
+                if (const auto it = clips.find("gunIdle"); it != clips.end()) {
+                    it->second.sample(0, false, idle_gun);
+                }
+                const auto idle_gw = gun.world(idle_gun);
+                const glm::mat4 gun_root_world = idle_world[static_cast<std::size_t>(attach_bone)] *
+                    attachment * idle_gw[static_cast<std::size_t>(grip.gun_root)];
+                grip.reference = glm::inverse(gun_root_world) *
+                    idle_world[static_cast<std::size_t>(clav)];
+                std::vector<std::uint8_t> in_branch(arms.bind.size(), 0);
+                in_branch[static_cast<std::size_t>(clav)] = 1;
+                for (std::size_t i = static_cast<std::size_t>(clav); i < arms.bind.size(); ++i) {
+                    const int p = arms.parents[i];
+                    if (i == static_cast<std::size_t>(clav) ||
+                        (p >= 0 && in_branch[static_cast<std::size_t>(p)])) {
+                        in_branch[i] = 1;
+                        grip.branch.push_back({static_cast<int>(i), idle_arms[i]});
+                    }
+                }
+                recon_grip = std::move(grip);
+            }
+        }
+    }
     const glm::mat4 root_inv = gun_root_bone >= 0 && static_cast<std::size_t>(gun_root_bone) < gun.inverse.size()
         ? gun.inverse[static_cast<std::size_t>(gun_root_bone)]
         : glm::mat4{1};
@@ -3308,7 +3379,15 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     // Idle loops for skins that ship an animated idle (orb and turbine); one frame clips stay still.
     sample("gunIdle", input.seconds, true, g);
     const Pose idle_gun = g;
-    // equip-ads-cut-v1: ADS after the ready time cuts the draw clip; the frozen draw pose eases
+    // odin-pins-v1: DXHU7cEs.js samples gunIdle at 0 over the pinned bones after gunFire, so the
+    // Odin's feed cover (Reflex), mag rotator and muzzle stay put while the bolt cycles.
+    const auto pin_gun_idle = [&](Pose& out) {
+        if (gun_idle_pins.empty()) return;
+        Pose rest = gun.bind;
+        sample("gunIdle", 0, false, rest);
+        for (const int bone : gun_idle_pins) out[static_cast<std::size_t>(bone)] = rest[static_cast<std::size_t>(bone)];
+    };
+    // equip-ads-cut-v1: ADS cuts the draw clip (any time, ads-during-draw-v1); the frozen draw pose eases
     // out over 0.15 s and the ADS weight eases in on the same clock (DXHU7cEs.js equipAdsWeight).
     constexpr float equip_cut_blend = .15f;
     if (input.seconds < equip_blend_at) {
@@ -3344,8 +3423,8 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         input.inspect_seconds <= input.equip_seconds;
     const bool equip = input.equip_seconds >= 0 && !shot_since_equip && !inspect_since_equip &&
         !equip_cut && (equipping(arm_equip) || equipping(gun_equip));
-    const float ready_seconds = equip_ready_seconds >= 0.f ? equip_ready_seconds : 0.f;
-    const bool cut_now = equip && input.ads > 0.f && input.equip_seconds >= ready_seconds;
+    // ads-during-draw-v1: aiming cuts the draw clip at any time, not only after its ready time.
+    const bool cut_now = equip && input.ads > 0.f;
     const bool reload = input.reload_seconds >= 0 &&
         ((clips.contains("armsReload") && clips.contains("gunReload")) ||
          playing("armsReload", "gunReload", input.reload_seconds));
@@ -3532,10 +3611,12 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         apply_layers(*graph);
         if (gun_firing) {
             sample("gunFire", input.fire_seconds, false, g);
+            pin_gun_idle(g);
         }
     } else if (!is_bladestorm && swing) {
         sample(arms_fire, fire_time(arms_fire), false, a);
         sample(gun_fire, fire_time(gun_fire), false, g);
+        pin_gun_idle(g);
     } else if (animated) {
         if (native_frame) {
             apply_layers(*graph);
@@ -3727,6 +3808,57 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     if (inspect && inspect_clip != clips.end()) {
         pose.inspect_progress = input.inspect_seconds / inspect_clip->second.duration;
     }
+    const int gun_bone = native_frame ? ik.wgo : attach_bone;
+    if (recon_grip) {
+        auto& rg = *recon_grip;
+        const bool switch_reset = rg.last_time < 0.f || input.seconds < rg.last_time ||
+            (input.seconds - rg.last_time > .2f) ||
+            (equip && input.equip_seconds >= 0.f && input.equip_seconds < .05f && rg.weight < 1.f);
+        const float grip_dt = rg.last_time < 0.f || input.seconds < rg.last_time
+            ? 0.f : std::min(.05f, input.seconds - rg.last_time);
+        rg.last_time = input.seconds;
+        const bool holding = !is_melee && !reload && !inspect;
+        if (switch_reset && holding) {
+            rg.weight = 1.f;
+        } else if (holding) {
+            rg.weight = std::min(1.f, rg.weight + grip_dt / .10f);
+        } else {
+            const float release_elapsed = reload ? input.reload_seconds : .08f;
+            rg.weight = std::min(rg.weight, std::max(0.f, 1.f - release_elapsed / .08f));
+        }
+        if (rg.weight > 0.f) {
+            const auto aw = arms.world(a);
+            const auto gw = gun.world(g);
+            const glm::mat4 gun_root_world = aw[static_cast<std::size_t>(gun_bone)] * attachment *
+                gw[static_cast<std::size_t>(rg.gun_root)];
+            const glm::mat4 parent_world = rg.parent >= 0
+                ? aw[static_cast<std::size_t>(rg.parent)] : glm::mat4{1};
+            const glm::mat4 local = glm::inverse(parent_world) * gun_root_world * rg.reference;
+            const glm::vec3 p{local[3]};
+            glm::vec3 s{
+                glm::length(glm::vec3(local[0])),
+                glm::length(glm::vec3(local[1])),
+                glm::length(glm::vec3(local[2]))};
+            if (glm::determinant(glm::mat3(local)) < 0.f) {
+                s.x = -s.x;
+            }
+            const glm::mat3 rot{
+                std::abs(s.x) > 1e-6f ? glm::vec3(local[0]) / s.x : glm::vec3{1, 0, 0},
+                std::abs(s.y) > 1e-6f ? glm::vec3(local[1]) / s.y : glm::vec3{0, 1, 0},
+                std::abs(s.z) > 1e-6f ? glm::vec3(local[2]) / s.z : glm::vec3{0, 0, 1}};
+            const glm::quat q = glm::normalize(glm::quat_cast(rot));
+            for (const auto& entry : rg.branch) {
+                auto& dst = a[static_cast<std::size_t>(entry.bone)];
+                const bool is_root = entry.bone == rg.clavicle;
+                const glm::vec3 target_p = is_root ? p : entry.rest.position;
+                const glm::quat target_q = is_root ? q : entry.rest.rotation;
+                const glm::vec3 target_s = is_root ? s : entry.rest.scale;
+                dst.position = glm::mix(dst.position, target_p, rg.weight);
+                dst.rotation = glm::slerp(dst.rotation, target_q, rg.weight);
+                dst.scale = glm::mix(dst.scale, target_s, rg.weight);
+            }
+        }
+    }
     pose.aw = arms.world(a);
     if (!input.ability_kit.empty() && !input.ability_clip.empty()
         && input.ability_clip_weight > 0.f) {
@@ -3752,7 +3884,58 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
                             a[i] = kp[static_cast<std::size_t>(src)];
                         }
                     }
-                    pose.aw = arms.world(a);
+                    const int gun_bone = native_frame ? ik.wgo : attach_bone;
+    if (recon_grip) {
+        auto& rg = *recon_grip;
+        const bool switch_reset = rg.last_time < 0.f || input.seconds < rg.last_time ||
+            (input.seconds - rg.last_time > .2f) ||
+            (equip && input.equip_seconds >= 0.f && input.equip_seconds < .05f && rg.weight < 1.f);
+        const float grip_dt = rg.last_time < 0.f || input.seconds < rg.last_time
+            ? 0.f : std::min(.05f, input.seconds - rg.last_time);
+        rg.last_time = input.seconds;
+        const bool holding = !is_melee && !reload && !inspect;
+        if (switch_reset && holding) {
+            rg.weight = 1.f;
+        } else if (holding) {
+            rg.weight = std::min(1.f, rg.weight + grip_dt / .10f);
+        } else {
+            const float release_elapsed = reload ? input.reload_seconds : .08f;
+            rg.weight = std::min(rg.weight, std::max(0.f, 1.f - release_elapsed / .08f));
+        }
+        if (rg.weight > 0.f) {
+            const auto aw = arms.world(a);
+            const auto gw = gun.world(g);
+            const glm::mat4 gun_root_world = aw[static_cast<std::size_t>(gun_bone)] * attachment *
+                gw[static_cast<std::size_t>(rg.gun_root)];
+            const glm::mat4 parent_world = rg.parent >= 0
+                ? aw[static_cast<std::size_t>(rg.parent)] : glm::mat4{1};
+            const glm::mat4 local = glm::inverse(parent_world) * gun_root_world * rg.reference;
+            const glm::vec3 p{local[3]};
+            glm::vec3 s{
+                glm::length(glm::vec3(local[0])),
+                glm::length(glm::vec3(local[1])),
+                glm::length(glm::vec3(local[2]))};
+            if (glm::determinant(glm::mat3(local)) < 0.f) {
+                s.x = -s.x;
+            }
+            const glm::mat3 rot{
+                std::abs(s.x) > 1e-6f ? glm::vec3(local[0]) / s.x : glm::vec3{1, 0, 0},
+                std::abs(s.y) > 1e-6f ? glm::vec3(local[1]) / s.y : glm::vec3{0, 1, 0},
+                std::abs(s.z) > 1e-6f ? glm::vec3(local[2]) / s.z : glm::vec3{0, 0, 1}};
+            const glm::quat q = glm::normalize(glm::quat_cast(rot));
+            for (const auto& entry : rg.branch) {
+                auto& dst = a[static_cast<std::size_t>(entry.bone)];
+                const bool is_root = entry.bone == rg.clavicle;
+                const glm::vec3 target_p = is_root ? p : entry.rest.position;
+                const glm::quat target_q = is_root ? q : entry.rest.rotation;
+                const glm::vec3 target_s = is_root ? s : entry.rest.scale;
+                dst.position = glm::mix(dst.position, target_p, rg.weight);
+                dst.rotation = glm::slerp(dst.rotation, target_q, rg.weight);
+                dst.scale = glm::mix(dst.scale, target_s, rg.weight);
+            }
+        }
+    }
+    pose.aw = arms.world(a);
                 }
             }
         }
@@ -3842,7 +4025,6 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     glm::mat4 breath_xform = glm::mat4_cast(breath_q);
     breath_xform[3] = glm::vec4(
         gun_pivot - breath_q * gun_pivot + breath.translation_rig, 1.f);
-    const int gun_bone = native_frame ? ik.wgo : attach_bone;
     glm::mat4 view_anchor = camera * rig_motion;
     const bool reflex_align = sight_ready && reflex_sight && !reload && !equip && !inspect &&
         slot_ads > 1e-5f && !is_bladestorm && attach_bone >= 0 && !ads_pose.empty();
@@ -4794,6 +4976,21 @@ void Viewmodel::preload_agent(std::string_view player_arms, std::string_view abi
 std::optional<std::array<float, 3>> Viewmodel::muzzle_view_position() const
 {
     return impl_->muzzle_view_pos_;
+}
+
+std::optional<std::array<float, 3>> Viewmodel::arm_bone_in_gun_space(std::string_view name) const
+{
+    if (!impl_->prepared_) {
+        return std::nullopt;
+    }
+    const int idx = impl_->arms.index(name);
+    if (idx < 0 || static_cast<std::size_t>(idx) >= impl_->prepared_->aw.size()) {
+        return std::nullopt;
+    }
+    const glm::mat4 world = impl_->prepared_->mount *
+        impl_->prepared_->aw[static_cast<std::size_t>(idx)];
+    const glm::vec3 local = glm::vec3(glm::inverse(impl_->prepared_->gun_mount) * world[3]);
+    return std::array<float, 3>{local.x, local.y, local.z};
 }
 
 std::optional<Viewmodel::SightInfo> Viewmodel::sight_info() const

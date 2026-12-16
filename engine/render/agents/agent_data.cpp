@@ -507,6 +507,17 @@ Pose Rig::pose(std::string_view name, double seconds, float crouch) const
     return crouch >= 1 ? low : blend(sample(standing, seconds), low, crouch);
 }
 
+Pose Rig::with_joints(std::span<const unsigned> bones, std::span<const glm::vec3> t,
+                      std::span<const glm::quat> q, float ground) const
+{
+    auto pose = bind_;
+    pose.ground = ground;
+    for (std::size_t i = 0; i < bones.size() && i < t.size() && i < q.size(); ++i) {
+        if (bones[i] < parents_.size()) pose.joints[bones[i]] = {t[i], q[i]};
+    }
+    return pose;
+}
+
 Pose Rig::blend(const Pose& from, Pose to, float amount) const
 {
     for (const auto bone : animated_) {

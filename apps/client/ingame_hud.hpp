@@ -11,6 +11,7 @@
 
 #include <array>
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <d3d11.h>
 #include <filesystem>
@@ -55,7 +56,7 @@ struct AbilitySlotHud {
     bool progress_warn{}; // ring drawn #ffb35c instead of #d6ecff (Tailwind's last 3 s)
 };
 
-enum class HudPortraitKind : std::uint8_t { none, jett, neon, chamber, kayo, bot, reyna, iso, raze };
+enum class HudPortraitKind : std::uint8_t { none, jett, neon, chamber, kayo, bot, reyna, iso, raze, cypher };
 
 struct HudPortrait {
     HudPortraitKind kind{HudPortraitKind::none};
@@ -71,6 +72,7 @@ struct HudPortrait {
     case av::sim::AgentId::reyna: return HudPortraitKind::reyna;
     case av::sim::AgentId::iso: return HudPortraitKind::iso;
     case av::sim::AgentId::raze: return HudPortraitKind::raze;
+    case av::sim::AgentId::cypher: return HudPortraitKind::cypher;
     case av::sim::AgentId::none: return HudPortraitKind::none;
     }
     return HudPortraitKind::none;
@@ -159,6 +161,58 @@ struct BuyMenuStage {
 // Tile id under a client-area point, empty when none.
 [[nodiscard]] std::string_view buy_menu_hit(unsigned width, unsigned height, float x, float y);
 
+// replay-controls-v1 (16 Dec 2026): Watch bar (banner, timeline, kill marks, key hints).
+struct ReplayHud {
+    std::string name;
+    float seconds{};
+    float duration{};
+    float speed{1.f};
+    bool paused{};
+    std::vector<float> kills; // seconds
+    // Cursor control: what the cursor is over (ReplayBarLayout part) and, while dragging on the
+    // timeline, the time it points at.
+    int hover{-1};
+    std::optional<float> scrub;
+};
+
+// replay-controls-v1: the Watch bar's layout in HUD pixels, shared by the drawing and the click test.
+struct ReplayBarLayout {
+    static constexpr std::array<float, 5> speeds{.25f, .5f, 1.f, 2.f, 4.f};
+    enum Part : int { none = -1, play = 0, speed0 = 1, timeline = 6 };
+    float panel[4]{};       // x0, y0, x1, y1
+    float play_box[4]{};
+    float speed_box[5][4]{};
+    float line_x0{}, line_x1{}, line_y{};
+    float top_y{}, keys_y{};
+    [[nodiscard]] static ReplayBarLayout at(float W, float H)
+    {
+        ReplayBarLayout l;
+        const float w = std::min(760.f, W - 160.f), x = std::floor((W - w) * .5f), y = std::floor(H - 170.f);
+        l.panel[0] = x - 16.f; l.panel[1] = y - 46.f; l.panel[2] = x + w + 16.f; l.panel[3] = y + 40.f;
+        l.top_y = y - 38.f;
+        l.keys_y = y + 20.f;
+        l.play_box[0] = x; l.play_box[1] = y - 12.f; l.play_box[2] = x + 30.f; l.play_box[3] = y + 12.f;
+        for (int i = 0; i < 5; ++i) {
+            const float cx = x + w - (5 - i) * 46.f + 4.f;
+            l.speed_box[i][0] = cx; l.speed_box[i][1] = l.top_y - 2.f; l.speed_box[i][2] = cx + 42.f; l.speed_box[i][3] = l.top_y + 20.f;
+        }
+        l.line_x0 = x + 44.f; l.line_x1 = x + w - 110.f; l.line_y = y;
+        return l;
+    }
+    [[nodiscard]] int hit(float px, float py) const
+    {
+        const auto in = [&](const float* b) { return px >= b[0] && px <= b[2] && py >= b[1] && py <= b[3]; };
+        if (in(play_box)) return play;
+        for (int i = 0; i < 5; ++i) if (in(speed_box[i])) return speed0 + i;
+        if (px >= line_x0 - 6.f && px <= line_x1 + 6.f && std::abs(py - line_y) <= 12.f) return timeline;
+        return none;
+    }
+    [[nodiscard]] float time_at(float px, float duration) const
+    {
+        return duration * std::clamp((px - line_x0) / std::max(1.f, line_x1 - line_x0), 0.f, 1.f);
+    }
+};
+
 struct IngameHudData {
     bool active{};
     bool dead{};
@@ -246,6 +300,9 @@ struct IngameHudData {
     // agent-kits-v1: Raze Blast Pack / Showstopper HUD state.
     float raze_ult_seconds{};
     bool raze_satchel_active{};
+    float cypher_cam_cooldown{};
+    bool cypher_cam_possessed{};
+    float cypher_dart_cooldown{};
 
     // screen-fx-v1 (brief 7): 2D ability screen effects, drawn under the HUD.
     AbilityScreenFxInput screen_fx;
@@ -262,6 +319,7 @@ struct IngameHudData {
     std::string arena_tag;
     // player-ropes-v1: web RopeHint ("Press F to grab the rope"). Empty draws nothing.
     std::string rope_hint;
+    std::optional<ReplayHud> replay;
 };
 
 // In-game HUD: top-left rotating minimap (from content/maps/<id>.pack), top-center
@@ -356,16 +414,16 @@ private:
     Sprite armor_shield_fill_;
     Sprite healthbar_;
     Sprite armor_icon_;
-    // Indexed by HudPortraitKind: 0=jett, 1=neon, 2=chamber, 3=kayo, 4=bot, 5=reyna, 6=iso, 7=raze.
-    std::array<Sprite, 8> portraits_;
-    // web-hud-v1 minimap face (OkAdunfX.js aimFace()): 0=jett-head.png, 1..5 = faces/<agent>.png.
-    std::array<Sprite, 6> minimap_faces_;
+    // Indexed by HudPortraitKind: 0=jett, 1=neon, 2=chamber, 3=kayo, 4=bot, 5=reyna, 6=iso, 7=raze, 8=cypher.
+    std::array<Sprite, 9> portraits_;
+    // web-hud-v1 minimap face (OkAdunfX.js aimFace()): 0=jett-head.png, 1..6 = faces/<agent>.png.
+    std::array<Sprite, 7> minimap_faces_;
     Sprite weapon_ornament_;
     std::unordered_map<std::string, Sprite> weapon_icons_;
     // charge_segs_[count - 1][idx] for count in 1..4.
     std::array<std::array<Sprite, 4>, 4> charge_segs_;
-    // Indexed by [agent: 0=jett, 1=neon, 2=chamber, 3=reyna, 4=iso, 5=raze][slot: 0=C, 1=Q, 2=E, 3=X].
-    std::array<std::array<Sprite, 4>, 6> ability_icons_;
+    // Indexed by [agent: 0=jett, 1=neon, 2=chamber, 3=reyna, 4=iso, 5=raze, 6=cypher][slot: 0=C, 1=Q, 2=E, 3=X].
+    std::array<std::array<Sprite, 4>, 7> ability_icons_;
 
     std::string loaded_map_;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> map_srv_;

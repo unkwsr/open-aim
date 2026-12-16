@@ -506,6 +506,37 @@ void DrillAudio::step_abilities(AbilityTracker& tracker, const av::sim::AbilityS
             if (event.type == AbilityEventType::end && event.reason == "razeRocketBoom")
                 play_ability(45, .65f, 0, oneshot_group, false, spatial, Cue::step);
         }
+    } else if (state.enabled && state.agent == AgentId::cypher) {
+        for (const auto& event : events) {
+            if (event.reason == "trapwire_equip")
+                play_ability(52, .40f, 0, oneshot_group, false, spatial, Cue::step);
+            else if (event.reason == "trapwire")
+                play_ability(53, .45f, 0, oneshot_group, false, spatial, Cue::step);
+            else if (event.reason == "trapwire_trigger")
+                play_ability(54, .55f, 0, oneshot_group, false, spatial, Cue::step);
+            else if (event.reason == "trapwire_zap")
+                play_ability(55, .55f, 0, oneshot_group, false, spatial, Cue::step);
+            else if (event.reason == "cage")
+                play_ability(56, .45f, 0, oneshot_group, false, spatial, Cue::step);
+            else if (event.reason == "cage_activate")
+                play_ability(57, .50f, 0, oneshot_group, false, spatial, Cue::step);
+            else if (event.reason == "camera_equip")
+                play_ability(58, .40f, 0, oneshot_group, false, spatial, Cue::step);
+            else if (event.reason == "camera")
+                play_ability(59, .45f, 0, oneshot_group, false, spatial, Cue::step);
+            else if (event.reason == "camera_possess")
+                play_ability(60, .45f, 0, oneshot_group, false, spatial, Cue::step);
+            else if (event.reason == "camera_unpossess")
+                play_ability(61, .45f, 0, oneshot_group, false, spatial, Cue::step);
+            else if (event.reason == "dart")
+                play_ability(62, .45f, 0, oneshot_group, false, spatial, Cue::step);
+            else if (event.reason == "dart_hit") {
+                play_ability(62, .45f, 0, oneshot_group, false, spatial, Cue::step);
+                play_ability(63, .55f, 0, oneshot_group, false, spatial, Cue::step);
+            } else if (event.reason == "trapwire_pickup" || event.reason == "camera_pickup") {
+                play_ability(53, .35f, 0, oneshot_group, false, spatial, Cue::step);
+            }
+        }
     } else if (tracker.sprinting || tracker.sliding || tracker.reyna_devour_loop
                || tracker.reyna_dismiss_loop || tracker.iso_aura_loop) {
         mixer.stop(loop_group);
@@ -909,6 +940,17 @@ void DrillAudio::agent_flash_step(const av::sim::DrillRound& round, double now)
     }
 }
 
+void DrillAudio::skip_to(const av::sim::DrillRound& round)
+{
+    shots_ = round.result().shots;
+    kills_ = round.result().kills;
+    equip_count_ = round.equip_count();
+    actor_foley_.clear();
+    for (const auto& bot : round.bots())
+        actor_foley_[bot.id] = {round.tick(), bot.bornTick, 0, bot.airborne, bot.reloading};
+    for (const auto& bot : round.bots()) bot_shields_[bot.id] = {bot.bornTick, bot.isoShield};
+}
+
 void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
 {
     using av::audio::Cue;
@@ -1006,6 +1048,40 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
         }
     }
     std::erase_if(actor_foley_, [&](const auto& entry) { return entry.second.tick != round.tick(); });
+    // bot-sounds-native-v1 (copycat-audio.mjs playCopycatSounds, aim-audio/raze-intercept.mjs): copycat
+    // and COUNTER RAZE ULT bot ability sounds at the bot, enemy falloff. "x-N" picks variant N of "x".
+    static std::mt19937 bot_random{std::random_device{}()};
+    for (const auto& sound : round.bot_sounds()) {
+        const auto& cues = av::audio::ability_cues;
+        unsigned group = static_cast<unsigned>(cues.size());
+        unsigned variant = 0;
+        for (unsigned g = 0; g < cues.size(); ++g) {
+            if (cues[g].path == sound.cue) {
+                group = g;
+                const int n = std::max(1, std::min<int>(sound.variants, static_cast<int>(cues[g].variants)));
+                variant = static_cast<unsigned>(std::uniform_int_distribution(0, n - 1)(bot_random));
+                break;
+            }
+        }
+        if (group == cues.size()) {
+            const auto dash = sound.cue.rfind('-');
+            if (dash == std::string_view::npos) continue;
+            const auto stem = sound.cue.substr(0, dash);
+            const int n = std::atoi(std::string(sound.cue.substr(dash + 1)).c_str());
+            for (unsigned g = 0; g < cues.size() && n > 0; ++g) {
+                if (cues[g].path == stem && static_cast<unsigned>(n) <= cues[g].variants) {
+                    group = g;
+                    variant = static_cast<unsigned>(n - 1);
+                    break;
+                }
+            }
+            if (group == cues.size()) continue;
+        }
+        const AbilitySpatial spatial{glm::vec3(float(sound.position.x), float(sound.position.y) + 1.f,
+                                               float(sound.position.z)), false};
+        play_ability(group, static_cast<float>(sound.level), variant, av::audio::VoiceGroup::remote_action,
+                     false, sound.spatial ? &spatial : nullptr, av::audio::Cue::enemy);
+    }
     for (const auto& shot : round.enemy_shots()) {
         const auto bot = bot_for(shot.id);
         if (bot != round.bots().end()) {

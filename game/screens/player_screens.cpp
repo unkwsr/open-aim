@@ -529,6 +529,9 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
             document_->AddEventListener("mousescroll", this);
             document_->AddEventListener("keyup", this);
         }
+        if (screen == Screen::collection) {
+            document_->AddEventListener("mousescroll", this);
+        }
         if (screen == Screen::drills) {
             document_->AddEventListener("mouseover", this);
             document_->AddEventListener("dragstart", this);
@@ -654,6 +657,9 @@ MenuAction PlayerScreens::draw(const av::D3D11Renderer& renderer, Screen screen,
         draw_creator_detailed(renderer);
         renderer.context()->OMSetRenderTargets(1, &target, nullptr);
     }
+    if (screen == Screen::collection) {
+        sync_collection_strip();
+    }
     ui_.render(int(renderer.width()), int(renderer.height()));
     return std::exchange(action_, MenuAction::none);
 }
@@ -662,6 +668,17 @@ void PlayerScreens::ProcessEvent(Rml::Event& event)
 {
     if (screen_ == Screen::creator && handle_creator_detailed_event(event)) return;
     if (event.GetId() == Rml::EventId::Keyup) return;
+    if (screen_ == Screen::collection && event.GetId() == Rml::EventId::Mousescroll) {
+        // The mouse wheel over the skin strip scrolls it sideways.
+        for (auto* el = event.GetTargetElement(); el; el = el->GetParentNode()) {
+            if (el->IsClassSet("col-row")) {
+                scroll_collection_strip(event.GetParameter("wheel_delta_y", 0.f) * 200.f);
+                event.StopPropagation();
+                break;
+            }
+        }
+        return;
+    }
     if (event.GetId() == Rml::EventId::Mousedown || event.GetId() == Rml::EventId::Mouseup ||
         event.GetId() == Rml::EventId::Mousemove || event.GetId() == Rml::EventId::Mousescroll) return;
     if (event.GetId() == Rml::EventId::Dragstart || event.GetId() == Rml::EventId::Drag

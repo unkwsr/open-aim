@@ -104,17 +104,9 @@ void apply_rank(DrillFile& drill, const nlohmann::json& data,
         behaviors.insert(slot, Behavior{BehaviorKind::shooter, std::move(shooter)});
     }
     if (rank > 0 && !options.ownDrill && humanoids > 0) {
-        auto name = drill.item.name;
-        std::ranges::transform(name, name.begin(), [](unsigned char c) {
-            return static_cast<char>(std::tolower(c));
-        });
-        const bool holdSite = drill.doc.environment.map && humanoids >= 4 && humanoids <= 5
-            && (drill.item.type == DrillType::hold || name.find("hold") != std::string::npos);
+        // rank-refill-removed-v1 (12 Dec 2026, user): the rank only makes the bots lethal. HP
+        // refill, HP per kill and shield refill stay the drill's own settings (enemy-rank.js).
         drill.doc.rules.playerDeath = "endRound";
-        drill.doc.rules.healOnKill = rank >= (holdSite ? 6u : 8u);
-        drill.doc.rules.extras.erase("healAmount");
-        drill.doc.rules.shieldOnKill.reset();
-        drill.doc.rules.shieldAmount.reset();
     }
 }
 

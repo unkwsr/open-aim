@@ -1,4 +1,4 @@
-find_package(doctest CONFIG REQUIRED)
+﻿find_package(doctest CONFIG REQUIRED)
 
 add_executable(aimval_tests
     core_tests.cpp
@@ -16,6 +16,8 @@ add_executable(aimval_tests
     sim_drill_tests.cpp
     sim_drill_move_dodge_tests.cpp
     sim_drill_trace.cpp
+    sim_replay_tests.cpp
+    ../client/loadout_rules.cpp
     sim_route_planner_tests.cpp
     sim_abilities.cpp
     sim_ability_trace.cpp

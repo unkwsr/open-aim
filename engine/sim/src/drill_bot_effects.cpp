@@ -41,6 +41,37 @@ bool crosses_smoke(Vec3 from, Vec3 to, Vec3 center, double radius)
     return glm::dot(nearest, nearest) <= squared;
 }
 
+bool crosses_cylinder(Vec3 from, Vec3 to, Vec3 base, double radius, double height)
+{
+    if (height <= 0.01 || radius <= 0.01) {
+        return false;
+    }
+    const double sx = from.x - base.x, sz = from.z - base.z;
+    const double fx = to.x - base.x, fz = to.z - base.z;
+    const double dx = fx - sx, dz = fz - sz;
+    const double dy = to.y - from.y;
+    const double a = dx * dx + dz * dz;
+    const double b = 2.0 * (sx * dx + sz * dz);
+    const double c = sx * sx + sz * sz - radius * radius;
+    if (a < 1e-12) {
+        return false;
+    }
+    const double disc = b * b - 4.0 * a * c;
+    if (disc < 0.0) {
+        return false;
+    }
+    const double sq = std::sqrt(disc);
+    for (const double t : {(-b - sq) / (2.0 * a), (-b + sq) / (2.0 * a)}) {
+        if (t >= 0.0 && t <= 1.0) {
+            const double y = from.y + dy * t;
+            if (y >= base.y && y <= base.y + height) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // port: app/site/next/js/CnrSARj_.js (beautified 1829-1851) @f74986c
 double prop_scale(const PropSmoke& smoke, std::int64_t tick)
 {
@@ -112,7 +143,8 @@ std::vector<PropSmoke> make_prop_smokes(const SceneDoc& doc, const nlohmann::jso
         smoke.spec = {ticks(data.at("expand")), ticks(life), ticks(data.at("contract")),
                       ticks(data.at("telegraph")), data.at("radius"),
                       data.value("contractInTelegraph", false), data.at("expandCurve"),
-                      data.at("contractCurve")};
+                      data.at("contractCurve"), data.value("cylinder", false),
+                      data.value("height", 0.0)};
         smokes.push_back(std::move(smoke));
     }
     return smokes;
@@ -143,9 +175,17 @@ bool smoke_blocks(Vec3 from, Vec3 to, const Frame& frame)
     }
     // port: app/site/next/js/CnrSARj_.js (beautified 1853-1859) @f74986c
     for (const auto& smoke : frame.props) {
-        const double radius = smoke.spec.radius * prop_scale(smoke, frame.tick);
-        if (radius > 0.01 && crosses_smoke(from, to, smoke.position, radius)) {
-            return true;
+        const double scale = prop_scale(smoke, frame.tick);
+        if (smoke.spec.cylinder) {
+            if (scale > 0.01 && crosses_cylinder(from, to, smoke.position, smoke.spec.radius,
+                                                 smoke.spec.height * scale)) {
+                return true;
+            }
+        } else {
+            const double radius = smoke.spec.radius * scale;
+            if (radius > 0.01 && crosses_smoke(from, to, smoke.position, radius)) {
+                return true;
+            }
         }
     }
     return false;

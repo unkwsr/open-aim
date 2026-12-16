@@ -437,6 +437,21 @@ json spawner_json(const SceneSpawner& spawner)
             object["afterKillFirst"] = range_json(*spawner.afterKillFirst);
         }
     }
+    if (spawner.crosshairTrigger) {
+        const auto& ct = *spawner.crosshairTrigger;
+        const char* zoneStr = ct.zone == CrosshairZone::head ? "head"
+            : ct.zone == CrosshairZone::body ? "body" : "any";
+        object["crosshairTrigger"] = json{
+            {"targets", ct.targets},
+            {"zone", zoneStr},
+            {"coneDeg", ct.coneDeg},
+            {"requireSight", ct.requireSight},
+            {"dwell", range_json(ct.dwell)},
+            {"delay", range_json(ct.delay)},
+            {"resetOnLeave", ct.resetOnLeave},
+            {"repeatable", ct.repeatable},
+            {"holdShooter", ct.holdShooter}};
+    }
     return merge_extras(std::move(object), spawner.extras);
 }
 
@@ -497,6 +512,21 @@ json actor_json(const SceneActor& actor)
         object["studioCrouch"] = json{{"duration", range_json(actor.studioCrouch->duration)},
             {"interval", range_json(actor.studioCrouch->interval)},
             {"still", actor.studioCrouch->still}};
+    }
+    if (actor.crosshairTrigger) {
+        const auto& ct = *actor.crosshairTrigger;
+        const char* zoneStr = ct.zone == CrosshairZone::head ? "head"
+            : ct.zone == CrosshairZone::body ? "body" : "any";
+        object["crosshairTrigger"] = json{
+            {"targets", ct.targets},
+            {"zone", zoneStr},
+            {"coneDeg", ct.coneDeg},
+            {"requireSight", ct.requireSight},
+            {"dwell", range_json(ct.dwell)},
+            {"delay", range_json(ct.delay)},
+            {"resetOnLeave", ct.resetOnLeave},
+            {"repeatable", ct.repeatable},
+            {"holdShooter", ct.holdShooter}};
     }
     return merge_extras(std::move(object), actor.extras);
 }

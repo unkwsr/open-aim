@@ -67,6 +67,9 @@ public:
     // Adds a bot clip in the web's runtime format ({base:{t,q}, moving, t, q, frames, duration}).
     void add_clip(const std::string& name, const nlohmann::json& clip, float ground);
     [[nodiscard]] Pose blend(const Pose& from, Pose to, float amount) const;
+    // raze-bot-anim-v1: the bind pose with the given bones' local joints replaced.
+    [[nodiscard]] Pose with_joints(std::span<const unsigned> bones, std::span<const glm::vec3> t,
+                                   std::span<const glm::quat> q, float ground) const;
     void matrices(const Pose& pose, std::span<glm::mat4> out) const;
     void apply_pitch(std::span<glm::mat4> joints, float pitch) const;
     void align_head(const glm::mat4& model, std::span<glm::mat4> joints,

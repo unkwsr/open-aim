@@ -544,8 +544,8 @@ void IngameHud::load_sprites()
     (void)load_sprite("ui/hud/frames/armor_shield_fill.png", armor_shield_fill_);
     (void)load_sprite("ui/hud/frames/healthbar.png", healthbar_);
     (void)load_sprite("ui/hud/frames/armor_icon.png", armor_icon_);
-    static constexpr std::array<const char*, 8> portrait_names{
-        "jett", "neon", "chamber", "kayo", "bot", "reyna", "iso", "raze"};
+    static constexpr std::array<const char*, 9> portrait_names{
+        "jett", "neon", "chamber", "kayo", "bot", "reyna", "iso", "raze", "cypher"};
     for (std::size_t i = 0; i < portrait_names.size(); ++i) {
         if (!load_sprite(std::format("ui/hud/portraits/{}.png", portrait_names[i]),
                          portraits_[i]) && i >= 5) {
@@ -604,6 +604,7 @@ void IngameHud::load_sprites()
     (void)load_sprite("local/loading/faces/reyna.png", minimap_faces_[3]);
     (void)load_sprite("local/loading/faces/iso.png", minimap_faces_[4]);
     (void)load_sprite("local/loading/faces/raze.png", minimap_faces_[5]);
+    (void)load_sprite("local/loading/faces/cypher.png", minimap_faces_[6]);
     if (!ability_icons_[1][2].view) (void)load_sprite("local/neon-icons/sprint.png", ability_icons_[1][2]);
     if (!ability_icons_[2][1].view) (void)load_sprite("local/chamber-icons/headhunter.png", ability_icons_[2][1]);
     if (!ability_icons_[2][3].view) (void)load_sprite("local/chamber-icons/tourdeforce.png", ability_icons_[2][3]);
@@ -615,6 +616,9 @@ void IngameHud::load_sprites()
     // agent-kits-v1: Raze icons (raze-icons/).
     if (!ability_icons_[5][1].view) (void)load_sprite("local/raze-icons/satchel.png", ability_icons_[5][1]);
     if (!ability_icons_[5][3].view) (void)load_sprite("local/raze-icons/showstopper.png", ability_icons_[5][3]);
+    if (!ability_icons_[6][0].view) (void)load_sprite("ui/hud/abilities/cypher/trapwire.png", ability_icons_[6][0]);
+    if (!ability_icons_[6][1].view) (void)load_sprite("ui/hud/abilities/cypher/cyber-cage.png", ability_icons_[6][1]);
+    if (!ability_icons_[6][2].view) (void)load_sprite("ui/hud/abilities/cypher/spycam.png", ability_icons_[6][2]);
 }
 
 void IngameHud::set_map(std::string_view map_id)
@@ -930,6 +934,7 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
         else if (data.agent == av::sim::AgentId::reyna) agent_idx = 3;
         else if (data.agent == av::sim::AgentId::iso) agent_idx = 4;
         else if (data.agent == av::sim::AgentId::raze) agent_idx = 5;
+        else if (data.agent == av::sim::AgentId::cypher) agent_idx = 6;
 
         for (int i = 0; i < 4; ++i) {
             const auto& slot = data.abilities[i];
@@ -1582,7 +1587,8 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                 : data.agent == av::sim::AgentId::chamber ? 2
                 : data.agent == av::sim::AgentId::reyna ? 3
                 : data.agent == av::sim::AgentId::iso ? 4
-                : data.agent == av::sim::AgentId::raze ? 5 : 0;
+                : data.agent == av::sim::AgentId::raze ? 5
+                : data.agent == av::sim::AgentId::cypher ? 6 : 0;
             const Sprite* face = &minimap_faces_[static_cast<std::size_t>(face_index)];
             const auto kind = portrait_for_agent(data.agent == av::sim::AgentId::none
                                                      ? av::sim::AgentId::jett : data.agent);
@@ -1638,6 +1644,108 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
         dl->AddRectFilled({at.x - 12.f, at.y - 7.f}, {at.x + w + 12.f, at.y + px + 7.f},
                           web_rgba(0, 0, 0, .55f), 4.f);
         text.draw(px, at, web_rgba(255, 255, 255, .92f), data.rope_hint, 0.f, true, 120);
+    }
+
+    // --- Replay bar (replay-controls-v1, esports theme): .al-hud-chip panel (rgba(9,11,15,.82), 3px
+    // --es-red top, square), slanted (--es-slant) REPLAY tag / buttons / speed chips, uppercase muted
+    // labels, bold white values. Layout from ReplayBarLayout (also the click test).
+    if (data.replay) {
+        const auto& rp = *data.replay;
+        const auto lay = ReplayBarLayout::at(W, H);
+        const ImU32 red = IM_COL32(0xff, 0x46, 0x55, 255), red_wash = IM_COL32(0xff, 0x46, 0x55, 36);
+        const ImU32 raised = IM_COL32(0x17, 0x1b, 0x23, 235), line = IM_COL32(0x27, 0x2d, 0x39, 255);
+        const ImU32 muted = IM_COL32(0x9a, 0xa1, 0xae, 255), dim = IM_COL32(0x6b, 0x72, 0x80, 255);
+        const ImU32 soft = IM_COL32(0xd6, 0xd9, 0xdf, 255), gold = IM_COL32(0xff, 0xd2, 0x3f, 255);
+        const auto slant = [&](const float* b, float off, ImU32 fill, ImU32 edge) {
+            const ImVec2 a{b[0] + off, b[1]}, c{b[2], b[1]}, d{b[2] - off, b[3]}, e{b[0], b[3]};
+            if (fill) dl->AddQuadFilled(a, c, d, e, fill);
+            if (edge) dl->AddQuad(a, c, d, e, edge, 1.f);
+        };
+        const auto clock = [](float s) {
+            const int t = std::max(0, static_cast<int>(s));
+            return std::format("{}:{:02d}", t / 60, t % 60);
+        };
+        constexpr float label_px = 10.f, label_sp = label_px * .06f;
+        // Panel.
+        dl->AddRectFilled({lay.panel[0], lay.panel[1]}, {lay.panel[2], lay.panel[3]}, web_rgba(9, 11, 15, .82f));
+        dl->AddRectFilled({lay.panel[0], lay.panel[1]}, {lay.panel[2], lay.panel[1] + 3.f}, red);
+        // Top row: slanted REPLAY tag, WATCHING + player, speed chips.
+        constexpr float tag_px = 12.f;
+        const std::string tag = rp.paused ? "REPLAY  \xc2\xb7  PAUSED" : "REPLAY";
+        const float tag_w = text.width(tag_px, tag, tag_px * .1f, true);
+        const float x0 = lay.play_box[0];
+        const float tag_box[4]{x0, lay.top_y - 2.f, x0 + tag_w + 26.f, lay.top_y + 20.f};
+        slant(tag_box, 6.f, red, 0);
+        text.draw(tag_px, {x0 + 13.f, lay.top_y + 3.f}, IM_COL32_WHITE, tag, tag_px * .1f, true);
+        float nx = tag_box[2] + 14.f;
+        text.draw(label_px, {nx, lay.top_y + 5.f}, muted, "WATCHING", label_sp);
+        nx += text.width(label_px, "WATCHING", label_sp) + 8.f;
+        if (!rp.name.empty()) text.draw(14.f, {nx, lay.top_y + 2.f}, IM_COL32_WHITE, rp.name, 0.f, true);
+        {
+            const float lx = lay.speed_box[0][0] - text.width(label_px, "SPEED", label_sp) - 10.f;
+            text.draw(label_px, {lx, lay.top_y + 5.f}, muted, "SPEED", label_sp);
+        }
+        for (int i = 0; i < 5; ++i) {
+            const auto* b = lay.speed_box[i];
+            const float sp = ReplayBarLayout::speeds[static_cast<std::size_t>(i)];
+            const bool on = std::abs(sp - rp.speed) < 1e-3f, hot = rp.hover == ReplayBarLayout::speed0 + i;
+            slant(b, 5.f, on ? red : hot ? red_wash : raised, on ? 0 : hot ? red : line);
+            const std::string label = sp == .25f ? "0.25X" : sp == .5f ? "0.5X" : std::format("{}X", static_cast<int>(sp));
+            const float lw = text.width(11.f, label, 0.f, true);
+            text.draw(11.f, {std::floor((b[0] + b[2] - lw) * .5f), b[1] + 5.f}, on || hot ? IM_COL32_WHITE : soft,
+                      label, 0.f, true);
+        }
+        // Play / pause: slanted, red outline; red fill on hover.
+        {
+            const auto* b = lay.play_box;
+            const bool hot = rp.hover == ReplayBarLayout::play;
+            slant(b, 5.f, hot ? red : red_wash, red);
+            const float cx = (b[0] + b[2]) * .5f, cy = (b[1] + b[3]) * .5f;
+            if (rp.paused) {
+                dl->AddTriangleFilled({cx - 4.f, cy - 6.f}, {cx - 4.f, cy + 6.f}, {cx + 6.f, cy}, IM_COL32_WHITE);
+            } else {
+                dl->AddRectFilled({cx - 5.f, cy - 6.f}, {cx - 2.f, cy + 6.f}, IM_COL32_WHITE);
+                dl->AddRectFilled({cx + 2.f, cy - 6.f}, {cx + 5.f, cy + 6.f}, IM_COL32_WHITE);
+            }
+        }
+        // Timeline: square track (--es-line), red progress, gold kill ticks, a red playhead bar.
+        const float lx0 = lay.line_x0, lx1 = lay.line_x1, ly = lay.line_y, lw = lx1 - lx0;
+        const float done = rp.duration > 0 ? std::clamp(rp.seconds / rp.duration, 0.f, 1.f) : 0.f;
+        const bool line_hot = rp.hover == ReplayBarLayout::timeline || rp.scrub;
+        const float th = line_hot ? 3.f : 2.f;
+        dl->AddRectFilled({lx0, ly - th}, {lx1, ly + th}, line);
+        dl->AddRectFilled({lx0, ly - th}, {lx0 + lw * done, ly + th}, red);
+        for (const float k : rp.kills) {
+            if (rp.duration <= 0) break;
+            const float x = std::floor(lx0 + lw * std::clamp(k / rp.duration, 0.f, 1.f));
+            dl->AddRectFilled({x - 1.f, ly - 6.f}, {x + 1.f, ly + 6.f}, gold);
+        }
+        {
+            const float px = std::floor(lx0 + lw * done);
+            dl->AddRectFilled({px - 2.f, ly - 9.f}, {px + 2.f, ly + 9.f}, IM_COL32_WHITE);
+            dl->AddRectFilled({px - 2.f, ly - 9.f}, {px + 2.f, ly - 6.f}, red);
+        }
+        if (rp.scrub && rp.duration > 0) {
+            const float sx = std::floor(lx0 + lw * std::clamp(*rp.scrub / rp.duration, 0.f, 1.f));
+            dl->AddRectFilled({sx - 1.f, ly - 9.f}, {sx + 1.f, ly + 9.f}, soft);
+            const std::string at = clock(*rp.scrub);
+            const float aw = text.width(12.f, at, 0.f, true);
+            const ImVec2 b0{sx - aw * .5f - 9.f, ly - 38.f}, b1{sx + aw * .5f + 9.f, ly - 15.f};
+            dl->AddRectFilled(b0, b1, web_rgba(9, 11, 15, .92f));
+            dl->AddRectFilled(b0, {b1.x, b0.y + 2.f}, red);
+            text.draw(12.f, {std::floor(sx - aw * .5f), ly - 33.f}, IM_COL32_WHITE, at, 0.f, true);
+        }
+        // Time: bold value, muted total.
+        {
+            const std::string now = clock(rp.seconds), total = " / " + clock(rp.duration);
+            const float tx = lx1 + 16.f;
+            text.draw(15.f, {tx, ly - 9.f}, IM_COL32_WHITE, now, 0.f, true);
+            text.draw(12.f, {tx + text.width(15.f, now, 0.f, true) + 2.f, ly - 6.f}, muted, total);
+        }
+        // Key hints: uppercase, dim, spaced.
+        const std::string keys = "SPACE PAUSE   \xc2\xb7   LEFT / RIGHT 5 S   \xc2\xb7   UP / DOWN SPEED   \xc2\xb7   0-9 JUMP   \xc2\xb7   CLICK OR DRAG THE BAR   \xc2\xb7   ESC MENU";
+        const float keys_w = text.width(label_px, keys, label_sp);
+        text.draw(label_px, {std::floor((W - keys_w) * .5f), lay.keys_y + 2.f}, dim, keys, label_sp);
     }
 
     // --- Top chips (.al-hud-top / .al-hud-chip + theme): Score | Time | Hit rate.
@@ -1857,10 +1965,11 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
         else if (data.agent == av::sim::AgentId::reyna) agent_idx = 3;
         else if (data.agent == av::sim::AgentId::iso) agent_idx = 4;
         else if (data.agent == av::sim::AgentId::raze) agent_idx = 5;
+        else if (data.agent == av::sim::AgentId::cypher) agent_idx = 6;
         if (agent_idx >= 0) {
-            static constexpr std::array<std::array<int, 4>, 6> rows{{
-                {0, 1, 2, 3}, {2, -1, -1, -1}, {1, 3, -1, -1}, {1, 2, -1, -1}, {2, -1, -1, -1}, {1, 3, -1, -1}}};
-            static constexpr std::array<int, 6> row_len{4, 1, 2, 2, 1, 2};
+            static constexpr std::array<std::array<int, 4>, 7> rows{{
+                {0, 1, 2, 3}, {2, -1, -1, -1}, {1, 3, -1, -1}, {1, 2, -1, -1}, {2, -1, -1, -1}, {1, 3, -1, -1}, {0, 1, 2, -1}}};
+            static constexpr std::array<int, 7> row_len{4, 1, 2, 2, 1, 2, 3};
             const int slots = row_len[static_cast<std::size_t>(agent_idx)];
             const float slot = 64.f * u, gap = 16.f * u;
             const float key_px = 15.f * u, key_h = key_px + 6.f * u;
@@ -1969,7 +2078,8 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                 }
                 // Reyna Dismiss / Raze Ult countdown badge (.rh-num).
                 const float badge_sec = (agent_idx == 3 && i == 2) ? data.reyna_dismiss_seconds
-                    : (agent_idx == 5 && i == 3) ? data.raze_ult_seconds : 0.f;
+                    : (agent_idx == 5 && i == 3) ? data.raze_ult_seconds
+                    : (agent_idx == 6 && i == 2) ? data.cypher_cam_cooldown : 0.f;
                 if (badge_sec > 0.f) {
                     const auto num_txt = std::format("{:.1f}", badge_sec);
                     const float np = 3.f * u, nh = 18.f * u;
@@ -1994,6 +2104,23 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                 const float ow = text.width(13.f * u, orb_txt);
                 text.draw(13.f * u, {cx - ow * .5f, top - 24.f * u},
                           IM_COL32(0xec, 0xc4, 0xff, 255), orb_txt, 0.f, true);
+            }
+            if (agent_idx == 6 && data.cypher_cam_possessed) {
+                const ImU32 cyan = IM_COL32(92, 224, 255, 200);
+                const float mx = W * 0.10f, my = H * 0.11f, br = 36.f * u, bt = 2.f * u;
+                dl->AddLine({mx, my}, {mx + br, my}, cyan, bt);
+                dl->AddLine({mx, my}, {mx, my + br}, cyan, bt);
+                dl->AddLine({W - mx, my}, {W - mx - br, my}, cyan, bt);
+                dl->AddLine({W - mx, my}, {W - mx, my + br}, cyan, bt);
+                dl->AddLine({mx, H - my}, {mx + br, H - my}, cyan, bt);
+                dl->AddLine({mx, H - my}, {mx, H - my - br}, cyan, bt);
+                dl->AddLine({W - mx, H - my}, {W - mx - br, H - my}, cyan, bt);
+                dl->AddLine({W - mx, H - my}, {W - mx, H - my - br}, cyan, bt);
+                const auto dart_txt = data.cypher_dart_cooldown > 0.f
+                    ? std::format("SPYCAM  |  DART {:.1f}s  |  [E] EXIT", data.cypher_dart_cooldown)
+                    : std::string("SPYCAM  |  LMB DART READY  |  [E] EXIT");
+                const float dw = text.width(14.f * u, dart_txt);
+                text.draw(14.f * u, {cx - dw * .5f, top - 28.f * u}, cyan, dart_txt, 0.f, true);
             }
             if (agent_idx == 4 && data.iso_focus_seconds > 0.f) {
                 // iso-hud.mjs .ih-bar: 250u x 25u at centre +1.5u, +164u, fill #22ffc5 or #c1baff.

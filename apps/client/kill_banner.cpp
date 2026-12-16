@@ -21,6 +21,7 @@ constexpr char shader[] = R"HLSL(
         float4 rect;
         float4 tint;
         float opacity;
+        float rotation;
     };
     Texture2D sprite : register(t0);
     SamplerState spriteSampler : register(s0);
@@ -30,7 +31,12 @@ constexpr char shader[] = R"HLSL(
     }
 
     float4 ps(float4 position : SV_Position) : SV_Target {
-        float2 uv = (position.xy - rect.xy) / rect.zw;
+        float2 center = rect.xy + rect.zw * 0.5;
+        float2 d = position.xy - center;
+        float cs = cos(rotation);
+        float sn = sin(rotation);
+        float2 local = float2(d.x * cs + d.y * sn, -d.x * sn + d.y * cs);
+        float2 uv = local / rect.zw + 0.5;
         if (any(uv < 0) || any(uv > 1)) {
             discard;
         }
@@ -96,6 +102,13 @@ KillBanner::KillBanner(ID3D11Device* device, const std::filesystem::path& root)
             const auto banner = entry.value("killBanner", std::string{});
             if (!family.empty() && !banner.empty()) {
                 skin_families_.emplace_back(family, banner);
+            }
+            for (const auto& variant : entry.value("variants", nlohmann::json::array())) {
+                const auto vid = variant.value("id", std::string{});
+                const auto vbanner = variant.value("killBanner", std::string{});
+                if (!vid.empty() && !vbanner.empty()) {
+                    skin_variants_.emplace_back(vid, vbanner);
+                }
             }
         }
     }
@@ -174,6 +187,8 @@ void KillBanner::load_config(const std::filesystem::path& root)
         headshot_offset_x_ = layout.value("headshotOffsetX", headshot_offset_x_);
         headshot_offset_y_ = layout.value("headshotOffsetY", headshot_offset_y_);
         pip_count_ = std::clamp(layout.value("pipCount", pip_count_), 1u, 8u);
+        pixel_scale_ = std::clamp(layout.value("pixelScale", pixel_scale_), .05f, 4.f);
+        bottom_px_ = std::clamp(layout.value("bottomPx", bottom_px_), 0.f, 900.f);
     }
 
     if (const auto it = doc.find("timing"); it != doc.end() && it->is_object()) {
@@ -224,6 +239,8 @@ void KillBanner::load_config(const std::filesystem::path& root)
                 continue;
             }
             Config config;
+            config.headshot_offset_x = headshot_offset_x_;
+            config.headshot_offset_y = headshot_offset_y_;
             if (const auto color = value.find("primaryColor");
                 color != value.end() && color->is_array() && color->size() >= 3) {
                 config.primary = {(*color)[0].get<float>(), (*color)[1].get<float>(),
@@ -237,9 +254,21 @@ void KillBanner::load_config(const std::filesystem::path& root)
                 config.emblem_primary = layers->value("emblem", "texture") == "primary";
             }
             config.headshot = value.value("headshot", config.headshot);
+            config.has_ring = value.value("hasRing", config.has_ring);
+            config.has_pip = value.value("hasPip", config.has_pip);
             config.pip_radius_fraction = value.value("pipRadiusFraction",
                                                      config.pip_radius_fraction);
+            config.headshot_offset_x = value.value("headshotOffsetX", config.headshot_offset_x);
+            config.headshot_offset_y = value.value("headshotOffsetY", config.headshot_offset_y);
             configs_[id] = config;
+        }
+    }
+
+    if (const auto it = doc.find("skins"); it != doc.end() && it->is_object()) {
+        for (const auto& [skin_id, banner] : it->items()) {
+            if (banner.is_string() && !skin_id.empty()) {
+                skin_variants_.emplace_back(skin_id, banner.get<std::string>());
+            }
         }
     }
 }
@@ -309,8 +338,12 @@ void KillBanner::load(Family& family)
         family.tiers.push_back(std::move(sprite));
     }
     add_first(folder + "/frame.png", fallback + "/frame.png", family.frame);
-    add_first(folder + "/ring.png", fallback + "/ring.png", family.ring);
-    add_first(folder + "/pip.png", fallback + "/pip.png", family.pip);
+    if (family.config.has_ring) {
+        add_first(folder + "/ring.png", fallback + "/ring.png", family.ring);
+    }
+    if (family.config.has_pip) {
+        add_first(folder + "/pip.png", fallback + "/pip.png", family.pip);
+    }
     if (!add(std::filesystem::path(directory_).string() + "/" + family.config.headshot,
              family.headshot)) {
         add_first(folder + "/headshot.png", fallback + "/headshot.png", family.headshot);
@@ -320,12 +353,22 @@ void KillBanner::load(Family& family)
 unsigned KillBanner::family_for(std::string_view skin)
 {
     auto id = default_family_;
-    for (const auto& [family, banner] : skin_families_) {
-        if (skin == family ||
-            (skin.size() > family.size() && skin.starts_with(family) &&
-             skin[family.size()] == '-')) {
+    bool matched = false;
+    for (const auto& [variant, banner] : skin_variants_) {
+        if (skin == variant) {
             id = banner;
+            matched = true;
             break;
+        }
+    }
+    if (!matched) {
+        for (const auto& [family, banner] : skin_families_) {
+            if (skin == family ||
+                (skin.size() > family.size() && skin.starts_with(family) &&
+                 skin[family.size()] == '-')) {
+                id = banner;
+                break;
+            }
         }
     }
     for (unsigned index = 0; index < families_.size(); ++index) {
@@ -349,6 +392,10 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
     if (!available_ || !width || !height) {
         return;
     }
+    // The clock is the drill's tick time, which restarts at 0 with every new drill. A banner
+    // born on the old clock would get a negative age: the headshot badge's 2x-to-1x intro then
+    // scales without bound (a frozen, screen-filling red skull) and the banner never expires.
+    std::erase_if(active_, [&](const Entry& entry) { return entry.born > seconds; });
     if (!kills.empty()) {
         for (const auto& kill : kills) {
             const auto family = family_for(kill.skin.empty() ? skin : std::string_view(kill.skin));
@@ -417,11 +464,13 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
             emblem_scale *= std::lerp(badge_bounce_[index], badge_bounce_[index + 1], t);
         }
 
-        // .al-kb (TrainLayer.css): a 150u box with its bottom edge 112u above the window bottom,
-        // centred; u = clamp(.6px, .052vw, 1.5px) as in the web stylesheet.
-        const auto u = std::clamp(static_cast<float>(width) * .00052f, .6f, 1.5f);
-        const auto base = 150.f * u;
-        const auto bottom = static_cast<float>(height) - 112.f * u - slide;
+        // Scaled with the window height like the ability bar (1080p reference), and lifted
+        // bottom_px_ above the bottom edge so it clears the abilities row.
+        const auto hscale = static_cast<float>(height) / 1080.f;
+        const auto px = pixel_scale_ * hscale;
+        // Reference box: the default frame's 256 px height (pip radius, headshot offsets).
+        const auto base = 256.f * px;
+        const auto bottom = static_cast<float>(height) - bottom_px_ * hscale - slide * hscale;
         const auto center_x = width * .5f;
         const auto center_y = bottom - base * .5f;
 
@@ -438,22 +487,35 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
                         layer_opacity);
         };
 
+        // Native size of a layer, so a 240 px Yokai frame and a 184 px Yokai emblem keep
+        // their real size instead of being squeezed into the default banner's proportions.
+        const auto native_w = [&](const Sprite& layer) { return layer.width * px; };
+        const auto native_h = [&](const Sprite& layer) { return layer.height * px; };
+
         // UMG overlay order: FrameBG, KillWheel (RingBG plus pips), then the emblem badge.
-        const auto frame_height = base * frame_fraction_;
-        const auto ring_height = base * ring_fraction_ * wheel_scale;
-        const auto pip_height = base * pip_fraction_ * wheel_scale;
-        const auto pip_width = pip_height;
+        const auto frame_width = native_w(family.frame);
+        const auto frame_height = native_h(family.frame);
+        const auto ring_width = native_w(family.ring) * wheel_scale;
+        const auto ring_height = native_h(family.ring) * wheel_scale;
+        const auto pip_width = native_w(family.pip) * wheel_scale;
+        const auto pip_height = native_h(family.pip) * wheel_scale;
         const auto pip_radius = base * config.pip_radius_fraction * wheel_scale;
         const auto pips = std::clamp(entry.tier, 1u, pip_count_);
-        const auto emblem_height = base * emblem_height_fraction_ * emblem_scale;
-        const auto emblem_width = base * emblem_width_fraction_ * emblem_scale;
+        const auto emblem_width = native_w(sprite) * emblem_scale;
+        const auto emblem_height = native_h(sprite) * emblem_scale;
+
+        const auto aspect = [](const Sprite& layer, float fallback_ratio) {
+            return (layer.width && layer.height)
+                ? static_cast<float>(layer.width) / static_cast<float>(layer.height)
+                : fallback_ratio;
+        };
 
         const auto& mark = family.headshot.view ? family.headshot
                                                  : families_.front().headshot;
         float headshot_anim = 1.f;
         if (entry.headshot && age < headshot_scale_seconds_) {
             headshot_anim = std::lerp(headshot_scale_from_, 1.f,
-                static_cast<float>(age / headshot_scale_seconds_));
+                static_cast<float>(std::clamp(age / headshot_scale_seconds_, 0., 1.)));
         }
         std::array<float, 4> skull_tint = white;
         std::array<float, 4> emblem_tint = config.emblem_primary ? rgba(config.primary) : white;
@@ -462,19 +524,20 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
             skull_tint = blink ? std::array<float, 4>{1, 0, 0, 1} : white;
             emblem_tint = blink ? white : std::array<float, 4>{1, 0, 0, 1};
         }
-        const auto mark_size = base * headshot_scale_ * headshot_anim;
+        const auto mark_height = base * headshot_scale_ * headshot_anim;
+        const auto mark_width = mark_height * aspect(mark, 1.f);
         // headshotOffsetY counts up from the banner bottom, so 1 sits at the emblem top.
-        const auto mark_anchor = bottom - base * headshot_offset_y_;
+        const auto mark_anchor = bottom - base * config.headshot_offset_y;
 
         for (const auto& layer : layer_order_) {
             if (layer == "frame") {
-                draw_centered(family.frame, frame_height, frame_height,
+                draw_centered(family.frame, frame_width, frame_height,
                               config.frame_primary ? rgba(config.primary) : white, opacity);
-            } else if (layer == "ring") {
-                draw_centered(family.ring, ring_height, ring_height,
+            } else if (layer == "ring" && config.has_ring) {
+                draw_centered(family.ring, ring_width, ring_height,
                               config.ring_primary ? rgba(config.primary) : white,
                               opacity * wheel_opacity);
-            } else if (layer == "pips") {
+            } else if (layer == "pips" && config.has_pip && family.pip.view) {
                 for (unsigned i = 0; i < pips; ++i) {
                     const auto angle = -std::numbers::pi_v<float> * .5f +
                         static_cast<float>(i) * 2.f * std::numbers::pi_v<float> / pip_count_;
@@ -484,15 +547,16 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
                         pip_width, pip_height};
                     draw_sprite(context, target, width, height, family.pip, rect,
                                 config.pip_primary ? rgba(config.primary) : white,
-                                opacity * wheel_opacity);
+                                opacity * wheel_opacity,
+                                angle + std::numbers::pi_v<float> * .5f);
                 }
             } else if (layer == "emblem") {
                 draw_centered(sprite, emblem_width, emblem_height, emblem_tint, opacity);
             } else if (layer == "headshot" && entry.headshot && mark.view && mark.width &&
                        mark.height) {
-                std::array<float, 4> badge{center_x - mark_size * .5f +
-                                               base * headshot_offset_x_,
-                                           mark_anchor - mark_size, mark_size, mark_size};
+                std::array<float, 4> badge{center_x - mark_width * .5f +
+                                               base * config.headshot_offset_x,
+                                           mark_anchor - mark_height, mark_width, mark_height};
                 draw_sprite(context, target, width, height, mark, badge, skull_tint, opacity);
             }
         }
@@ -501,15 +565,24 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
 
 void KillBanner::draw_sprite(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                              unsigned width, unsigned height, const Sprite& sprite,
-                             std::array<float, 4> rect, std::array<float, 4> tint, float opacity)
+                             std::array<float, 4> rect, std::array<float, 4> tint, float opacity,
+                             float rotation)
 {
     Constants constants{};
     constants.rect = rect;
     constants.tint = tint;
     constants.opacity = opacity;
-    D3D11_RECT bounds{static_cast<LONG>(std::floor(rect[0])), static_cast<LONG>(std::floor(rect[1])),
-                      static_cast<LONG>(std::ceil(rect[0] + rect[2])),
-                      static_cast<LONG>(std::ceil(rect[1] + rect[3]))};
+    constants.rotation = rotation;
+    const float cx = rect[0] + rect[2] * .5f;
+    const float cy = rect[1] + rect[3] * .5f;
+    const float hw = std::abs(rect[2] * .5f * std::cos(rotation)) +
+        std::abs(rect[3] * .5f * std::sin(rotation));
+    const float hh = std::abs(rect[2] * .5f * std::sin(rotation)) +
+        std::abs(rect[3] * .5f * std::cos(rotation));
+    D3D11_RECT bounds{static_cast<LONG>(std::floor(cx - hw)),
+                      static_cast<LONG>(std::floor(cy - hh)),
+                      static_cast<LONG>(std::ceil(cx + hw)),
+                      static_cast<LONG>(std::ceil(cy + hh))};
     bounds.left = std::max<LONG>(0, bounds.left);
     bounds.top = std::max<LONG>(0, bounds.top);
     bounds.right = std::min<LONG>(static_cast<LONG>(width), bounds.right);
