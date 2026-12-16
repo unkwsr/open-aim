@@ -81,53 +81,79 @@ struct Animation {
     std::string clip;
     Pose current, previous;
     double fixed_seconds{-1}; // copycat-anim-native-v1: clip time set by the copycat state
-    // bot-locomotion-v1: smoothed local velocity (cm/s), shared leg phase and fade.
-    glm::vec2 loco_local{};
+    // bot-locomotion-v1 / bot-blend-in-v6: shared cycle phase, Idle <-> Movement crossfade (linear alpha before
+    // the HermiteCubic ease) and, per blendspace (legs stand/crouch, upper stand/crouch), UE's input filter and
+    // sample weights.
     double loco_phase{}, loco_at{-1};
-    float loco_amount{};
+    float loco_alpha{};
+    bool loco_moving{};
     std::uint64_t loco_born{};
+    std::array<BlendFilter, 4> loco_filter;
+    std::array<SampleWeights, 4> loco_weights;
 };
 
-// bot-locomotion-v1: VALORANT smooths the blendspace input over 0.368 s (cubic); an exponential
-// filter with this time constant settles in about the same time.
-constexpr double loco_smoothing_seconds = .1;
-
-// Lays VALORANT's blended legs over the clip pose for a grounded, moving actor.
+// Lays VALORANT's blended legs and moving upper body over the clip pose for a grounded actor, with the anim
+// graph's own blend-in: Navigation Idle -> Movement 0.2 s and Movement -> Idle 0.075 s (HermiteCubic), the cycle
+// restarting on entry, and each blendspace's input smoothing and weight speed (bot-blend-in-v6).
 void apply_locomotion(Animation& state, const Instance& actor, const Rig& rig,
                       const Locomotion& loco, double seconds, bool eligible, std::string_view clip)
 {
+    const auto reset_blendspaces = [&] {
+        for (auto& f : state.loco_filter) f.reset();
+        for (auto& w : state.loco_weights) w.reset();
+    };
     if (state.loco_born != actor.born || state.loco_at < 0 || seconds - state.loco_at > .25) {
         state.loco_born = actor.born;
-        state.loco_local = {};
-        state.loco_amount = 0;
-        state.loco_phase = actor.id * .37;
+        state.loco_alpha = 0;
+        state.loco_moving = false;
+        state.loco_phase = 0;
         state.loco_at = seconds;
+        reset_blendspaces();
     }
     const double dt = std::max(0.0, seconds - state.loco_at);
     state.loco_at = seconds;
-    glm::vec2 target{};
-    if (eligible && state.gait.moving) {
+    const bool moving = eligible && state.gait.moving;
+    glm::vec2 raw{};
+    if (moving) {
         const float yaw = actor.yaw;
         const glm::vec2 forward{std::sin(yaw), std::cos(yaw)};
         const glm::vec2 right{-std::cos(yaw), std::sin(yaw)};
         const float scale = actor.scale > .05f ? actor.scale : 1.f;
         // m/s -> cm/s; a bigger model takes longer strides, so it reads as a slower input.
-        target = glm::vec2(glm::dot(state.gait.velocity, right), glm::dot(state.gait.velocity, forward))
-            * (100.f / scale);
+        raw = glm::vec2(glm::dot(state.gait.velocity, right), glm::dot(state.gait.velocity, forward)) * (100.f / scale);
     }
-    const float k = static_cast<float>(1 - std::exp(-dt / loco_smoothing_seconds));
-    state.loco_local += (target - state.loco_local) * k;
-    const float speed = glm::length(state.loco_local);
-    // Fade the legs in over the first 0.6 m/s and back out as the actor stops (stand legs then).
-    const float want = eligible ? std::clamp(speed / 60.f, 0.f, 1.f) : 0.f;
-    state.loco_amount += (want - state.loco_amount) * std::min(1.f, static_cast<float>(dt / .08));
-    if (state.loco_amount <= 1e-3f) return;
+    const auto& blend = loco.blend();
+    if (moving && !state.loco_moving && blend.reset_on_enter) {
+        // Movement has bAlwaysResetOnEntry: blendspaces and the cycle start over.
+        state.loco_phase = 0;
+        reset_blendspaces();
+    }
+    state.loco_moving = moving;
+    const float rate = moving ? 1.f / std::max(1e-3f, blend.enter) : -1.f / std::max(1e-3f, blend.exit);
+    state.loco_alpha = std::clamp(state.loco_alpha + rate * static_cast<float>(dt), 0.f, 1.f);
+    if (!eligible) state.loco_alpha = 0;
+    if (state.loco_alpha <= 0) return;
+
     using Layer = Locomotion::Layer;
-    const auto legs = loco.weights(Layer::legs, state.loco_local, actor.crouch);
-    const auto upper = loco.weights(Layer::upper, state.loco_local, actor.crouch);
-    // One phase for both layers (VALORANT syncs them), timed by the legs.
+    const float c = std::clamp(actor.crouch, 0.f, 1.f);
+    std::vector<LocomotionWeight> layers[2];
+    for (int i = 0; i < 4; ++i) {
+        const auto layer = i < 2 ? Layer::legs : Layer::upper;
+        const bool crouched = i % 2 == 1;
+        const auto& smooth = loco.smoothing(layer, crouched);
+        const auto input = state.loco_filter[i].update(seconds, raw, smooth);
+        const auto target = loco.set_weights(layer, crouched, input);
+        const float share = crouched ? c : 1 - c;
+        for (const auto& w : state.loco_weights[i].update(target, smooth.weight_speed, dt)) {
+            if (share * w.weight > 1e-4f) layers[i / 2].push_back({w.clip, share * w.weight, w.rate});
+        }
+    }
+    const auto& legs = layers[0];
+    const auto& upper = layers[1];
+    // One phase for both layers (sync group RunBase, led by the legs).
     state.loco_phase += dt * loco.cycle_rate(Layer::legs, legs);
-    const float a = state.loco_amount * state.loco_amount * (3 - 2 * state.loco_amount);
+    const float alpha = state.loco_alpha;
+    const float a = alpha * alpha * (3 - 2 * alpha); // EAlphaBlendOption::HermiteCubic
     loco.apply(Layer::legs, state.current, rig.animated(), legs, state.loco_phase, a);
     // bot-locomotion-v4: VALORANT's Movement state keeps the Vandal's still UB pose in component space,
     // sways only the gun bone and pulls the hands onto it (Locomotion::upper_body). Rifle hip-fire clips

@@ -159,6 +159,27 @@ public:
                     bool hand_ik = true) const;
     [[nodiscard]] std::size_t clip_count(Layer layer) const { return part(layer).clips.size(); }
 
+    // bot-blend-in-v6: VALORANT's blend timings, exported by the builder.
+    // Blendspace input smoothing per axis (UE FFIRFilterTimeBased; type 0 linear, 1 average, 2 cubic) and the
+    // per-sample weight speed (TargetWeightInterpolationSpeedPerSec, 0 = instant).
+    struct Smoothing {
+        std::array<float, 2> time{};
+        std::array<int, 2> type{};
+        float weight_speed{};
+    };
+    // TP_Core_AnimGraph_v2 Navigation: Idle -> Movement and Movement -> Idle crossfades (HermiteCubic).
+    struct Blend {
+        float enter{.2f}, exit{.075f};
+        bool reset_on_enter{true};
+    };
+    [[nodiscard]] const Blend& blend() const { return blend_; }
+    [[nodiscard]] const Smoothing& smoothing(Layer layer, bool crouched) const
+    {
+        return crouched ? part(layer).crouch_smooth : part(layer).stand_smooth;
+    }
+    // Normalized weights of one blendspace (stand or crouch) for a local velocity in cm/s.
+    [[nodiscard]] std::vector<LocomotionWeight> set_weights(Layer layer, bool crouched, glm::vec2 local) const;
+
 private:
     struct Clip {
         unsigned frames{}; // 0: no motion (an empty additive)
@@ -179,6 +200,7 @@ private:
         std::vector<unsigned> slots;
         std::vector<Clip> clips;
         Set stand, crouch;
+        Smoothing stand_smooth, crouch_smooth;
     };
     [[nodiscard]] const Part& part(Layer layer) const { return layer == Layer::legs ? legs_ : upper_; }
     static void add(const Set& set, glm::vec2 local, float scale, std::vector<LocomotionWeight>& out);
@@ -194,6 +216,29 @@ private:
     };
     Part legs_, upper_;
     UpperBody ub_;
+    Blend blend_;
+};
+
+// bot-blend-in-v6: UE's blendspace input filter (FFIRFilterTimeBased): a time-windowed weighted average of the
+// recent inputs, weight 1 (average), age step (linear) or step^3 (cubic), step = 1 - age / time.
+class BlendFilter {
+public:
+    glm::vec2 update(double now, glm::vec2 raw, const Locomotion::Smoothing& smoothing);
+    void reset() { samples_.clear(); }
+
+private:
+    std::vector<std::pair<double, glm::vec2>> samples_;
+};
+
+// bot-blend-in-v6: UE's TargetWeightInterpolationSpeedPerSec: each sample's weight moves toward its target by at
+// most speed * dt (new samples start at 0), then the weights are normalized.
+class SampleWeights {
+public:
+    std::span<const LocomotionWeight> update(std::span<const LocomotionWeight> target, float speed, double dt);
+    void reset() { current_.clear(); }
+
+private:
+    std::vector<LocomotionWeight> current_;
 };
 
 struct GaitState {

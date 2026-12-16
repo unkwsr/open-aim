@@ -661,12 +661,33 @@ std::optional<Locomotion> Locomotion::load(const std::filesystem::path& file)
         };
         part.stand = rings(j.at("sets").at("stand"));
         part.crouch = rings(j.at("sets").at("crouch"));
+        const auto smooth = [](const nlohmann::json& set) {
+            Smoothing out;
+            out.weight_speed = set.value("weightSpeed", 0.f);
+            if (set.contains("smoothing")) {
+                for (std::size_t a = 0; a < 2 && a < set.at("smoothing").size(); ++a) {
+                    const auto& axis = set.at("smoothing")[a];
+                    out.time[a] = axis.value("time", 0.f);
+                    const auto type = axis.value("type", std::string("BSIT_Linear"));
+                    out.type[a] = type == "BSIT_Average" ? 1 : type == "BSIT_Cubic" ? 2 : 0;
+                }
+            }
+            return out;
+        };
+        part.stand_smooth = smooth(j.at("sets").at("stand"));
+        part.crouch_smooth = smooth(j.at("sets").at("crouch"));
         require(!part.stand.empty() && !part.crouch.empty(), "Empty bot locomotion blendspace");
         return part;
     };
     Locomotion result;
     result.legs_ = build(doc.at("legs"));
     if (doc.contains("upper")) result.upper_ = build(doc.at("upper"));
+    if (doc.contains("blend")) {
+        const auto& b = doc.at("blend");
+        result.blend_.enter = b.at("enter").value("time", .2f);
+        result.blend_.exit = b.at("exit").value("time", .075f);
+        result.blend_.reset_on_enter = b.value("resetOnEnter", true);
+    }
     if (doc.contains("ub")) {
         // bot-locomotion-v4: still weapon poses (every rig slot) and the bones the upper body uses.
         const auto& ub = doc.at("ub");
@@ -746,6 +767,67 @@ std::vector<LocomotionWeight> Locomotion::weights(Layer layer, glm::vec2 local, 
     add(p.crouch, local, c, out);
     std::erase_if(out, [](const LocomotionWeight& w) { return w.weight <= 1e-4f; });
     return out;
+}
+
+std::vector<LocomotionWeight> Locomotion::set_weights(Layer layer, bool crouched, glm::vec2 local) const
+{
+    const auto& p = part(layer);
+    std::vector<LocomotionWeight> out;
+    add(crouched ? p.crouch : p.stand, local, 1, out);
+    std::erase_if(out, [](const LocomotionWeight& w) { return w.weight <= 1e-4f; });
+    return out;
+}
+
+glm::vec2 BlendFilter::update(double now, glm::vec2 raw, const Locomotion::Smoothing& smoothing)
+{
+    const float window = std::max(smoothing.time[0], smoothing.time[1]);
+    if (window <= 0) {
+        samples_.clear();
+        return raw;
+    }
+    samples_.push_back({now, raw});
+    std::erase_if(samples_, [&](const auto& s) { return now - s.first >= window || s.first > now; });
+    if (samples_.size() > 256) samples_.erase(samples_.begin(), samples_.end() - 256);
+    glm::vec2 out = raw;
+    for (int a = 0; a < 2; ++a) {
+        const float time = smoothing.time[a];
+        if (time <= 0) continue;
+        float sum = 0, total = 0;
+        for (const auto& [at, value] : samples_) {
+            const float step = 1 - float(now - at) / time;
+            if (step <= 0) continue;
+            const float c = smoothing.type[a] == 1 ? 1.f : smoothing.type[a] == 2 ? step * step * step : step;
+            sum += c * value[a];
+            total += c;
+        }
+        if (total > 0) out[a] = sum / total;
+    }
+    return out;
+}
+
+std::span<const LocomotionWeight> SampleWeights::update(std::span<const LocomotionWeight> target, float speed, double dt)
+{
+    if (speed <= 0 || current_.empty()) {
+        // Instant, or the first update after a reset (hidden under the Idle -> Movement crossfade).
+        current_.assign(target.begin(), target.end());
+        return current_;
+    }
+    const float step = speed > 0 ? speed * static_cast<float>(dt) : 1e9f;
+    std::vector<LocomotionWeight> next;
+    for (const auto& t : target) {
+        const auto old = std::ranges::find(current_, t.clip, &LocomotionWeight::clip);
+        const float from = old != current_.end() ? old->weight : 0.f;
+        next.push_back({t.clip, from + std::clamp(t.weight - from, -step, step), t.rate});
+    }
+    for (const auto& c : current_) {
+        if (std::ranges::find(target, c.clip, &LocomotionWeight::clip) != target.end()) continue;
+        if (c.weight - step > 1e-4f) next.push_back({c.clip, c.weight - step, c.rate});
+    }
+    float total = 0;
+    for (const auto& w : next) total += w.weight;
+    current_ = std::move(next);
+    if (total > 1e-6f) for (auto& w : current_) w.weight /= total;
+    return current_;
 }
 
 double Locomotion::cycle_rate(Layer layer, std::span<const LocomotionWeight> weights) const

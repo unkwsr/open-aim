@@ -997,3 +997,60 @@ TEST_CASE("bot locomotion upper body holds the still pose, sways the gun and kee
         CHECK(head_hi - head_lo > (crouch > 0 ? .3f : 1.f)); // the legs' Splitter bob carries the torso
     }
 }
+
+// bot-blend-in-v6: VALORANT's blend timings come from the export, and UE's blendspace input filter and weight
+// speed behave as in the engine (cubic window 0.368 s, legs 7.5 weight/s).
+TEST_CASE("bot locomotion blends in with VALORANT's timings")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const auto data = fs::path(AV_TEST_SOURCE_ROOT) / "data/agents/bot-locomotion.json";
+    if (!fs::is_regular_file(data)) {
+        MESSAGE("Bot blend-in check requires data/agents/bot-locomotion.json");
+        return;
+    }
+    const auto loco = Locomotion::load(data);
+    REQUIRE(loco);
+    using Layer = Locomotion::Layer;
+    CHECK(loco->blend().enter == doctest::Approx(.2f));
+    CHECK(loco->blend().exit == doctest::Approx(.075f));
+    CHECK(loco->blend().reset_on_enter);
+    const auto& legs = loco->smoothing(Layer::legs, false);
+    CHECK(legs.time[0] == doctest::Approx(.3684f).epsilon(.01));
+    CHECK(legs.type[0] == 2);
+    CHECK(legs.weight_speed == doctest::Approx(7.5f));
+    CHECK(loco->smoothing(Layer::upper, false).time[0] == 0);
+    CHECK(loco->smoothing(Layer::legs, true).time[1] == doctest::Approx(.1f));
+
+    // Step 0 -> 540 cm/s forward at 120 Hz: the cubic window favours new input, so it reaches the step well
+    // before 0.368 s and exactly at it.
+    BlendFilter filter;
+    float at_100ms = 0, at_368ms = 0;
+    for (int i = 0; i <= 60; ++i) {
+        const double t = i / 120.0;
+        const auto out = filter.update(t, i == 0 ? glm::vec2{0, 0} : glm::vec2{0, 540}, legs);
+        if (i == 12) at_100ms = out.y;
+        if (i == 45) at_368ms = out.y;
+    }
+    MESSAGE("filtered forward input after 0.1 s " << at_100ms << " cm/s, after 0.375 s " << at_368ms);
+    CHECK(at_100ms > 400);
+    CHECK(at_100ms < 540);
+    CHECK(at_368ms == doctest::Approx(540));
+
+    // Weights: switching run N -> run E moves each sample at most 7.5 per second, then normalizes (UE), so the
+    // switch takes about 0.1 s instead of snapping.
+    SampleWeights weights;
+    const auto north = loco->set_weights(Layer::legs, false, {0, 540});
+    const auto east = loco->set_weights(Layer::legs, false, {540, 0});
+    weights.update(north, legs.weight_speed, 1 / 120.0);
+    float east_weight = 0;
+    for (int i = 0; i < 6; ++i) {
+        east_weight = 0;
+        for (const auto& w : weights.update(east, legs.weight_speed, 1 / 120.0)) {
+            if (std::ranges::find(east, w.clip, &LocomotionWeight::clip) != east.end()) east_weight += w.weight;
+        }
+    }
+    MESSAGE("run N -> E: east weight after 50 ms " << east_weight);
+    CHECK(east_weight > .3f);
+    CHECK(east_weight < .9f);
+}
