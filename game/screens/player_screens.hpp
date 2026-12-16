@@ -202,6 +202,8 @@ private:
     // Collection & Agent Picker state
     std::string collection_tab_{"vandal"};
     std::string collection_preview_id_;
+    // Buddies tab: the gun the picked buddy is equipped on.
+    std::string collection_buddy_weapon_{"vandal"};
     int agent_focus_{};
 
     // Creator state. The draft is the upstream drill object (schema from

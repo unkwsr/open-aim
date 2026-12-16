@@ -9,6 +9,26 @@
 namespace aimval {
 namespace {
 
+// Rank gun buddies (port: app/buddy-collection.js @ead0996, unkwsr/open-aim PR 50).
+struct BuddyItem {
+    const char* id;
+    const char* name;
+    const char* icon;
+};
+constexpr BuddyItem buddy_items[]{
+    {"none", "None", ""},
+    {"radiant", "Radiant", "/aim-viewmodel/gun-buddy-radiant-icon.png"},
+    {"immortal", "Immortal", "/aim-viewmodel/gun-buddy-immortal-icon.png"},
+};
+
+const BuddyItem* find_buddy(std::string_view id)
+{
+    for (const auto& item : buddy_items) {
+        if (id == item.id) return &item;
+    }
+    return nullptr;
+}
+
 std::string resolve_key_label(const nlohmann::json& binds, std::string_view action)
 {
     if (action == "ads") {
@@ -39,7 +59,74 @@ void PlayerScreens::update_collection()
     tabs_rml += std::format(
         "<button action='col-tab' field='agents' class='es-control {}'>{}</button>",
         collection_tab_ == "agents" ? "es-red-wash es-red-line" : "", t("Agents"));
+    tabs_rml += std::format(
+        "<button action='col-tab' field='buddies' class='es-control {}'>{}</button>",
+        collection_tab_ == "buddies" ? "es-red-wash es-red-line" : "", t("Buddies"));
     set_text(document_, "col-tabs", tabs_rml);
+
+    if (collection_tab_ == "buddies") {
+        if (!catalog_.find_weapon(collection_buddy_weapon_) || collection_buddy_weapon_ == "melee") {
+            collection_buddy_weapon_ = "vandal";
+        }
+        const auto equipped = menus_.ui_prefs_.equipped_buddy(collection_buddy_weapon_);
+        const auto* preview_buddy = find_buddy(collection_preview_id_);
+        if (!preview_buddy) {
+            preview_buddy = find_buddy(equipped);
+        }
+        if (!preview_buddy) {
+            preview_buddy = &buddy_items[1];
+        }
+        collection_preview_id_ = preview_buddy->id;
+        const auto icon_rml = [&](const BuddyItem& item, const char* css) {
+            return *item.icon && ui_.has_asset(std::string_view(item.icon).substr(1))
+                ? std::format("<img class='{}' src='{}'/>", css, item.icon) : std::string{};
+        };
+
+        std::string preview_rml = icon_rml(*preview_buddy, "col-hero-face es-line");
+        preview_rml += std::format("<h2 class='es-text'>{}</h2>", t(preview_buddy->name));
+        set_text(document_, "col-preview", preview_rml);
+
+        // Which gun to put it on. Lists each gun's current buddy so the whole loadout is visible.
+        std::string weapons_rml;
+        for (const auto& weapon : catalog_.weapons) {
+            if (weapon.id == "melee") continue;
+            const auto* on = find_buddy(menus_.ui_prefs_.equipped_buddy(weapon.id));
+            weapons_rml += std::format(
+                "<button action='col-buddy-weapon' field='{}' class='col-variant-btn es-control {}'>{} | {}</button>",
+                weapon.id, weapon.id == collection_buddy_weapon_ ? "es-red-wash" : "",
+                t(weapon.label), t(on ? on->name : "None"));
+        }
+        const bool is_equipped = equipped == preview_buddy->id;
+        const auto* gun = catalog_.find_weapon(collection_buddy_weapon_);
+        const std::string info_rml = std::format(
+            "<h2>{}</h2>"
+            "<span class='es-muted'>{}</span>"
+            "<div class='col-variants'>{}</div>"
+            "<button action='col-buddy' field='{}' class='col-equip {}' {}>{}</button>"
+            "<button action='col-buddy-all' field='{}' class='col-equip es-control'>{}</button>",
+            t(preview_buddy->name), t("Pick a gun, then equip"), weapons_rml,
+            preview_buddy->id, is_equipped ? "es-green-wash" : "es-primary",
+            is_equipped ? "disabled" : "",
+            is_equipped ? t("Equipped") : std::format("{} {}", t("Equip on"), t(gun ? gun->label : "")),
+            preview_buddy->id, t("Equip on all guns"));
+        set_text(document_, "col-info", info_rml);
+
+        std::string tiles_rml;
+        for (const auto& item : buddy_items) {
+            const bool sel = preview_buddy == &item;
+            const bool eq = equipped == item.id;
+            const auto icon = icon_rml(item, "col-tile-face");
+            tiles_rml += std::format(
+                "<button action='col-pick' field='{}' class='col-tile es-control {}'>"
+                "{}<span class='col-tile-name es-text'>{}</span>{}</button>",
+                item.id, sel ? "es-red-line es-red-wash" : "es-line",
+                icon.empty() ? std::format("<span class='es-muted'>{}</span>", t("Gun buddy")) : icon,
+                t(item.name),
+                eq ? std::format("<span class='col-tile-tag es-green-wash'>{}</span>", t("Equipped")) : "");
+        }
+        set_text(document_, "col-tiles", tiles_rml);
+        return;
+    }
 
     if (collection_tab_ == "agents") {
         const auto* current_agent = catalog_.find_agent(menus_.ui_prefs_.agent);
@@ -274,7 +361,19 @@ bool PlayerScreens::handle_collection_action(const std::string& action, Rml::Ele
         return true;
     }
     if (action == "col-buddy" && !field.empty()) {
-        menus_.ui_prefs_.equip_buddy(collection_tab_, field);
+        menus_.ui_prefs_.equip_buddy(
+            collection_tab_ == "buddies" ? collection_buddy_weapon_ : collection_tab_, field);
+        menus_.save_ui_prefs();
+        return true;
+    }
+    if (action == "col-buddy-weapon" && !field.empty()) {
+        collection_buddy_weapon_ = field;
+        return true;
+    }
+    if (action == "col-buddy-all" && !field.empty()) {
+        for (const auto& weapon : catalog_.weapons) {
+            if (weapon.id != "melee") menus_.ui_prefs_.equip_buddy(weapon.id, field);
+        }
         menus_.save_ui_prefs();
         return true;
     }
