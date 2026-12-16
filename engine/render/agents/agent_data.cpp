@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <fstream>
 #include <cstdlib>
 #include <limits>
 #include <numbers>
@@ -606,6 +607,158 @@ glm::mat4 stage(glm::vec3 position, float yaw, float scale, float ground, float 
     return glm::scale(glm::rotate(rotate, -half_pi, {1, 0, 0}), scale * glm::vec3(.01, -.01, .01));
 }
 
+// bot-locomotion-v1
+std::optional<Locomotion> Locomotion::load(const std::filesystem::path& file)
+{
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return std::nullopt;
+    const auto doc = nlohmann::json::parse(in);
+    Locomotion result;
+    result.slots_ = doc.at("lowerSlots").get<std::vector<unsigned>>();
+    std::map<std::string, unsigned, std::less<>> index;
+    for (const auto& [name, clip] : doc.at("clips").items()) {
+        Clip c;
+        c.frames = clip.at("frames").get<unsigned>();
+        c.length = clip.at("length").get<double>();
+        const auto t = base64(clip.at("t").get<std::string>());
+        const auto q = base64(clip.at("q").get<std::string>());
+        c.keys = joints(t, q);
+        require(c.frames >= 2 && c.length > 0 && c.keys.size() == std::size_t(c.frames) * result.slots_.size(),
+                "Invalid bot locomotion clip");
+        index.emplace(name, static_cast<unsigned>(result.clips_.size()));
+        result.clips_.push_back(std::move(c));
+    }
+    const auto build = [&](const nlohmann::json& set) {
+        Set rings;
+        std::vector<std::pair<float, Sample>> samples;
+        for (const auto& s : set.at("samples")) {
+            const glm::vec2 at{s.at("x").get<float>(), s.at("y").get<float>()};
+            samples.push_back({glm::length(at), Sample{index.at(s.at("clip").get<std::string>()),
+                                                       std::atan2(at.x, at.y), s.value("rate", 1.f)}});
+        }
+        std::ranges::sort(samples, {}, &std::pair<float, Sample>::first);
+        // Samples within 12 % of a ring's first radius belong to it (cardinals and diagonals of one speed).
+        for (const auto& [radius, sample] : samples) {
+            if (rings.empty() || radius > rings.back().radius * 1.12f + 1.f) rings.push_back({radius, {}});
+            rings.back().samples.push_back(sample);
+        }
+        for (auto& ring : rings) {
+            float sum = 0;
+            unsigned n = 0;
+            for (const auto& [radius, sample] : samples) {
+                (void)sample;
+                if (radius >= ring.radius && radius <= ring.radius * 1.12f + 1.f) { sum += radius; ++n; }
+            }
+            if (n) ring.radius = sum / float(n);
+            std::ranges::sort(ring.samples, {}, &Sample::angle);
+        }
+        return rings;
+    };
+    result.stand_ = build(doc.at("sets").at("stand"));
+    result.crouch_ = build(doc.at("sets").at("crouch"));
+    require(!result.stand_.empty() && !result.crouch_.empty(), "Empty bot locomotion blendspace");
+    return result;
+}
+
+void Locomotion::add(const Set& set, glm::vec2 local, float scale, std::vector<LocomotionWeight>& out) const
+{
+    if (scale <= 0) return;
+    const float radius = glm::length(local);
+    const float angle = std::atan2(local.x, local.y);
+    const auto ring_weights = [&](const Ring& ring, float w) {
+        if (w <= 0) return;
+        const auto& s = ring.samples;
+        if (s.size() == 1 || ring.radius < 1.f) {
+            for (const auto& sample : s) out.push_back({sample.clip, w / float(s.size()), sample.rate});
+            return;
+        }
+        constexpr float two_pi = 6.28318530718f;
+        // Neighbours on either side of the angle, wrapping around.
+        std::size_t hi = 0;
+        while (hi < s.size() && s[hi].angle < angle) ++hi;
+        const auto& b = s[hi % s.size()];
+        const auto& a = s[(hi + s.size() - 1) % s.size()];
+        float span = b.angle - a.angle;
+        if (span <= 0) span += two_pi;
+        float from = angle - a.angle;
+        if (from < 0) from += two_pi;
+        const float t = span > 1e-4f ? std::clamp(from / span, 0.f, 1.f) : 0.f;
+        out.push_back({a.clip, w * (1 - t), a.rate});
+        out.push_back({b.clip, w * t, b.rate});
+    };
+    std::size_t upper = 0;
+    while (upper < set.size() && set[upper].radius < radius) ++upper;
+    if (upper == 0) {
+        ring_weights(set.front(), scale);
+    } else if (upper == set.size()) {
+        ring_weights(set.back(), scale);
+    } else {
+        const auto& lo = set[upper - 1];
+        const auto& hi = set[upper];
+        const float t = std::clamp((radius - lo.radius) / std::max(1.f, hi.radius - lo.radius), 0.f, 1.f);
+        ring_weights(lo, scale * (1 - t));
+        ring_weights(hi, scale * t);
+    }
+}
+
+std::vector<LocomotionWeight> Locomotion::weights(glm::vec2 local, float crouch) const
+{
+    std::vector<LocomotionWeight> out;
+    const float c = std::clamp(crouch, 0.f, 1.f);
+    add(stand_, local, 1 - c, out);
+    add(crouch_, local, c, out);
+    std::erase_if(out, [](const LocomotionWeight& w) { return w.weight <= 1e-4f; });
+    return out;
+}
+
+double Locomotion::cycle_rate(std::span<const LocomotionWeight> weights) const
+{
+    double rate = 0, total = 0;
+    for (const auto& w : weights) {
+        rate += w.weight * w.rate / clips_[w.clip].length;
+        total += w.weight;
+    }
+    return total > 0 ? rate / total : 0;
+}
+
+void Locomotion::apply(Pose& pose, std::span<const unsigned> animated,
+                       std::span<const LocomotionWeight> weights, double phase, float amount) const
+{
+    if (weights.empty() || amount <= 0) return;
+    const double u = phase - std::floor(phase);
+    const auto n = slots_.size();
+    std::vector<glm::vec3> t(n, glm::vec3(0));
+    std::vector<glm::quat> q(n, glm::quat(0, 0, 0, 0));
+    std::vector<glm::quat> ref(n);
+    float total = 0;
+    bool first = true;
+    for (const auto& w : weights) {
+        const auto& clip = clips_[w.clip];
+        // The last key repeats the first: frames - 1 intervals over one cycle.
+        const double frame = u * double(clip.frames - 1);
+        const auto i0 = std::min(static_cast<unsigned>(frame), clip.frames - 2);
+        const auto f = static_cast<float>(frame - i0);
+        for (std::size_t s = 0; s < n; ++s) {
+            const auto& a = clip.keys[i0 * n + s];
+            const auto& b = clip.keys[(i0 + 1) * n + s];
+            const auto rot = nlerp(a.rotation, b.rotation, f);
+            if (first) ref[s] = rot;
+            t[s] += w.weight * glm::mix(a.translation, b.translation, f);
+            q[s] += w.weight * (glm::dot(ref[s], rot) < 0 ? -rot : rot);
+        }
+        total += w.weight;
+        first = false;
+    }
+    if (total <= 0) return;
+    const float k = std::clamp(amount, 0.f, 1.f);
+    for (std::size_t s = 0; s < n; ++s) {
+        if (slots_[s] >= animated.size()) continue;
+        auto& joint = pose.joints[animated[slots_[s]]];
+        const Joint legs{t[s] / total, glm::normalize(q[s])};
+        joint = {glm::mix(joint.translation, legs.translation, k), nlerp(joint.rotation, legs.rotation, k)};
+    }
+}
+
 // port: app/site/next/js/BiMsX6Xn.js (beautified 8172-8195) @f74986c
 std::string_view motion(std::string_view base, bool moving, bool running, std::string_view dir)
 {
@@ -667,6 +820,7 @@ std::string advance_gait(GaitState& state, glm::vec3 position, glm::vec3 velocit
         if (use_snapshot) {
             const glm::vec2 horiz_vel(velocity.x, velocity.z);
             speed = glm::length(horiz_vel);
+            if (speed < 20.f) state.velocity = horiz_vel;
             if (speed < 20.f) {
                 state.moving = speed > .2f;
                 state.running = speed >= 4.4f;
@@ -687,6 +841,7 @@ std::string advance_gait(GaitState& state, glm::vec3 position, glm::vec3 velocit
             vertical_vel = delta.y / float(dt);
         }
         speed = glm::length(horiz_vel);
+        if (speed < 20.f) state.velocity = horiz_vel;
         if (speed < 20.f) {
             state.moving = speed > .2f;
             state.running = speed >= (state.running ? 3.8f : 4.4f);

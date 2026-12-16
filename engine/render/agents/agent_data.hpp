@@ -87,6 +87,8 @@ public:
         return mask;
     }
     [[nodiscard]] unsigned weapon_bone() const { return weapon_bone_; }
+    // bot-locomotion-v1: slot -> bone (the bones clips animate, in clip order).
+    [[nodiscard]] std::span<const unsigned> animated() const { return animated_; }
 
 private:
     struct Track {
@@ -125,8 +127,52 @@ private:
     std::vector<PitchBone> pitch_bones_;
 };
 
+// bot-locomotion-v1: VALORANT's third-person leg blendspaces (TP_Core_Nav_LB_Blendspace_2 and
+// TP_Core_CrouchWalk_LB_Blendspace), built by original/tools/build-bot-locomotion-clips.cjs into
+// data/agents/bot-locomotion.json. Samples sit at local velocities (cm/s, x right, y forward); the
+// legs are a weighted mix of the nearest samples, all played on one normalized phase.
+struct LocomotionWeight {
+    unsigned clip{};
+    float weight{}, rate{1};
+};
+
+class Locomotion {
+public:
+    [[nodiscard]] static std::optional<Locomotion> load(const std::filesystem::path& file);
+    // Weights for a local velocity in cm/s and a crouch amount (0 standing, 1 crouched).
+    [[nodiscard]] std::vector<LocomotionWeight> weights(glm::vec2 local, float crouch) const;
+    // Normalized cycles per second of that mix.
+    [[nodiscard]] double cycle_rate(std::span<const LocomotionWeight> weights) const;
+    // Replaces the lower-body joints of pose with the mix at phase, faded in by amount.
+    void apply(Pose& pose, std::span<const unsigned> animated,
+               std::span<const LocomotionWeight> weights, double phase, float amount) const;
+    [[nodiscard]] std::size_t clip_count() const { return clips_.size(); }
+
+private:
+    struct Clip {
+        unsigned frames{};
+        double length{};
+        std::vector<Joint> keys; // frame-major, slots_.size() per frame
+    };
+    struct Sample {
+        unsigned clip{};
+        float angle{}, rate{1};
+    };
+    struct Ring {
+        float radius{};
+        std::vector<Sample> samples; // sorted by angle
+    };
+    using Set = std::vector<Ring>; // sorted by radius
+    void add(const Set& set, glm::vec2 local, float scale, std::vector<LocomotionWeight>& out) const;
+
+    std::vector<unsigned> slots_;
+    std::vector<Clip> clips_;
+    Set stand_, crouch_;
+};
+
 struct GaitState {
     glm::vec3 position{};
+    glm::vec2 velocity{}; // bot-locomotion-v1: last ground velocity (m/s, world x/z)
     std::uint64_t born{};
     double at{-1}, clock{}, rate{1}, land_until{-1};
     float last_vertical_velocity{};

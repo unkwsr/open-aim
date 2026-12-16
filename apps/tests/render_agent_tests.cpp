@@ -846,3 +846,68 @@ TEST_CASE("Third-person weapon muzzle sits at the barrel tip, well away from the
     // Actor space is +Z forward: the muzzle is in front of the body.
     CHECK(world.z > .3f);
 }
+
+// bot-locomotion-v1: VALORANT leg blendspace. The planted foot must slide back at the actor's speed and
+// opposite to its direction, diagonals included, or bots read as floating.
+TEST_CASE("bot locomotion legs plant the feet at the actor's speed and direction")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    const auto folder = find_packs(AV_TEST_SOURCE_ROOT);
+    const auto data = fs::path(AV_TEST_SOURCE_ROOT) / "data/agents/bot-locomotion.json";
+    if (folder.empty() || !fs::is_regular_file(data)) {
+        MESSAGE("Bot locomotion check requires the agent packs and data/agents/bot-locomotion.json");
+        return;
+    }
+    const Rig rig(folder / "rig.pack");
+    const auto loco = Locomotion::load(data);
+    REQUIRE(loco);
+    CHECK(loco->clip_count() > 40);
+    const auto base = rig.pose(rig.clip("run", true, false), 0, 0);
+    struct Case { glm::vec2 local; float crouch; };
+    for (const auto& c : {Case{{0, 540}, 0}, Case{{540, 0}, 0}, Case{{-382, 382}, 0}, Case{{382, -382}, 0},
+                          Case{{0, -540}, 0}, Case{{0, 297}, 0}, Case{{210, 210}, 0}, Case{{0, 162}, 1}}) {
+        const auto weights = loco->weights(c.local, c.crouch);
+        float total = 0;
+        for (const auto& w : weights) total += w.weight;
+        CHECK(total == doctest::Approx(1).epsilon(.001));
+        const double rate = loco->cycle_rate(weights);
+        REQUIRE(rate > 0);
+        // Track every joint over one cycle; the planted foot is the lowest swinging bone near its lowest point.
+        const int n = 240;
+        std::vector<std::array<glm::vec3, max_bones>> at(n + 1);
+        for (int i = 0; i <= n; ++i) {
+            auto pose = base;
+            loco->apply(pose, rig.animated(), weights, double(i) / n, 1);
+            std::array<glm::mat4, max_bones> m{};
+            rig.matrices(pose, m);
+            const auto model = stage({0, 0, 0}, 0, 1, pose.ground);
+            for (unsigned b = 0; b < max_bones; ++b) at[i][b] = glm::vec3(model * m[b] * glm::vec4(0, 0, 0, 1));
+        }
+        const double cycle = 1 / rate;
+        glm::vec2 travel{};
+        double stance = 0;
+        for (unsigned b = 0; b < max_bones; ++b) {
+            float lo = 1e9f, hi = -1e9f;
+            for (int i = 0; i <= n; ++i) { lo = std::min(lo, at[i][b].y); hi = std::max(hi, at[i][b].y); }
+            if (!(hi - lo > .06f && lo < .12f && lo > -1.f)) continue;
+            for (int i = 0; i < n; ++i) {
+                if (at[i][b].y > lo + .025f) continue;
+                const auto d = at[i + 1][b] - at[i][b];
+                travel += glm::vec2(d.x, d.z);
+                stance += cycle / n;
+            }
+        }
+        REQUIRE(stance > 0);
+        // Actor space: +Z forward, -X right. Foot velocity points backward from the motion.
+        const glm::vec2 foot = travel / float(stance);
+        const glm::vec2 motion_world{-c.local.x / 100.f, c.local.y / 100.f};
+        const float speed = glm::length(motion_world);
+        const float foot_speed = glm::length(foot);
+        const float cosine = glm::dot(-foot, motion_world) / std::max(1e-4f, foot_speed * speed);
+        MESSAGE("local " << c.local.x << "," << c.local.y << " crouch " << c.crouch << " clips " << weights.size()
+                << " foot " << foot_speed << " m/s vs " << speed << " m/s, direction cos " << cosine);
+        CHECK(cosine > .94f);                             // within ~20 degrees
+        CHECK(foot_speed == doctest::Approx(speed).epsilon(.3));
+    }
+}

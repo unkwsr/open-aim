@@ -81,7 +81,52 @@ struct Animation {
     std::string clip;
     Pose current, previous;
     double fixed_seconds{-1}; // copycat-anim-native-v1: clip time set by the copycat state
+    // bot-locomotion-v1: smoothed local velocity (cm/s), shared leg phase and fade.
+    glm::vec2 loco_local{};
+    double loco_phase{}, loco_at{-1};
+    float loco_amount{};
+    std::uint64_t loco_born{};
 };
+
+// bot-locomotion-v1: VALORANT smooths the blendspace input over 0.368 s (cubic); an exponential
+// filter with this time constant settles in about the same time.
+constexpr double loco_smoothing_seconds = .1;
+
+// Lays VALORANT's blended legs over the clip pose for a grounded, moving actor.
+void apply_locomotion(Animation& state, const Instance& actor, const Rig& rig,
+                      const Locomotion& loco, double seconds, bool eligible)
+{
+    if (state.loco_born != actor.born || state.loco_at < 0 || seconds - state.loco_at > .25) {
+        state.loco_born = actor.born;
+        state.loco_local = {};
+        state.loco_amount = 0;
+        state.loco_phase = actor.id * .37;
+        state.loco_at = seconds;
+    }
+    const double dt = std::max(0.0, seconds - state.loco_at);
+    state.loco_at = seconds;
+    glm::vec2 target{};
+    if (eligible && state.gait.moving) {
+        const float yaw = actor.yaw;
+        const glm::vec2 forward{std::sin(yaw), std::cos(yaw)};
+        const glm::vec2 right{-std::cos(yaw), std::sin(yaw)};
+        const float scale = actor.scale > .05f ? actor.scale : 1.f;
+        // m/s -> cm/s; a bigger model takes longer strides, so it reads as a slower input.
+        target = glm::vec2(glm::dot(state.gait.velocity, right), glm::dot(state.gait.velocity, forward))
+            * (100.f / scale);
+    }
+    const float k = static_cast<float>(1 - std::exp(-dt / loco_smoothing_seconds));
+    state.loco_local += (target - state.loco_local) * k;
+    const float speed = glm::length(state.loco_local);
+    // Fade the legs in over the first 0.6 m/s and back out as the actor stops (stand legs then).
+    const float want = eligible ? std::clamp(speed / 60.f, 0.f, 1.f) : 0.f;
+    state.loco_amount += (want - state.loco_amount) * std::min(1.f, static_cast<float>(dt / .08));
+    if (state.loco_amount <= 1e-3f) return;
+    const auto weights = loco.weights(state.loco_local, actor.crouch);
+    state.loco_phase += dt * loco.cycle_rate(weights);
+    const float a = state.loco_amount * state.loco_amount * (3 - 2 * state.loco_amount);
+    loco.apply(state.current, rig.animated(), weights, state.loco_phase, a);
+}
 
 void require(HRESULT status, const char* action)
 {
@@ -159,7 +204,7 @@ double air_clip_seconds(const Instance& actor, const Rig& rig, std::string_view 
 
 // port: app/site/next/js/CnrSARj_.js (beautified 5630-5703, 5745-5780) @f74986c
 const Pose& animate(Animation& state, const Instance& actor, std::string clip,
-                    const Rig& rig, double seconds)
+                    const Rig& rig, double seconds, const Locomotion* loco = nullptr)
 {
     if (state.born != actor.born) {
         state.born = actor.born;
@@ -186,6 +231,12 @@ const Pose& animate(Animation& state, const Instance& actor, std::string clip,
         } else {
             state.fade_start = -1;
         }
+    }
+    if (loco) {
+        // Not over copycat clips, air clips or the online jump/fall clips.
+        const bool eligible = state.fixed_seconds < 0 && actor.air_phase == 0 &&
+            (!actor.snapshot_gait || !actor.has_velocity || actor.grounded);
+        apply_locomotion(state, actor, rig, *loco, seconds, eligible);
     }
     state.clip = std::move(clip);
     state.last_draw = seconds;
@@ -305,6 +356,7 @@ struct Renderer::Data {
     std::optional<KayoFaceConfig> face_config;
     bool yellow_outline_hdr{};
     Rig rig;
+    std::optional<Locomotion> locomotion; // bot-locomotion-v1
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11VertexShader> vs;
     ComPtr<ID3D11PixelShader> ps;
@@ -549,6 +601,21 @@ Renderer::Renderer(ID3D11Device* device, const fs::path& root)
     if (!folder.empty() && fs::is_regular_file(folder / "default.pack")) {
         data_ = std::make_unique<Data>(device, folder);
         data_->root = root;
+        // bot-locomotion-v1: data/agents/bot-locomotion.json next to the exe or in a parent folder.
+        for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
+            const auto file = dir / "data" / "agents" / "bot-locomotion.json";
+            if (fs::is_regular_file(file)) {
+                try {
+                    data_->locomotion = Locomotion::load(file);
+                    if (data_->locomotion) av::log(av::LogLevel::info, "Bot locomotion: " +
+                        std::to_string(data_->locomotion->clip_count()) + " leg clips from " + file.string());
+                } catch (const std::exception& e) {
+                    av::log(av::LogLevel::warning, std::string("Bot locomotion: ") + e.what());
+                }
+                break;
+            }
+            if (dir == dir.root_path()) break;
+        }
         if (const auto* hdr = std::getenv("render.yellow_outline_hdr")) {
             data_->yellow_outline_hdr = std::string_view(hdr) == "1";
         }
@@ -993,7 +1060,8 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
             animation.born = bot.born;
         }
         const auto& pose = bot.local_pose && !dying ? animation.current
-            : animate(animation, bot, std::move(clip), d.rig, seconds);
+            : animate(animation, bot, std::move(clip), d.rig, seconds,
+                      d.locomotion && !dying ? &*d.locomotion : nullptr);
         const auto& model = d.model(context, bot.look);
         out_model = &model;
         out_actor.model = stage(bot.position, bot.yaw, bot.scale, pose.ground, bot.death_roll);
