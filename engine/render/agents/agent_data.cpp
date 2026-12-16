@@ -853,7 +853,8 @@ glm::quat between(glm::vec3 a, glm::vec3 b)
 } // namespace
 
 void Locomotion::upper_body(Pose& pose, std::span<const int> parents, std::span<const unsigned> animated,
-                            std::span<const LocomotionWeight> sway, double phase, float crouch, float amount) const
+                            std::span<const LocomotionWeight> sway, double phase, float crouch, float amount,
+                            bool hand_ik) const
 {
     const auto& u = ub_;
     const float k = std::clamp(amount, 0.f, 1.f);
@@ -910,16 +911,21 @@ void Locomotion::upper_body(Pose& pose, std::span<const int> parents, std::span<
     }
 
     // TwoBoneIK_3 / _2: stretch from 98 % up to 110 %, joint toward the IKpv bone, hand rotation from the target.
+    // The game moves L_Weapon_HandOffset at runtime from the gun's grip data (13 cm and 76 degrees off the hand in
+    // the still pose), so each hand's target is where it sits on MasterWeapon in the still pose (bot-hold-v5).
     const auto arm = [&](const UpperBody::Arm& a) {
         const auto sh = bone(a.shoulder), el = bone(a.elbow), hand = bone(a.hand);
-        const auto target = bone(a.target), pole = bone(a.pole);
+        const auto pole = bone(a.pole);
+        const auto inv_still = glm::inverse(cs_still[weapon].r);
+        const Space grip{inv_still * (cs_still[hand].p - cs_still[weapon].p), glm::normalize(inv_still * cs_still[hand].r)};
+        const Space goal{cs[weapon].p + cs[weapon].r * grip.p, glm::normalize(cs[weapon].r * grip.r)};
         if (parents[el] != static_cast<int>(sh) || parents[hand] != static_cast<int>(el)) return;
         const auto root = cs[sh].p;
         const auto joint = cs[el].p;
         const auto end = cs[hand].p;
         float upper = glm::length(joint - root), lower = glm::length(end - joint);
         float max_len = upper + lower;
-        const auto to = cs[target].p - root;
+        const auto to = goal.p - root;
         const float desired = glm::length(to);
         if (desired < 1e-4f || max_len < 1e-4f) return;
         const auto dir = to / desired;
@@ -945,13 +951,13 @@ void Locomotion::upper_body(Pose& pose, std::span<const int> parents, std::span<
             const float line = upper * std::sin(angle);
             const float along = std::sqrt(std::max(0.f, upper * upper - line * line)) * (cos_angle < 0 ? -1.f : 1.f);
             new_joint = root + along * dir + line * bend;
-            new_end = cs[target].p;
+            new_end = goal.p;
         }
         const Space shoulder{root, glm::normalize(between(glm::normalize(joint - root), glm::normalize(new_joint - root)) * cs[sh].r)};
         const auto rotated_elbow = glm::normalize(between(glm::normalize(joint - root), glm::normalize(new_joint - root)) * cs[el].r);
         const auto old_lower = glm::normalize(between(glm::normalize(joint - root), glm::normalize(new_joint - root)) * (end - joint));
         const Space elbow{new_joint, glm::normalize(between(old_lower, glm::normalize(new_end - new_joint)) * rotated_elbow)};
-        const Space wrist{new_end, cs[target].r};
+        const Space wrist{new_end, goal.r};
         const int above = parents[sh];
         const Space& up = above >= 0 ? cs[above] : Space{};
         const auto local = [](const Space& parent, const Space& child) {
@@ -962,8 +968,10 @@ void Locomotion::upper_body(Pose& pose, std::span<const int> parents, std::span<
         out.joints[el] = local(shoulder, elbow);
         out.joints[hand] = local(elbow, wrist);
     };
-    arm(u.right);
-    arm(u.left);
+    if (hand_ik) {
+        arm(u.right);
+        arm(u.left);
+    }
 
     for (std::size_t i = 0; i < n; ++i) {
         auto& j = pose.joints[i];

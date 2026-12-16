@@ -155,7 +155,8 @@ public:
     // only, and both hands pulled onto the gun's hand targets by two-bone IK. Faded in by amount.
     [[nodiscard]] bool has_upper_body() const { return ub_.loaded; }
     void upper_body(Pose& pose, std::span<const int> parents, std::span<const unsigned> animated,
-                    std::span<const LocomotionWeight> sway, double phase, float crouch, float amount) const;
+                    std::span<const LocomotionWeight> sway, double phase, float crouch, float amount,
+                    bool hand_ik = true) const;
     [[nodiscard]] std::size_t clip_count(Layer layer) const { return part(layer).clips.size(); }
 
 private:

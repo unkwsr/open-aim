@@ -914,7 +914,7 @@ TEST_CASE("bot locomotion legs plant the feet at the actor's speed and direction
 }
 
 // bot-locomotion-v4: VALORANT's Movement state (TP_Core_AnimGraph_v2): the torso keeps the Vandal's still UB pose
-// facing in component space (no hip twist), only the gun bone sways, and both hands sit on the gun's hand targets.
+// facing in component space (no hip twist), only the gun bone sways, and both hands keep their grip on the gun.
 TEST_CASE("bot locomotion upper body holds the still pose, sways the gun and keeps the hands on it")
 {
     using namespace av::agents;
@@ -941,12 +941,21 @@ TEST_CASE("bot locomotion upper body holds the still pose, sways the gun and kee
         return m;
     };
     const auto at = [](const std::array<glm::mat4, max_bones>& m, unsigned b) { return glm::vec3(m[b][3]); };
+    // Each hand's grip on the gun (hand in MasterWeapon space) in the still pose, IK off.
+    const auto grip = [&](float crouch) {
+        auto pose = base;
+        loco->upper_body(pose, rig.parents(), rig.animated(), loco->weights(Layer::upper, {0, 0}, crouch), 0, crouch, 1, false);
+        const auto m = matrices(pose);
+        const auto weapon = glm::inverse(m[bone("MasterWeapon")]);
+        return std::array<glm::mat4, 2>{weapon * m[bone("R_Hand")], weapon * m[bone("L_Hand")]};
+    };
     for (const auto local : {glm::vec2{0, 540}, glm::vec2{540, 0}, glm::vec2{-382, 382}, glm::vec2{0, -540},
                              glm::vec2{0, 297}, glm::vec2{0, 162}}) {
         const float crouch = local.y == 162 ? 1.f : 0.f;
         const auto legs = loco->weights(Layer::legs, local, crouch);
         const auto upper = loco->weights(Layer::upper, local, crouch);
-        float head_lo = 1e9f, head_hi = -1e9f, hand_err = 0, twist = 0, gun_lo = 1e9f, gun_hi = -1e9f;
+        const auto held = grip(crouch);
+        float head_lo = 1e9f, head_hi = -1e9f, hand_err = 0, hand_turn = 0, twist = 0, gun_lo = 1e9f, gun_hi = -1e9f;
         glm::mat3 first{};
         for (int i = 0; i < 60; ++i) {
             auto pose = base;
@@ -956,8 +965,15 @@ TEST_CASE("bot locomotion upper body holds the still pose, sways the gun and kee
             const auto head = at(m, rig.head());
             head_lo = std::min(head_lo, head.y);
             head_hi = std::max(head_hi, head.y);
-            hand_err = std::max({hand_err, glm::length(at(m, bone("R_Hand")) - at(m, bone("R_Weapon_HandTarget"))),
-                                 glm::length(at(m, bone("L_Hand")) - at(m, bone("L_Weapon_HandOffset")))});
+            const auto weapon = glm::inverse(m[bone("MasterWeapon")]);
+            for (int h = 0; h < 2; ++h) {
+                const auto now = weapon * m[bone(h ? "L_Hand" : "R_Hand")];
+                hand_err = std::max(hand_err, glm::length(glm::vec3(now[3] - held[h][3])));
+                for (int axis = 0; axis < 3; ++axis) {
+                    const float c = glm::dot(glm::normalize(glm::vec3(now[axis])), glm::normalize(glm::vec3(held[h][axis])));
+                    hand_turn = std::max(hand_turn, std::acos(std::clamp(c, -1.f, 1.f)) * 57.2958f);
+                }
+            }
             const glm::mat3 r(m[spine1]);
             if (i == 0) first = r;
             const float c = (glm::dot(glm::normalize(r[0]), glm::normalize(first[0])) +
@@ -970,9 +986,10 @@ TEST_CASE("bot locomotion upper body holds the still pose, sways the gun and kee
         }
         MESSAGE("local " << local.x << "," << local.y << " crouch " << crouch << ": head bob " << (head_hi - head_lo)
                 << " cm, torso turn " << twist << " deg, gun sway vs torso " << (gun_hi - gun_lo)
-                << " cm, hand-to-target max " << hand_err << " cm");
+                << " cm, hands off their grip max " << hand_err << " cm / " << hand_turn << " deg");
         CHECK(twist < .5f);                    // Spine1 keeps one component-space facing over the stride
-        CHECK(hand_err < .5f);                 // hands on the gun (rig units: cm)
+        CHECK(hand_err < .5f);                 // hands keep the still pose's grip on the gun (rig units: cm)
+        CHECK(hand_turn < 1.f);
         // Running and crouch-walking sway the gun against the torso; VALORANT's walk additive
         // (TP_Core_WalkAddN_UB) leaves MasterWeaponAim still, so walking does not.
         if (glm::length(local) > 500 || crouch > 0) CHECK(gun_hi - gun_lo > .2f);
