@@ -565,16 +565,32 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
         }
     }
     // Gun buddies: the Electron Buddy Collection saves es-gun-buddy-<weapon> (buddy-collection.js,
-    // unkwsr/open-aim PR 50). Unset weapons keep the Radiant default.
+    // unkwsr/open-aim PR 50). buddy-seasons-v1: only buddies earned on the Leaderboards
+    // (es-buddy-unlocks, a JSON list the service sends) are shown; same rule as buddyOf there.
+    bool has_radiant = false, has_immortal = false;
+    if (const auto* v = text(storage, "es-buddy-unlocks")) {
+        if (const auto list = json::parse(*v, nullptr, false); list.is_array()) {
+            for (const auto& item : list) {
+                if (!item.is_string()) continue;
+                has_radiant |= item.get<std::string>() == "radiant";
+                has_immortal |= item.get<std::string>() == "immortal";
+            }
+            ok("es-buddy-unlocks");
+        }
+    }
+    const auto earned = [&](std::string_view id) {
+        return (id == "radiant" && has_radiant) || (id == "immortal" && has_immortal);
+    };
     for (const std::string_view weapon : {"classic", "ghost", "sheriff", "spectre", "stinger",
              "bulldog", "marshal", "outlaw", "bucky", "judge", "ares", "odin", "guardian",
              "phantom", "vandal", "operator", "bandit", "warden", "shorty"}) {
         const auto key = "es-gun-buddy-" + std::string(weapon);
-        if (const auto* v = text(storage, key);
-            v && (*v == "none" || *v == "radiant" || *v == "immortal")) {
-            prefs.equip_buddy(weapon, *v);
-            ok(key);
-        }
+        const auto* v = text(storage, key);
+        std::string_view buddy = has_radiant ? "radiant" : has_immortal ? "immortal" : "none";
+        if (v && *v == "none") buddy = "none";
+        else if (v && earned(*v)) buddy = *v;
+        prefs.equip_buddy(weapon, buddy);
+        if (v) ok(key);
     }
 
     if (const auto* v = text(storage, "al-keybinds-v1")) {
