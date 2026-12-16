@@ -564,6 +564,18 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             ok(key);
         }
     }
+    // Gun buddies: the Electron Buddy Collection saves es-gun-buddy-<weapon> (buddy-collection.js,
+    // unkwsr/open-aim PR 50). Unset weapons keep the Radiant default.
+    for (const std::string_view weapon : {"classic", "ghost", "sheriff", "spectre", "stinger",
+             "bulldog", "marshal", "outlaw", "bucky", "judge", "ares", "odin", "guardian",
+             "phantom", "vandal", "operator", "bandit", "warden", "shorty"}) {
+        const auto key = "es-gun-buddy-" + std::string(weapon);
+        if (const auto* v = text(storage, key);
+            v && (*v == "none" || *v == "radiant" || *v == "immortal")) {
+            prefs.equip_buddy(weapon, *v);
+            ok(key);
+        }
+    }
 
     if (const auto* v = text(storage, "al-keybinds-v1")) {
         if (const auto web = object(*v)) {
