@@ -1,6 +1,7 @@
 #include "drill_runtime.hpp"
 #include "drill_record.hpp"
 #include "weapon_model.hpp"
+#include "av/sim/raze_anim.hpp"
 
 #include <map>
 #include <av/sim/drill_shuffle.hpp>
@@ -140,6 +141,8 @@ struct DrillRound::State {
     AbilityState ability;
     AbilityView abilityView;
     std::vector<AbilityEvent> abilityEvents;
+    // raze-bot-sounds-v1: bot ability sounds made this tick (DrillRound::bot_sounds).
+    std::vector<DrillBotSound> botSounds;
     std::vector<AbilityEvent> pendingAbilityEvents;
     std::string abilityWeaponId;
     bool abilityWeaponActive = false;
@@ -500,10 +503,12 @@ struct DrillRound::State {
             Vec3 from{}, to{}, pos{};
             double throwT = 0.0, stickT = 0.0, boomT = 0.0;
             bool thrown = false, done = false;
+            std::int64_t boomTick = -1; // raze-satchel-fx-v1: its own blast (web pack.boomTick)
         };
         struct Run {
             std::string wall, style, quality, shot;
-            double seconds = 0.0, fireAt = 0.0, see = 0.5;
+            double seconds = 0.0, fireAt = 0.0, see = 0.5, equipT = -1.0;
+            std::vector<std::pair<double, bool>> launcherAt; // raze-bot-anim-v2: (t, launcher out)
             std::vector<double> f;
             bool mirror = false;
             std::vector<Satchel> packs;
@@ -522,7 +527,21 @@ struct DrillRound::State {
         std::vector<std::size_t> usedRuns;
         std::size_t runIdx = 0;
         double delay = 0.0, launchT = 0.0, lastBoomT = 0.0, fireAt = 0.0, seconds = 0.0;
-        bool fired = false, rocketActive = false, finished = false, redo = false;
+        bool fired = false, rocketActive = false, finished = false, redo = false, equipped = false;
+        double equipT = -1.0;
+        // raze-bot-anim-v2 (raze-intercept.mjs stepRun / bodyState): run clock, velocity, launcher
+        // and the layered body animation state (web s.anim, s.jumpFire).
+        double now = 0.0;
+        Vec3 velocity{};
+        std::vector<std::pair<double, bool>> launcherAt;
+        bool launcher = false;
+        int jumpFire = -1; // -1 undefined, 0 ground fire, 1 jump fire
+        struct Anim {
+            bool init = false;
+            double air = 0, airT = 0, run = 0, gait = 0, f = 0, r = 0, old = 0, mixed = 1;
+            bool was = true;
+            double N = 1, E = 0, S = 0, W = 0;
+        } anim;
         Vec3 rocketPos{}, rocketDir{};
         double rocketAge = 0.0;
         std::int64_t rocketBorn = -1;
@@ -694,6 +713,9 @@ struct DrillRound::State {
                             const auto& pos = ev.contains("position") ? ev["position"] : nlohmann::json::object();
                             const double m = mirror ? -1.0 : 1.0;
                             const Vec3 p{m * pos.value("x", 0.0), pos.value("y", 0.0), pos.value("z", 0.0)};
+                            if (kind == "razeUltEquip" && run.equipT < 0.0) run.equipT = t;
+                            if (kind == "razeUltEquip" || kind == "razeUltReequip") run.launcherAt.push_back({t, true});
+                            if (kind == "razeSatchelThrow") run.launcherAt.push_back({t, false});
                             if (kind == "razeSatchelThrow") {
                                 RazeInterceptState::Satchel sat;
                                 sat.throwT = t;
@@ -882,6 +904,14 @@ struct DrillRound::State {
             gun.melee = {};
         }
         gun.tick = tick;
+        // chamber-ads-swap-v1: the gun comes back unscoped, like any equip (it was saved as it went
+        // away, scope included, so it used to return still aimed in).
+        gun.zoomLevel = 0;
+        gun.adsAmount = 0;
+        gun.zoomMagnification = gun.zoomFrom = gun.zoomTarget = 1;
+        gun.zoomAmount = 1;
+        gun.zoomDuration = 0;
+        gun.zoomUnlockTick = 0;
         gun.equipReadyTick = tick + static_cast<std::int64_t>(
             std::ceil(baseWeapon->equipReadySeconds * tick_rate - 1e-9));
         ++equipCount;
@@ -1990,6 +2020,128 @@ struct DrillRound::State {
         }
     }
 
+    // raze-bot-anim-v2 (port: raze-intercept.mjs bodyState): her body like the game's slots: LowerBody
+    // (run / jump blend spaces by movement against her facing), UpperBody (throw, equip, launcher),
+    // FullBody jump fire; plus the launcher's own clip (s.gunAnim) and whether it is out.
+    void raze_body_state(RazeInterceptState& s, DrillBot& view, bool air, double t)
+    {
+        constexpr double dt = tick_seconds, THROW = .735, EQUIP = 2, FIRE = 1.3;
+        const auto ease = [](double x, double to, double rate, double step) {
+            return x + (to - x) * std::min(1.0, rate * step);
+        };
+        auto& a = s.anim;
+        if (!a.init) { a = {}; a.init = true; a.air = air ? 1 : 0; }
+        if (air && !a.was && a.air > .02) { a.old = a.airT; a.mixed = 0; }
+        else if (a.mixed < 1) { a.mixed = std::min(1.0, a.mixed + dt / .14); a.old += dt; }
+        if (air && !a.was) a.airT = 0;
+        a.was = air;
+        a.airT += dt;
+        a.air = ease(a.air, air ? 1 : 0, 12, dt);
+        const double c = std::cos(view.yaw), n = std::sin(view.yaw);
+        const double fwd = s.velocity.x * n + s.velocity.z * c, right = s.velocity.x * -c + s.velocity.z * n;
+        const double speed = std::hypot(fwd, right);
+        a.f = ease(a.f, fwd, 14, dt);
+        a.r = ease(a.r, right, 14, dt);
+        a.run = ease(a.run, air ? a.run : std::min(1.0, speed / 2), 12, dt);
+        a.gait += dt * std::min(1.6, std::max(.3, speed / 5.85));
+        struct Dir { double N, S, E, W, left; };
+        const auto dir = [](double f, double r, double max) {
+            Dir d{std::max(0.0, f) / max, std::max(0.0, -f) / max, std::max(0.0, r) / max, std::max(0.0, -r) / max, 0};
+            const double sum = d.N + d.S + d.E + d.W;
+            if (sum > 1) { d.N /= sum; d.S /= sum; d.E /= sum; d.W /= sum; }
+            d.left = std::max(0.0, 1 - d.N - d.S - d.E - d.W);
+            return d;
+        };
+        auto anim = std::make_shared<RazeAnim>();
+        const double ground = 1 - a.air;
+        if (ground > .002) {
+            const double h = std::hypot(a.f, a.r);
+            if (h > .4) {
+                const auto d = dir(a.f, a.r, h);
+                const double sum = d.N + d.S + d.E + d.W;
+                a.N = ease(a.N, d.N / sum, 10, dt);
+                a.E = ease(a.E, d.E / sum, 10, dt);
+                a.S = ease(a.S, d.S / sum, 10, dt);
+                a.W = ease(a.W, d.W / sum, 10, dt);
+            }
+            anim->lower.push_back({"l.idle", t, ground * (1 - a.run)});
+            anim->lower.push_back({"l.runN", a.gait, ground * a.run * a.N});
+            anim->lower.push_back({"l.runE", a.gait, ground * a.run * a.E});
+            anim->lower.push_back({"l.runS", a.gait, ground * a.run * a.S});
+            anim->lower.push_back({"l.runW", a.gait, ground * a.run * a.W});
+        }
+        if (a.air > .002) {
+            const auto d = dir(a.f, a.r, 7.2);
+            std::vector<std::pair<double, double>> jumps;
+            if (a.mixed < 1) jumps = {{a.old + .05, 1 - a.mixed}, {a.airT + .05, a.mixed}};
+            else jumps = {{a.airT + .05, 1}};
+            for (const auto& [jt, w] : jumps) {
+                anim->lower.push_back({"l.jump", jt, a.air * w * d.left});
+                if (d.N > 0) anim->lower.push_back({"l.jumpN", jt, a.air * w * d.N});
+                if (d.E > 0) anim->lower.push_back({"l.jumpE", jt, a.air * w * d.E});
+                if (d.S > 0) anim->lower.push_back({"l.jumpS", jt, a.air * w * d.S});
+                if (d.W > 0) anim->lower.push_back({"l.jumpW", jt, a.air * w * d.W});
+            }
+        }
+        // Upper body: the last thing she did, blended in over the one before.
+        RazeAnim::Layer from{"u.rest", 0}, to{"u.rest", 0};
+        double at = 0, blend = .15;
+        enum Kind { kThrow, kEquip, kBack };
+        std::vector<std::pair<double, Kind>> act;
+        for (const auto& k : s.packs) act.push_back({k.throwT, kThrow});
+        act.push_back({s.equipT, kEquip});
+        for (const auto& [x, on] : s.launcherAt) if (on && std::abs(x - s.equipT) > .01) act.push_back({x, kBack});
+        std::stable_sort(act.begin(), act.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+        const auto clip = [&](double x, Kind kind) -> RazeAnim::Layer {
+            const double u = t - x;
+            if (kind == kThrow) return {"u.throw", u};
+            if (kind == kEquip) return u < EQUIP ? RazeAnim::Layer{"u.equip", u} : RazeAnim::Layer{"u.idle", u - EQUIP};
+            return {"u.idle", u};
+        };
+        bool out = false;
+        double when = -9;
+        for (const auto& [x, kind] : act) {
+            if (t < x) break;
+            from = to; to = clip(x, kind); at = x;
+            blend = kind == kThrow ? .06 : kind == kEquip ? .1 : .22;
+            if (kind != kThrow) { if (!out) when = x; out = true; }
+            else { out = false; when = x; }
+            if (kind == kThrow && t - x > THROW - .2
+                && !std::ranges::any_of(act, [&](const auto& q) { return q.second == kBack && q.first > x && q.first < x + 1; })) {
+                // Hands back to rest, unless the launcher returns.
+                from = to; to = {"u.rest", 0}; at = x + THROW - .2; blend = .2;
+            }
+        }
+        const bool fired = t >= s.fireAt;
+        const double ft = t - s.fireAt;
+        if (fired && !air && ft < FIRE && s.jumpFire != 1) { from = to; to = {"u.fire", ft}; at = s.fireAt; blend = .02; }
+        if (fired && s.jumpFire < 0) s.jumpFire = air ? 1 : 0;
+        if (fired && ft > .7 && !(s.jumpFire == 1 && ft < FIRE)) {
+            from = to; to = {"u.rest", 0}; at = s.fireAt + (s.jumpFire == 1 ? FIRE : .7); blend = .2; out = false;
+        }
+        anim->from = from;
+        anim->to = to;
+        anim->upperWeight = std::clamp((t - at) / blend, 0.0, 1.0);
+        if (fired && s.jumpFire == 1 && ft < FIRE) {
+            anim->fullFire = true;
+            anim->fireTime = ft;
+            anim->fireWeight = std::min(1.0, ft / .05) * std::min(1.0, (FIRE - ft) / .1);
+        }
+        // Aim pitch with the launcher out: her shoulder to the player's floor.
+        const Vec3 pos = view.position;
+        anim->pitch = out ? std::atan2(player.position.y + .12 - (pos.y + 1.5),
+                                       std::hypot(player.position.x - pos.x, player.position.z - pos.z))
+                                * std::min(1.0, (t - when) / .3) * std::clamp((t - s.launchT + .1) / .2, 0.0, 1.0)
+                          : 0;
+        // Launcher model: folds out with the equip, idle, native fire.
+        if (fired && ft < FIRE) { view.razeGunClip = 2; view.razeGunTime = ft; }
+        else if (t - s.equipT < EQUIP) { view.razeGunClip = 1; view.razeGunTime = std::max(0.0, t - s.equipT); }
+        else { view.razeGunClip = 0; view.razeGunTime = 0; }
+        if (fired && ft > .7) s.launcher = false;
+        view.razeLauncher = s.launcher;
+        view.razeAnim = std::move(anim);
+    }
+
     void step_raze_intercept(Vec3 eye)
     {
         if (!razeIntercept || !razeIntercept->active) return;
@@ -2012,6 +2164,11 @@ struct DrillRound::State {
             s.fired = false;
             s.rocketActive = false;
             s.finished = false;
+            s.equipped = false;
+            s.launcher = false;
+            s.jumpFire = -1;
+            s.anim = {};
+            s.velocity = {};
             std::vector<std::size_t> pool;
             for (std::size_t i = 0; i < s.runs.size(); ++i) {
                 if (std::ranges::find(s.recentWalls, s.runs[i].wall) == s.recentWalls.end()) pool.push_back(i);
@@ -2028,6 +2185,9 @@ struct DrillRound::State {
             s.seconds = run.seconds + s.delay;
             s.packs = run.packs;
             for (auto& p : s.packs) { p.throwT += s.delay; p.stickT += s.delay; p.boomT += s.delay; }
+            s.equipT = run.equipT >= 0.0 ? run.equipT + s.delay : -1.0;
+            s.launcherAt = run.launcherAt;
+            for (auto& [at, on] : s.launcherAt) at += s.delay;
             s.launchT = s.packs.empty() ? 1.0 : s.packs.front().boomT;
             s.lastBoomT = s.packs.empty() ? 1.5 : s.packs.back().boomT;
             if (run.f.size() >= 5) {
@@ -2066,6 +2226,11 @@ struct DrillRound::State {
             }
         }
         const double t = static_cast<double>(tick - s.startTick) * tick_seconds;
+        s.now = t;
+        // raze-bot-sounds-v1 (aim-audio/raze-intercept.mjs observe): levels as the web plays them.
+        const auto sound = [&](std::string_view cue, Vec3 at, double level, bool spatial = true) {
+            botSounds.push_back({cue, 1, at, level, spatial});
+        };
         if (actor && !s.finished) {
             const auto& run = s.runs[s.runIdx];
             const std::size_t n = run.f.size() / 5;
@@ -2080,13 +2245,43 @@ struct DrillRound::State {
                     (run.f[i * 5 + 1] + (run.f[j * 5 + 1] - run.f[i * 5 + 1]) * u) / 100.0,
                     (run.f[i * 5 + 2] + (run.f[j * 5 + 2] - run.f[i * 5 + 2]) * u) / 100.0
                 };
+                // web razeRunAt: yaw (mrad, mirrored) and air from row i; velocity from 1/32 s ahead.
+                const double dYaw = std::atan2(std::sin((run.f[j * 5 + 3] - run.f[i * 5 + 3]) / 1e3),
+                                               std::cos((run.f[j * 5 + 3] - run.f[i * 5 + 3]) / 1e3));
+                const double runYaw = m * (run.f[i * 5 + 3] / 1e3 + dYaw * u);
+                const double airRow = run.f[i * 5 + 4];
+                {
+                    const double x2 = std::clamp((t - s.delay + 1.0 / 32.0) * 32.0, 0.0, static_cast<double>(n - 1));
+                    const std::size_t i2 = static_cast<std::size_t>(x2);
+                    const std::size_t j2 = std::min(n - 1, i2 + 1);
+                    const double u2 = x2 - static_cast<double>(i2);
+                    const Vec3 next{
+                        m * (run.f[i2 * 5] + (run.f[j2 * 5] - run.f[i2 * 5]) * u2) / 100.0,
+                        (run.f[i2 * 5 + 1] + (run.f[j2 * 5 + 1] - run.f[i2 * 5 + 1]) * u2) / 100.0,
+                        (run.f[i2 * 5 + 2] + (run.f[j2 * 5 + 2] - run.f[i2 * 5 + 2]) * u2) / 100.0
+                    };
+                    s.velocity = (next - pos) * 32.0;
+                }
                 actor->view.position = pos;
                 actor->view.offset = {0.0, 0.0, 0.0};
-                actor->view.airPhase = run.f[i * 5 + 4] > 0.5 ? 1 : 0;
-                actor->view.yaw = std::atan2(player.position.x - pos.x, player.position.z - pos.z);
+                // Her own look until she is up, then onto the player, who may have moved.
+                const double want = std::atan2(player.position.x - pos.x, player.position.z - pos.z);
+                const double own = runYaw + std::numbers::pi;
+                const double turn = std::clamp((t - s.lastBoomT) / std::max(.1, s.fireAt - .1 - s.lastBoomT), 0.0, 1.0);
+                actor->view.yaw = own + std::atan2(std::sin(want - own), std::cos(want - own)) * turn;
+                actor->view.pitch = 0.0;
+                actor->view.airPhase = airRow != 0.0 ? (s.velocity.y > 0 ? 1 : 2) : 0;
+                actor->view.airTime = std::max(0.0, t - s.launchT);
+                s.launcher = false;
+                for (const auto& [at, on] : s.launcherAt) if (t >= at) s.launcher = on;
+                raze_body_state(s, actor->view, airRow == 1.0 || airRow > .5, t);
             }
             for (auto& pack : s.packs) {
-                if (!pack.thrown && t >= pack.throwT) { pack.thrown = true; pack.pos = pack.from; }
+                if (!pack.thrown && t >= pack.throwT) {
+                    pack.thrown = true;
+                    pack.pos = pack.from;
+                    sound("raze-intercept/throw", pack.from, .5);
+                }
                 if (pack.thrown && !pack.done) {
                     const double dur = std::max(0.01, pack.stickT - pack.throwT);
                     const double u = std::clamp((t - pack.throwT) / dur, 0.0, 1.0);
@@ -2095,10 +2290,19 @@ struct DrillRound::State {
                     if (t >= pack.boomT) {
                         pack.done = true;
                         pack.pos = pack.to;
-                        s.boomPos = pack.to;
-                        s.boomTick = tick;
+                        // raze-satchel-fx-v1: a satchel blast is the pack's own (web pack.boomTick);
+                        // s.boomPos/boomTick are the rocket's blast only (web s.boom).
+                        pack.boomTick = tick;
+                        sound("raze-intercept/satchel", pack.to, .5);
                     }
                 }
+            }
+            if (!s.equipped && s.equipT >= 0.0 && t >= s.equipT) {
+                s.equipped = true;
+                const Vec3 at = actor->view.position;
+                sound("raze-intercept/activate", at, .85, false);
+                sound("raze-intercept/activate-energy", at, .3);
+                sound("raze-intercept/activate-mechanical", at, .3);
             }
             if (t >= s.fireAt && !s.fired) {
                 s.fired = true;
@@ -2115,6 +2319,7 @@ struct DrillRound::State {
                 s.rocketDir = dir;
                 s.rocketAge = 0.0;
                 s.rocketBorn = tick;
+                sound("raze-intercept/fire", from, .5);
             }
             if (t >= s.seconds && !s.rocketActive && !s.fired) {
                 s.finished = true;
@@ -2169,6 +2374,7 @@ struct DrillRound::State {
                 if (dealt > 0.0) result.damageTaken += dealt;
                 s.boomPos = boom;
                 s.boomTick = tick;
+                sound("raze-intercept/explode", boom, .65);
                 s.rocketActive = false;
                 s.finished = true;
                 if (actor && actor->view.alive) {
@@ -3058,6 +3264,7 @@ struct DrillRound::State {
             move.view = input.movement.view;
         }
         abilityEvents.clear();
+        botSounds.clear();
         abilityEvents.insert(abilityEvents.end(), pendingAbilityEvents.begin(),
                              pendingAbilityEvents.end());
         pendingAbilityEvents.clear();
@@ -3862,7 +4069,7 @@ std::span<const AbilityEvent> DrillRound::ability_events() const
     return state_->abilityEvents;
 }
 void DrillRound::coast(const DrillInput& input) { (void)input; }
-std::span<const DrillBotSound> DrillRound::bot_sounds() const { return {}; }
+std::span<const DrillBotSound> DrillRound::bot_sounds() const { return state_->botSounds; }
 std::vector<DrillRound::CopycatSmoke> DrillRound::copycat_smokes() const
 {
     return {};
@@ -3877,7 +4084,13 @@ DrillRazeFx DrillRound::raze_intercept_fx() const
         for (std::size_t i = 0; i < s.packs.size(); ++i) {
             const auto& p = s.packs[i];
             if (p.thrown && !p.done) {
-                out.satchels.push_back({p.pos, static_cast<std::uint32_t>(i), p.boomT > p.stickT, s.seconds >= p.stickT});
+                out.satchels.push_back({p.pos, static_cast<std::uint32_t>(i), s.now >= p.stickT + 1.5, s.now >= p.stickT});
+            }
+        }
+        // raze-satchel-fx-v1 (raze-intercept-display.mjs: vfx.satchelBoom; armed = boomT-stickT >= 1.5).
+        for (const auto& p : s.packs) {
+            if (p.done && p.boomTick >= 0) {
+                out.satchelBooms.push_back({p.to, p.boomTick, p.boomT - p.stickT >= 1.5});
             }
         }
         if (s.rocketActive) {

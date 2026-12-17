@@ -32,6 +32,10 @@ public:
     void rocket_boom(Vec pos, double t0, bool enemy);
     void rocket(std::uint64_t id, double t0, bool enemy); // follows set_follow(id)
     void led(std::uint64_t id, double t0, bool enemy);    // follows set_follow(id)
+    // raze-bot-anim-v2 (raze-vfx.mjs cast / boost): the rocket's muzzle ring along dir at scale .4, and
+    // the satchel launch puff at her body.
+    void cast(Vec pos, Vec dir, double t0, bool enemy);
+    void boost(Vec pos, double t0, bool enemy);
     // Follow targets for this frame: call before draw; ids not set this frame are gone.
     void set_follow(std::uint64_t id, Vec pos);
     // copycat-vfx-native-v1 (copycat-vfx.mjs play): a named system at pos; with follow, it and its

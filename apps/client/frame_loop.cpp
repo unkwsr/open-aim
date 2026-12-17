@@ -830,6 +830,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         raze_bot.launcher = bot.razeLauncher;
                         raze_bot.gun_clip = bot.razeGunClip;
                         raze_bot.gun_time = bot.razeGunTime;
+                        raze_bot.body = bot.position + bot.offset; // raze-bot-anim-v2
                         if (drill_draw->has_agents()) {
                             if (const auto hand = drill_draw->agents().hand(bot.id)) {
                                 DirectX::XMFLOAT4X4 m{};

@@ -809,6 +809,7 @@ AgentWorldFx::AgentWorldFx(ID3D11Device* device, const std::filesystem::path& ro
                 const auto r = b.at("r").get<std::vector<float>>();
                 if (r.size() != 7) throw std::runtime_error("bone transform");
                 l.rest.push_back({r[0], r[1], r[2], r[3], r[4], r[5], r[6]});
+                if (b.value("name", std::string{}) == "Barrel") l.barrel = int(l.rest.size()) - 1;
             }
             l.moving = json.at("moving").get<std::vector<int>>();
             for (const auto& [name, c] : json.at("clips").items()) {
@@ -2396,6 +2397,9 @@ void AgentWorldFx::draw_raze_bot(ID3D11DeviceContext* context, const float* vp, 
     const auto once = [&](std::uint64_t key) { return bot_fx_done_.insert(key).second; };
     const std::uint64_t attempt = std::uint64_t(std::max(0, bot.fx.attempt)) << 40;
     const auto& fx = bot.fx;
+    // raze-bot-anim-v2 (display: vfx.cast at the launcher's barrel when it shows, else at the rocket).
+    std::optional<RazeVfx::Vec> cast_at;
+    RazeVfx::Vec cast_dir{};
 
     // Packs: the satchel mesh flying / stuck (scale 1, spinning like the web), LED once armed.
     for (const auto& pack : fx.satchels) {
@@ -2423,12 +2427,20 @@ void AgentWorldFx::draw_raze_bot(ID3D11DeviceContext* context, const float* vp, 
             if (tick - boom.tick >= 40 || !once((1ull << 61) | std::uint64_t(boom.tick))) continue;
             raze_vfx_->satchel_boom({float(boom.position.x), float(boom.position.y), float(boom.position.z)},
                                     double(boom.tick) * tick_seconds, true, boom.armed);
+            // raze-bot-anim-v2 (display: vfx.boost at her root + .4 when her model is alive).
+            if (bot.body)
+                raze_vfx_->boost({float(bot.body->x), float(bot.body->y) + .4f, float(bot.body->z)},
+                                 double(boom.tick) * tick_seconds, true);
         }
         if (fx.rocket) {
             const std::uint64_t key = (1ull << 60) | std::uint64_t(fx.rocket->born);
             raze_vfx_->set_follow(key, {float(fx.rocket->position.x), float(fx.rocket->position.y),
                                         float(fx.rocket->position.z)});
-            if (once(key)) raze_vfx_->rocket(key, now, true);
+            if (once(key)) {
+                raze_vfx_->rocket(key, now, true);
+                cast_dir = {float(fx.rocket->direction.x), float(fx.rocket->direction.y), float(fx.rocket->direction.z)};
+                cast_at = {float(fx.rocket->position.x), float(fx.rocket->position.y), float(fx.rocket->position.z)};
+            }
         }
         if (fx.rocketBoom && tick - fx.rocketBoom->tick < 60 &&
             once((1ull << 59) | std::uint64_t(fx.rocketBoom->tick))) {
@@ -2439,7 +2451,10 @@ void AgentWorldFx::draw_raze_bot(ID3D11DeviceContext* context, const float* vp, 
     }
 
     // Launcher: at R_WeaponPoint, barrel along the weapon point's Z, top along -Y (mirrored skeleton).
-    if (!bot.launcher || !bot.hand || launcher_.parts.empty()) return;
+    if (!bot.launcher || !bot.hand || launcher_.parts.empty()) {
+        if (cast_at && raze_vfx_) raze_vfx_->cast(*cast_at, cast_dir, now, true);
+        return;
+    }
     const glm::mat4 hand = glm::make_mat4(&bot.hand->m[0][0]);
     glm::vec3 bx = glm::normalize(glm::vec3(hand[2]));
     glm::vec3 by = glm::normalize(-glm::vec3(hand[1]));
@@ -2476,6 +2491,13 @@ void AgentWorldFx::draw_raze_bot(ID3D11DeviceContext* context, const float* vp, 
                           * glm::mat4_cast(glm::quat(r[6], r[3], r[4], r[5]));
         const int parent = launcher_.parent[i];
         world[i] = (parent >= 0 && parent < int(i) ? world[parent] : root) * m;
+    }
+    if (cast_at && raze_vfx_) {
+        if (launcher_.barrel >= 0 && launcher_.barrel < int(world.size())) {
+            const glm::vec3 tip(world[launcher_.barrel][3]);
+            cast_at = RazeVfx::Vec{tip.x, tip.y, tip.z};
+        }
+        raze_vfx_->cast(*cast_at, cast_dir, now, true);
     }
     bind_mesh(context);
     context->RSSetState(no_cull_.Get());

@@ -37,6 +37,7 @@ struct RazeBotFx {
     bool launcher{};
     int gun_clip{};                          // 0 idle, 1 equip, 2 fire
     double gun_time{};
+    std::optional<av::sim::Vec3> body; // raze-bot-anim-v2: her feet while alive (satchel boost puff)
 };
 
 struct CypherCageProp {
@@ -188,6 +189,7 @@ private:
         std::vector<int> moving;
         std::map<std::string, LauncherClip> clips;
         std::vector<LauncherPart> parts;
+        int barrel = -1; // raze-bot-anim-v2: the 'Barrel' bone (rocket muzzle ring)
     };
 
     void bind_mesh(ID3D11DeviceContext*);

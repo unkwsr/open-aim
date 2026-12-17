@@ -1222,6 +1222,23 @@ void RazeVfx::led(std::uint64_t id, double t0, bool enemy)
     if (const auto p = I.follow(id)) I.spawn(enemy ? "ledEnemy" : "ledAlly", *p, t0, enemy, id);
 }
 
+void RazeVfx::cast(Vec pos, Vec dir, double t0, bool enemy)
+{
+    auto& I = *impl_;
+    const std::size_t before = I.live.size();
+    I.spawn("cast", V3{pos[0], pos[1], pos[2]}, t0, enemy, std::nullopt);
+    if (I.live.size() == before) return;
+    auto& e = *I.live.back();
+    e.scale = .4; // the ring's scale on the barrel is not in the files (web)
+    const glm::dvec3 d = glm::dvec3(dir[0], dir[1], dir[2]);
+    if (glm::length(d) > 1e-6) e.q = glm::dquat(glm::dvec3(0, 1, 0), glm::normalize(d));
+}
+
+void RazeVfx::boost(Vec pos, double t0, bool enemy)
+{
+    impl_->spawn("boost", V3{pos[0], pos[1], pos[2]}, t0, enemy, std::nullopt);
+}
+
 void RazeVfx::set_follow(std::uint64_t id, Vec pos) { impl_->follow_now[id] = V3{pos[0], pos[1], pos[2]}; }
 
 void RazeVfx::play(const std::string& name, Vec pos, double t0, bool enemy, std::optional<std::uint64_t> follow)
