@@ -619,6 +619,8 @@ std::vector<std::string> Bank::references() const
     refs.insert(warden_fire.begin(), warden_fire.end());
     refs.insert(bandit_fire.begin(), bandit_fire.end());
     refs.insert(footsteps.begin(), footsteps.end());
+    for (int i = 1; i <= 5; ++i) refs.insert("media/default-vandal/fire" + std::to_string(i) + ".wav");
+    for (int i = 1; i <= 4; ++i) refs.insert("media/default-vandal/enemy" + std::to_string(i) + ".wav");
     for (const std::string_view folder : rifle_folders) {
         for (const auto* action : {"equip", "reload"}) {
             refs.insert("media/" + std::string(folder) + "/" + action + ".wav");
@@ -1170,6 +1172,17 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
     }
     if (weapon == "bandit") {
         return emit_variants(bandit_fire, true);
+    }
+    // default-vandal-fire-v1 (17 Dec 2026): the base Vandal plays VALORANT's own Play_Wp_Gun_AK47_Fire
+    // layers (original/tools/build-default-vandal-audio.py): your shots = first-person mix fire1..5,
+    // bots = third-person close-up enemy1..4 at the old stock-shot level.
+    if (weapon == "vandal") {
+        if (cue == Cue::enemy) {
+            if (emit({"media/default-vandal/enemy" + std::to_string(rotation_++ % 4 + 1) + ".wav", gain}, pitch))
+                return true;
+        } else if (emit({"media/default-vandal/fire" + std::to_string(rotation_++ % 5 + 1) + ".wav", .75f})) {
+            return true;
+        }
     }
     for (std::string_view path : base_fire) {
         if (path.substr(6, path.find('.') - 6) == weapon && emit({std::string(path), gain}, pitch)) {
