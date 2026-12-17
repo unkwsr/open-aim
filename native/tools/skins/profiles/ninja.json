@@ -1,0 +1,63 @@
+{
+  "family": "kuronami-vandal",
+  "name": "Kuronami Vandal",
+  "weapon": "vandal",
+  "work": "_work/ninja",
+  "extract": {
+    "packages": [
+      "Equippables/Guns/Rifles/AK/Ninja/",
+      "Equippables/_Core/Materials/SpecialMaterials/Ninja/",
+      "Equippables/_Core/Materials/SpecialMaterials/Tiger/"
+    ],
+    "sounds": "Play_Wp_AK47_Ninja_|Play_UI_KillBanner_Ninja_"
+  },
+  "generator": "lib/ninja-vfx.cjs",
+  "killBannerKey": "ninja",
+  "audio": {
+    "fire": "fire", "fireVariants": 1, "fireGain": 0.8, "killExtension": ".mp3", "killGain": 0.65
+  },
+  "sounds": {
+    "kill": "UI_KillBanner_Ninja",
+    "fireLayers": ["Wp_AK47_Fire_LFE_1", "Wp_AK47_Fire_TP_CU_Front_1", "Wp_AK47_Fire_TP_CU_Side_1"]
+  },
+  "reticle": { "source": "Ninja_ADS_Tex03.png" },
+  "materials": {
+    "textures": {
+      "kuronami-vandal-crystal.png": "Ninja_Crystal_Smoke_MSK.png",
+      "kuronami-vandal-gradient.png": "Ninja_Grad.png"
+    },
+    "rules": [
+      {
+        "match": " water$",
+        "maps": {
+          "iridescenceMask": "kuronami-vandal-crystal.png",
+          "iridescenceGradient": "kuronami-vandal-gradient.png"
+        }
+      },
+      {
+        "match": " decals$",
+        "properties": {
+          "alphaMode": "MASK",
+          "alphaCutoff": 0.3333,
+          "emissiveFactor": [0.25, 5.76, 25]
+        }
+      }
+    ]
+  },
+  "meshFrom": {
+    "kuronami-vandal-standard": "kuronami-vandal-white",
+    "kuronami-vandal-purple": "kuronami-vandal-white"
+  },
+  "ids": [
+    "kuronami-vandal-standard",
+    "kuronami-vandal-purple",
+    "kuronami-vandal-white",
+    "kuronami-vandal-black-red"
+  ],
+  "variants": [
+    { "id": "kuronami-vandal-standard", "label": "Standard", "swatch": "#202733", "chroma": "standard" },
+    { "id": "kuronami-vandal-purple", "label": "Variant 1 Purple", "swatch": "#4a2a6e", "chroma": "v1" },
+    { "id": "kuronami-vandal-white", "label": "Variant 2 White", "swatch": "#dceeff", "chroma": "v2" },
+    { "id": "kuronami-vandal-black-red", "label": "Variant 3 Black", "swatch": "#43121a", "chroma": "v3" }
+  ]
+}

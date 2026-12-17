@@ -1,0 +1,866 @@
+{
+  "skin": "champions-2024-jade-sword",
+  "idleBones": [
+    "Float_1",
+    "Float_2",
+    "Float_3",
+    "Float_4"
+  ],
+  "materialMotion": {
+    "rise": [0.17, 0.27],
+    "fall": [0.3, 0.5],
+    "amplitude": [0.55, 1],
+    "gap": [2.5, 7],
+    "inspectWindow": [0.54375, 0.1875],
+    "equipGlow": [0.15, 0.65]
+  },
+  "levels": {
+    "base": [],
+    "vfx": [
+      "tip-glow",
+      "gem-halo",
+      "motes",
+      "FX_Equip_C2",
+      "FX_Equip_C1",
+      "FX_Equip_D2",
+      "FX_Equip_D1",
+      "FX_Inspect_A2",
+      "FX_Inspect_A1",
+      "FX_Inspect_B2",
+      "FX_Inspect_B1",
+      "FX_Inspect_C2",
+      "FX_Inspect_C1",
+      "FX_Inspect_D2",
+      "FX_Inspect_D1",
+      "FX_Attack1_A2",
+      "FX_Attack1_A1",
+      "FX_Alt_A2",
+      "FX_Alt_A1",
+      "FX_Alt_B2",
+      "FX_Alt_B1",
+      "FX_Alt_EdgeHighlight",
+      "FX_Alt_Lightglow",
+      "jade-emission",
+      "gem-emission",
+      "gold-emission"
+    ]
+  },
+  "effects": {
+    "tip-glow": {
+      "bone": "Root",
+      "on": [
+        "idle"
+      ],
+      "type": "sprite",
+      "extent": [8.176599, 8.176599],
+      "additive": true,
+      "color": [1.26, 10.5, 2.625],
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-glow-orm.png",
+          "clip": true
+        }
+      ],
+      "location": [-0.77787, -120.275158, -5.476231]
+    },
+    "gem-halo": {
+      "bone": "Float_2",
+      "on": [
+        "idle"
+      ],
+      "type": "sprite",
+      "extent": [20.441498, 20.441498],
+      "additive": true,
+      "color": [0.15, 0.45, 1],
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-glow-orm.png",
+          "clip": true
+        }
+      ],
+      "location": [0.063944, -0.111996, -0.008603],
+      "pulse": [1, 0.42800000000000005, 0.188]
+    },
+    "motes": {
+      "bone": "Root",
+      "on": [
+        "idle"
+      ],
+      "type": "mesh",
+      "mesh": "motes",
+      "matrix": [
+        [-0.338114, 2.015423, -0.047939, -1.401547],
+        [-0.262826, 0.004126, 2.027179, 0.045194],
+        [1.998787, 0.341471, 0.25845, -0.284405],
+        [0, 0, 0, 1]
+      ],
+      "color": [0.24, 2, 0.5],
+      "additive": true,
+      "extent": [1.962384, 1.962384],
+      "moteLoop": 2,
+      "moteOffset": [1.2, 0.6, 6]
+    },
+    "FX_Equip_C2": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_EquipA",
+      "matrix": [
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "equip"
+      ],
+      "delay": 0,
+      "lifetime": 0.5,
+      "color": {
+        "lut": "champions-2024-jade-sword-green-ramp.png",
+        "rampFloor": false,
+        "rampLayer": 2,
+        "rampAgeScroll": 2
+      },
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-shine-orm.png",
+          "scale": [1, 1],
+          "center": false
+        },
+        {
+          "texture": "champions-2024-jade-sword-jelly-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [1.047619, 0],
+          "ageScroll": [-2.2, 0],
+          "clamp": true
+        },
+        {
+          "texture": "champions-2024-jade-sword-topo-orm.png",
+          "scale": [1.75, 1.25],
+          "center": false,
+          "ageScroll": [-1, 0.5]
+        }
+      ]
+    },
+    "FX_Equip_C1": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_EquipA",
+      "matrix": [
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "equip"
+      ],
+      "delay": 0,
+      "lifetime": 0.45,
+      "additive": true,
+      "fadeWithLife": false,
+      "color": [2.4, 20, 5],
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-edge-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [0.65, 0],
+          "ageScroll": [-1.65, 0],
+          "power": 1.4,
+          "clip": true
+        }
+      ]
+    },
+    "FX_Equip_D2": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_EquipB",
+      "matrix": [
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "equip"
+      ],
+      "delay": 0.35,
+      "lifetime": 0.5,
+      "color": {
+        "lut": "champions-2024-jade-sword-green-ramp.png",
+        "rampFloor": false,
+        "rampLayer": 2,
+        "rampAgeScroll": 2
+      },
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-shine-orm.png",
+          "scale": [1, 1],
+          "center": false
+        },
+        {
+          "texture": "champions-2024-jade-sword-jelly-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [1.047619, 0],
+          "ageScroll": [-2.2, 0],
+          "clamp": true
+        },
+        {
+          "texture": "champions-2024-jade-sword-topo-orm.png",
+          "scale": [1.75, 1.25],
+          "center": false,
+          "ageScroll": [-1, 0.5]
+        }
+      ]
+    },
+    "FX_Equip_D1": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_EquipB",
+      "matrix": [
+        [1, 0, 0, 0],
+        [0, 0.6, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "equip"
+      ],
+      "delay": 0.35,
+      "lifetime": 0.35,
+      "additive": true,
+      "fadeWithLife": false,
+      "color": [2.4, 20, 5],
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-edge-orm.png",
+          "scale": [0.5, 1],
+          "center": false,
+          "offset": [1, 0],
+          "ageScroll": [-1.75, 0],
+          "power": 1.4,
+          "clip": true
+        }
+      ]
+    },
+    "FX_Inspect_A2": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_InspectA2",
+      "matrix": [
+        [0, -1, 0, 0],
+        [1, 0, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "inspect"
+      ],
+      "delay": 0.2,
+      "lifetime": 0.5,
+      "color": {
+        "lut": "champions-2024-jade-sword-green-ramp.png",
+        "rampFloor": false,
+        "rampLayer": 2,
+        "rampAgeScroll": 2
+      },
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-shine-orm.png",
+          "scale": [1, 1],
+          "center": false
+        },
+        {
+          "texture": "champions-2024-jade-sword-jelly-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [1.047619, 0],
+          "ageScroll": [-2.2, 0],
+          "clamp": true
+        },
+        {
+          "texture": "champions-2024-jade-sword-topo-orm.png",
+          "scale": [1.75, 1.25],
+          "center": false,
+          "ageScroll": [-1, 0.5]
+        }
+      ]
+    },
+    "FX_Inspect_A1": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_InspectA1",
+      "matrix": [
+        [0, -1, 0, 0],
+        [1, 0, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "inspect"
+      ],
+      "delay": 0.2,
+      "lifetime": 0.5,
+      "additive": true,
+      "fadeWithLife": false,
+      "color": [2.4, 20, 5],
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-edge-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [0.65, 0],
+          "ageScroll": [-1.65, 0],
+          "power": 1.4,
+          "clip": true
+        }
+      ]
+    },
+    "FX_Inspect_B2": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_InspectB2",
+      "matrix": [
+        [0, -1, 0, 0],
+        [1, 0, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "inspect"
+      ],
+      "delay": 0.75,
+      "lifetime": 0.7,
+      "color": {
+        "lut": "champions-2024-jade-sword-green-ramp.png",
+        "rampFloor": false,
+        "rampLayer": 2,
+        "rampAgeScroll": 2
+      },
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-shine-orm.png",
+          "scale": [4, 1],
+          "center": false
+        },
+        {
+          "texture": "champions-2024-jade-sword-jelly-orm.png",
+          "scale": [4, 1],
+          "center": false,
+          "offset": [1.047619, 0],
+          "ageScroll": [-2.2, 0],
+          "clamp": true
+        },
+        {
+          "texture": "champions-2024-jade-sword-topo-orm.png",
+          "scale": [1, 1.25],
+          "center": false,
+          "ageScroll": [-1, 0.5]
+        }
+      ]
+    },
+    "FX_Inspect_B1": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_InspectB1",
+      "matrix": [
+        [0, -1, 0, 0],
+        [1, 0, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "inspect"
+      ],
+      "delay": 0.8,
+      "lifetime": 0.5,
+      "additive": true,
+      "fadeWithLife": false,
+      "color": [2.4, 20, 5],
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-edge-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [0.65, 0],
+          "ageScroll": [-1.65, 0],
+          "power": 1.4,
+          "clip": true
+        }
+      ]
+    },
+    "FX_Inspect_C2": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_EquipA",
+      "matrix": [
+        [0.939693, 0, -0.34202, 0],
+        [0, 1, 0, 0],
+        [0.34202, 0, 0.939693, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "inspect"
+      ],
+      "delay": 4.22,
+      "lifetime": 0.55,
+      "color": {
+        "lut": "champions-2024-jade-sword-green-ramp.png",
+        "rampFloor": false,
+        "rampLayer": 2,
+        "rampAgeScroll": 2
+      },
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-shine-orm.png",
+          "scale": [1, 1],
+          "center": false
+        },
+        {
+          "texture": "champions-2024-jade-sword-jelly-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [1.047619, 0],
+          "ageScroll": [-2.2, 0],
+          "clamp": true
+        },
+        {
+          "texture": "champions-2024-jade-sword-topo-orm.png",
+          "scale": [1.75, 1.25],
+          "center": false,
+          "ageScroll": [-1, 0.5]
+        }
+      ]
+    },
+    "FX_Inspect_C1": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_EquipA",
+      "matrix": [
+        [0.939693, 0, -0.34202, 0],
+        [0, 1, 0, 0],
+        [0.34202, 0, 0.939693, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "inspect"
+      ],
+      "delay": 4.22,
+      "lifetime": 0.5,
+      "additive": true,
+      "fadeWithLife": false,
+      "color": [2.4, 20, 5],
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-edge-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [0.65, 0],
+          "ageScroll": [-1.65, 0],
+          "power": 1.4,
+          "clip": true
+        }
+      ]
+    },
+    "FX_Inspect_D2": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_EquipB",
+      "matrix": [
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "inspect"
+      ],
+      "delay": 4.62,
+      "lifetime": 0.5,
+      "color": {
+        "lut": "champions-2024-jade-sword-green-ramp.png",
+        "rampFloor": false,
+        "rampLayer": 2,
+        "rampAgeScroll": 2
+      },
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-shine-orm.png",
+          "scale": [1, 1],
+          "center": false
+        },
+        {
+          "texture": "champions-2024-jade-sword-jelly-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [1.047619, 0],
+          "ageScroll": [-2.2, 0],
+          "clamp": true
+        },
+        {
+          "texture": "champions-2024-jade-sword-topo-orm.png",
+          "scale": [1.75, 1.25],
+          "center": false,
+          "ageScroll": [-1, 0.5]
+        }
+      ]
+    },
+    "FX_Inspect_D1": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_EquipB",
+      "matrix": [
+        [0.6, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "inspect"
+      ],
+      "delay": 4.62,
+      "lifetime": 0.35,
+      "additive": true,
+      "fadeWithLife": false,
+      "color": [2.4, 20, 5],
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-edge-orm.png",
+          "scale": [0.5, 1],
+          "center": false,
+          "offset": [1, 0],
+          "ageScroll": [-1.75, 0],
+          "power": 1.4,
+          "clip": true
+        }
+      ]
+    },
+    "FX_Attack1_A2": {
+      "type": "mesh",
+      "bone": "CameraSocket",
+      "arms": true,
+      "mesh": "fx_Atk1a",
+      "matrix": [
+        [1, 0, 0, 0],
+        [0, -0.766044, 0.642788, 0],
+        [0, -0.642788, -0.766044, -21],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "fire"
+      ],
+      "delay": 0.15,
+      "lifetime": 0.5,
+      "primaryOnly": true,
+      "color": {
+        "lut": "champions-2024-jade-sword-green-ramp.png",
+        "rampFloor": false,
+        "rampLayer": 2,
+        "rampAgeScroll": 2
+      },
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-shine-orm.png",
+          "scale": [1, 1],
+          "center": false
+        },
+        {
+          "texture": "champions-2024-jade-sword-jelly-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [1.047619, 0],
+          "ageScroll": [-2.2, 0],
+          "clamp": true
+        },
+        {
+          "texture": "champions-2024-jade-sword-topo-orm.png",
+          "scale": [1.75, 1.25],
+          "center": false,
+          "ageScroll": [-1, 0.5]
+        }
+      ]
+    },
+    "FX_Attack1_A1": {
+      "type": "mesh",
+      "bone": "CameraSocket",
+      "arms": true,
+      "mesh": "fx_Atk1ab",
+      "matrix": [
+        [1, 0, 0, 0],
+        [0, -0.766044, 0.642788, 0],
+        [0, -0.642788, -0.766044, -21],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "fire"
+      ],
+      "delay": 0.16,
+      "lifetime": 0.3,
+      "primaryOnly": true,
+      "additive": true,
+      "fadeWithLife": false,
+      "color": [2.4, 20, 5],
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-edge-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [0.65, 0],
+          "ageScroll": [-1.65, 0],
+          "power": 1.4,
+          "clip": true
+        }
+      ]
+    },
+    "FX_Alt_A2": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_AltA",
+      "matrix": [
+        [0, -1, 0, 0],
+        [1, 0, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "heavyFire"
+      ],
+      "delay": 1.05,
+      "lifetime": 0.5,
+      "color": {
+        "lut": "champions-2024-jade-sword-green-ramp.png",
+        "rampFloor": false,
+        "rampLayer": 2,
+        "rampAgeScroll": 2
+      },
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-shine-orm.png",
+          "scale": [1, 1],
+          "center": false
+        },
+        {
+          "texture": "champions-2024-jade-sword-jelly-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [1.047619, 0],
+          "ageScroll": [-2.2, 0],
+          "clamp": true
+        },
+        {
+          "texture": "champions-2024-jade-sword-topo-orm.png",
+          "scale": [1.75, 1.25],
+          "center": false,
+          "ageScroll": [-1, 0.5]
+        }
+      ]
+    },
+    "FX_Alt_A1": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_AltA",
+      "matrix": [
+        [0, -1, 0, 0],
+        [1, 0, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "heavyFire"
+      ],
+      "delay": 1.09,
+      "lifetime": 0.3,
+      "additive": true,
+      "fadeWithLife": false,
+      "color": [2.4, 20, 5],
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-edge-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [0.65, 0],
+          "ageScroll": [-1.65, 0],
+          "power": 1.4,
+          "clip": true
+        }
+      ]
+    },
+    "FX_Alt_B2": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_AltB",
+      "matrix": [
+        [0, -1, 0, 0],
+        [1, 0, 0, 20],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "heavyFire"
+      ],
+      "delay": 1.45,
+      "lifetime": 0.5,
+      "color": {
+        "lut": "champions-2024-jade-sword-green-ramp.png",
+        "rampFloor": false,
+        "rampLayer": 2,
+        "rampAgeScroll": 2
+      },
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-shine-orm.png",
+          "scale": [1, 1],
+          "center": false
+        },
+        {
+          "texture": "champions-2024-jade-sword-jelly-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [1.047619, 0],
+          "ageScroll": [-2.2, 0],
+          "clamp": true
+        },
+        {
+          "texture": "champions-2024-jade-sword-topo-orm.png",
+          "scale": [1.75, 1.25],
+          "center": false,
+          "ageScroll": [-1, 0.5]
+        }
+      ]
+    },
+    "FX_Alt_B1": {
+      "type": "mesh",
+      "bone": "Root",
+      "arms": true,
+      "mesh": "fx_AltB",
+      "matrix": [
+        [0, -1, 0, 0],
+        [1, 0, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+      ],
+      "on": [
+        "heavyFire"
+      ],
+      "delay": 1.45,
+      "lifetime": 0.3,
+      "additive": true,
+      "fadeWithLife": false,
+      "color": [2.4, 20, 5],
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-edge-orm.png",
+          "scale": [1, 1],
+          "center": false,
+          "offset": [0.65, 0],
+          "ageScroll": [-1.65, 0],
+          "power": 1.4,
+          "clip": true
+        }
+      ]
+    },
+    "FX_Alt_EdgeHighlight": {
+      "type": "beam",
+      "bone": "Root",
+      "axis": "y",
+      "location": [-0.8, -25, -6.5],
+      "extent": [7, 100],
+      "pivot": 0,
+      "jitter": 0,
+      "on": [
+        "heavyFire"
+      ],
+      "delay": 0.15,
+      "lifetime": 0.15,
+      "fade": {
+        "in": [0, 0.03],
+        "out": [0.06, 0.15]
+      },
+      "additive": true,
+      "fadeWithLife": false,
+      "color": {
+        "rgb": [10, 16, 10],
+        "lut": "champions-2024-jade-sword-highlight-ramp.png",
+        "rampFloor": false,
+        "rampLayer": 1
+      },
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-glow-orm.png",
+          "scale": [0.35, 1],
+          "clip": true
+        },
+        {
+          "texture": "champions-2024-jade-sword-lead-orm.png",
+          "clamp": true
+        }
+      ]
+    },
+    "FX_Alt_Lightglow": {
+      "on": [
+        "heavyFire"
+      ],
+      "delay": 0.2,
+      "lifetime": 0.1,
+      "type": "sprite",
+      "extent": [81.765991, 81.765991],
+      "additive": true,
+      "color": [2.4, 20, 5],
+      "layers": [
+        {
+          "texture": "champions-2024-jade-sword-glow-orm.png",
+          "clip": true
+        }
+      ],
+      "bone": "Root",
+      "fadeWithLife": false,
+      "location": [-13.396206, -81.111735, 8.346241],
+      "scaleCurve": [
+        [0, 0],
+        [0.3333333333333333, 1.5],
+        [0.6666666666666666, 0.8],
+        [1, 1]
+      ]
+    },
+    "jade-emission": {
+      "type": "material",
+      "group": "M_Jade",
+      "base": 0.3,
+      "idleGain": 1.25,
+      "inspectGain": 2,
+      "equipGain": 2,
+      "smoothInspect": true
+    },
+    "gem-emission": {
+      "type": "material",
+      "group": "M_Ball",
+      "base": 2,
+      "idleGain": 1.5,
+      "inspectGain": 2,
+      "equipGain": 1.5
+    },
+    "gold-emission": {
+      "type": "material",
+      "group": "M_Gold",
+      "base": 1.4
+    }
+  }
+}

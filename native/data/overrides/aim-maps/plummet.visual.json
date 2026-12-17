@@ -1,0 +1,19 @@
+{
+  "materials": [],
+  "textureFixes": [
+    {
+      "name": "M_Plummet_Lantern_Merged_MI",
+      "from": "Kingdom_0_M0_Lantern_01_MI"
+    },
+    {
+      "name": "Stone_M0_Rough_01_LightBrown_MI",
+      "from": "Stone_M0_Rough_01_Cream_MI",
+      "keepColor": true
+    },
+    {
+      "name": "Ground_M0_Grass__PlayerSpaceMI_V5_MRA_MI",
+      "from": "Ground_M0_Grass_MI_V5_MRA"
+    }
+  ],
+  "vfx": []
+}

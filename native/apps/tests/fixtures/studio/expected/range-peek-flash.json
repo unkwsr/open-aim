@@ -1,0 +1,190 @@
+{
+ "schemaVersion": 2,
+ "meta": {
+  "id": "studio-new",
+  "name": "Peek flash",
+  "seed": 1,
+  "createdAt": 0
+ },
+ "environment": {
+  "skyColor": "#14171c",
+  "fogNear": 30,
+  "fogFar": 90,
+  "ambientIntensity": 1,
+  "keyLightIntensity": 1,
+  "lightingVersion": 2,
+  "fogEnabled": false,
+  "studioArenaSize": 40
+ },
+ "blocks": [
+  {
+   "id": "ground",
+   "shape": "box",
+   "position": {
+    "x": 0,
+    "y": -0.2,
+    "z": 0
+   },
+   "rotationY": 0,
+   "size": {
+    "x": 40,
+    "y": 0.4,
+    "z": 40
+   },
+   "collidable": true,
+   "color": "#1a1a1e",
+   "surface": "tile",
+   "surfaceStyle": "squares",
+   "surfaceScale": 2.4,
+   "surfaceSeam": "#333338"
+  }
+ ],
+ "playerSpawn": {
+  "position": {
+   "x": 0,
+   "y": 0,
+   "z": 8
+  },
+  "yaw": 0
+ },
+ "spawners": [
+  {
+   "id": "spawner-1",
+   "name": "Peeker 1",
+   "kind": "area",
+   "actorTemplateId": "actor-1",
+   "position": {
+    "x": -2,
+    "y": 0.3,
+    "z": -3
+   },
+   "size": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   "rotationY": 0.18,
+   "faceTarget": true,
+   "groundSnap": true,
+   "maxAlive": 1,
+   "spawnDelay": [
+    0.05,
+    0.05
+   ]
+  }
+ ],
+ "actors": [
+  {
+   "id": "actor-1",
+   "name": "Peeker 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "cross",
+     "waypoints": [
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -1.6,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": 0,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -1,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": 0.714,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -0.857,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": 1,
+       "y": 0,
+       "z": -3
+      },
+      {
+       "x": -2,
+       "y": 0,
+       "z": -3
+      }
+     ],
+     "speed": 6.75,
+     "respawn": true,
+     "interval": [
+      1.2,
+      1.7
+     ],
+     "killImmediate": false,
+     "counterStrafe": true,
+     "killDelay": [
+      1.5,
+      1.8
+     ],
+     "pauses": [
+      {
+       "at": 2,
+       "wait": 0.1
+      },
+      {
+       "at": 3,
+       "wait": 0.15
+      },
+      {
+       "at": 4,
+       "wait": 0.25
+      },
+      {
+       "at": 5,
+       "wait": 0.2
+      },
+      {
+       "at": 6,
+       "wait": 0.15
+      }
+     ],
+     "flashStops": [
+      {
+       "at": 1,
+       "target": {
+        "x": -0.24,
+        "y": 2.2,
+        "z": 6.38
+       },
+       "wait": 1,
+       "curve": "right"
+      }
+     ]
+    }
+   ],
+   "health": 150
+  }
+ ],
+ "rules": {
+  "duration": 60,
+  "scoring": "clicking",
+  "weapon": "vandal",
+  "playerMovable": false,
+  "fireMode": "hold"
+ }
+}

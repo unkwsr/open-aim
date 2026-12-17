@@ -1,0 +1,163 @@
+{
+ "schemaVersion": 2,
+ "meta": {
+  "id": "studio-One by one",
+  "name": "One by one",
+  "seed": 1,
+  "createdAt": 0
+ },
+ "environment": {
+  "skyColor": "#14171c",
+  "fogNear": 30,
+  "fogFar": 90,
+  "ambientIntensity": 1,
+  "keyLightIntensity": 1,
+  "lightingVersion": 2,
+  "fogEnabled": false,
+  "studioArenaSize": 40
+ },
+ "blocks": [
+  {
+   "id": "ground",
+   "shape": "box",
+   "position": {
+    "x": 0,
+    "y": -0.2,
+    "z": 0
+   },
+   "rotationY": 0,
+   "size": {
+    "x": 40,
+    "y": 0.4,
+    "z": 40
+   },
+   "collidable": true,
+   "color": "#1a1a1e",
+   "surface": "tile",
+   "surfaceStyle": "squares",
+   "surfaceScale": 2.4,
+   "surfaceSeam": "#333338"
+  }
+ ],
+ "playerSpawn": {
+  "position": {
+   "x": 0,
+   "y": 0,
+   "z": 8
+  },
+  "yaw": 0
+ },
+ "spawners": [],
+ "actors": [
+  {
+   "id": "actor-1",
+   "name": "Holder 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-2",
+   "name": "Strafer 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "strafe",
+     "speed": [
+      6.75,
+      6.75
+     ],
+     "dwell": [
+      0.15,
+      0.6
+     ],
+     "travel": [
+      1.8,
+      3
+     ],
+     "counterStrafe": true
+    },
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "reSpawner"
+    }
+   ],
+   "health": 150
+  }
+ ],
+ "rules": {
+  "duration": 60,
+  "scoring": "clicking",
+  "weapon": "vandal",
+  "playerMovable": false,
+  "fireMode": "hold"
+ },
+ "dispatchers": [
+  {
+   "id": "dispatcher-1",
+   "name": "One at a time",
+   "routes": [
+    {
+     "templateId": "actor-1",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": -2,
+      "y": 0,
+      "z": -4
+     },
+     "rotationY": 0.165,
+     "point": true
+    },
+    {
+     "templateId": "actor-2",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 2,
+      "y": 0,
+      "z": -4
+     },
+     "rotationY": 6.118
+    }
+   ],
+   "order": "shuffle",
+   "repeat": true,
+   "maxAlive": 2,
+   "interval": [
+    0.5,
+    1
+   ],
+   "faceTarget": true
+  }
+ ]
+}

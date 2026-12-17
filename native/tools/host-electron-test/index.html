@@ -1,0 +1,83 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { font: 15px system-ui, sans-serif; color: #e8ecf0; background: #11151b; margin: 32px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .muted { color: #8a96a3; }
+  button { font: inherit; padding: 9px 18px; margin: 4px 8px 4px 0; border: 0; border-radius: 4px;
+           background: #ff4655; color: #fff; cursor: pointer; }
+  button.alt { background: #2a323d; }
+  button:disabled { opacity: .4; cursor: default; }
+  select { font: inherit; padding: 8px; background: #1b2129; color: #e8ecf0; border: 1px solid #2a323d; }
+  section { margin-top: 22px; }
+  #pause { display: none; padding: 18px; background: #1b2129; border-left: 3px solid #ff4655; }
+  pre { background: #0b0e12; padding: 12px; max-height: 240px; overflow: auto; font-size: 12px; }
+</style>
+</head>
+<body>
+  <h1>openVaim host test</h1>
+  <div class="muted">Stand-in for the Electron lobby. The native round opens on this window's monitor.</div>
+
+  <section>
+    <select id="drill">
+      <option>ascent-a-main-attack-pre-aim-easy.json</option>
+      <option>abyss-a-main-pre-aim-easy.json</option>
+    </select>
+    <button id="play" disabled>Play (native)</button>
+    <span id="status" class="muted">starting engine (about 20 s)...</span>
+  </section>
+
+  <section id="pause">
+    <b>Paused</b> <span id="reason" class="muted"></span><br>
+    <button id="resume">Resume</button>
+    <button id="quit" class="alt">Quit round</button>
+  </section>
+
+  <section>
+    <div id="result"></div>
+    <pre id="log"></pre>
+  </section>
+
+<script>
+const { ipcRenderer } = require('electron');
+const $ = (id) => document.getElementById(id);
+const cmd = (m) => ipcRenderer.send('cmd', m);
+const status = (t) => { $('status').textContent = t; };
+const show = (el, on) => { el.style.display = on ? 'block' : 'none'; };
+
+$('play').onclick = () => {
+  $('play').disabled = true;
+  $('result').textContent = '';
+  status('loading...');
+  cmd({ type: 'load', file: $('drill').value, rank: 'gold' });
+};
+$('resume').onclick = () => { show($('pause'), false); status('playing'); cmd({ type: 'resume' }); };
+$('quit').onclick = () => {
+  show($('pause'), false); cmd({ type: 'quit-round' });
+  $('play').disabled = false; status('round quit');
+};
+
+ipcRenderer.on('engine', (_e, m) => {
+  const { shootingErrors, killLog, ...short } = m;
+  $('log').textContent += JSON.stringify(short) + '\n';
+  $('log').scrollTop = 1e9;
+  if (m.type === 'hello') { $('play').disabled = false; status('engine ready'); }
+  if (m.type === 'ready') status('playing');
+  if (m.type === 'paused') {
+    status('paused');
+    $('reason').textContent = m.reason === 'focus' ? '(window lost focus)' : '(Escape)';
+    show($('pause'), true);
+  }
+  if (m.type === 'result') {
+    $('play').disabled = false; status('round over');
+    $('result').textContent = `Score ${m.score}  -  ${m.kills} kills, ${m.hits}/${m.shots} hits, ` +
+      `${Math.round(m.accuracy * 100)}%, ${m.time.toFixed(1)} s`;
+  }
+  if (m.type === 'error') status('error: ' + m.msg);
+  if (m.type === 'closed') { $('play').disabled = true; status('engine closed'); }
+});
+</script>
+</body>
+</html>

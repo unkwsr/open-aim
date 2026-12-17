@@ -1,0 +1,507 @@
+{
+ "schemaVersion": 2,
+ "meta": {
+  "id": "studio-new",
+  "name": "Zone Spot",
+  "seed": 1,
+  "createdAt": 0
+ },
+ "environment": {
+  "skyColor": "#14171c",
+  "fogNear": 30,
+  "fogFar": 90,
+  "ambientIntensity": 1,
+  "keyLightIntensity": 1,
+  "lightingVersion": 2,
+  "fogEnabled": false,
+  "studioArenaSize": 40
+ },
+ "blocks": [
+  {
+   "id": "ground",
+   "shape": "box",
+   "position": {
+    "x": 0,
+    "y": -0.2,
+    "z": 0
+   },
+   "rotationY": 0,
+   "size": {
+    "x": 40,
+    "y": 0.4,
+    "z": 40
+   },
+   "collidable": true,
+   "color": "#1a1a1e",
+   "surface": "tile",
+   "surfaceStyle": "squares",
+   "surfaceScale": 2.4,
+   "surfaceSeam": "#333338"
+  }
+ ],
+ "playerSpawn": {
+  "position": {
+   "x": 0,
+   "y": 0,
+   "z": 8
+  },
+  "yaw": 0
+ },
+ "spawners": [],
+ "actors": [
+  {
+   "id": "actor-1",
+   "name": "Holder 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot2",
+   "name": "Holder 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot3",
+   "name": "Holder 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot4",
+   "name": "Holder 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot5",
+   "name": "Holder 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot6",
+   "name": "Holder 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot7",
+   "name": "Holder 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot8",
+   "name": "Holder 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot9",
+   "name": "Holder 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot10",
+   "name": "Holder 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot11",
+   "name": "Holder 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-1-spot12",
+   "name": "Holder 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "inPlace"
+    }
+   ],
+   "health": 150
+  }
+ ],
+ "rules": {
+  "duration": 60,
+  "scoring": "clicking",
+  "weapon": "vandal",
+  "playerMovable": false,
+  "fireMode": "hold"
+ },
+ "dispatchers": [
+  {
+   "id": "dispatcher-1",
+   "name": "Holder 1",
+   "routes": [
+    {
+     "templateId": "actor-1",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 2.197,
+      "y": 0,
+      "z": -3.273
+     },
+     "rotationY": 6.091,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot2",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 0.293,
+      "y": 0,
+      "z": -3.042
+     },
+     "rotationY": 6.257,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot3",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 0.895,
+      "y": 0,
+      "z": -4.823
+     },
+     "rotationY": 6.214,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot4",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": -0.419,
+      "y": 0,
+      "z": -4.27
+     },
+     "rotationY": 0.034,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot5",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 2.463,
+      "y": 0,
+      "z": -4.112
+     },
+     "rotationY": 6.083,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot6",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": -1.738,
+      "y": 0,
+      "z": -3.443
+     },
+     "rotationY": 0.151,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot7",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 0.488,
+      "y": 0,
+      "z": -7.5
+     },
+     "rotationY": 6.252,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot8",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 1.249,
+      "y": 0,
+      "z": -8.606
+     },
+     "rotationY": 6.208,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot9",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 1.069,
+      "y": 0,
+      "z": -7.226
+     },
+     "rotationY": 6.213,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot10",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 2.284,
+      "y": 0,
+      "z": -7.138
+     },
+     "rotationY": 6.133,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot11",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": -1.169,
+      "y": 0,
+      "z": -8.296
+     },
+     "rotationY": 0.072,
+     "point": true
+    },
+    {
+     "templateId": "actor-1-spot12",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": -1.741,
+      "y": 0,
+      "z": -7.785
+     },
+     "rotationY": 0.11,
+     "point": true
+    }
+   ],
+   "order": "random",
+   "maxAlive": 1,
+   "interval": [
+    1.5,
+    1.8
+   ],
+   "faceTarget": true
+  }
+ ]
+}
