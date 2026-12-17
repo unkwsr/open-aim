@@ -6720,6 +6720,10 @@
           {
             "zoomMultiplier": 2.5,
             "fov1PDegrees": 5
+          },
+          {
+            "zoomMultiplier": 5,
+            "fov1PDegrees": 5
           }
         ],
         "pitchRecoilMultiplier": 1,

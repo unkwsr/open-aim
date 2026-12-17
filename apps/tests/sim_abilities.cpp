@@ -1238,3 +1238,99 @@ TEST_CASE("DrillRound Special drills: playerAgent, safeSpawn, isoDuel shield/tim
     }
     CHECK_FALSE(round.bots()[0].alive);
 }
+
+// chamber-ads-swap-v1: ADS never carries across a Chamber gun swap (VALORANT drops the scope on any equip).
+TEST_CASE("Chamber gun swaps drop ADS")
+{
+    DrillFile file;
+    file.doc.rules.duration = 5;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.fireMode = "hold";
+    file.doc.rules.scoring = "clicking";
+    file.doc.rules.playerMovable = true;
+    SceneBlock floor;
+    floor.id = "floor";
+    floor.position = {0, -0.5, 0};
+    floor.size = {40, 1, 40};
+    floor.color = "#888888";
+    floor.collidable = true;
+    floor.bulletCollidable = true;
+    file.doc.blocks.push_back(floor);
+    file.doc.playerSpawn.position = {0, 0, 0};
+
+    test::DrillResources resources;
+    test::DrillWorld world = test::drill_world(
+        file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles,
+                     {.agent = AgentId::chamber});
+    const auto idle = [&](int ticks) { for (int i = 0; i < ticks; ++i) round.step(DrillInput{}); };
+    const auto aim = [&] { DrillInput in; in.zoom = 1; round.step(in); idle(5); };
+    idle(200); // first draw
+    aim();
+    REQUIRE(round.weapon_state().zoomLevel == 1);
+
+    // Vandal scoped -> Headhunter: comes out unscoped.
+    DrillInput q; q.ability2 = true; round.step(q);
+    REQUIRE(round.weapon().id == "headhunter");
+    CHECK(round.weapon_state().zoomLevel == 0);
+    idle(200);
+    aim();
+    CHECK(round.weapon_state().zoomLevel == 1);
+
+    // Headhunter scoped -> Q again: the Vandal returns unscoped (it was scoped when it went away).
+    round.step(q);
+    REQUIRE(round.weapon().id == "vandal");
+    CHECK(round.weapon_state().zoomLevel == 0);
+    CHECK(round.weapon_state().adsAmount == doctest::Approx(0));
+
+    // Headhunter scoped -> slot key of the held gun (cancel): unscoped too.
+    idle(200);
+    round.step(q);
+    idle(200);
+    aim();
+    round.cancel_ability_weapon();
+    round.step(DrillInput{});
+    REQUIRE(round.weapon().id == "vandal");
+    CHECK(round.weapon_state().zoomLevel == 0);
+}
+
+// tdf-zoom2-v1: Tour de Force has the game's two scope levels (Gun_Deadeye_X_Giantslayer ZoomLevelInfo 2.5x, 5x).
+TEST_CASE("Tour de Force has a 2.5x and a 5x scope")
+{
+    DrillFile file;
+    file.doc.rules.duration = 5;
+    file.doc.rules.weapon = "vandal";
+    file.doc.rules.fireMode = "hold";
+    file.doc.rules.scoring = "clicking";
+    file.doc.rules.playerMovable = true;
+    SceneBlock floor;
+    floor.id = "floor";
+    floor.position = {0, -0.5, 0};
+    floor.size = {40, 1, 40};
+    floor.color = "#888888";
+    floor.collidable = true;
+    floor.bulletCollidable = true;
+    file.doc.blocks.push_back(floor);
+    file.doc.playerSpawn.position = {0, 0, 0};
+
+    test::DrillResources resources;
+    test::DrillWorld world = test::drill_world(
+        file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles,
+                     {.agent = AgentId::chamber});
+    const auto idle = [&](int ticks) { for (int i = 0; i < ticks; ++i) round.step(DrillInput{}); };
+    idle(200);
+    DrillInput x; x.ultimate = true; round.step(x);
+    REQUIRE(round.weapon().id == "tourdeforce");
+    REQUIRE(round.weapon().levels.size() == 2);
+    CHECK(round.weapon().levels[0].magnification == doctest::Approx(2.5));
+    CHECK(round.weapon().levels[1].magnification == doctest::Approx(5));
+    idle(200);
+    DrillInput z1; z1.zoom = 1; round.step(z1); idle(40);
+    CHECK(round.weapon_state().zoomLevel == 1);
+    DrillInput z2; z2.zoom = 2; round.step(z2); idle(40);
+    CHECK(round.weapon_state().zoomLevel == 2);
+    CHECK(round.weapon_state().zoomMagnification == doctest::Approx(5));
+}
