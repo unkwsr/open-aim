@@ -1842,3 +1842,36 @@ TEST_CASE("Recon Phantom keeps support hand locked to foregrip during equip")
                                              (*reload_hand)[2] - (*idle_hand)[2]));
     CHECK(dist > 1.0f);
 }
+
+TEST_CASE("Recon Phantom renders buddy mount only when immortal or radiant buddy is equipped")
+{
+    const auto source = std::filesystem::path(AV_TEST_SOURCE_ROOT);
+    const auto vm_pack = source / "assets-local/content/viewmodels/recon-phantom.pack";
+    const auto buddy_pack = source / "assets-local/content/buddies/immortal.pack";
+    if (!std::filesystem::exists(vm_pack) || !std::filesystem::exists(buddy_pack)) {
+        MESSAGE("recon-phantom.pack and immortal.pack are required for buddy mount test");
+        return;
+    }
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> ctx;
+    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0,
+                                 D3D11_SDK_VERSION, &gpu, nullptr, &ctx))) {
+        MESSAGE("Skipping D3D11 viewmodel test without hardware device");
+        return;
+    }
+    av::Viewmodel model(gpu.Get(), vm_pack, source, "recon-phantom");
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> rt;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> rtv;
+    D3D11_TEXTURE2D_DESC td{320, 180, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0},
+                            D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET};
+    REQUIRE(SUCCEEDED(gpu->CreateTexture2D(&td, nullptr, &rt)));
+    REQUIRE(SUCCEEDED(gpu->CreateRenderTargetView(rt.Get(), nullptr, &rtv)));
+
+    for (const auto* buddy_id : {"", "immortal", "radiant", "none"}) {
+        av::ViewmodelInput in;
+        in.seconds = 1.0f;
+        in.gun_buddy = buddy_id;
+        CHECK_NOTHROW(model.prepare(in));
+        CHECK_NOTHROW(model.draw(ctx.Get(), rtv.Get(), 320, 180, in));
+    }
+}

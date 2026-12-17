@@ -375,6 +375,8 @@ public:
     // player's input; the camera follows the recorded aim. False if the file does not fit.
     bool set_playback(const nlohmann::json& run);
     [[nodiscard]] bool playback() const { return playback_; }
+    // buy-release-v2: keys the round thinks are held (virtual-key codes; 255/256 = wheel).
+    [[nodiscard]] const std::bitset<257>& held_keys() const { return held_; }
     [[nodiscard]] std::size_t playback_pos() const { return playback_pos_; }
     [[nodiscard]] std::size_t playback_size() const { return playback_inputs_.size(); }
     // The recorded result when watching (null otherwise).

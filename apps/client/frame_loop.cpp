@@ -491,6 +491,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // a click on another monitor) pauses like Escape, because an owned window always stays
     // above its owner and would cover the host's window otherwise.
     bool host_had_focus = false;
+    // focus-return-v1 (16 Dec 2026): when the shown round window was last asked for the foreground.
+    // A round that never got it (Windows refused) ran without mouse or keyboard and never paused.
+    std::uint64_t host_shown_at = 0;
+    std::uint64_t host_focus_asked_at = 0;
     const char* host_pause_reason = "escape";
     nlohmann::json host_pause_detail = nlohmann::json::object();
     Microsoft::WRL::ComPtr<ID3D11Texture2D> host_last_frame;
@@ -518,6 +522,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     const auto host_show = [&](int display) {
         const HWND self = window.handle();
         const bool owned = host_owner && IsWindow(host_owner);
+        // focus-return-v1: leaving exclusive Fullscreen on Alt+Tab can leave this window minimized;
+        // SWP_SHOWWINDOW alone would show it still minimized, so the round never came back.
+        if (IsIconic(self)) ShowWindow(self, SW_RESTORE);
+        host_shown_at = host_focus_asked_at = GetTickCount64();
         RECT client{};
         if (display == 2 && owned && GetClientRect(host_owner, &client) && client.right > 0 && client.bottom > 0) {
             POINT origin{0, 0};
@@ -1933,7 +1941,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     } catch (...) {
                     }
                 }
-                host_hide(std::string_view(host_pause_reason) != "focus");
+                host_hide(std::string_view(host_pause_reason) != "focus"); // "nofocus" hands it back
             }
             host_phase = HostPhase::paused;
             auto paused = host_pause_detail;
@@ -2336,6 +2344,69 @@ nlohmann::json run(const Options& options, const Settings& settings,
         // showed in the gap between this window hiding and Windows treating the menu as fullscreen.
         if (host_owner && IsWindow(host_owner)) (void)mark_host_fullscreen(host_owner, true);
     }
+    // load-overlap-v1 (16 Dec 2026): pieces every round needs, built once. Host mode builds them right
+    // after "hello" while the menu is idle (measured ~2.7 s of the first scenario's load).
+    const auto build_round_pieces = [&] {
+            if (!drill_draw) {
+                drill_draw.emplace(renderer.device(), root);
+            if (!ability_world_fx) {
+                try {
+                    ability_world_fx.emplace(renderer.device(), root);
+                } catch (const std::exception& e) {
+                    av::log(av::LogLevel::warning,
+                            std::string("ability world fx off: ") + e.what());
+                }
+            }
+            if (!studio_sky) { // studio-sky-native-v1
+                try {
+                    studio_sky.emplace(renderer.device(), root);
+                } catch (const std::exception& e) {
+                    av::log(av::LogLevel::warning,
+                            std::string("studio sky off: ") + e.what());
+                }
+            }
+            if (!agent_world_fx) { // agent-world-fx-v1
+                try {
+                    agent_world_fx.emplace(renderer.device(), root);
+                } catch (const std::exception& e) {
+                    av::log(av::LogLevel::warning,
+                            std::string("agent world fx off: ") + e.what());
+                }
+            }
+            if (!bladestorm_vfx) { // jett-ult-v1
+                try {
+                    bladestorm_vfx.emplace(renderer.device(), root);
+                } catch (const std::exception& e) {
+                    av::log(av::LogLevel::warning,
+                            std::string("bladestorm vfx off: ") + e.what());
+                }
+            }
+            if (!tourdeforce_vfx) { // tourdeforce-vfx-v1
+                try {
+                    tourdeforce_vfx.emplace(renderer.device());
+                } catch (const std::exception& e) {
+                    av::log(av::LogLevel::warning,
+                            std::string("tourdeforce vfx off: ") + e.what());
+                }
+            }
+            if (!contrail_vfx) { // contrail-v1
+                try {
+                    contrail_vfx.emplace(renderer.device(), root);
+                } catch (const std::exception& e) {
+                    av::log(av::LogLevel::warning,
+                            std::string("contrail vfx off: ") + e.what());
+                }
+            }
+            if (!agent_smoke) {
+                try {
+                    agent_smoke.emplace(renderer.device(), root);
+                } catch (const std::exception& e) {
+                    av::log(av::LogLevel::warning,
+                            std::string("agent smoke off: ") + e.what());
+                }
+            }
+            }
+    };
     if (host) host->send("hello", {{"protocol", 1}});
     // menu-gun-preload-v1: the first round after launch spent ~5 s reading the equipped gun packs
     // (Vandal 1.7 s + other slots 3.7 s, native-round.log). Read the equipped Vandal and Classic
@@ -2344,6 +2415,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
     if (host && !options.play_test && !options.script)
         start_buy_preload(av::sim::AgentId::jett, {"vandal", "classic"});
     if (host) hang_watch_start(); // hang-watch-v1
+    if (host) { // load-overlap-v1: beside the gun preload above
+        load_off_window_thread(build_round_pieces);
+        if (!kill_banner) kill_banner.emplace(renderer.device(), root);
+        if (!ingame_hud) ingame_hud.emplace(renderer.device(), root);
+    }
     for (std::uint64_t id = 1; !options.frames || id <= options.frames;) {
         if (!render_thread) renderer.apply_exclusive(); // display-mode-v1: main thread draws (or nothing does)
         const bool focused = window.focused();
@@ -2431,6 +2507,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         double ms = 0;
                     };
                     std::future<LoadedMap> map_future;
+                    // load-overlap-v1 (16 Dec 2026): the gun model loads beside the round build instead of
+                    // before it (measured 1.6-2.4 s each, one after the other, on every new scenario).
+                    std::future<void> viewmodel_job;
+                    double viewmodel_ms = 0;
+                    bool viewmodel_kept_flag = false;
                     if (action == MenuAction::start) {
                         const auto chosen = menus->selected();
                         const auto launch = host_launch.value_or(menus->drill_launch_config());
@@ -2506,20 +2587,21 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 if (built && !buy_cache.contains(key)) buy_cache[key] = std::move(built);
                             }
                         }
-                        load_off_window_thread([&] {
+                        // Block locals by value: this block ends before the job does.
+                        viewmodel_job = std::async(std::launch::async, [&, weapon, selected, kept_viewmodel, kept_skin] {
                             const auto skin_stage = std::chrono::steady_clock::now();
                             drill_skin = select_drill_skin(root,
                                 options.viewmodel.empty() ? weapon : selected, selected);
                             const bool keep_viewmodel = kept_viewmodel && !drill_skin.pack.empty()
                                 && drill_skin.pack == kept_skin.pack && drill_skin.id == kept_skin.id;
-                            host_timings["viewmodelKept"] = keep_viewmodel;
+                            viewmodel_kept_flag = keep_viewmodel;
                             const auto cached = drill_skin.pack.empty() ? buy_cache.end()
                                 : buy_cache.find(buy_cache_key(drill_skin));
                             if (keep_viewmodel) {
                                 viewmodel = kept_viewmodel;
                             } else if (cached != buy_cache.end() && cached->second) {
                                 viewmodel = cached->second; // buy-preload-v1
-                                host_timings["viewmodelKept"] = true;
+                                viewmodel_kept_flag = true;
                             } else if (!drill_skin.pack.empty()) {
                                 try {
                                     viewmodel = std::make_shared<av::Viewmodel>(renderer.device(),
@@ -2552,10 +2634,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             if (!host_inplace_restart || !crosshair) { // restart-inplace-v1: same crosshair
                                 crosshair.emplace(renderer.device(), root, true);
                             }
-                            host_timings["viewmodelMs"] = std::chrono::duration<double, std::milli>(
+                            viewmodel_ms = std::chrono::duration<double, std::milli>(
                                 std::chrono::steady_clock::now() - skin_stage).count();
                         });
-                        if (quit_during_load) break;
                     } else if (!drill) {
                         continue;
                     } else if (audio) {
@@ -2618,6 +2699,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 slots_stage - drill_stage).count();
                             if (host) drill->set_easy_aids(host_easy_aids);
                             if (host && host_watch.is_object()) drill->set_playback(host_watch);
+                            if (viewmodel_job.valid()) viewmodel_job.get(); // load-overlap-v1
                             preload_viewmodels(*drill);
                             host_timings["slotViewmodelsMs"] = std::chrono::duration<double, std::milli>(
                                 std::chrono::steady_clock::now() - slots_stage).count();
@@ -2627,56 +2709,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             for (auto& g : buy_generation) ++g; // a gun still loading is for the old round
                             buy_original_gun = drill->active_weapon();
                             buy_original_armor = std::string(drill->armor_kind());
-                            if (!drill_draw) {
-                                drill_draw.emplace(renderer.device(), root);
-                            if (!ability_world_fx) {
-                                try {
-                                    ability_world_fx.emplace(renderer.device(), root);
-                                } catch (const std::exception& e) {
-                                    av::log(av::LogLevel::warning,
-                                            std::string("ability world fx off: ") + e.what());
-                                }
-                            }
-                            if (!studio_sky) { // studio-sky-native-v1
-                                try {
-                                    studio_sky.emplace(renderer.device(), root);
-                                } catch (const std::exception& e) {
-                                    av::log(av::LogLevel::warning,
-                                            std::string("studio sky off: ") + e.what());
-                                }
-                            }
-                            if (!agent_world_fx) { // agent-world-fx-v1
-                                try {
-                                    agent_world_fx.emplace(renderer.device(), root);
-                                } catch (const std::exception& e) {
-                                    av::log(av::LogLevel::warning,
-                                            std::string("agent world fx off: ") + e.what());
-                                }
-                            }
-                            if (!bladestorm_vfx) { // jett-ult-v1
-                                try {
-                                    bladestorm_vfx.emplace(renderer.device(), root);
-                                } catch (const std::exception& e) {
-                                    av::log(av::LogLevel::warning,
-                                            std::string("bladestorm vfx off: ") + e.what());
-                                }
-                            }
-                            if (!tourdeforce_vfx) { // tourdeforce-vfx-v1
-                                try {
-                                    tourdeforce_vfx.emplace(renderer.device());
-                                } catch (const std::exception& e) {
-                                    av::log(av::LogLevel::warning,
-                                            std::string("tourdeforce vfx off: ") + e.what());
-                                }
-                            }
-                            if (!contrail_vfx) { // contrail-v1
-                                try {
-                                    contrail_vfx.emplace(renderer.device(), root);
-                                } catch (const std::exception& e) {
-                                    av::log(av::LogLevel::warning,
-                                            std::string("contrail vfx off: ") + e.what());
-                                }
-                            }
+                            build_round_pieces();
                             if (!iso_arena && drill->round().iso_duel()) { // iso-arena-native-v1
                                 try {
                                     iso_arena.emplace(renderer.device(), root);
@@ -2684,15 +2717,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                     av::log(av::LogLevel::warning,
                                             std::string("iso arena off: ") + e.what());
                                 }
-                            }
-                            if (!agent_smoke) {
-                                try {
-                                    agent_smoke.emplace(renderer.device(), root);
-                                } catch (const std::exception& e) {
-                                    av::log(av::LogLevel::warning,
-                                            std::string("agent smoke off: ") + e.what());
-                                }
-                            }
                             }
                             // smoke-reset-v1: clouds are keyed by smoke id; a rebuilt round (Play again)
                             // reuses the ids, so the old round's clouds lingered as a white wall.
@@ -2710,6 +2734,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                 host_timings["overlapMs"] = std::max(0.0, loaded.ms - wait_ms);
                             }
                         });
+                        if (viewmodel_job.valid()) viewmodel_job.get();
+                        host_timings["viewmodelKept"] = viewmodel_kept_flag;
+                        host_timings["viewmodelMs"] = viewmodel_ms;
                         if (quit_during_load) break;
                         host_timings["roundMs"] = std::chrono::duration<double, std::milli>(
                             std::chrono::steady_clock::now() - drill_stage).count();
@@ -2799,6 +2826,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         } else {
                         host_phase = HostPhase::playing;
                         host_had_focus = false;
+                        host_shown_at = host_focus_asked_at = GetTickCount64(); // focus-return-v1
                         host_pause_reason = "escape";
                         host->send("restarted", {{"drill", drill->id()},
                             {"loadMs", std::chrono::duration<double, std::milli>(
@@ -3037,8 +3065,28 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 GetClassNameW(GetForegroundWindow(), front_class, 32) &&
                 std::wstring_view(front_class) == L"ForegroundStaging";
             const bool settling = renderer.exclusive_settling();
+            const std::uint64_t now_ms = GetTickCount64();
             if (window.focused()) {
                 host_had_focus = true;
+            } else if (!host_had_focus && !staging && !settling && host_shown_at) {
+                // focus-return-v1: never got the foreground. Ask again a few times, then pause with
+                // "nofocus" so the menu window comes back with its pause screen instead of a round
+                // that takes no input.
+                if (now_ms - host_shown_at > 3000) {
+                    host_focus_lost = true;
+                    host_pause_reason = "nofocus";
+                    host_pause_detail = {{"minimized", IsIconic(window.handle()) != 0}};
+                } else if (now_ms - host_focus_asked_at > 400) {
+                    host_focus_asked_at = now_ms;
+                    const HWND self = window.handle();
+                    if (IsIconic(self)) ShowWindow(self, SW_RESTORE);
+                    const DWORD me = GetCurrentThreadId();
+                    const DWORD front = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
+                    const bool attach = front && front != me && AttachThreadInput(me, front, TRUE);
+                    SetForegroundWindow(self);
+                    SetFocus(self);
+                    if (attach) AttachThreadInput(me, front, FALSE);
+                }
             } else if (host_had_focus && (staging || settling)) {
                 if (!staging) SetForegroundWindow(window.handle()); // take it back once Windows is done
             } else if (host_had_focus) {
@@ -3271,7 +3319,28 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 if (!edge.down) releases_only.edges.push_back(edge);
             }
         }
-        const auto& game_input = !suppress_game_input ? sample
+        // buy-release-v2 (16 Dec 2026, user: jump + inspect, buy a gun, close the shop -> auto walk): a key
+        // let go while input was held (shop open, pause, focus) can miss its release edge, e.g. the frame the
+        // shop opens drains input unused. On the first frame back, release every key the round still holds
+        // that is up on the keyboard, so no movement key stays stuck.
+        av::InputSample resynced;
+        if (first_game_input && drill && !drill->playback() && window.focused()) {
+            const auto& held = drill->held_keys();
+            for (unsigned key = 1; key < 255; ++key) {
+                if (held[key] && !(GetAsyncKeyState(static_cast<int>(key)) & 0x8000)) {
+                    resynced.edges.push_back({key, false, 0});
+                }
+            }
+            if (!resynced.edges.empty()) {
+                const auto& base = !suppress_game_input ? sample : releases_only;
+                resynced.dx = base.dx;
+                resynced.dy = base.dy;
+                resynced.wheel = base.wheel;
+                resynced.edges.insert(resynced.edges.begin(), base.edges.begin(), base.edges.end());
+            }
+        }
+        const auto& game_input = !resynced.edges.empty() ? resynced
+            : !suppress_game_input ? sample
             : releases_only.edges.empty() ? empty : releases_only;
         if (drill) {
             drill->apply_input(game_input, menus->settings(), settings);
@@ -3545,8 +3614,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 // agent-picker-host-v1; blocked online and in menu flows) plus the buy menu key when
                 // buy-menu-v1 allows it -- the same test as buy_allowed.
                 std::string tag;
+                // hud-keys-v1: the hint shows the bound key (Settings > Controls), not a fixed N.
                 if (host)
-                    tag = "N change agent";
+                    tag = (menus ? hud_keybind_label(menus->settings().binds, "agentPicker", "N")
+                                 : std::string("N")) + " change agent";
                 if (menus && drill && !options.play_test && !options.script &&
                     !drill->result().complete && !drill->result().playerDied &&
                     menus->selected().buy_menu) {

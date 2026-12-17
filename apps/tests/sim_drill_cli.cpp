@@ -272,8 +272,87 @@ int run_all(std::string_view only)
 
 }
 
+namespace {
+
+// studio-sweep-v1 (17 Dec 2026): --trace <drill.json> <out.jsonl> [--passive]: plays one drill with the
+// scripted player (or, with --passive, a player that stands and never fires) and writes every bot's
+// state each tick, plus enemy shots, player hits and flashes, for original/tools/studio-sweep checks.
+int trace_one(const fs::path& path, const fs::path& out, bool passive, bool strafe)
+{
+    const DrillResources resources;
+    WorldCache cache;
+    auto drill = load_drill(path);
+    const bool movable = drill.doc.rules.playerMovable && !passive;
+    passive = passive || strafe;
+    const bool holdFire = drill.doc.rules.fireMode == "hold";
+    const bool tracking = drill.doc.rules.scoring == "tracking";
+    const auto& weapon = resources.weapons.weapon(drill.doc.rules.weapon);
+    const bool scope = !weapon.levels.empty() && weapon.levels.front().scoped;
+    const auto& world = cache.load(drill.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(std::move(drill), rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles,
+                     {.botGround = &world.ground});
+    const ViewAngles opening{round.player().view.yaw, 0};
+    ScriptedPlayer player(resources.bodies, world.projectiles, opening, movable, holdFire, scope);
+    std::ofstream stream(out, std::ios::binary);
+    std::uint64_t lastFire = 0;
+    while (!round.result().complete) {
+        if (round.tick() > 128 * 90) { std::cout << json{{"error", "round never ended (90 s)"}}.dump() << '\n'; return 3; }
+        auto input = player.next(round);
+        if (passive) {
+            input = {};
+            input.movement.view = round.player().view;
+            if (strafe) input.movement.strafe = (round.tick() / 96) % 2 ? 1.0 : -1.0; // A-D every 0.75 s, no shooting
+        } else if (!tracking && input.fire) {
+            // One calm tap every 0.4 s so recoil settles: the sweep checks bots, not spray control.
+            if (round.tick() - lastFire < 51) input.fire = false;
+            else lastFire = round.tick();
+        }
+        if (const auto dot = round.hold_dot(); dot && dot->wait) { // look at the hold dot until the bots come
+            const auto eye = round.pose().eye;
+            const auto d = dot->position - eye;
+            input.movement.view = {std::atan2(-d.x, -d.z), std::atan2(d.y, std::hypot(d.x, d.z))};
+            input.fire = false;
+        }
+        round.step(input);
+        json bots = json::array();
+        for (const auto& b : round.bots()) {
+            const auto p = b.position + b.offset;
+            bots.push_back({b.id, std::string(b.templateId), std::string(b.spawnerId), b.alive, b.visible,
+                std::round(p.x * 100) / 100, std::round(p.y * 100) / 100, std::round(p.z * 100) / 100,
+                std::round(b.crouch * 100) / 100, b.airborne || b.airPhase != 0, b.health, b.armor, b.bornTick,
+                std::round(b.yaw * 100) / 100});
+        }
+        json shots = json::array();
+        for (const auto& s : round.enemy_shots()) shots.push_back({s.id, s.hit, s.damage});
+        json hits = json::array();
+        for (const auto& h : round.hits()) hits.push_back({h.id, static_cast<int>(h.zone), h.damage});
+        const auto& r = round.result();
+        const auto& pl = round.player().position;
+        stream << json{{"t", round.tick()}, {"b", bots}, {"es", shots}, {"h", hits},
+            {"fl", round.flash_throws().size()}, {"hp", round.health()}, {"v", {std::round(round.player().view.yaw * 1000) / 1000, std::round(round.player().view.pitch * 1000) / 1000}},
+            {"p", {std::round(pl.x * 100) / 100, std::round(pl.y * 100) / 100, std::round(pl.z * 100) / 100}},
+            {"r", {r.score, r.kills, r.shots, r.hits, r.playerDied, r.complete}}}.dump() << '\n';
+    }
+    const auto& r = round.result();
+    std::cout << json{{"ticks", round.tick()}, {"score", r.score}, {"kills", r.kills}, {"shots", r.shots},
+        {"hits", r.hits}, {"died", r.playerDied}, {"end", r.endReason},
+        {"targetsTotal", r.targetsTotal ? json(*r.targetsTotal) : json(nullptr)}}.dump() << '\n';
+    return 0;
+}
+
+}
+
 int main(int argc, char** argv)
 {
+    if (argc >= 4 && std::string_view(argv[1]) == "--trace") {
+        try {
+            return trace_one(argv[2], argv[3], argc > 4 && std::string_view(argv[4]) == "--passive", argc > 4 && std::string_view(argv[4]) == "--strafe");
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << '\n';
+            return 2;
+        }
+    }
     if (argc >= 2 && std::string_view(argv[1]) == "--run-all") {
         try {
             return run_all(argc > 3 && std::string_view(argv[2]) == "--only" ? argv[3] : "");

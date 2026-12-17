@@ -303,9 +303,14 @@ void save_player_json(const std::filesystem::path&, const nlohmann::json&);
 {
     const auto it = binds.find(std::string(action));
     if (it == binds.end() || !it->is_array() || it->empty()) return std::string(fallback);
-    const unsigned vk = (*it)[0].is_number_unsigned() ? (*it)[0].get<unsigned>()
-                      : (*it)[0].is_number_integer()  ? static_cast<unsigned>(std::max(0, (*it)[0].get<int>()))
-                                                      : 0u;
+    // hud-keys-v1: the first key that is set (primary may be cleared with only the secondary bound).
+    unsigned vk = 0;
+    for (const auto& key : *it) {
+        vk = key.is_number_unsigned() ? key.get<unsigned>()
+           : key.is_number_integer()  ? static_cast<unsigned>(std::max(0, key.get<int>()))
+                                      : 0u;
+        if (vk != 0) break;
+    }
     if (vk == 0) return std::string(fallback);
     if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) {
         return std::string(1, static_cast<char>(vk));
