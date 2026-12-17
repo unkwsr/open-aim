@@ -2,10 +2,24 @@
 !include "LogicLib.nsh"
 
 !ifndef BUILD_UNINSTALLER
+  ; update-banner-v1 (17 Dec 2026): an in-app update runs this setup silently (/S --updated), so for about a minute
+  ; the game was gone with nothing on screen, and players clicking the shortcut got "Problem with Shortcut".
+  ; Show a small window for the whole install; it closes when the files are in (customInstall) or setup ends.
+  !macro customInit
+    ${If} ${Silent}
+    ${AndIf} ${isUpdated}
+      Banner::show /set 76 "Updating openVaim to ${VERSION}..." "openVaim reopens by itself in about a minute. Please wait."
+    ${EndIf}
+  !macroend
+
   ; install-check-v1 (17 Dec 2026): some installs ended without the game exe and players only saw Windows'
   ; "Missing Shortcut" box (issues #40, #66; cause unknown, not antivirus). Check once the files are in and say
   ; so plainly. Silent in-app updates skip the box.
   !macro customInstall
+    ${If} ${Silent}
+    ${AndIf} ${isUpdated}
+      Banner::destroy
+    ${EndIf}
     ${IfNot} ${Silent}
       Sleep 2000
       StrCpy $R9 ""

@@ -16,6 +16,26 @@ const MAX_FILES = 200000;
 const MERGE_GAP = 1024 * 1024;      // fetch neighbouring files in one request if the gap is small
 const MAX_RANGE = 64 * 1024 * 1024; // ...but keep one request's body in memory below this
 
+// download-no-freeze-v1 (17 Dec 2026): unzip, sha256 and write without blocking the main process. Done in one go,
+// a 373 MB map pack kept the event loop busy for seconds and Windows showed the window as "Not responding".
+const gunzipAsync = require("node:util").promisify(zlib.gunzip);
+const yieldTurn = () => new Promise(r => setImmediate(r));
+async function sha256Async(buf) {
+  const hash = crypto.createHash("sha256");
+  for (let i = 0; i < buf.length; i += 8 << 20) { hash.update(buf.subarray(i, i + (8 << 20))); await yieldTurn(); }
+  return hash.digest("hex");
+}
+// The file's bytes if they unpack to the right size and sha256, else null.
+async function unpackChecked(raw, f) {
+  const data = f.gz ? await gunzipAsync(raw, { maxOutputLength: f.size + 1 }) : raw;
+  return data.length === f.size && await sha256Async(data) === f.sha256 ? data : null;
+}
+async function writeAtomic(target, data) {
+  await fs.promises.mkdir(path.dirname(target), { recursive: true });
+  await fs.promises.writeFile(target + ".part", data);
+  await fs.promises.rename(target + ".part", target);
+}
+
 class FallbackError extends Error {} // patch not possible: use the full installer instead
 
 function safeRelative(rel) {
@@ -103,11 +123,11 @@ function groupRanges(entries) {
 // update-resume-v1 (17 Dec 2026): files already staged by an earlier try (same sha256) are kept, and a range that
 // fails mid-way is fetched again a few times before giving up, so a 3 GB update does not restart from zero.
 const RANGE_TRIES = 4;
-function stagedOk(filesDir, f) {
+async function stagedOk(filesDir, f) {
   try {
     const file = path.join(filesDir, ...f.path.split("/"));
     if (fs.statSync(file).size !== f.size) return false;
-    return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex") === f.sha256;
+    return await sha256Async(await fs.promises.readFile(file)) === f.sha256;
   } catch { return false; }
 }
 async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, signal, repository, onProgress = () => {}, retryDelay = 1500 } = {}) {
@@ -115,7 +135,7 @@ async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, 
   const total = entries.reduce((n, f) => n + f.length, 0) || 1;
   let done = 0;
   const todo = [];
-  for (const f of entries) { if (stagedOk(filesDir, f)) done += f.length; else todo.push(f); }
+  for (const f of entries) { if (await stagedOk(filesDir, f)) done += f.length; else todo.push(f); }
   if (done) onProgress(done / total);
   for (const range of groupRanges(todo)) {
     for (let tries = 1; ; tries++) {
@@ -157,14 +177,9 @@ async function fetchRange(range, filesDir, { prefix, fetchImpl, signal, onBytes 
     }
     for (const f of range.files) {
       const raw = body.subarray(f.offset - range.start, f.offset - range.start + f.length);
-      const data = f.gz ? zlib.gunzipSync(raw, { maxOutputLength: f.size + 1 }) : raw;
-      if (data.length !== f.size || crypto.createHash("sha256").update(data).digest("hex") !== f.sha256) {
-        throw new Error("Update verification failed. Nothing was changed. Please try again.");
-      }
-      const target = path.join(filesDir, ...f.path.split("/"));
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target + ".part", data);
-      fs.renameSync(target + ".part", target);
+      const data = await unpackChecked(raw, f).catch(() => null);
+      if (!data) throw new Error("Update verification failed. Nothing was changed. Please try again.");
+      await writeAtomic(path.join(filesDir, ...f.path.split("/")), data);
     }
   }
   return got;
@@ -221,5 +236,5 @@ async function preparePatch({ manifest, installDir, electronVersion, userData, f
 
 module.exports = {
   FallbackError, parseManifest, planPatch, groupRanges, hashInstalled, downloadFiles, preparePatch,
-  cleanStaging, hasPendingPatch, recoverInterruptedPatch, safeRelative, STAGING,
+  cleanStaging, hasPendingPatch, recoverInterruptedPatch, safeRelative, STAGING, unpackChecked, writeAtomic, sha256Async,
 };

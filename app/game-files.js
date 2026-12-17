@@ -44,7 +44,7 @@ function stallGuard(ms) {
 
 async function fetchManifest(version, fetchImpl, signal) {
   const response = await fetchImpl(`${RELEASE_PREFIX}v${version}/openVaim-manifest.json`, { signal });
-  if (!response.ok) throw new Error(`The game files for ${version} are not on GitHub yet (${response.status}).`);
+  if (!response.ok) throw Object.assign(new Error(`The game files for ${version} are not on GitHub yet (${response.status}).`), { kind: "not-published", status: response.status });
   return patch.parseManifest(JSON.parse(Buffer.from(await response.arrayBuffer()).toString("utf8")), version);
 }
 
@@ -54,8 +54,9 @@ async function fetchRange(range, resources, { fetchImpl, signal, onBytes }) {
   const want = range.end - range.start;
   const guard = stallGuard(STALL_MS);
   try {
+    if (range.end === range.start) { for (const f of range.files) await patch.writeAtomic(path.join(resources, ...f.path.split("/")), Buffer.alloc(0)); return; }
     const response = await fetchImpl(url, { headers: { Range: `bytes=${range.start}-${range.end - 1}` }, signal: signal ? AbortSignal.any([signal, guard.signal]) : guard.signal });
-    if (response.status !== 206) throw new Error(`GitHub answered ${response.status} for a game file.`);
+    if (response.status !== 206) throw Object.assign(new Error(`GitHub answered ${response.status} for a game file.`), { kind: "server", status: response.status });
     const chunks = []; let size = 0;
     for await (const chunk of response.body) {
       guard.kick(); size += chunk.length;
@@ -66,14 +67,10 @@ async function fetchRange(range, resources, { fetchImpl, signal, onBytes }) {
     const body = Buffer.concat(chunks);
     for (const f of range.files) {
       const raw = body.subarray(f.offset - range.start, f.offset - range.start + f.length);
-      const data = f.gz ? zlib.gunzipSync(raw, { maxOutputLength: f.size + 1 }) : raw;
-      if (data.length !== f.size || crypto.createHash("sha256").update(data).digest("hex") !== f.sha256) {
-        throw new Error("A downloaded game file did not pass its check.");
-      }
-      const target = path.join(resources, ...f.path.split("/"));
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target + ".part", data);
-      fs.renameSync(target + ".part", target);
+      // download-no-freeze-v1: unzip, check and write without blocking the window (patch-update.js).
+      const data = await patch.unpackChecked(raw, f).catch(() => null);
+      if (!data) throw Object.assign(new Error("A downloaded game file did not pass its check."), { kind: "damaged" });
+      await patch.writeAtomic(path.join(resources, ...f.path.split("/")), data);
     }
   } finally { guard.stop(); }
 }
@@ -110,29 +107,94 @@ async function download({ version, resources, missing, fetchImpl = globalThis.fe
   report(true);
 }
 
-const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>openVaim</title><style>
-html,body{margin:0;height:100%;overflow:hidden;background:#0f1923;color:#ece8e1;font:14px "Segoe UI",sans-serif;user-select:none}
-main{padding:24px 28px;display:flex;flex-direction:column;gap:12px;height:100%;box-sizing:border-box}
-h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.02em}p{margin:0;color:#b8b4ad;line-height:1.45}
-.bar{flex:none;height:8px;background:#26313c;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#ff4655;transition:width .2s}
-.row{flex:none;display:flex;justify-content:space-between;color:#b8b4ad;font-variant-numeric:tabular-nums}
-.err{color:#ff8a8a;min-height:2.8em;font-size:13px;line-height:1.35;overflow-wrap:anywhere}.btns{margin-top:auto;display:flex;gap:10px;justify-content:flex-end}
-button{background:#ff4655;color:#fff;border:0;padding:9px 18px;font:inherit;font-weight:600;cursor:pointer;border-radius:2px}
-button.alt{background:#26313c}button[hidden]{display:none}</style></head><body><main>
-<h1 id="t">Downloading game files</h1><p id="d">openVaim downloads its maps and skins once, after installing or updating. You can close this window; the download continues from where it stopped next time.</p>
-<div class="bar"><i id="b"></i></div><div class="row"><span id="n">Checking files...</span><span id="s"></span></div>
-<div class="err" id="e"></div><div class="btns"><button id="r" hidden>Try again</button><button class="alt" id="q">Close</button></div>
+// game-files-window-v2 (17 Dec 2026, user: "looks like a virus"): logo + version, sizes, speed and time left,
+// plain-language notices instead of raw errors, and a line on where the files come from and that they are checked.
+function page({ version, icon }) {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>openVaim</title><style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#0f1923;color:#ece8e1;font:14px "Segoe UI Variable Text","Segoe UI",sans-serif;user-select:none;cursor:default}
+main{height:100%;display:flex;flex-direction:column;padding:22px 26px 20px}
+header{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+header img{width:26px;height:26px}header b{font-size:15px;font-weight:600;letter-spacing:.02em}
+header span{margin-left:auto;font-size:12px;color:#8b97a3;border:1px solid #2a3642;border-radius:10px;padding:2px 9px}
+h1{margin:0 0 6px;font-size:19px;font-weight:600}
+p{margin:0;color:#aab3bc;line-height:1.45;font-size:13px}
+.prog{margin-top:20px}
+.top{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px}
+#n{color:#ece8e1;font-size:13px}#pc{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.bar{height:6px;background:#22303c;border-radius:3px;overflow:hidden;position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:#ff4655;border-radius:3px;transition:width .3s ease}
+.bar.paused i{background:#5c6670}.bar.busy i{width:30%!important;animation:slide 1.2s ease-in-out infinite}
+@keyframes slide{0%{left:-30%}100%{left:100%}}
+.sub{display:flex;justify-content:space-between;margin-top:8px;font-size:12px;color:#8b97a3;font-variant-numeric:tabular-nums;min-height:16px}
+.note{margin-top:16px;background:#17232e;border:1px solid #263440;border-left:3px solid #f0b232;border-radius:4px;padding:10px 12px}
+.note[hidden]{display:none}.note b{display:block;font-size:13px;font-weight:600;margin-bottom:3px}
+.note div{font-size:12.5px;color:#aab3bc;line-height:1.4}.note small{display:block;margin-top:5px;font:11px Consolas,monospace;color:#6c7884;overflow-wrap:anywhere}
+footer{margin-top:auto;display:flex;align-items:center;gap:10px}
+.trust{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#7d8995;line-height:1.3;margin-right:auto;max-width:300px}
+.trust svg{flex:none}
+button{border:0;padding:8px 18px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;border-radius:3px;color:#fff;background:#ff4655}
+button:hover{filter:brightness(1.08)}button.alt{background:#24313d;color:#d6dbe0}button[hidden]{display:none}
+</style></head><body><main>
+<header>${icon ? `<img src="${icon}" alt="">` : ""}<b>openVaim</b><span>Version ${version}</span></header>
+<h1 id="t">Setting up openVaim</h1>
+<p>Downloading maps, agents and skins. This happens once; later updates only download what changed.</p>
+<div class="prog"><div class="top"><span id="n">Checking installed files…</span><span id="pc"></span></div>
+<div class="bar busy" id="bar"><i id="b"></i></div><div class="sub"><span id="z"></span><span id="s"></span></div></div>
+<div class="note" id="e" hidden><b id="et"></b><div id="ed"></div><small id="ex"></small></div>
+<footer><div class="trust"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7d8995" stroke-width="2"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+<span>From the official openVaim release on GitHub. Every file is checked before it is saved.</span></div>
+<button id="r" hidden>Try again</button><button class="alt" id="q" title="Your progress is saved">Close</button></footer>
 </main><script>
-const $=id=>document.getElementById(id),gb=n=>(n/1073741824).toFixed(2)+" GB";let lastT=0,lastB=0,speed=0;
+const $=id=>document.getElementById(id);
+const size=n=>n>=1073741824?(n/1073741824).toFixed(2)+" GB":(n/1048576).toFixed(0)+" MB";
+const left=s=>s<60?"less than a minute left":s<3600?"about "+Math.ceil(s/60)+" min left":"about "+(s/3600).toFixed(1)+" h left";
+let sT=0,sB=0,speed=0,since=0,lastP=0;
+function busy(text){$("bar").classList.remove("paused");$("bar").classList.add("busy");$("n").textContent=text;$("pc").textContent="";$("z").textContent="";$("s").textContent="";}
+function clearNote(){$("e").hidden=true;$("r").hidden=true;}
 window.gameFiles.onState(s=>{
- if(s.status==="downloading"){const p=s.total?s.done/s.total:0;$("b").style.width=(p*100).toFixed(1)+"%";$("n").textContent=gb(s.done)+" of "+gb(s.total);
-  const t=Date.now();if(t-lastT>1000){if(lastT)speed=(s.done-lastB)/((t-lastT)/1000);lastT=t;lastB=s.done;}
-  $("s").textContent=speed>0?(speed/1048576).toFixed(1)+" MB/s":"";$("e").textContent="";$("r").hidden=true;}
- else if(s.status==="checking"){$("n").textContent="Checking files...";$("e").textContent="";$("r").hidden=true;}
- else if(s.status==="error"){$("e").textContent=s.message;$("n").textContent="Download stopped";$("r").hidden=false;$("s").textContent="";speed=0;lastT=0;}
+ if(s.status==="checking"){clearNote();busy("Checking installed files…");}
+ else if(s.status==="connecting"){clearNote();busy("Connecting to the download server…");}
+ else if(s.status==="downloading"){
+  clearNote();const t=Date.now();if(!since)since=t;
+  if(!sT){sT=t;sB=s.done;}else if(t-sT>=1000){const v=(s.done-sB)/((t-sT)/1000);speed=speed?speed*.7+v*.3:v;sT=t;sB=s.done;}
+  const p=s.total?Math.min(1,s.done/s.total):0;lastP=p;
+  $("bar").classList.remove("busy","paused");$("b").style.width=(p*100).toFixed(1)+"%";$("pc").textContent=Math.floor(p*100)+"%";
+  $("n").textContent=p>=1?"Finishing up…":"Downloading game files";
+  $("z").textContent=size(s.done)+" of "+size(s.total);
+  $("s").textContent=speed>0?(speed/1048576).toFixed(1)+" MB/s"+(t-since>3000&&p<1?" · "+left((s.total-s.done)/speed):""):"";}
+ else if(s.status==="error"){
+  $("bar").classList.remove("busy");$("bar").classList.add("paused");$("b").style.width=(lastP*100).toFixed(1)+"%";$("n").textContent="Download paused";$("s").textContent="";speed=0;sT=0;since=0;
+  $("et").textContent=s.title;$("ed").textContent=s.body;$("ex").textContent=s.detail||"";$("ex").hidden=!s.detail;
+  $("e").hidden=false;$("r").hidden=false;}
 });
 $("r").onclick=()=>window.gameFiles.retry();$("q").onclick=()=>window.gameFiles.quit();
 </script></body></html>`;
+}
+
+// Plain-language notice for a failed download; detail keeps the technical reason for bug reports.
+function explain(err, version) {
+  const msg = String(err?.message || err);
+  const code = err?.cause?.code || err?.code;
+  if (err?.kind === "not-published") return { title: "Game files aren't available yet",
+    body: `Version ${version} was just released and its files are still being uploaded. Please try again in a few minutes.`, detail: `v${version} manifest: HTTP ${err.status}` };
+  if (msg === "fetch failed" || code) return { title: "Can't reach the download server",
+    body: "Check your internet connection, then press Try again. Everything downloaded so far is kept.", detail: code || msg };
+  if (err?.name === "AbortError" || /stalled/.test(msg)) return { title: "The download stopped responding",
+    body: "Press Try again to continue. Everything downloaded so far is kept." };
+  if (err?.kind === "damaged") return { title: "A file arrived damaged",
+    body: "It was not saved. Press Try again to download it again." };
+  if (err?.kind === "server") return { title: "The download server had a problem",
+    body: "Please try again in a moment. Everything downloaded so far is kept.", detail: `HTTP ${err.status}` };
+  if (/no matching copy|reinstall/i.test(msg)) return { title: "This install doesn't match the download",
+    body: "Please download the latest openVaim setup and run it again.", detail: msg };
+  return { title: "The download stopped", body: "Press Try again. Everything downloaded so far is kept.", detail: msg };
+}
+
+function iconData() {
+  try { return "data:image/x-icon;base64," + asarFs.readFileSync(path.join(__dirname, "build", "icon.ico")).toString("base64"); }
+  catch { return ""; }
+}
 
 // Installed game only: resolves { close } once every listed file is present (the caller closes the window after
 // its own window is up, so "all windows closed" never quits the app in between); quits if the player closes it.
@@ -146,8 +208,10 @@ function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath
   if (!missing.length) return Promise.resolve(none);
   return new Promise((resolve) => {
     let finished = false, controller = null;
-    const win = new BrowserWindow({ width: 560, height: 360, resizable: false, maximizable: false, fullscreenable: false,
-      title: "openVaim", backgroundColor: "#0f1923", autoHideMenuBar: true, show: false,
+    const version = app.getVersion();
+    const win = new BrowserWindow({ width: 560, height: 390, useContentSize: true, resizable: false, maximizable: false,
+      fullscreenable: false, minimizable: true, title: "openVaim setup", backgroundColor: "#0f1923", autoHideMenuBar: true,
+      show: false, icon: path.join(__dirname, "build", "icon.ico"),
       webPreferences: { preload: path.join(__dirname, "game-files-preload.js"), sandbox: true, contextIsolation: true } });
     const send = (state) => { if (!win.isDestroyed()) win.webContents.send("game-files:state", state); };
     const run = async () => {
@@ -155,7 +219,8 @@ function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath
       send({ status: "checking" });
       missing = missingFiles(resources, list);
       try {
-        if (missing.length) await download({ version: app.getVersion(), resources, missing, fetchImpl, signal: controller.signal,
+        if (missing.length) send({ status: "connecting" });
+        if (missing.length) await download({ version, resources, missing, fetchImpl, signal: controller.signal,
           onProgress: ({ done, total }) => send({ status: "downloading", done, total }) });
         missing = missingFiles(resources, list);
         if (missing.length) throw new Error(`${missing.length} game files are still missing. Please try again.`);
@@ -163,10 +228,7 @@ function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath
         resolve({ close() { if (!win.isDestroyed()) win.close(); } });
       } catch (err) {
         if (win.isDestroyed()) return;
-        const msg = err?.message === "fetch failed" || err?.cause?.code ? "Could not reach GitHub. Check your connection and press Try again."
-          : err?.name === "AbortError" || /stalled/.test(String(err?.message || err)) ? "The download stopped receiving data. Press Try again; finished files are kept."
-            : String(err?.message || err);
-        send({ status: "error", message: msg });
+        send({ status: "error", ...explain(err, version) });
       } finally { controller = null; }
     };
     const onRetry = (event) => { if (event.sender === win.webContents && !controller) run(); };
@@ -179,7 +241,7 @@ function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath
     });
     win.once("ready-to-show", () => win.show());
     win.webContents.once("did-finish-load", run);
-    win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(PAGE));
+    win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(page({ version, icon: iconData() })));
   });
 }
 
@@ -193,4 +255,4 @@ function removeParts(dir) {
   }
 }
 
-module.exports = { CONTENT_ROOTS, ensure, download, missingFiles, readList };
+module.exports = { CONTENT_ROOTS, ensure, download, missingFiles, readList, page, explain };
