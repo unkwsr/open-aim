@@ -26,7 +26,7 @@ fs.readFileSync=function(file,...args){
   // Worker Test: Low-latency mode off by default and in every preset (measured 2026-11-11: Chromium refuses
   // desynchronized here, and ON was less even). Save version 2 -> 3 resets old saves to off once; a player
   // who turns it on afterwards keeps it on.
-  for(const [from,to,count] of [['t_=70,mA=2,EA=1','t_=70,mA=3,EA=1',1],['lowLatency:!0,lowLatencyRev:mA','lowLatency:!1,lowLatencyRev:mA',1],['lowLatency:!0,shadows:','lowLatency:!1,shadows:',4]]){assert.equal(s.split(from).length-1,count,'worker low-latency patch: '+from);s=s.split(from).join(to);}
+  for(const [from,to,count] of [['t_=70,mA=2,EA=1','t_=70,mA=3,EA=1',1],['lowLatency:!0,lowLatencyRev:mA','lowLatency:!1,lowLatencyRev:mA',1]]){assert.equal(s.split(from).length-1,count,'worker low-latency patch: '+from);s=s.split(from).join(to);}
   // settings-to-worker-v1 (14 Nov 2026): the worker never runs the page's display-settings store, so enemy outline
   // colour / width / on-off stayed at the yellow default. Export the function that applies them (q_) for worker-game-entry.mjs.
   assert.equal(s.split('function q_(n){const[e,t,i]=dg(n.enemyHighlightColor)').length,2,'worker outline export');
@@ -39,16 +39,14 @@ fs.readFileSync=function(file,...args){
   if(process.env.AIM_NATIVE_RENDER==='1'){const from='c=new CE({antialias:a,powerPreference:"high-performance",';assert.equal(s.split(from).length,2,'native canvas alpha patch');s=s.replace(from,'c=new CE({alpha:globalThis.__aimNativeRenderOn===true,antialias:a,powerPreference:"high-performance",');}
   value=Buffer.isBuffer(value)?Buffer.from(s):s;
  }
- // Worker Test: yellow "!" warning above Low-latency mode in Video settings (HallSwitch gets an optional `warn`),
- // a shorter description, and the presets note no longer says presets turn it on. Approved 2026-11-11.
+ // Worker Test: HallSwitch gets an optional `warn` (yellow "!" line). The Low-latency row it was made for was removed
+ // 15 Dec 2026 (video-rows-v1), with the Shadows row.
  if(typeof file==='string'&&/site[\\/](?:_assets[\\/]r20261021-1[\\/])?next[\\/]js[\\/]Dc2Dm9E6\.js$/.test(file)){
   let s=Buffer.isBuffer(value)?value.toString():value;
   const warnSpan="cw['warn']?(bC(),bv('span',{'class':'hall-field-warn','style':{'display':'flex','alignItems':'center','gap':'7px','color':'#fbbf24','fontSize':'12px','fontWeight':'600','marginBottom':'4px'}},[bz('i',{'style':{'flex':'none','width':'15px','height':'15px','borderRadius':'50%','background':'#fbbf24','color':'#111','fontStyle':'normal','fontWeight':'800','fontSize':'11px','lineHeight':'15px','textAlign':'center'}},'!',-0x1),bJ(bI(cw['warn']),0x1)])):bG('',!0x0),";
   for(const [from,to] of [
    ["'__name':'HallSwitch','props':{'label':{},'hint':{},","'__name':'HallSwitch','props':{'label':{},'hint':{},'warn':{},"],
    ["bz('span',nc,[cw['local']?","bz('span',nc,["+warnSpan+"cw['local']?"],
-   ["'label':'Low-latency mode','data-setting':'lowLatency','hint':'Reduces mouse-to-screen latency (about 2–3 frames on Windows) with no quality loss. Applies the next time you enter training; if the screen flickers or goes black, turn it off'","'label':'Low-latency mode','data-setting':'lowLatency','warn':'Not recommended: can make motion less smooth in this version','hint':'Lower input delay on some setups. Applies the next time you enter training'"],
-   [" Graphics presets also set shadows and low-latency mode. All four presets use low latency; turning it off shows Custom above. "," Graphics presets also set shadows. Presets leave low-latency mode off; turning it on shows Custom above. "],
   ]){assert.equal(s.split(from).length-1,1,'worker settings patch: '+from.slice(0,60));s=s.replace(from,()=>to);}
   value=Buffer.isBuffer(value)?Buffer.from(s):s;
  }

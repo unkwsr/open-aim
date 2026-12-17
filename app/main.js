@@ -89,7 +89,7 @@ const HIDE_CSS = `
 const UI_CSS = fs.readFileSync(path.join(__dirname, "ui.css"), "utf-8");
 // Esports broadcast look for the whole app (lobby, results, HUD, menus, studio).
 // match-lobby-v1: VALORANT Training as one screen (match-lobby.js / match-lobby.css).
-const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
+const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css", "movement-hud.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
 const drillPlan = require("./drill-plan"); // drill-plan-v1: bot spots for the lobby's drill map
 const drill3d = require("./drill-3d"); // workshop-3d-v1: 3D card pictures in the Community Workshop
 const DRILL_3D_DIR = () => path.join(app.getPath("userData"), "drill-3d");
@@ -97,6 +97,7 @@ const DRILL_3D_DIR = () => path.join(app.getPath("userData"), "drill-3d");
 // <code>.json = { item, scene }. They are listed in VALORANT Training (lobby map "My scenarios"), so playlists can use them,
 // and their scene is served from disk: playing one costs no workshop read.
 const DOWNLOAD_DIR = () => path.join(app.getPath("userData"), "workshop-downloads");
+let nativeRoundApi = null; // run-replay-v1: native-round.js register() result (run files, Watch)
 let downloadedDrills = null; // Map code -> { item, scene, downloaded: true }
 function downloads() {
   if (downloadedDrills) return downloadedDrills;
@@ -127,6 +128,10 @@ const FRAME_METER_JS = fs.readFileSync(path.join(__dirname, "frame-meter.js"), "
 const AGENT_PICKER_JS = fs.readFileSync(path.join(__dirname, "agent-picker.js"), "utf-8");
 // Settings › General › Mouse: "2x zoom (toggle scope)" choice (second click or 2x key only).
 const SCOPE_ZOOM_SETTING_JS = fs.readFileSync(path.join(__dirname, "scope-zoom-setting.js"), "utf-8");
+const NATIVE_VIDEO_SETTING_JS = fs.readFileSync(path.join(__dirname, "native-video-setting.js"), "utf-8"); // native-video-v1
+const AUTO_EQUIP_SETTING_JS = fs.readFileSync(path.join(__dirname, "auto-equip-setting.js"), "utf-8"); // auto-equip-v1
+const AUDIO_MIX_JS = fs.readFileSync(path.join(__dirname, "audio-mix.js"), "utf-8"); // audio-mix-v1
+const DISCORD_STATUS_SETTING_JS = fs.readFileSync(path.join(__dirname, "discord-status-setting.js"), "utf-8"); // discord-status-v1
 // Detailed recording wraps every GPU draw and times every tick; enable only for diagnosis.
 const FRAME_LOG_ENABLED = process.env.AIM_FRAME_LOG === "1";
 const FRAME_LOG_JS = FRAME_LOG_ENABLED ? fs.readFileSync(path.join(__dirname, "frame-log.js"), "utf-8") : "";
@@ -136,6 +141,7 @@ const STARTUP_SCREEN_JS = fs.readFileSync(path.join(__dirname, "startup-screen.j
 const PAGE_WATCH_JS = fs.readFileSync(path.join(__dirname, "page-watch.js"), "utf-8");
 // Keep lobby wheel input native so Chromium can scroll without a JavaScript frame loop.
 const VIDEO_SETTINGS_JS = fs.readFileSync(path.join(__dirname, "video-settings.js"), "utf-8");
+const NATIVE_ROUND_UI_JS = fs.readFileSync(path.join(__dirname, "native-round-ui.js"), "utf-8"); // native-round-v1
 // Interface: Performance / Enhanced (Settings > Video > Smoothness).
 const INTERFACE_MODE_JS = fs.readFileSync(path.join(__dirname, "interface-mode.js"), "utf-8");
 // exit-button-v1: X in the top-right corner of the lobby that closes the app (open-aim PR 11 by s-bawaskar, + confirm).
@@ -153,10 +159,15 @@ const HIT_SOUND_JS = fs.readFileSync(path.join(__dirname, "hit-sound.js"), "utf-
 const ANGLE_AIDS_JS = fs.readFileSync(path.join(__dirname, "angle-aids.js"), "utf-8");
 // Collection: lobby tab for weapon skins, pre-rendered pictures in site/aim-ui/collection (collection.js).
 const COLLECTION_JS = fs.readFileSync(path.join(__dirname, "collection.js"), "utf-8");
+const LEADERBOARDS_JS = fs.readFileSync(path.join(__dirname, "leaderboards.js"), "utf-8"); // leaderboards-page-v1
 // Target Workshop tab, rebuilt (target-workshop.js; the lobby hands it the tab via aim-target-workshop-rebuild).
 const TARGET_WORKSHOP_JS = fs.readFileSync(path.join(__dirname, "target-workshop.js"), "utf-8");
 // enemy-rank-v1: rank badge + arrows on the lobby drill cards (enemy-rank-cards.js).
 const ENEMY_RANK_CARDS_JS = fs.readFileSync(path.join(__dirname, "enemy-rank-cards.js"), "utf-8");
+// buddy-collection-v1 (unkwsr/open-aim PR 50, rank buddies only, 16 Dec 2026): lobby "Buddies" tab to pick
+// a gun buddy per weapon (buddy-collection.js) with a 3D preview (site/aim-viewmodel/buddy-preview.mjs).
+// Equip saves "es-gun-buddy-<weapon>"; the web 3D reads it in gun-buddy.mjs, the native engine via host settings.
+const BUDDY_COLLECTION_JS = fs.readFileSync(path.join(__dirname, "buddy-collection.js"), "utf-8");
 // aim-rush-bots-v1: BOTS < n > row under the rank badge on the Aim Rush Layout 1 / 2 cards (aim-rush-bots-ui.js).
 const AIM_RUSH_BOTS_JS = fs.readFileSync(path.join(__dirname, "aim-rush-bots-ui.js"), "utf-8");
 const PLAYER_TOOLS_JS = fs.readFileSync(path.join(__dirname, "player-tools.js"), "utf-8");
@@ -178,36 +189,86 @@ const RELEASE_UPDATES_CSS = fs.readFileSync(path.join(__dirname, "release-update
 // Shooting error graph (shooting-error.js). The game's frame loop is served with one extra
 // call that hands every shot (its total spread and the spray part) to the graph.
 const SHOT_GRAPH_JS = fs.readFileSync(path.join(__dirname, "shooting-error.js"), "utf-8");
+// PR #33 (blackflagz): optional Movement & Deadzone HUD + Map color grade (Settings > Video > Stats; off/stock by default).
+const MOVEMENT_HUD_JS = fs.readFileSync(path.join(__dirname, "movement-hud.js"), "utf-8");
 // App name: "openVaim" in the lobby's top-left and the window title (brand-name.js).
 const BRAND_NAME_JS = fs.readFileSync(path.join(__dirname, "brand-name.js"), "utf-8");
 // Settings > Language tab (language.js). The translation itself: app/i18n/<code>.json maps the
 // game's English lines to that language, and i18n/runtime.js swaps them in on the page. Game
 // pages load both at the top of their <head> (LANG_HEAD), before the game starts.
 const LANGUAGE_JS = fs.readFileSync(path.join(__dirname, "language.js"), "utf-8");
-const LANG_CODES = ["en", "ko", "ja", "zh"];
+const LANG_CODES = ["en", "ko", "ja", "zh", "ru", "pt-BR"];
 const LANG_PACK = "/_aim_lang/";
 const LANG_DIR = path.join(__dirname, "i18n");
 const LANG_RUNTIME = fs.readFileSync(path.join(LANG_DIR, "runtime.js"), "utf-8");
-const langScripts = new Map();
-function langScript(code) {
-  if (!langScripts.has(code)) {
+const langStrings = new Map();
+function stringsFor(code) {
+  if (!langStrings.has(code)) {
     let strings = {};
     try { strings = JSON.parse(fs.readFileSync(path.join(LANG_DIR, `${code}.json`), "utf-8")); }
     catch (err) { console.log(`LANGUAGE ${code}: ${err.message}`); }
-    const pack = JSON.stringify({ code, strings }).replace(/</g, "\\u003c");
+    langStrings.set(code, strings);
+  }
+  return langStrings.get(code);
+}
+const langScripts = new Map();
+// css-text-v1 (12 Dec 2026): the stylesheets' own English lines (content: "Score") travel in the pack, since
+// insertCSS sheets are not in document.styleSheets, where the translator looks (i18n/css-content.cjs).
+const { cssContentRules } = require("./i18n/css-content.cjs");
+let langCss = null;
+const langCssRules = () => langCss ??= [HIDE_CSS, UI_CSS, THEME_CSS, OFFLINE_CSS, VALORANT_IMPORT_CSS, RELEASE_UPDATES_CSS]
+  .map(cssContentRules).filter(Boolean).join("\n");
+function langScript(code) {
+  if (!langScripts.has(code)) {
+    let stockDrills;
+    if (code === "ru") {
+      // The shipped target tasks are in the original site files, not training-set.json.
+      let targets = [];
+      try { targets = JSON.parse(fs.readFileSync(resolve(WORKSHOP_LIST)[1], "utf-8")).data || []; } catch {}
+      stockDrills = Object.fromEntries([...targets, ...trainingSet.items].map(item => [item.shareCode, item.name]));
+    }
+    const pack = JSON.stringify({ code, strings: stringsFor(code), stockDrills, css: langCssRules() }).replace(/</g, "\\u003c");
     langScripts.set(code, Buffer.from(`window.__aimLangPack = ${pack};\n${LANG_RUNTIME}`, "utf-8"));
   }
   return langScripts.get(code);
 }
-const LANG_HEAD = `<script>(() => { let c = "en"; try { c = localStorage.getItem("aim-ui-lang") || "en"; } catch {}
-if (c !== "en" && ${JSON.stringify(LANG_CODES)}.includes(c)) document.documentElement.lang = c === "zh" ? "zh-CN" : c;
-if (c !== "en" && ${JSON.stringify(LANG_CODES)}.includes(c)) document.write('<script src="${LANG_PACK}' + c + '.js"><\\/script>');
+// The bundled game uses the same round UI for stock and player-authored scenes. Keep the
+// author's title there even if it happens to be an exact dictionary key, such as "Tracking".
+const RUN_VIEW_FILE = "/next/js/Hwnlm6zD.js";
+function markSceneTitles(source) {
+  for (const [tag, props, title, brief] of [
+    ["div", "Kl", "cf['value']['name']", "cf['value']"],
+    ["h1", "null", "cf['value']['name']", "cf['value']"],
+    ["h2", "null", "cA['value']", "cd['value']"],
+  ]) {
+    const attrs = `{...${props},'data-aim-no-translate':window.__aimLang?.sceneTitleAttr?.(${brief})}`;
+    source = source.replace(`bz('${tag}',${props},bC(${title}),0x1)`,
+      `bz('${tag}',${attrs},bC(${title}),0x9,['data-aim-no-translate'])`);
+  }
+  return source;
+}
+// Electron's insertCSS styles aren't exposed through document.styleSheets, so translate their
+// literal pseudo-element labels before injecting the theme. Selectors and media rules stay intact.
+let russianTheme;
+function themeFor(code) {
+  if (code !== "ru") return THEME_CSS;
+  const strings = stringsFor(code);
+  return russianTheme ??= THEME_CSS.replace(/(\bcontent:\s*)"([^"\\\r\n]+)"/g, (rule, prefix, label) => {
+    const text = label.trim();
+    return Object.hasOwn(strings, text) ? prefix + JSON.stringify(label.replace(text, () => strings[text])) : rule;
+  });
+}
+const LANG_HEAD = `<script>(() => { let c = "en";
+try { const saved = localStorage.getItem("aim-ui-lang"); if (${JSON.stringify(LANG_CODES)}.includes(saved)) c = saved; } catch {}
+document.documentElement.lang = c === "zh" ? "zh-CN" : c;
+if (c !== "en") document.write('<script src="${LANG_PACK}' + c + '.js"><\\/script>');
 else window.__aimLang = { ready: true, code: "en", t: s => s, protect() {} }; })();</script>`;
 // One executeJavaScript call avoids Electron registering a did-stop-loading
 // listener for each UI script while the page is still loading.
 const UI_SCRIPTS = [
   ["PAGE WATCH", PAGE_WATCH_JS],
   ["HAS CLASSES", HAS_CLASSES_JS],
+  ["AUDIO MIX", AUDIO_MIX_JS],
   ["LANGUAGE", LANGUAGE_JS],
   ["SNIPER SCOPES", SNIPER_SCOPES_JS],
   ["FAN AUDIO", FAN_AUDIO_JS],
@@ -227,18 +288,25 @@ const UI_SCRIPTS = [
   ["VIDEO SETTINGS", VIDEO_SETTINGS_JS],
   ["LOBBY BAR", LOBBY_BAR_JS],
   ["COLLECTION", COLLECTION_JS],
+  ["LEADERBOARDS", LEADERBOARDS_JS],
   ["TARGET WORKSHOP", TARGET_WORKSHOP_JS],
   ["ENEMY RANK CARDS", ENEMY_RANK_CARDS_JS],
+  ["BUDDY COLLECTION", BUDDY_COLLECTION_JS],
   ["AIM RUSH BOTS", AIM_RUSH_BOTS_JS],
   ["MATCH LOBBY", MATCH_LOBBY_JS],
+  ["NATIVE ROUND", NATIVE_ROUND_UI_JS],
   ["PLAYLIST", PLAYLIST_JS],
   ["AGENT PICKER", AGENT_PICKER_JS],
   ["SCOPE ZOOM SETTING", SCOPE_ZOOM_SETTING_JS],
+  ["NATIVE VIDEO SETTING", NATIVE_VIDEO_SETTING_JS],
+  ["AUTO EQUIP SETTING", AUTO_EQUIP_SETTING_JS],
+  ["DISCORD STATUS SETTING", DISCORD_STATUS_SETTING_JS],
   ["STUDIO LAUNCH", STUDIO_LAUNCH_JS],
   ["COMMUNITY WORKSHOP", COMMUNITY_WORKSHOP_JS],
   ["WORKSHOP LAYOUT", WORKSHOP_LAYOUT_JS],
   ["WORKSHOP 3D COVERS", WORKSHOP_3D_JS],
   ["SHOT GRAPH", SHOT_GRAPH_JS],
+  ["MOVEMENT HUD", MOVEMENT_HUD_JS],
   ["RELEASE UPDATES", RELEASE_UPDATES_JS],
   ["VALORANT IMPORT", VALORANT_IMPORT_JS],
   ["BRAND NAME", BRAND_NAME_JS],
@@ -283,10 +351,10 @@ const COMMUNITY_ITEMS = "/prod-api/api/v1/public/val/aimlab/pw/items";
 // The local workshop service runs separately during development. A deployed
 // endpoint can be supplied with AIM_WORKSHOP_API; failure always falls back to
 // the library bundled with this test copy.
-// An installed game uses the public service; a copy run from source uses the local one.
+// workshop-online-default-v1: installed and source copies both use the public service.
+// For a local workshop service set AIM_WORKSHOP_API=http://127.0.0.1:8138 before npm start.
 const WORKSHOP_API_ONLINE = "https://aimtrainer-workshop.aimtw-hub.workers.dev";
-const WORKSHOP_API_BASE = (process.env.AIM_WORKSHOP_API ||
-  (app.isPackaged ? WORKSHOP_API_ONLINE : "http://127.0.0.1:8138")).replace(/\/$/, "");
+const WORKSHOP_API_BASE = (process.env.AIM_WORKSHOP_API || WORKSHOP_API_ONLINE).replace(/\/$/, "");
 const WORKSHOP_READ_TIMEOUT = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::|\/|$)/i.test(WORKSHOP_API_BASE) ? 650 : 5000;
 const DISCORD_CLIENT_ID = "1569347030931738865";
 // Discord returns to this game's own local server, whichever port it runs on (8000 in
@@ -549,6 +617,32 @@ function saveEnemyRanks() {
 // aim-rush-bots-v1: bot count picked on the Aim Rush cards (aim-rush-room.js), { shareCode: { bots } }.
 const aimRushRoom = require("./aim-rush-room.js");
 const drillTweaks = require("./drill-tweaks.js"); // drill-tweaks-v1: round length + headshots only, per drill
+// score-gate-v1 (16 Dec 2026, user: changed drills must never reach the Workshop leaderboard): what was changed in
+// a drill when the game last asked for it (enemy rank, round length, headshots only, tracking speed/distance/movement,
+// AIR TRACKING bots). The same scene address serves the Workshop page and My scenarios / playlists, so a pick made in
+// the lobby also changes a round started from the Workshop page. aim:workshop:submitScore refuses those rounds.
+const servedChanges = new Map(); // code -> [reason, ...]
+// score-gate-v2 (16 Dec 2026): a downloaded drill is served from its file in workshop-downloads/ - also to rounds
+// started on the Workshop page - and that file can be edited. code -> the scene served from it; a score is only
+// sent when it still matches the published drill (published scenes never change).
+const servedCopies = new Map();
+const stableJson = (value) => JSON.stringify(value, (_key, v) => v && typeof v === "object" && !Array.isArray(v)
+  ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v);
+// drill-locks-v1 (16 Dec 2026): the agent a served drill locks (rules.lockAgent), code -> agent id.
+const servedLocks = new Map();
+function lockOf(scene) {
+  try { const doc = typeof scene?.doc === "string" ? JSON.parse(scene.doc) : scene?.doc; return typeof doc?.rules?.lockAgent === "string" ? doc.rules.lockAgent : null; } catch { return null; }
+}
+function drillChanges(code, scene) {
+  const out = [];
+  const info = scene ? enemyRank.info(scene, enemyRanks[code]) : null;
+  if (enemyRanks[code] && (!info || !info.eligible || info.rank !== info.made)) out.push("enemy rank was changed");
+  const t = drillTweaks.clean(drillTweakPicks[code]);
+  if (t.seconds) out.push("round length was changed");
+  if (t.heads) out.push("headshots only is on");
+  if (t.trBots || t.trSpeed || t.trDist || t.trMove) out.push("tracking settings were changed");
+  return out;
+}
 const DRILL_TWEAKS_FILE = path.join(app.getPath("userData"), "drill-tweaks.json");
 let drillTweakPicks = {};
 try { drillTweakPicks = JSON.parse(fs.readFileSync(DRILL_TWEAKS_FILE, "utf-8")) || {}; } catch {}
@@ -568,15 +662,44 @@ if (!app.requestSingleInstanceLock()) {
   process.exit(0);
 }
 
-// Desktop settings the game shows only in its own desktop shell (window.aimDesktop,
-// see preload.js): VSync on/off. Chromium reads its switches only at startup, so a
-// change is saved here and applied at the next launch (the game offers a restart).
+// Desktop shell settings saved on this PC (Discord status). video-rows-v1 (15 Dec 2026): the VSync (desktop) row is
+// gone (it only changed how the menus are drawn, never native rounds); VSync is always off, old saves are ignored.
 const SHELL_FILE = path.join(app.getPath("userData"), "shell-settings.json");
-let shellSettings = { vsync: false };
+let shellSettings = {};
 try {
   shellSettings = { ...shellSettings, ...JSON.parse(fs.readFileSync(SHELL_FILE, "utf-8")) };
 } catch {}
-const VSYNC = shellSettings.vsync === true;
+const VSYNC = false;
+// discord-status-v1 (discord-status.js): Discord status with Join/Download buttons; on unless the player turned it off.
+const discordStatus = require("./discord-status");
+const discordStatusOn = () => shellSettings.discordStatus !== false;
+ipcMain.on("aim:discord:get", (event) => { event.returnValue = discordStatusOn(); });
+ipcMain.on("aim:discord:set", (_event, on) => {
+  shellSettings.discordStatus = on === true;
+  try { fs.writeFileSync(SHELL_FILE, JSON.stringify(shellSettings, null, 2)); } catch (err) { console.log(`SHELL SETTINGS: ${err}`); }
+  discordStatus.setEnabled(discordStatusOn());
+});
+
+// display-mode-v1 (15 Dec 2026): Settings > Video > Display mode. 0 Fullscreen, 1 Windowed fullscreen, 2 Windowed.
+// The menu window is fullscreen for 0/1 and a normal maximized window for 2; native rounds read the same choice
+// from aim-native-video-v1 "display" (exclusive fullscreen for 0, the menu window's area for 2).
+const displayMode = () => [0, 1, 2].includes(shellSettings.displayMode) ? shellSettings.displayMode : 1;
+function applyDisplayMode(win) {
+  if (!win || win.isDestroyed()) return;
+  if (displayMode() === 2) {
+    if (win.isFullScreen()) win.setFullScreen(false);
+    if (!win.isMaximized()) win.maximize();
+  } else if (!win.isFullScreen()) {
+    win.setFullScreen(true);
+  }
+}
+ipcMain.on("aim:display:get", (event) => { event.returnValue = displayMode(); });
+ipcMain.on("aim:display:set", (event, mode) => {
+  if (![0, 1, 2].includes(mode) || mode === displayMode()) return;
+  shellSettings.displayMode = mode;
+  try { fs.writeFileSync(SHELL_FILE, JSON.stringify(shellSettings, null, 2)); } catch (err) { console.log(`SHELL SETTINGS: ${err}`); }
+  applyDisplayMode(BrowserWindow.fromWebContents(event.sender));
+});
 
 // Performance: no vsync, discrete GPU, no throttling. Measured on a 240 Hz
 // display: vsync off renders at the full refresh rate (240 FPS), while adding
@@ -832,13 +955,17 @@ async function handle(req, res) {
   // Community pictures from the workshop service: a cover the moderator set
   // (/pw/covers/<code>-<version>[-s].jpg, the address the page builds from coverCode)
   // and a creator's Discord picture (/api/local/workshop/avatar/<code>).
+  // player-avatar-v1: a leaderboard player's Discord picture by the handle the board sent
+  // (/api/local/workshop/player/<av_key>); the service looks the account up, we never see a Discord ID.
   const picture = /^\/prod-api\/api\/v1\/public\/val\/aimlab\/pw\/covers\/([a-f0-9]{16})-(\d{1,16})(?:-s)?\.jpg$/.exec(requested) ||
-    /^\/api\/local\/workshop\/(avatar)\/([a-f0-9]{16})$/.exec(requested);
+    /^\/api\/local\/workshop\/(avatar)\/([a-f0-9]{16})$/.exec(requested) ||
+    /^\/api\/local\/workshop\/(player)\/([a-f0-9]{20})$/.exec(requested);
   if (picture) {
-    const isAvatar = picture[1] === "avatar";
-    const found = await workshopPicture(isAvatar ? picture[2] : picture[1], isAvatar ? "avatar" : "cover", isAvatar ? "" : picture[2]);
-    if (!found) { res.writeHead(404, { "Cache-Control": "no-cache" }).end(); return; }
-    res.writeHead(200, { "Content-Type": found.type, "Content-Length": found.bytes.length, "Cache-Control": isAvatar ? "max-age=600" : "max-age=86400" });
+    const kind = picture[1] === "avatar" ? "avatar" : picture[1] === "player" ? "player" : "cover";
+    const isAvatar = kind !== "cover";
+    const found = await workshopPicture(isAvatar ? picture[2] : picture[1], kind, isAvatar ? "" : picture[2]);
+    if (!found) { res.writeHead(404, { "Cache-Control": "max-age=600" }).end(); return; }
+    res.writeHead(200, { "Content-Type": found.type, "Content-Length": found.bytes.length, "Cache-Control": isAvatar ? "max-age=3600" : "max-age=86400" });
     res.end(found.bytes);
     return;
   }
@@ -1030,6 +1157,9 @@ async function handle(req, res) {
     if (bundled && aimRushRoom.isCard(code)) scene = aimRushRoom.apply(scene, aimRushPicks[code]); // aim-rush-bots-v1
     if (bundled && drillNames[code]) scene = { ...scene, name: drillNames[code] }; // drill-names-v1
     if (scene) {
+      servedChanges.set(code, drillChanges(code, scene)); // score-gate-v1
+      if (own && own.downloaded) servedCopies.set(code, own.scene); else servedCopies.delete(code); // score-gate-v2
+      servedLocks.set(code, lockOf(scene)); // drill-locks-v1
       sendJson(req, res, { code: "00000", data: drillTweaks.apply(enemyRank.sceneWithRank(drillShuffle.shuffleScene(scene, Math.random, code),enemyRanks[code], enemyRank.isHoldSite(scene, (trainingSet.items.find((i) => i.shareCode === code) || own?.item || {}).type), !!own && !own.downloaded), drillTweakPicks[code]), msg: "", local: true });
       return;
     }
@@ -1037,7 +1167,7 @@ async function handle(req, res) {
     if (shipped) { // rank-rules-v1: the rank's rules apply to the game's own drills too, picked or not
       try {
         const j = JSON.parse(fs.readFileSync(shipped, "utf-8"));
-        if (j && j.data) { sendJson(req, res, { ...j, data: drillTweaks.apply(enemyRank.sceneWithRank(j.data, enemyRanks[code]), drillTweakPicks[code]) }); return; }
+        if (j && j.data) { servedChanges.set(code, drillChanges(code, j.data)); sendJson(req, res, { ...j, data: drillTweaks.apply(enemyRank.sceneWithRank(j.data, enemyRanks[code]), drillTweakPicks[code]) }); return; }
       } catch {}
     }
   }
@@ -1066,7 +1196,9 @@ async function handle(req, res) {
   }
   const mod = safeJoin(MODS, requested, ""); // path-guard-v1
   if (mod && isFile(mod)) {
-    const body = fs.readFileSync(mod);
+    const body = requested.endsWith(RUN_VIEW_FILE)
+      ? Buffer.from(markSceneTitles(fs.readFileSync(mod, "utf-8")), "utf-8")
+      : fs.readFileSync(mod);
     res.writeHead(200, {
       "Content-Type": MIME[path.extname(mod).toLowerCase()] || "application/octet-stream",
       "Content-Length": body.length,
@@ -1123,20 +1255,35 @@ function isLocal(url) {
 }
 
 function createWindow(url) {
+  // fullscreen-start-v1 (16 Dec 2026): made fullscreen from the start for Display mode 0/1. It used to open
+  // maximized and switch to fullscreen right after showing, and that resize held up the loading screen.
+  const startFull = displayMode() !== 2;
   const win = new BrowserWindow({
     show: false,
+    fullscreen: startFull,
     backgroundColor: "#0f1923",
     icon: path.join(__dirname, "build", "icon.ico"),
     webPreferences: { backgroundThrottling: false, preload: path.join(__dirname, "preload.js") },
   });
-  win.maximize();
+  if (!startFull) win.maximize();
   // Game pages: show the window once the theme and startup screen are in, so the
   // half-loaded lobby never flashes first. The fallback keeps it from staying hidden.
   let shown = false;
   const show = () => {
-    if (!shown && !win.isDestroyed()) { shown = true; win.show(); }
+    if (!shown && !win.isDestroyed()) { shown = true; win.show(); applyDisplayMode(win); }
   };
   win.once("ready-to-show", () => setTimeout(show, new URL(url).pathname.startsWith(STUDIO_PATH) ? 0 : 3000));
+  // alt-tab-relock-v1 (16 Dec 2026): a tester could not get back into the game after Alt+Tab. When the window
+  // gets the foreground back, the page gets the keyboard too (Electron can leave it with the window frame only),
+  // and a window that was fullscreen before it was minimized is fullscreen again after restore.
+  let fullBeforeMinimize = false;
+  win.on("minimize", () => { fullBeforeMinimize = win.isFullScreen(); });
+  win.on("restore", () => {
+    if (fullBeforeMinimize && !win.isFullScreen() && displayMode() !== 2) win.setFullScreen(true);
+  });
+  win.on("focus", () => {
+    if (!win.webContents.isDestroyed() && !win.webContents.isFocused()) win.webContents.focus();
+  });
   win.webContents.on("dom-ready", () => {
     // The Studio is a page of its own with its own look; it gets only the loading screen (creator-loading-v1).
     const pagePath = new URL(win.webContents.getURL()).pathname;
@@ -1150,7 +1297,8 @@ function createWindow(url) {
     Promise.all([
       win.webContents.insertCSS(HIDE_CSS),
       win.webContents.insertCSS(UI_CSS),
-      win.webContents.insertCSS(THEME_CSS),
+      win.webContents.mainFrame.executeJavaScript("window.__aimLang?.code")
+        .catch(() => "en").then(code => win.webContents.insertCSS(themeFor(code))),
       win.webContents.insertCSS(OFFLINE_CSS),
       win.webContents.insertCSS(VALORANT_IMPORT_CSS),
       win.webContents.insertCSS(RELEASE_UPDATES_CSS),
@@ -1198,9 +1346,22 @@ function createWindow(url) {
 }
 
 // Game fullscreen requests (from preload.js) become window fullscreen; F11 leaves it.
+// tester-settings-v1 (11 Dec 2026): a tester zip ships tester-settings.json (localStorage key -> string) next to
+// app/; preload.js writes those values once for a brand-new profile. No file (every normal copy) = nothing.
+ipcMain.on("aim:tester-settings", (event) => {
+  let seed = null;
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "tester-settings.json"), "utf8"));
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      seed = Object.fromEntries(Object.entries(raw).filter(([k, v]) => typeof k === "string" && typeof v === "string"));
+    }
+  } catch {}
+  event.returnValue = seed;
+});
+
 ipcMain.on("aim:fullscreen", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
-  if (win && !win.isFullScreen()) win.setFullScreen(true);
+  if (win && !win.isFullScreen() && displayMode() !== 2) win.setFullScreen(true); // display-mode-v1: Windowed stays a window
 });
 
 // exit-button-v1 (exit-button.js): only the trainer's own window may close the app.
@@ -1217,7 +1378,7 @@ ipcMain.on("aim:shell:info", (event) => {
   event.returnValue = {
     version: app.getVersion(),
     vsync: VSYNC,
-    vsyncSaved: shellSettings.vsync === true,
+    vsyncSaved: false,
     installed: app.isPackaged, // release-no-test-keys-v1
     displays: screen.getAllDisplays().map((d) => ({
       hz: Math.round(d.displayFrequency) || null,
@@ -1225,14 +1386,6 @@ ipcMain.on("aim:shell:info", (event) => {
       primary: d.id === primary.id,
     })),
   };
-});
-ipcMain.on("aim:shell:vsync", (_event, on) => {
-  shellSettings.vsync = on === true;
-  try {
-    fs.writeFileSync(SHELL_FILE, JSON.stringify(shellSettings, null, 2));
-  } catch (err) {
-    console.log(`SHELL SETTINGS: ${err}`);
-  }
 });
 // Slow-frame reports from frame-log.js, one file per round.
 // upgrade-safety-v1: an installed build has no test profile; its diagnostic files go under the player's
@@ -1307,6 +1460,17 @@ ipcMain.handle("aim:workshop:status", async () => {
     return saved?.user ? { user: saved.user, offline: true } : { user: null };
   }
 });
+// supporter-perks-v1 (15 Dec 2026): a supporter picks the colour their name, ring and row bar are drawn in.
+// The service refuses the call for everyone else, so this only passes the key through.
+ipcMain.handle("aim:workshop:setPerk", async (_event, perk) => {
+  if (typeof perk !== "string" || !/^[a-z]{3,12}$/.test(perk)) throw new Error("Unknown colour.");
+  return workshopRequest("/v1/me/perk", { method: "POST", body: { perk }, authorized: true });
+});
+// supporter-title-v1: the supporter's title ("" = none); the service checks it against its fixed list.
+ipcMain.handle("aim:workshop:setTitle", async (_event, title) => {
+  if (typeof title !== "string" || title.length > 40) throw new Error("Unknown title.");
+  return workshopRequest("/v1/me/title", { method: "POST", body: { title }, authorized: true });
+});
 ipcMain.handle("aim:workshop:logout", () => {
   oauthPending = null;
   forgetWorkshopSession();
@@ -1316,10 +1480,11 @@ ipcMain.handle("aim:workshop:logout", () => {
 const HIT_SOUND_DIR = path.join(app.getPath("userData"), "custom-sounds");
 const HIT_SOUND_META = path.join(HIT_SOUND_DIR, "hit.json");
 const HIT_SOUND_TYPES = { ".ogg": "audio/ogg", ".mp3": "audio/mpeg", ".wav": "audio/wav" };
-ipcMain.handle("aim:hitsound:pick", async (event) => {
+ipcMain.handle("aim:hitsound:pick", async (event, locale) => {
+  const ru = locale === "ru";
   const owner = BrowserWindow.fromWebContents(event.sender) || undefined;
-  const picked = await dialog.showOpenDialog(owner, { title: "Choose a hit sound", properties: ["openFile"],
-    filters: [{ name: "Sound files", extensions: ["ogg", "mp3", "wav"] }] });
+  const picked = await dialog.showOpenDialog(owner, { title: ru ? "Выберите звук попадания" : "Choose a hit sound",
+    properties: ["openFile"], filters: [{ name: ru ? "Аудиофайлы" : "Sound files", extensions: ["ogg", "mp3", "wav"] }] });
   if (picked.canceled || !picked.filePaths[0]) return { canceled: true };
   const source = picked.filePaths[0], ext = path.extname(source).toLowerCase();
   if (!HIT_SOUND_TYPES[ext]) return { error: "Use an .ogg, .mp3 or .wav file" };
@@ -1363,20 +1528,43 @@ ipcMain.handle("aim:workshop:avatar", async () => {
 // Pictures (covers, creator avatars) fetched from the workshop service and kept for a while;
 // a missing picture is remembered too, so a card without one costs one request.
 const workshopPictures = new Map();
+const WORKSHOP_PICTURE_DIR = () => path.join(app.getPath("userData"), "workshop-pictures");
 async function workshopPicture(code, kind, version) {
   const key = kind + ":" + code + ":" + version;
   const kept = workshopPictures.get(key);
-  if (kept && Date.now() - kept.at < (kind === "avatar" ? 600000 : 86400000)) return kept.value;
+  if (kept && Date.now() - kept.at < (kind === "avatar" ? 600000 : kind === "player" ? 3600000 : 86400000)) return kept.value;
+  // cover-cache-v1 (11 Dec 2026): a cover never changes for its version, so it is kept on disk. Every start used to
+  // download all ~270 covers again (~0.17 s each, 6 at a time = several seconds before the Workshop filled in).
+  // player-avatar-v1: player pictures are kept on disk too (a full board is ~100 of them), re-read for a day.
+  const file = kind === "cover" && version ? path.join(WORKSHOP_PICTURE_DIR(), code + "-" + version + ".bin")
+    : kind === "player" ? path.join(WORKSHOP_PICTURE_DIR(), "p-" + code + ".bin") : null;
+  if (file) {
+    try {
+      const fresh = kind !== "player" || Date.now() - fs.statSync(file).mtimeMs < 86400000;
+      const buf = fresh ? fs.readFileSync(file) : null, at = buf ? buf.indexOf(10) : -1;
+      if (at > 0) {
+        const value = { type: buf.subarray(0, at).toString(), bytes: buf.subarray(at + 1) };
+        workshopPictures.set(key, { at: Date.now(), value });
+        return value;
+      }
+    } catch {}
+  }
   let value = null;
   try {
-    const response = await fetch(WORKSHOP_API_BASE + "/v1/workshop/" + code + "/" + kind, { signal: AbortSignal.timeout(8000) });
+    const path_ = kind === "player" ? "/v1/avatar/" + code : "/v1/workshop/" + code + "/" + kind;
+    const response = await fetch(WORKSHOP_API_BASE + path_, { signal: AbortSignal.timeout(8000) });
     const type = response.headers.get("content-type") || "";
     if (response.ok && /^image\/(png|jpeg|webp|gif)$/.test(type)) {
       const bytes = Buffer.from(await response.arrayBuffer());
       if (bytes.length > 0 && bytes.length <= 300000) value = { type, bytes };
     }
   } catch { return null; } // not reached: try again next time
-  if (workshopPictures.size > 300) workshopPictures.clear();
+  if (file && value) try {
+    fs.mkdirSync(WORKSHOP_PICTURE_DIR(), { recursive: true });
+    fs.writeFileSync(file, Buffer.concat([Buffer.from(value.type + "\n"), value.bytes]));
+  } catch {}
+  // cover-cache-v1: drop the oldest entry instead of all of them (the catalog alone has more than 300 pictures).
+  if (workshopPictures.size >= 1000) workshopPictures.delete(workshopPictures.keys().next().value);
   workshopPictures.set(key, { at: Date.now(), value });
   return value;
 }
@@ -1464,14 +1652,49 @@ ipcMain.handle("aim:playlist:get", async (_event, raw) => {
   }
   return { code: pl.code, name: pl.name, author: pl.author, items: pl.items, missing };
 });
-ipcMain.handle("aim:workshop:scores", async (_event, code) => {
+ipcMain.handle("aim:workshop:scores", async (_event, code, options) => {
   if (!/^[a-f0-9]{16}$/i.test(String(code || ""))) throw new Error("Invalid drill.");
   code = String(code).toLowerCase();
-  return keepBoard(code, await workshopRequest("/v1/workshop/" + code + "/scores", { authorized: !!savedWorkshopSession()?.token }));
+  // board-recent-v1: one rolling board (the service's last-14-days window); limit 5..100.
+  const limit = Math.max(5, Math.min(100, Number(options?.limit) || 5));
+  const board = await workshopRequest("/v1/workshop/" + code + "/scores" + (limit === 5 ? "" : "?limit=" + limit), { authorized: !!savedWorkshopSession()?.token });
+  return keepBoard(code, board);
 });
-ipcMain.handle("aim:workshop:submitScore", async (_event, code, round) => {
+// unrank-fix-v1 (16 Dec 2026): which drills are ranked, from the whole catalog (the page's card list holds only the
+// newest 100, so the moderator menu offered "Add to Ranked" on older ranked drills and they could not be taken off).
+ipcMain.handle("aim:workshop:rankedCodes", async () => {
+  await approvedCommunityCards();
+  return [...communityItems.values()].filter((item) => item.ranked).map((item) => item.shareCode);
+});
+// boards-index-v1: the Leaderboards page: every Workshop drill (catalog) + per-drill players/leaders/your ranks.
+ipcMain.handle("aim:workshop:boards", async () => {
+  await approvedCommunityCards();
+  const drills = [...communityItems.values()].map((item) => ({
+    code: item.shareCode, name: item.name, author: item.authorNickname || item.authorName || "", mapId: item.mapId || null,
+    featured: !!item.featured, coach: !!item.coach, ranked: !!item.ranked, coverCode: Number.isSafeInteger(item.coverVersion) ? item.shareCode + "-" + item.coverVersion : null, duration: Number(item.facts?.duration) || null, bots: Number(item.facts?.bots) || null,
+  }));
+  let index = null;
+  try { index = await workshopRequest("/v1/boards", { authorized: !!savedWorkshopSession()?.token }); } catch {}
+  return { drills, boards: index?.boards || {}, mine: index?.mine || {}, days: index?.days || 14, online: !!index };
+});
+ipcMain.handle("aim:workshop:submitScore", async (_event, code, round, played) => {
   if (!/^[a-f0-9]{16}$/i.test(String(code || "")) || !round || typeof round !== "object") throw new Error("Invalid round.");
   code = String(code).toLowerCase();
+  // run-replay-v1: a watched run is someone else's round played back; it never goes on the board.
+  if (played?.engine === "native" && nativeRoundApi?.watching()) return { ok: false, notSent: true, watched: true, reason: "that was a replay" };
+  // score-gate-v1: a round of a changed drill never goes on the leaderboard (what was served, plus the picks now).
+  const changed = [...new Set([...(servedChanges.get(code) || []), ...drillChanges(code, null).filter((r) => r !== "enemy rank was changed")])];
+  if (changed.length) return { ok: false, notSent: true, reason: changed[0] };
+  // score-gate-v2: the downloaded copy that was played must still be the published drill.
+  if (servedCopies.has(code)) {
+    const published = communitySceneCache.get(code) || await workshopRead("/v1/scenes/" + code);
+    if (!published) return { ok: false, notSent: true, reason: "the drill could not be checked against the Workshop" };
+    communitySceneCache.set(code, published);
+    if (stableJson(published) !== stableJson(servedCopies.get(code))) return { ok: false, notSent: true, reason: "your downloaded copy of this drill was changed" };
+  }
+  // drill-locks-v1: the native engine always plays the locked agent; the web engine plays the saved one.
+  const lock = servedLocks.get(code);
+  if (lock && played?.engine !== "native" && played?.agent !== lock) return { ok: false, notSent: true, reason: "this drill is locked to " + lock[0].toUpperCase() + lock.slice(1) };
   const pick = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
   const body = { score: pick(round.score), seconds: pick(round.seconds), accuracy: pick(round.accuracy),
     killed: Number.isInteger(round.killed) ? round.killed : null, total: Number.isInteger(round.total) ? round.total : null };
@@ -1484,7 +1707,37 @@ ipcMain.handle("aim:workshop:submitScore", async (_event, code, round) => {
       !(score > me.score || (score === me.score && seconds !== null && seconds < me.seconds))) {
     return { ...known.board, ok: true, best: false, kept: true }; // not a new best: nothing sent
   }
-  return keepBoard(code, await workshopRequest("/v1/workshop/" + code + "/scores", { method: "POST", authorized: true, body }));
+  const posted = await workshopRequest("/v1/workshop/" + code + "/scores", { method: "POST", authorized: true, body });
+  // run-replay-v1: in the top 10 of a ranked board with no watchable run yet: send this round's recording.
+  if (played?.engine === "native" && posted?.me && posted.me.rank <= 10 && !posted.me.run && communityItems.get(code)?.ranked !== false) {
+    try { if (await uploadRun(code, posted.me.score)) posted.me.run = true; } catch (error) { console.warn("[runs] upload failed:", error.message); }
+  }
+  return keepBoard(code, posted);
+});
+async function uploadRun(code, boardScore) {
+  const file = nativeRoundApi?.lastRun(code);
+  if (!file) return false;
+  const text = fs.readFileSync(file, "utf8");
+  const run = JSON.parse(text);
+  if (Math.round(Number(run?.result?.score)) !== boardScore) return false; // not the round that made the place
+  const gz = require("zlib").gzipSync(Buffer.from(text, "utf8")).toString("base64");
+  const res = await workshopRequest("/v1/workshop/" + code + "/run", { method: "POST", authorized: true, body: { run: gz } });
+  return !!res?.kept;
+}
+// run-replay-v1: Watch #place on a ranked board. The run is saved where the engine can read it, and the next
+// native round of this drill plays it (native-round.js); the page then starts the drill as Play does.
+ipcMain.handle("aim:workshop:watchRun", async (_event, code, place, name) => {
+  if (!/^[a-f0-9]{16}$/i.test(String(code || "")) || !(Number.isInteger(place) && place >= 1 && place <= 10)) throw new Error("Invalid run.");
+  if (!nativeRoundApi) throw new Error("Watch needs the native 3D engine.");
+  code = String(code).toLowerCase();
+  const data = await workshopRequest("/v1/workshop/" + code + "/run?place=" + place, {});
+  const text = require("zlib").gunzipSync(Buffer.from(String(data?.gz || ""), "base64")).toString("utf8");
+  const run = JSON.parse(text);
+  fs.mkdirSync(nativeRoundApi.runDir, { recursive: true });
+  const file = path.join(nativeRoundApi.runDir, "watch-" + code + "-" + place + ".json");
+  fs.writeFileSync(file, text);
+  nativeRoundApi.watch({ code, file, agent: run.agent, place, name: String(name || "").slice(0, 60) });
+  return { ok: true, score: data.score, agent: run.agent };
 });
 // Moderator: set a drill's cover (base64 JPEG/PNG/WebP) or reset it (image null).
 ipcMain.handle("aim:workshop:cover", async (_event, code, image, type) => {
@@ -1549,7 +1802,7 @@ ipcMain.handle("aim:workshop:publish", async (_event, code, form) => {
 });
 ipcMain.handle("aim:workshop:pending", () => workshopRequest("/v1/mod/pending", { authorized: true }));
 ipcMain.handle("aim:workshop:moderate", (_event, code, action) => {
-  if (!/^[a-f0-9]{16}$/i.test(code) || !["approve", "reject", "hide", "unhide", "pin", "unpin", "delete", "ban", "coach", "uncoach"].includes(action)) {
+  if (!/^[a-f0-9]{16}$/i.test(code) || !["approve", "reject", "hide", "unhide", "pin", "unpin", "delete", "ban", "coach", "uncoach", "rank", "unrank"].includes(action)) {
     throw new Error("Invalid moderation request.");
   }
   return workshopRequest(`/v1/mod/${code}/${action}`, { method: "POST", authorized: true })
@@ -1560,6 +1813,9 @@ ipcMain.handle("aim:workshop:moderate", (_event, code, action) => {
       }
       if ((action === "coach" || action === "uncoach") && /^not found.?$/i.test(error.message || "")) {
         throw new Error("The workshop server has not been updated for coaches yet. Deploy the new worker first.");
+      }
+      if ((action === "rank" || action === "unrank") && /^not found.?$/i.test(error.message || "")) {
+        throw new Error("The workshop server has not been updated for Leaderboards yet. Deploy the new worker first.");
       }
       if (action === "ban" && /^not found.?$/i.test(error.message || "")) {
         throw new Error("The workshop server has not been updated for Ban yet. Deploy the new worker first.");
@@ -1630,6 +1886,13 @@ app.whenReady().then(async () => {
     app.quit();
     return;
   }
+  // game-files-v1: the setup leaves out the big files (maps, skins, native packs); fetch any that are missing.
+  let gameFilesWindow = { close() {} };
+  if (app.isPackaged) {
+    const testServer = /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(process.env.OPENVAIM_UPDATE_TEST_SERVER || "") ? process.env.OPENVAIM_UPDATE_TEST_SERVER : null;
+    gameFilesWindow = await require("./game-files").ensure({ app, BrowserWindow, ipcMain,
+      fetchImpl: testServer ? (url, init) => globalThis.fetch(String(url).replace("https://github.com", testServer), init) : globalThis.fetch });
+  }
   try {
     await startServer();
   } catch (err) {
@@ -1641,9 +1904,17 @@ app.whenReady().then(async () => {
     return;
   }
   mainWindow = createWindow(ORIGIN + START_PATH);
+  gameFilesWindow.close();
   // In-app updater (from 1.3.0): checks GitHub releases in the installed app only.
   require("./release-updates").register(() => mainWindow);
+  // native-round-v1 (bridge step 4): Video > 3D engine Native plays rounds in aimval-engine.exe (native-round.js).
+  nativeRoundApi = require("./native-round").register({
+    app, ipcMain, getWindow: () => mainWindow, appId: "local.aimtrainer.offline",
+    itemFor: (code) => trainingSet.items.find((i) => i.shareCode === code)
+      || [...studio.all(), ...downloadedList()].find((e) => e && e.item && e.item.shareCode === code)?.item,
+  });
   mainWindow.on("closed", () => app.quit());
+  discordStatus.setEnabled(discordStatusOn());
 });
 
 app.on("window-all-closed", () => app.quit());

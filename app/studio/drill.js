@@ -162,13 +162,14 @@ export function flashFlight(agent, from, target, curve, normal, opts = {}) {
 
 // Only Omen in the Studio: the other agents' smokes didn't work as Studio smokes (10 Nov 2026).
 // Older drills with another agent's smoke open as Omen (normalize below).
-export const SMOKE_AGENTS = [["omen", "Omen"]];
+export const SMOKE_AGENTS = [["omen", "Omen"], ["cypher", "Cypher"]];
 // The game's smokes (JQ in CnrSARj_.js): seconds at full size, how far the cloud's middle sits above
 // where it lands, and its radius. Sight is blocked by a ball of that radius around the middle.
 export const SMOKE_SPECS = {
   brimstone: { life: 19.25, lift: 0, radius: 4.1 }, omen: { life: 14.7, lift: 0.65, radius: 4.1 },
   astra: { life: 15, lift: 0, radius: 4.75 }, clove: { life: 13.5, lift: 0.65, radius: 4.1 },
   miks: { life: 16.25, lift: 0, radius: 4.1 }, jett: { life: 2.5, lift: 0.65, radius: 3.35 },
+  cypher: { life: 6.4, lift: 0, radius: 3.35, height: 2.9, cylinder: true },
 };
 export const smokeSpec = (s) => SMOKE_SPECS[s.agent] || SMOKE_SPECS.omen;
 
@@ -192,6 +193,7 @@ export const MOVES = {
   still: { label: "Stands still", short: "Holder", tip: "Stands on its spot and holds the angle." },
   strafe: { label: "Strafes left and right", short: "Strafer", tip: "A-D strafes on its spot, stopping at each end like a real player." },
   peek: { label: "Peeks out, then hides", short: "Peeker", tip: "Swings out from cover, A-D strafes at the peek spot, then goes back behind cover. Again and again." },
+  bait: { label: "Waits for your aim", short: "Baiter", tip: "Stands still and holds fire until your crosshair touches another bot, then moves like a holder, peeker, runner, rusher or any other bot (you pick)." }, // baiter-v1
   cross: { label: "Runs across", short: "Runner", tip: "Runs from one point to another and disappears, then comes again." },
   patrol: { label: "Walks a route", short: "Rusher", tip: "Walks along a route you draw, stopping where you want." },
   copycat: { label: "Copies your recorded run", short: "Copycat", tip: "Record yourself moving from its spot (strafes, stops, crouches, jumps); it repeats that run and shoots at you." },
@@ -314,7 +316,7 @@ export const DOT_MAX_HEIGHT = 30; // dot-bots-v4: as high as the tallest wall yo
 export const dotHeight = (bot) => Math.max(0.2, Math.min(DOT_MAX_HEIGHT, Number.isFinite(bot.dotHeight) ? bot.dotHeight : DOT_HEIGHT));
 
 // Bumped whenever compile() changes what it writes; the Studio re-saves older drills.
-export const COMPILER = 25; // 25: random turns may repeat the last bot (repeat); 24: taking turns with Pause 0 has no random extra; 23: random player starts (playerSpawns); 22: per-spot peek strafe width, copycat with spots starts at round start; 21: Studio smokes are always Omen; 20: peeker strafe width (peekWidth) and "random" strafe-or-hold at the peek (dispatcher route groups, aim-dispatch-group in BiMsX6Xn.js); 19: a peeker with its own dispatcher (random wait/spots) waits back-after after a kill; 18: flashing/once peekers wait their own back-after time after a kill; // 16: Unpredictable strafe taps / full speed, crouch "Only when fully stopped"; 17: Yoru flash bounce surface (normal)
+export const COMPILER = 26; // 26: Rushers with random spots show up (rusher-spots-v1); 25: random turns may repeat the last bot (repeat); 24: taking turns with Pause 0 has no random extra; 23: random player starts (playerSpawns); 22: per-spot peek strafe width, copycat with spots starts at round start; 21: Studio smokes are always Omen; 20: peeker strafe width (peekWidth) and "random" strafe-or-hold at the peek (dispatcher route groups, aim-dispatch-group in BiMsX6Xn.js); 19: a peeker with its own dispatcher (random wait/spots) waits back-after after a kill; 18: flashing/once peekers wait their own back-after time after a kill; // 16: Unpredictable strafe taps / full speed, crouch "Only when fully stopped"; 17: Yoru flash bounce surface (normal)
 export const DEFAULT_JUMP_HEIGHT = 1.15;
 
 let counter = 0;
@@ -338,7 +340,35 @@ export function newDrill(place = "range") {
 // except at 0, which means right away (no extra, no 0.2 s floor).
 const backSpread = (t) => (t > 0 ? 0.3 : 0);
 
+// bait-peeker-v1: a Bait peeker is a peeker (move "peek") with bait: true; its crosshairTrigger (mode "hold")
+// keeps it behind cover until you aim at crosshairTrigger.target. botKind() is the type shown in the Studio.
+export const botKind = (b) => (b && b.bait ? "bait" : b && b.move); // baiter-v1: a Baiter keeps the move it acts like
+export function baitTrigger(target) {
+  return { target: target || null, mode: "hold", zone: "any", coneDeg: 0, requireSight: true, dwell: 0, delay: 0, resetOnLeave: true, repeatable: true, holdShooter: true };
+}
+// The compiled trigger for the game: aiming at any of the target's actors (its random spots too).
+function compileCrosshair(ct, drill) {
+  if (!ct || !ct.target) return null;
+  const i = drill.items.findIndex((it) => it.id === ct.target);
+  if (i < 0) return null;
+  const k = i + 1;
+  const dwell = r2(Math.max(0, Math.min(10, Number(ct.dwell) || 0)));
+  const cdelay = r2(Math.max(0, Math.min(10, Number(ct.delay) || 0)));
+  return {
+    targets: [`actor-${k}`, ...Array.from({ length: 63 }, (_, v) => `actor-${k}-spot${v + 2}`)],
+    zone: ct.zone || "any",
+    coneDeg: r2(Math.max(0, Math.min(90, Number(ct.coneDeg) || 0))),
+    requireSight: ct.requireSight !== false,
+    dwell: [dwell, dwell],
+    delay: [cdelay, cdelay],
+    resetOnLeave: ct.resetOnLeave !== false,
+    repeatable: ct.repeatable !== false,
+    holdShooter: !!ct.holdShooter,
+  };
+}
 export function newBot(move, at) {
+  const bait = move === "bait"; // bait-peeker-v1
+  if (bait) move = "peek";
   const bot = {
     id: newId("bot"), kind: "bot", move, x: at.x, y: at.y, z: at.z,
     look: "phoenix", weapon: "", crouch: false, form: "person", dotSize: "medium", dotHeight: DOT_HEIGHT, wall: null, shoots: "off", hp: 150, back: true, backAfter: 1.5,
@@ -366,6 +396,8 @@ export function newBot(move, at) {
     // trigger: null (shows up with the round) or { a: {x, z}, b: {x, z} }: a line on the map;
     // the bot shows up `delay` seconds after you cross it.
     trigger: null,
+    crosshairTrigger: null,
+    bait: false, // bait-peeker-v1
   };
   if (move === "peek") bot.route = [{ x: at.x - 2, y: at.y, z: at.z, wait: 0 }, { x: at.x, y: at.y, z: at.z, wait: 1.2 }];
   if (move === "cross") bot.route = [{ x: at.x - 4, y: at.y, z: at.z, wait: 0 }, { x: at.x + 4, y: at.y, z: at.z, wait: 0 }];
@@ -376,6 +408,7 @@ export function newBot(move, at) {
   // "sees": stops and shoots as soon as it sees you, like the other bots.
   Object.assign(bot, { track: null, playback: "loop", replaySpeed: 1, mirror: false, randomStart: false, fireWhen: "mine" });
   if (move === "copycat") bot.shoots = "gold";
+  if (bait) Object.assign(bot, { bait: true, crosshairTrigger: baitTrigger(null) }); // bait-peeker-v1
   Object.assign(bot, { mirrorSide: "same", mirrorDepth: "toward", mirrorDelay: 0, mirrorReach: 1, hunterHold: 10, hunterJiggle: 0, hunterFight: "peek", hunterPeek: 5, hunterLine: null, hunterPose: "stand", hunterJiggle2: "none", hunterStop: null,
     hunterDots: [], hunterVias: [], hunterMoves: ["wide", "jiggle", "delay"], hunterAfter: ["hold", "repeek"], hunterFights: ["stand", "ad"], hunterChaos: 50 });
   if (move === "hunter") { bot.shoots = "gold"; bot.hunterV = 2; } // hunter-v2: new Hunters are the new kind
@@ -401,12 +434,18 @@ export function normalize(drill) {
   }
   for (const it of drill.items) {
     if (it.kind !== "bot") continue;
+    // bait-peeker-v1: a peeker that held still until you aimed (Shows up > When I aim at a bot > Hold & swing)
+    // is now a Bait peeker.
+    if (it.bait === undefined && it.crosshairTrigger && (it.crosshairTrigger.mode || "hold") === "hold") it.bait = true;
     const fresh = newBot(it.move, it);
     for (const k of ["spots", "randomWait", "zone", "tradeOf", "tradeMin", "tradeMax", "tradeStart", "tradeStartMin", "tradeStartMax", "peekStrafe", "peekWidth", "peekFacing", "speedScale", "form", "dotSize", "dotHeight", "wall", "coverWait", "flash", "unpredictable", "hitSlow", "jump", "jumpHeight", "jumpMin", "jumpMax", "crouchRandom", "crouchStill", "crouchMin", "crouchMax", "crouchGapMin", "crouchGapMax",
-      "track", "playback", "replaySpeed", "mirror", "randomStart", "fireWhen", "trigger", "mirrorSide", "mirrorDepth", "mirrorDelay", "mirrorReach", "hunterHold", "hunterJiggle", "hunterFight", "hunterPeek", "hunterLine", "hunterPose", "hunterJiggle2", "hunterStop", "hunterDots", "hunterVias", "hunterMoves", "hunterAfter", "hunterFights", "hunterChaos"]) if (it[k] === undefined) it[k] = fresh[k];
+      "track", "playback", "replaySpeed", "mirror", "randomStart", "fireWhen", "trigger", "crosshairTrigger", "bait", "mirrorSide", "mirrorDepth", "mirrorDelay", "mirrorReach", "hunterHold", "hunterJiggle", "hunterFight", "hunterPeek", "hunterLine", "hunterPose", "hunterJiggle2", "hunterStop", "hunterDots", "hunterVias", "hunterMoves", "hunterAfter", "hunterFights", "hunterChaos"]) if (it[k] === undefined) it[k] = fresh[k];
   }
   return drill;
 }
+
+// drill-locks-v1: agents a drill can lock (agent-picker.js list).
+export const LOCK_AGENTS = ["jett", "neon", "chamber", "reyna", "iso", "raze", "cypher"];
 
 export const newTargets = (at) => ({
   id: newId("tz"), kind: "targets", x: at.x, y: at.y, z: at.z, lift: 1.6, width: 6, height: 2.5,
@@ -607,14 +646,15 @@ export function structureTops(items, x, z, skipId) {
 export const newSmoke = (at) => ({ id: newId("smoke"), kind: "smoke", x: at.x, y: at.y, z: at.z, agent: "omen", at: 0, height: 0, life: 0 });
 
 export const itemName = (drill, item) => {
-  const same = drill.items.filter((i) => (i.kind === "bot" ? i.kind === item.kind && isDot(i) === isDot(item) && (isDot(i) || i.move === item.move)
+  const same = drill.items.filter((i) => (i.kind === "bot" ? i.kind === item.kind && isDot(i) === isDot(item) && (isDot(i) || botKind(i) === botKind(item)) /* baiter-v3: Baiters count together */
     : i.kind === "block" ? i.kind === item.kind && i.shape === item.shape && !!i.invisible === !!item.invisible
     : i.kind === item.kind && !!i.invisible === !!item.invisible));
   const n = same.indexOf(item) + 1;
-  if (item.kind === "bot") return isDot(item) ? `Dot ${n}` : `${MOVES[item.move].short} ${n}`;
+  if (item.kind === "bot") return isDot(item) ? `Dot ${n}` : `${MOVES[botKind(item)].short} ${n}`;
   if (item.kind === "block") return item.invisible ? `Invisible floor ${n}` : `${BLOCK_SHAPES[item.shape].label} ${n}`;
   if (item.invisible) return `Invisible wall ${n}`;
-  return `${{ targets: "Targets", wall: "Wall", smoke: "Smoke" }[item.kind]} ${n}`;
+  const smokeLabel = item.kind === "smoke" && item.agent === "cypher" ? "Cypher Cage" : "Smoke";
+  return `${{ targets: "Targets", wall: "Wall", smoke: smokeLabel }[item.kind]} ${n}`;
 };
 
 // ---------- checks, in plain words ----------
@@ -1959,11 +1999,12 @@ function botTemplate(bot, drill, id, name, start, once) {
   if (!p || p.loop) {
     // Relocate moving bots through their original spawner so home and movement
     // state reset instead of continuing from the position where they died.
-    behaviors.push(back ? { kind: "respawn", delay: [r2(bot.backAfter), r2(bot.backAfter + (bot.holdSync ? 0 : backSpread(bot.backAfter)))], mode: bot.move === 'strafe' || bot.move === 'peek' || bot.move === 'copycat' || live || zoneSpawner(bot) ? 'reSpawner' : 'inPlace' } : { kind: "respawn", delay: [0.4, 0.9], mode: "never" });
+    behaviors.push(back ? { kind: "respawn", delay: [r2(bot.backAfter), r2(bot.backAfter + (bot.holdSync ? 0 : backSpread(bot.backAfter)))], mode: bot.move === 'strafe' || bot.move === 'peek' || bot.move === 'copycat' || live || zoneSpawner(bot) || bot.bait /* baiter-v2 */ ? 'reSpawner' : 'inPlace' } : { kind: "respawn", delay: [0.4, 0.9], mode: "never" });
   }
   // leave-after-v1 (2 Dec 2026): not killed within leaveAfter s of showing up -> it leaves (game: tools/patch-leave-after.cjs).
   const leave = Number.isFinite(bot.leaveAfter) && bot.leaveAfter > 0 ? { leaveAfter: r2(Math.min(30, bot.leaveAfter)) } : {};
   const actor = { id, name, body: humanoid(bot), color: "#ff4655", behaviors, ...leave, health: Number.isFinite(bot.hp) && bot.hp > 0 ? Math.min(1000, Math.round(bot.hp)) : 150, ...(bot.hitSlow === true ? { hitSlow: true } : {}) };
+  if (bot.bait) { const bct = compileCrosshair(bot.crosshairTrigger, drill); if (bct) actor.crosshairTrigger = bct; } // bait-peeker-v1: every way it shows up
   if (isDot(bot)) {
     const r = dotRadius(bot);
     Object.assign(actor, { body: { shape: "sphere", headSize: r, radius: r }, color: dotColor(drill, bot), studioTargetContrast: true, health: Number.isFinite(bot.dotHp) && bot.dotHp > 1 ? Math.min(1000, Math.round(bot.dotHp)) : 1, dotBody: true /* dot-body-hp-v1: every hit counts as a body shot (game patch tools/patch-dot-body.cjs) */, __dotLift: r2(dotHeight(bot)) });
@@ -2013,7 +2054,9 @@ function targetTemplate(zone, drill, id) {
   if (zone.vanish > 0) behaviors.push({ kind: "decay", lifetime: r2(zone.vanish), growTime: 0.08, minScale: 0.55 });
   behaviors.push(clear ? { kind: "respawn", delay: [0.4, 0.9], mode: "never" } : { kind: "respawn", delay: [0.05, 0.15], mode: "reSpawner" });
   const radius = TARGET_SIZES[zone.size] || TARGET_SIZES.medium;
-  return { id, name: itemName(drill, zone), body: { shape: "sphere", headSize: radius, radius }, color: targetColor(drill), studioTargetContrast: true, behaviors };
+  // zone-hp-v1 (16 Dec 2026): HP like a dot (every hit = body shot); 1 = one hit, the old behaviour.
+  const hp = Number.isFinite(zone.dotHp) && zone.dotHp > 1 ? { health: Math.min(1000, Math.round(zone.dotHp)), dotBody: true } : {};
+  return { id, name: itemName(drill, zone), body: { shape: "sphere", headSize: radius, radius }, color: targetColor(drill), studioTargetContrast: true, ...hp, behaviors };
 }
 
 // floorAt(x, z, nearY) -> floor height or null, or no floorAt to use the heights stored on
@@ -2057,7 +2100,18 @@ function compileDrill(drill, floorAt) {
       fireMode: round.goal === "track" || round.auto !== false ? "hold" : "single",
     },
   };
-  if (round.goal === "track") doc.rules.targetsInvincible = true;
+  // track-nogun-v1 (16 Dec 2026): Tracking "No gun" = BOT TRACKING style (no gun, hands, recoil or
+  // abilities; hold fire to track). trackDamage = HP per second the bot loses while you hold on it
+  // (0 = can't die, the old way).
+  const noGun = round.goal === "track" && round.noGun === true;
+  const trackDamage = noGun && Number.isFinite(round.trackDamage) && round.trackDamage > 0 ? Math.min(1000, Math.round(round.trackDamage)) : 0;
+  if (noGun) doc.rules.trackNoFire = true;
+  // drill-locks-v1 (16 Dec 2026): the maker can lock the gun (no buy menu, no gun picked in the lobby) and the agent,
+  // so a published drill's leaderboard compares the same gun and agent.
+  if (round.lockGun === true) doc.rules.buyMenu = false;
+  if (LOCK_AGENTS.includes(round.lockAgent)) doc.rules.lockAgent = round.lockAgent;
+  if (trackDamage) doc.rules.trackDamage = trackDamage;
+  if (round.goal === "track" && !trackDamage) doc.rules.targetsInvincible = true;
   if (round.goal === "track" && round.headZones === true) doc.rules.trackingZones = true; // duel-strafe-v1
   if (round.die) doc.rules.playerDeath = "endRound";
   if (round.heal) {
@@ -2196,7 +2250,8 @@ function compileDrill(drill, floorAt) {
         });
         continue;
       }
-      const turnTaker = oneByOne && !bot.trigger && !(bot.move === "patrol" && !(bot.flash && bot.flash.on)) && bot.move !== "copycat" && bot.move !== "mirror" && bot.move !== "hunter";
+      const hasCrosshair = !!(bot.crosshairTrigger && bot.crosshairTrigger.target);
+      const turnTaker = oneByOne && !bot.trigger && !hasCrosshair && !(bot.move === "patrol" && !(bot.flash && bot.flash.on)) && bot.move !== "copycat" && bot.move !== "mirror" && bot.move !== "hunter";
       if (!turnTaker && usesOwnDispatcher(item)) {
         ownDispatchers.push(randomSpotDispatcher(item, n, drill, start, ground, floorAt));
         continue;
@@ -2236,6 +2291,15 @@ function compileDrill(drill, floorAt) {
         continue;
       }
       const tpl = botTemplate(bot, drill, id, itemName(drill, item), start, turnTaker);
+      let spawnerCrosshair = null;
+      if (hasCrosshair && !bot.bait) { // bait-peeker-v1: a Bait peeker's trigger is set in botTemplate
+        const ct = bot.crosshairTrigger;
+        const compiledCt = compileCrosshair(ct, drill);
+        if (compiledCt) {
+          if ((ct.mode || "hold") === "hold") tpl.crosshairTrigger = compiledCt;
+          else spawnerCrosshair = compiledCt;
+        }
+      }
       doc.actors.push(tpl);
       const run = tpl.behaviors.find((b) => b.kind === "replay");
       const first = run ? { x: run.frames[0], y: run.frames[1] - 0.3, z: run.frames[2] } : bot.route ? bot.route[0] : bot;
@@ -2263,6 +2327,7 @@ function compileDrill(drill, floorAt) {
           spawnDelay: [r2(Math.max(0.05, item.delay || 0)), r2(Math.max(0.05, item.delay || 0))],
           // The game patch (studio-trigger-line in BiMsX6Xn.js) holds the spawn until you cross a-b.
           ...(bot.trigger ? { trigger: { a: { x: r2(bot.trigger.a.x), z: r2(bot.trigger.a.z) }, b: { x: r2(bot.trigger.b.x), z: r2(bot.trigger.b.z) } } } : {}),
+          ...(spawnerCrosshair ? { crosshairTrigger: spawnerCrosshair } : {}),
         });
       }
     }
@@ -2373,6 +2438,10 @@ function randomSpotDispatcher(item, n, drill, start, ground, floorAt, trade = nu
     const run = bot.move === "copycat" || bot.move === "mirror" || bot.move === "hunter" ? actors[actors.length - 1].behaviors.find((b) => b.kind === "replay") : null;
     // The game only sends routes it knows (cross, strafe or point); the replay then moves it.
     if (run) Object.assign(route, { at: pos(run.frames[0], run.frames[1], run.frames[2]), point: true });
+    // rusher-spots-v1 (6 Dec 2026): a Rusher's "path" route is none of those, so a Rusher with random spots
+    // never showed up (user: "rusher doesn't show"). Send it as a point at its route's first point; the path moves it.
+    const walk = bot.move === "patrol" ? actors[actors.length - 1].behaviors.find((b) => b.kind === "path") : null;
+    if (walk && walk.waypoints && walk.waypoints.length) { const w0 = walk.waypoints[0]; Object.assign(route, { at: pos(w0.x, w0.y, w0.z), point: true }); }
     routes.push(route);
   })));
   const peek = item.move === "peek";

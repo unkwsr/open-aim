@@ -16,6 +16,7 @@ import {
   wavePlans, waveList, waveName, wavePlays, inWaves, newId,
   botWallHits, strafeRoom, strafeAxis, fixedYaw,
   isDot, dotRadius, dotHeight, dotColor, DOT_HEIGHT, DOT_MAX_HEIGHT, TARGET_SIZES, newDot, dotWallSnap,
+  botKind, baitTrigger, LOCK_AGENTS,
 } from "./drill.js";
 import { arenaSize, arenaRect, setArenaRect, ARENA_REACH, ARENA_MIN, arenaWallHeight, surfaceFor, darkArena, targetColor, arenaSurface, setArenaSurface, SURFACES, ARENA_COLOR_KEYS, arenaColor, customArenaColor } from "./arena.js";
 import { resizePiece, wallDepth, createPieceSnap, MIN_SIZE, MAX_SIZE } from './transform.js';
@@ -41,6 +42,7 @@ let catalog = [];
 fetch("/local-api/maps").then((r) => r.json()).then((c) => (catalog = c.maps || [])).catch(() => {});
 
 // ---------- tiny DOM helpers ----------
+const ruText = text => window.__aimLang?.code === "ru" ? window.__aimLang.t(text) : text;
 function h(tag, props = {}, ...kids) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -498,7 +500,7 @@ async function showLibrary({ fromEditor = false } = {}) {
 function runCard(run) {
   return h("article", { class: "card run-card" },
     h("div", { class: "art run-art" }, runThumb(run.track, 220, 96), h("span", { class: "place" }, placeLabel(run.place))),
-    h("div", { class: "body" }, h("h3", {}, run.name), h("p", {}, runSummary(run.track))),
+    h("div", { class: "body" }, h("h3", { "data-aim-no-translate": true }, run.name), h("p", {}, runSummary(run.track))),
     h("div", { class: "actions" },
       h("button", { class: "btn small", onclick: () => renameRun(run) }, ic("edit"), "Rename"),
       h("div", { class: "grow" }),
@@ -523,7 +525,7 @@ function drillCard(entry) {
   return h("article", { class: "card drill-card" },
     h("div", { class: "art" + (map ? "" : " range"), style: map ? `background-image:url(/aim-maps/${d.place}.cover.webp)` : "" },
       h("span", { class: "place" }, map ? mapLabel(d.place) : "Training range")),
-    h("div", { class: "body" }, h("h3", {}, entry.name), h("p", {}, summary(d))),
+    h("div", { class: "body" }, h("h3", { "data-aim-no-translate": true }, entry.name), h("p", {}, summary(d))),
     h("div", { class: "actions" },
       h("div", { class: "drill-main-actions" },
         h("button", { class: "btn primary small", onclick: () => play(entry.code) }, ic("play"), "Play"),
@@ -644,7 +646,7 @@ async function copyDrill(d) {
   const revision = screenRevision;
   const copy = JSON.parse(JSON.stringify(d));
   delete copy.code;
-  copy.name = `${d.name} (copy)`.slice(0, 60);
+  copy.name = `${d.name} ${ruText("(copy)")}`.slice(0, 60);
   await saveDrill(copy, { quietOk: true });
   if (revision !== screenRevision || S.screen !== 'library') return;
   toast("Copied.");
@@ -753,7 +755,9 @@ function newDrillDialog() {
   };
   const create = () => {
     close();
-    openDrill(starterDrill(place, starter), true);
+    const drill = starterDrill(place, starter);
+    drill.name = ruText(drill.name);
+    openDrill(drill, true);
   };
   const scrim = h("div", { class: "scrim", onclick: (e) => e.target === scrim && close() },
     h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-label": "New drill" },
@@ -1740,11 +1744,19 @@ function paint(t) {
 
   // Smokes
   for (const it of d.items.filter((i) => i.kind === "smoke")) {
-    ctx.fillStyle = "rgba(169,116,255,.22)";
-    ctx.strokeStyle = it.id === sel ? "#fff" : "rgba(169,116,255,.8)";
+    const r = smokeSpec(it).radius, isCy = it.agent === "cypher";
+    ctx.fillStyle = isCy ? "rgba(56,232,255,.16)" : "rgba(169,116,255,.22)";
+    ctx.strokeStyle = it.id === sel ? "#fff" : isCy ? "rgba(56,232,255,.85)" : "rgba(169,116,255,.8)";
     ctx.lineWidth = it.id === sel ? 2 : 1.2;
-    ctx.beginPath(); ctx.arc(...pt(it.x, it.z), 4.5 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    label(it, it, 4.5 * k + 6, it.id === sel);
+    ctx.beginPath(); ctx.arc(...pt(it.x, it.z), r * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (isCy) {
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(255,255,255,.55)";
+      ctx.beginPath(); ctx.arc(...pt(it.x, it.z), r * 0.85 * k, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+    label(it, it, r * k + 6, it.id === sel);
   }
 
   // Structures, lowest first so raised floors draw over the ground pieces
@@ -1858,6 +1870,7 @@ function paint(t) {
       ctx.font = "800 12px Bahnschrift, Segoe UI"; ctx.textAlign = "center"; ctx.fillStyle = "#ffffff"; ctx.fillText("you cross", mx, my + 18); ctx.restore();
     }
     if (it.tradeOf) drawTrade(it, isSel);
+    if (it.bait) drawBait(it, isSel); // baiter-v2
     drawWallHits(it); // bot-walls-v1
     if (it.flash && it.flash.on) drawFlash(it, isSel, S.preview ? at.flashAge : undefined);
     if (at.shown) body(it, at, isSel, bad(it.x, it.z));
@@ -1877,7 +1890,7 @@ function paint(t) {
     ctx.save(); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
     for (const it of groupItems()) {
       const [qx, qy] = pt(it.x, it.z);
-      const m = it.kind === "bot" ? 0.6 : it.kind === "smoke" ? 4.6 : it.kind === "wall" ? (it.length || 4) / 2 : it.kind === "targets" ? (it.width || 6) / 2 : Math.max(it.w || 1, it.d || 1) / 2 + 0.3;
+      const m = it.kind === "bot" ? 0.6 : it.kind === "smoke" ? smokeSpec(it).radius + 0.3 : it.kind === "wall" ? (it.length || 4) / 2 : it.kind === "targets" ? (it.width || 6) / 2 : Math.max(it.w || 1, it.d || 1) / 2 + 0.3;
       ctx.beginPath(); ctx.arc(qx, qy, Math.max(14, 0.45 * k + 6, m * k), 0, Math.PI * 2); ctx.stroke();
     }
     ctx.restore();
@@ -1979,6 +1992,23 @@ function drawTrade(it, isSel) {
   const [qx, qy] = pt((from.x + to.x) / 2, (from.z + to.z) / 2);
   ctx.fillStyle = "#ffb3bb"; ctx.font = "700 11px Bahnschrift, Segoe UI"; ctx.textAlign = "center";
   ctx.fillText(`trades ${(it.tradeMin ?? 0.3).toFixed(1)}–${(it.tradeMax ?? 1).toFixed(1)} s`, qx, qy - 6);
+  ctx.restore();
+}
+
+// baiter-v2: a Baiter: a yellow dashed arrow from the bot you aim at to the Baiter, "waits for aim".
+function drawBait(it, isSel) {
+  const ct = it.crosshairTrigger;
+  const from = ct && S.drill.items.find((o) => o.id === ct.target);
+  if (!from) return;
+  const to = it.route ? it.route[it.move === "peek" ? 1 : 0] : it;
+  ctx.save();
+  ctx.globalAlpha = isSel ? 0.95 : 0.55;
+  ctx.strokeStyle = "#ffd166"; ctx.lineWidth = isSel ? 2 : 1.4; ctx.setLineDash([3, 4]);
+  line(from.x, from.z, to.x, to.z); ctx.setLineDash([]);
+  arrow(from, to, "#ffd166");
+  const [qx, qy] = pt((from.x + to.x) / 2, (from.z + to.z) / 2);
+  ctx.fillStyle = "#ffe29a"; ctx.font = "700 11px Bahnschrift, Segoe UI"; ctx.textAlign = "center";
+  ctx.fillText("waits for aim", qx, qy + (it.tradeOf ? 14 : -6));
   ctx.restore();
 }
 
@@ -2597,7 +2627,7 @@ function hitTest(px, py) {
     const { a, b } = i.trigger;
     if (segDist(px, py, ...pt(a.x, a.z), ...pt(b.x, b.z)) < 7) return { type: "item", item: i, trigLine: true };
   }
-  for (const i of items) if (i.kind === "smoke" && near(i.x, i.z, Math.max(12, 4.5 * S.view.k))) return { type: "item", item: i };
+  for (const i of items) if (i.kind === "smoke" && near(i.x, i.z, Math.max(12, smokeSpec(i).radius * S.view.k))) return { type: "item", item: i };
   // Structures: the highest one under the pointer.
   const at = toWorld(px, py);
   const blocks = items.filter((i) => i.kind === "block" && blockHit(i, at.x, at.z)).sort((a, b) => (b.y + b.lift + b.h) - (a.y + a.lift + a.h));
@@ -2923,10 +2953,11 @@ function place(tool, at) {
   let item;
   if (tool.kind === "bot") {
     item = newBot(tool.move, p);
+    if (item.bait) { const near = S.drill.items.filter((i) => i.kind === "bot").sort((a, c) => dist(a, p) - dist(c, p))[0]; item.crosshairTrigger.target = near ? near.id : null; } // bait-peeker-v1
     // Routes start beside the click, across your view, and on the floor.
     if (item.route) {
       const a = across(item);
-      const offsets = { peek: [[-2, 0], [0, 0]], cross: [[-4, 0], [4, 0]], patrol: [[0, 0], [0, 5]] }[tool.move];
+      const offsets = { peek: [[-2, 0], [0, 0]], cross: [[-4, 0], [4, 0]], patrol: [[0, 0], [0, 5]] }[item.move];
       const back = dirOf(yawDeg(p, S.drill.start));
       item.route = offsets.map(([s, f], i) => {
         const x = Math.round((p.x + a.x * s - back.x * f) * 10) / 10, z = Math.round((p.z + a.z * s - back.z * f) * 10) / 10;
@@ -3228,8 +3259,9 @@ function showsUpField(b, d) {
   const others = d.items.filter((i) => i.kind === "bot" && i.id !== b.id);
   // A pick that closes a loop where nobody is there at the start turns "Also there at the start" on for this bot.
   const tradeTo = (it, dd, id) => { it.tradeOf = id; if (id && stuckTradeRings(dd).some((ring) => ring.some((x) => x.id === it.id))) it.tradeStart = true; };
-  const mode = b.tradeOf ? "kill" : b.trigger ? "line" : "round";
-  const pick = seg([["round", "With the round"], ["line", "When I cross a line"], ["kill", "When I kill a bot"]], mode,
+  const mode = b.tradeOf ? "kill" : b.trigger ? "line" : b.crosshairTrigger && !b.bait ? "crosshair" : "round";
+  // bait-peeker-v1: a Bait peeker already waits for your aim, so it shows up with the round, a line or a kill.
+  const pick = seg([["round", "With the round"], ["line", "When I cross a line"], ["kill", "When I kill a bot"], ...(b.bait ? [] : [["crosshair", "When I aim at a bot"]])], mode,
     (v) => edit(mod((it, dd) => {
       it.trigger = v === "line" ? newTrigger(it, dd.start) : null;
       if (v === "kill") {
@@ -3239,8 +3271,60 @@ function showsUpField(b, d) {
         tradeTo(it, dd, near ? near.id : null);
         if (!near) toast("Add another bot first: this one shows up when you kill that one.");
       } else it.tradeOf = null;
+      if (it.bait) return; // bait-peeker-v1: keeps its own aim trigger
+      if (v === "crosshair") {
+        const near = others.slice().sort((p, q) => dist(p, it) - dist(q, it))[0];
+        if (!near) {
+          it.crosshairTrigger = null;
+          toast("Add another bot first: this one triggers when you aim at that holder.");
+        } else {
+          it.crosshairTrigger = it.crosshairTrigger || {
+            target: near.id,
+            mode: "spawn", // bait-peeker-v1: hold & swing is the Bait peeker type now
+            zone: "any",
+            coneDeg: 0,
+            requireSight: true,
+            dwell: 0,
+            delay: 0,
+            resetOnLeave: true,
+            repeatable: true,
+            holdShooter: false,
+          };
+          if (!it.crosshairTrigger.target) it.crosshairTrigger.target = near.id;
+        }
+      } else it.crosshairTrigger = null;
     })));
   const delay = (label, max) => slider(0, max, 0.1, b.delay || 0, label, (dd, v) => mod((it) => (it.delay = v))(dd));
+  if (b.crosshairTrigger && !b.bait) {
+    const ct = b.crosshairTrigger;
+    const target = others.find((o) => o.id === ct.target) || null;
+    const ctMode = ct.mode || "hold";
+    const ctZone = ct.zone || "any";
+    const upd = (fn) => edit(mod((it) => { if (it.crosshairTrigger) fn(it.crosshairTrigger); }));
+    return field("Shows up", h("div", {}, pick,
+      h("p", { class: "help" }, "When I aim at (holder / bait bot):"),
+      h("div", { class: "btn-row" }, others.map((o) => h("button", {
+        class: "btn small" + (o.id === ct.target ? " primary" : ""),
+        onclick: () => upd((c) => { c.target = o.id; }),
+      }, itemName(d, o)))),
+      h("p", { class: "help" }, "How it reacts:"),
+      ctMode === "hold" ? seg([["hold", "Hold & swing"], ["spawn", "Spawn on aim"]], ctMode, (v) => upd((c) => { c.mode = v; })) : null, // bait-peeker-v1: old drills only
+      h("p", { class: "help" }, "Hit zone:"),
+      seg([["any", "Any"], ["head", "Head only"], ["body", "Body only"]], ctZone, (v) => upd((c) => { c.zone = v; })),
+      slider(0, 15, 0.5, ct.coneDeg ?? 0, (v) => (v > 0 ? `Cone ${v}°` : "Exact hitbox"), (dd, v) => mod((it) => { if (it.crosshairTrigger) it.crosshairTrigger.coneDeg = v; })(dd)),
+      slider(0, 1, 0.02, ct.dwell ?? 0, (v) => (v > 0 ? `Dwell ${secs(v)}` : "Instant trigger"), (dd, v) => mod((it) => { if (it.crosshairTrigger) it.crosshairTrigger.dwell = v; })(dd)),
+      slider(0, 2, 0.05, ct.delay ?? 0, (v) => (v > 0 ? `Delay ${secs(v)}` : "No reaction delay"), (dd, v) => mod((it) => { if (it.crosshairTrigger) it.crosshairTrigger.delay = v; })(dd)),
+      toggle(ct.requireSight !== false, "Require line of sight", "Blocked by walls and smokes", (dd, v) => mod((it) => { if (it.crosshairTrigger) it.crosshairTrigger.requireSight = v; })(dd)),
+      toggle(ct.repeatable !== false, "Repeatable", "Re-arms on each respawn / cycle", (dd, v) => mod((it) => { if (it.crosshairTrigger) it.crosshairTrigger.repeatable = v; })(dd)),
+      toggle(ct.resetOnLeave !== false, "Reset dwell if crosshair leaves", "Resets dwell timer when you swipe off the holder", (dd, v) => mod((it) => { if (it.crosshairTrigger) it.crosshairTrigger.resetOnLeave = v; })(dd)),
+      ...(ctMode === "hold" ? [
+        toggle(!!ct.holdShooter, "Hold shooting while waiting", "Also stops the peeker from shooting until triggered", (dd, v) => mod((it) => { if (it.crosshairTrigger) it.crosshairTrigger.holdShooter = v; })(dd)),
+      ] : [])),
+      !target ? "The holder bot is gone. Pick another bot above."
+      : ctMode === "hold"
+        ? `Pre-spawned behind cover: this bot holds still until your crosshair touches ${itemName(d, target)}, then swings out.`
+        : `Spawn on aim: this bot stays unspawned until your crosshair touches ${itemName(d, target)}, then spawns and peeks.`);
+  }
   if (b.tradeOf) {
     const target = tradeTarget(d, b);
     const lo = b.tradeMin ?? 0.3, hi = b.tradeMax ?? 1;
@@ -3361,17 +3445,27 @@ function drillPanel() {
     shootersBox(),
     h("div", { class: "group" },
       field("Goal", seg([["score", "Score kills", "Kill as many as you can before time runs out"], ["clear", "Clear them all", "Kill every bot as fast as you can"], ["track", "Tracking", "Keep your crosshair on the target"]], r.goal, set((o, v) => (o.goal = v))),
-        { score: "Kill as many as you can before the time runs out.", clear: "Every bot appears once. Kill them all as fast as you can; your time is scored.", track: "Hold fire on the target. Score is how long you stay on it. Targets can't die." }[r.goal]),
+        { score: "Kill as many as you can before the time runs out.", clear: "Every bot appears once. Kill them all as fast as you can; your time is scored.", track: (r.noGun === true && (r.trackDamage || 0) > 0) ? "Hold fire on the target. Score is how long you stay on it." : "Hold fire on the target. Score is how long you stay on it. Targets can't die." }[r.goal]),
       field(r.goal === "clear" ? "Time limit" : "Round length", h("div", {},
         seg([[30, "30 s"], [60, "1 min"], [120, "2 min"], [300, "5 min"], [1800, "30 min"]], r.time, set((o, v) => (o.time = v))),
         stopSlider(ROUND_STOPS, r.time, clock, (dd, v) => (dd.round.time = v)))),
       // duel-strafe-v1: head/body tracking score (game rules.trackingZones: head time counts 1, body 0.5)
       r.goal === "track" ? field(null, toggle(r.headZones === true, "Head counts double", "On: time on the head scores twice as much as time on the body.", (dd, v) => (dd.round.headZones = v))) : null,
+      // track-nogun-v1 (16 Dec 2026): KovaaK-style tracking, like BOT TRACKING.
+      r.goal === "track" ? field(null, toggle(r.noGun === true, "No gun (KovaaK style)", "No gun, hands, recoil or abilities. Hold fire to track.", (dd, v) => (dd.round.noGun = v))) : null,
+      r.goal === "track" && r.noGun === true ? field("Damage", slider(0, 1000, 25, r.trackDamage || 0, (v) => (v ? `${v} HP/s` : "Off"), (dd, v) => (dd.round.trackDamage = v)),
+        (r.trackDamage || 0) > 0 ? `Bots lose ${r.trackDamage} HP every second you hold on them${r.headZones === true ? " (head: double)" : ""}, then die and come back. 150 HP bot = ${(150 / r.trackDamage).toFixed(1)} s.` : "Off: bots can't die, you only score time on target.") : null,
       r.goal === "clear" ? field("Good time (3 stars)", slider(0, 120, 1, r.par || 0, (v) => (v ? `${v} s` : "Auto"), (dd, v) => (dd.round.par = v)), "Beat this time for the best rating. Auto: about 2.5 s per bot.") : null),
-    h("div", { class: "group" },
+    r.goal === "track" && r.noGun === true ? null : h("div", { class: "group" },
       h("label", {}, "Your weapon"), weaponGrid(r.weapon, false, set((o, v) => (o.weapon = v))),
+      // drill-locks-v1 (16 Dec 2026): fair leaderboards - everyone plays this gun.
+      r.weapon === "melee" ? null : field(null, toggle(r.lockGun === true, "Lock this gun", "Players can't buy or bring another gun. Use it so the leaderboard compares the same gun.", (dd, v) => (dd.round.lockGun = v))),
       r.goal === "track" ? null : field("Firing", seg([[true, "Full auto (hold to spray)"], [false, "One shot per click"]], r.auto !== false, set((o, v) => (o.auto = v))),
         "Full auto works like in the game: hold the button and rifles keep firing.")),
+    // drill-locks-v1: everyone plays this agent (and its abilities); the agent picker stays shut in this drill.
+    h("div", { class: "group" },
+      field("Agent", seg([["", "Any"], ...LOCK_AGENTS.map((a) => [a, a[0].toUpperCase() + a.slice(1)])], r.lockAgent || "", (v) => edit((dd) => { if (v) dd.round.lockAgent = v; else delete dd.round.lockAgent; })),
+        r.lockAgent ? `Everyone plays ${r.lockAgent[0].toUpperCase() + r.lockAgent.slice(1)}. Players can't switch agent in this drill.` : "Any: players use the agent they picked.")),
     h("div", { class: "group" },
       h("label", {}, "You"),
       field(null, toggle(r.move, "I can walk around", "Off: you stay on your start spot and only aim.", (dd, v) => (dd.round.move = v))),
@@ -3632,7 +3726,7 @@ function removeStart(index) {
 }
 function botPanel(b) {
   if (isDot(b)) return dotPanel(b);
-  const m = MOVES[b.move];
+  const m = MOVES[botKind(b)];
   const d = S.drill;
   const clear = d.round.goal === "clear";
   const fromYou = dist(b, d.start);
@@ -3645,7 +3739,8 @@ function botPanel(b) {
       h("button", { class: "btn small", title: "Save this bot's settings to reuse in any drill", onclick: () => saveBotToLibrary(b) }, ic("plus"), "Save to library"),
       h("button", { class: "btn small", title: "Give this bot the settings of a saved bot", onclick: () => useSavedBot(b) }, ic("copy"), "Load saved")),
     h("div", { class: "group" },
-      field("What it does", seg(Object.entries(MOVES).map(([k, v]) => [k, v.short, v.label]), b.move, (v) => changeMove(b, v)))),
+      field("What it does", seg(Object.entries(MOVES).map(([k, v]) => [k, v.short, v.label]), botKind(b), (v) => changeMove(b, v)))),
+    b.bait ? h("div", { class: "group" }, baitField(b, d)) : null, // baiter-v1
     // When it appears (with the round / a line / a trade) comes right after what it does, then where.
     h("div", { class: "group" }, showsUpField(b, d)),
     randomSpotsGroup(b),
@@ -3955,8 +4050,47 @@ function hunter2Controls(b, speed) {
     speed,
   ];
 }
-function changeMove(b, move) {
-  if (move === b.move) return;
+// bait-peeker-v1: the Bait peeker settings: the bot it waits for and how the aim check works.
+function baitField(b, d) {
+  const ct = b.crosshairTrigger || baitTrigger(null);
+  const others = d.items.filter((i) => i.kind === "bot" && i.id !== b.id);
+  const target = others.find((o) => o.id === ct.target) || null;
+  const upd = (fn) => edit(mod((it) => { if (!it.crosshairTrigger) it.crosshairTrigger = baitTrigger(null); fn(it.crosshairTrigger); }));
+  const sl = (key, fn) => (dd, v) => mod((it) => { if (!it.crosshairTrigger) it.crosshairTrigger = baitTrigger(null); it.crosshairTrigger[key] = v; })(dd);
+  const likes = Object.entries(MOVES).filter(([k]) => k !== "bait").map(([k, v]) => [k, v.short, v.label]);
+  return field("Moves like", h("div", {},
+    seg(likes, b.move, (v) => changeMoveType(b, v)),
+    h("p", { class: "help" }, "Waits until I aim at:"),
+    others.length ? h("div", { class: "btn-row" }, others.map((o) => h("button", {
+      class: "btn small" + (o.id === ct.target ? " primary" : ""),
+      onclick: () => upd((c) => { c.target = o.id; }),
+    }, itemName(d, o)))) : null,
+    h("p", { class: "help" }, "Hit zone:"),
+    seg([["any", "Any"], ["head", "Head only"], ["body", "Body only"]], ct.zone || "any", (v) => upd((c) => { c.zone = v; })),
+    slider(0, 15, 0.5, ct.coneDeg ?? 0, (v) => (v > 0 ? `Cone ${v}°` : "Exact hitbox"), sl("coneDeg")),
+    slider(0, 1, 0.02, ct.dwell ?? 0, (v) => (v > 0 ? `Dwell ${secs(v)}` : "Instant trigger"), sl("dwell")),
+    slider(0, 2, 0.05, ct.delay ?? 0, (v) => (v > 0 ? `Delay ${secs(v)}` : "No reaction delay"), sl("delay")),
+    toggle(ct.requireSight !== false, "Require line of sight", "Blocked by walls and smokes", sl("requireSight")),
+    toggle(ct.repeatable !== false, "Repeatable", "Waits again each time it shows up", sl("repeatable")),
+    toggle(ct.resetOnLeave !== false, "Reset dwell if crosshair leaves", "Resets dwell timer when you swipe off the bait", sl("resetOnLeave")),
+    toggle(!!ct.holdShooter, "Hold shooting while waiting", "Also doesn't shoot until it swings", sl("holdShooter"))),
+    !others.length ? "Add another bot first: this one waits until you aim at it."
+    : !target ? "Pick the bot it waits for above. Until then it doesn't wait."
+    : `Holds still until your crosshair touches ${itemName(d, target)}, then does its move. When it shows up is set below (with the round, a line or a kill).`);
+}
+function changeMove(b, move) { // baiter-v1
+  if (move === botKind(b)) return;
+  if (move === "bait") {
+    edit(mod((it, dd) => {
+      const near = dd.items.filter((i) => i.kind === "bot" && i.id !== it.id).sort((p, q) => dist(p, it) - dist(q, it))[0];
+      Object.assign(it, { bait: true, crosshairTrigger: baitTrigger(near ? near.id : null) });
+    }));
+    return;
+  }
+  if (b.bait) edit(mod((it) => { it.bait = false; it.crosshairTrigger = null; }));
+  if (move !== b.move) changeMoveType(b, move);
+}
+function changeMoveType(b, move) {
   edit(mod((it) => {
     const fresh = newBot(move, { x: it.x, y: it.y, z: it.z });
     it.move = move;
@@ -4093,7 +4227,7 @@ function botSettings(b) {
 
 function savedBotSummary(p) {
   const s = p.settings, bits = [];
-  if (p.move === "peek") bits.push(`${(s.wait ?? 1.2).toFixed(1)} s out`, `${(s.coverWait ?? 1).toFixed(1)} s cover`, s.peekStrafe === "random" ? "strafes or holds" : s.peekStrafe ? `strafes ${peekWidth(s).toFixed(1)} m` : "holds");
+  if (p.move === "peek" || p.move === "bait") bits.push(`${(s.wait ?? 1.2).toFixed(1)} s out`, `${(s.coverWait ?? 1).toFixed(1)} s cover`, s.peekStrafe === "random" ? "strafes or holds" : s.peekStrafe ? `strafes ${peekWidth(s).toFixed(1)} m` : "holds");
   if (p.move === "strafe") bits.push(`${s.width ?? 3} m wide`);
   if (p.move === "copycat") bits.push(s.track ? `${Math.round(cutTrack(s.track).secs)} s run` : "no run");
   if (p.move !== "still" && p.move !== "copycat") bits.push((s.speed === "walk" ? "walk" : "run") + ` ${speedScale(s).toFixed(2)}×`);
@@ -4146,13 +4280,13 @@ function renderSavedBots() {
 }
 
 async function saveBotToLibrary(b) {
-  const name = await askName("Save bot to library", `Saves this ${MOVES[b.move].short.toLowerCase()}'s settings (not where it stands) so you can add it to any drill.`, `My ${MOVES[b.move].short.toLowerCase()}`, "Save");
+  const name = await askName("Save bot to library", `Saves this ${MOVES[botKind(b)].short.toLowerCase()}'s settings (not where it stands) so you can add it to any drill.`, `My ${MOVES[botKind(b)].short.toLowerCase()}`, "Save");
   if (name === null) return;
   try {
-    const saved = await api.saveBot({ name, move: b.move, settings: botSettings(b) });
-    savedOpen.add(b.move); // open its group so the new bot is visible
+    const saved = await api.saveBot({ name, move: botKind(b), settings: botSettings(b) });
+    savedOpen.add(botKind(b)); // open its group so the new bot is visible
     try { localStorage.setItem(SAVED_OPEN_KEY, JSON.stringify([...savedOpen])); } catch {}
-    toast(`Saved "${saved.name}" to your ${MOVES[b.move].short.toLowerCase()}s.`);
+    toast(`Saved "${saved.name}" to your ${MOVES[botKind(b)].short.toLowerCase()}s.`);
   } catch (err) {
     toast(`Couldn't save the bot: ${err && err.message}`, true);
   }
@@ -4182,7 +4316,7 @@ async function useSavedBot(b) {
     const close = (v) => { scrim.remove(); resolve(v); };
     const groups = Object.entries(MOVES).map(([move, m]) => {
       const mine = savedBots.filter((p) => p.move === move);
-      return mine.length ? [h("h3", {}, m.short + (move === b.move ? " (same type)" : "")),
+      return mine.length ? [h("h3", {}, m.short + (move === botKind(b) ? " (same type)" : "")),
         h("div", { class: "run-list" }, mine.map((p) => h("button", { class: "run-row", onclick: () => close(p) },
           h("span", { class: "run-text" }, h("b", {}, p.name), h("small", {}, savedBotSummary(p))))))] : [];
     }).flat();
@@ -4372,13 +4506,15 @@ function weaponGrid(value, allowNone, pick) {
 function targetsPanel(t) {
   const set = (fn) => (v) => edit(mod((it) => fn(it, v)));
   return [
-    ...head("targets", "ic-target", itemName(S.drill, t), "Floating targets pop up somewhere inside this area, facing you."),
+    ...head("targets", "ic-target", itemName(S.drill, t), (t.dotHp ?? 1) > 1 ? `Floating targets pop up somewhere inside this area, facing you. Each has ${t.dotHp} HP.` : "Floating targets pop up somewhere inside this area, facing you."),
     h("div", { class: "stat" }, h("span", {}, h("b", {}, `${dist(t, S.drill.start).toFixed(0)} m`), " from you")),
     h("div", { class: "group" },
       field("Target size", seg([["small", "Small"], ["medium", "Medium"], ["large", "Large"]], t.size, set((it, v) => (it.size = v)))),
       field("How many at once", slider(1, 6, 1, t.count, (v) => `${v}`, (dd, v) => mod((it) => (it.count = v))(dd))),
       field("Vanishes after", seg([[0, "Never"], [1.5, "1.5 s"], [1, "1 s"], [0.7, "0.7 s"]], t.vanish, set((it, v) => (it.vanish = v))), "A target that vanishes before you hit it counts as a miss."),
-      field("Movement", seg([["still", "Still"], ["drift", "Drifts"], ["fast", "Darts"]], t.motion, set((it, v) => (it.motion = v))))),
+      field("Movement", seg([["still", "Still"], ["drift", "Drifts"], ["fast", "Darts"]], t.motion, set((it, v) => (it.motion = v)))),
+      // zone-hp-v1 (16 Dec 2026): same HP slider as a dot.
+      field("HP", slider(1, 1000, 1, t.dotHp ?? 1, (v) => `${v} HP`, (dd, v) => mod((it) => (it.dotHp = v))(dd)), "Every hit counts as a body shot (no head). A Vandal does 40: 150 HP = 4 hits. 1 = dies in one hit.")),
     h("div", { class: "group" },
       field("Area width", slider(0, 30, 0.5, t.width, metres, (dd, v) => mod((it) => (it.width = v))(dd)), "Or drag the end dots on the map."),
       field("Area height", slider(0, 8, 0.1, t.height, metres, (dd, v) => mod((it) => (it.height = v))(dd))),

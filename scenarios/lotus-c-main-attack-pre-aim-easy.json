@@ -274,9 +274,9 @@
      "kind": "fixed",
      "actorTemplateId": "actor-2",
      "position": {
-      "x": -37.3,
-      "y": 3.0012292513965955,
-      "z": -45.4
+      "x": -37.44,
+      "y": 3.001,
+      "z": -45.54
      },
      "size": {
       "x": 0,
@@ -474,6 +474,22 @@
         0.9
        ],
        "mode": "never"
+      },
+      {
+       "kind": "shooter",
+       "difficulty": "easy",
+       "reaction": [
+        0.5,
+        0.62
+       ],
+       "cadence": "weapon",
+       "aimErrorDeg": 4.5,
+       "maxRangeM": 80,
+       "engage": "stop",
+       "resumeDelay": [
+        0.4,
+        0.8
+       ]
       }
      ]
     },
@@ -497,6 +513,22 @@
         0.9
        ],
        "mode": "never"
+      },
+      {
+       "kind": "shooter",
+       "difficulty": "easy",
+       "reaction": [
+        0.5,
+        0.62
+       ],
+       "cadence": "weapon",
+       "aimErrorDeg": 4.5,
+       "maxRangeM": 80,
+       "engage": "stop",
+       "resumeDelay": [
+        0.4,
+        0.8
+       ]
       }
      ]
     }

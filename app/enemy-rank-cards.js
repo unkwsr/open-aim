@@ -76,6 +76,7 @@
   const sub = (r) => (!r.reaction ? "Bots don't shoot back"
     : `Reacts ${((r.reaction[0] + r.reaction[1]) / 2).toFixed(2)} s · ${r.heads ? "goes for your head" : "aims at your body"}`);
   const rankById = (id) => ranks && ranks.find((r) => r.id === id);
+  const sourceText = node => window.__aimLang?.sourceText?.(node) ?? node?.textContent ?? "";
 
   // ---- Card text: "Bots don't shoot." / "Bots shoot back." follows the picked rank. ----
   const BOT_LINE = /Bots (?:don't shoot|shoot back)(?: \([A-Za-z' ]+\))?\./;
@@ -84,9 +85,9 @@
   function paintText(card, r, state) {
     const heal = r.id !== "off" && state && state.healFrom && ranks.findIndex((x) => x.id === r.id) >= ranks.findIndex((x) => x.id === state.healFrom);
     const ps = [...card.querySelectorAll(".al-wk-body p")];
-    let target = ps.find((p) => BOT_LINE.test(p.textContent)) || (heal ? ps[0] : null);
+    const target = ps.find((p) => BOT_LINE.test(sourceText(p))) || (heal ? ps[0] : null);
     for (const p of ps) {
-      const text = p.textContent;
+      const text = sourceText(p);
       let want = text.split(HEAL_TEXT).join("");
       if (BOT_LINE.test(want)) want = want.replace(BOT_LINE, r.id === "off" ? "Bots don't shoot." : `Bots shoot back (${r.name}).`);
       if (heal && p === target) want = want.trimEnd() + HEAL_TEXT;
@@ -168,16 +169,16 @@
     if (!state || !state.eligible || !ranks) return;
     // Front: the "My best N pts" strip gets the rank that best was played at.
     const strip = card.querySelector(".al-wk-tag");
-    if (strip && /My best/.test(strip.firstElementChild?.textContent || "")) {
+    if (strip && /My best/.test(sourceText(strip.firstElementChild))) {
       const shown = strip.querySelector(".al-wk-tag-v b")?.textContent.trim();
-      const timeFront = /^s$/i.test(strip.querySelector(".al-wk-tag-v small")?.textContent.trim() || "");
+      const timeFront = /^s$/i.test(sourceText(strip.querySelector(".al-wk-tag-v small")).trim());
       const run = runsFor(code).find((x) => value(x, timeFront).replace(/s$/, "") === shown);
       if (run) putTag(strip, runRank(run, state.made), null); else strip.querySelector(":scope > .es-run-rank")?.remove();
     }
     const back = card.querySelector(".al-wkb");
     if (!back) return;
     const runs = runsFor(code);
-    const timeBased = /^s$/i.test(back.querySelector(".al-wkb-v small")?.textContent.trim() || "");
+    const timeBased = /^s$/i.test(sourceText(back.querySelector(".al-wkb-v small")).trim());
     const rows = [...back.querySelectorAll(".al-wkb-recent > li")];
     rows.forEach((li, i) => {
       const run = runs[i];
@@ -198,7 +199,7 @@
     const state = panelCode && cards.get(panelCode);
     if (!list || !state || !state.eligible || !ranks) return;
     const runs = runsFor(panelCode);
-    const timeBased = /lower/i.test(document.querySelector(".al-wkr-k")?.textContent || "");
+    const timeBased = /lower/i.test(sourceText(document.querySelector(".al-wkr-k")));
     const best = bestsPerRank(runs, state.made, timeBased);
     [...list.children].forEach((li, i) => {
       const run = runs[i];

@@ -25,8 +25,10 @@
     // Raze (29 Nov 2026): Blast Pack (Q) and Showstopper (X), own keys since 30 Nov; site/local/raze-kit.mjs.
     { id: "raze", name: "Raze", role: "Duelist", face: "/local/loading/faces/raze.png",
       kit: [["razeBlastPack", "Blast Pack"], ["razeShowstopper", "Showstopper"]] },
+    { id: "cypher", name: "Cypher", role: "Sentinel", face: "/local/loading/faces/cypher.png", kb: false,
+      kit: [["cloudburst", "Trapwire"], ["updraft", "Cyber Cage"], ["tailwind", "Spycam"]] },
   ];
-  const read = () => { try { const v = localStorage.getItem("aim-agent"); return v === "neon" || v === "chamber" || v === "reyna" || v === "iso" || v === "raze" ? v : "jett"; } catch { return "jett"; } };
+  const read = () => { try { const v = localStorage.getItem("aim-agent"); return v === "neon" || v === "chamber" || v === "reyna" || v === "iso" || v === "raze" || v === "cypher" ? v : "jett"; } catch { return "jett"; } };
 
   const css = `
   .aim-agent-pick { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center;
@@ -112,6 +114,9 @@
   }
   const isOpen = () => !!root && !root.hidden;
   function open() {
+    // drill-locks-v1 (16 Dec 2026): the drill's maker locked the agent (native-game-bridge.mjs sets the lock).
+    const lock = window.__aimDrillLock?.agent;
+    if (lock) { const a = AGENTS.find((x) => x.id === lock); toast(`This drill is locked to ${a ? a.name : lock}`); return; }
     if (!root) build();
     focus = Math.max(0, AGENTS.findIndex((a) => a.id === read()));
     render(); root.hidden = false;
@@ -142,22 +147,29 @@
 
   // Capture on window: runs before the game's own key listeners, so N / 1 / 2 / arrows / Enter don't
   // also switch weapons or reach the game while the picker is open.
+  // agent-key-v1 (16 Dec 2026): the picker key is Settings > Controls > Training "Change agent" (agentPicker, N by default).
+  const pickerKeys = () => {
+    try { const saved = JSON.parse(localStorage.getItem("al-keybinds-v1") ?? "null"); if (saved && Array.isArray(saved.agentPicker)) return saved.agentPicker.filter((k) => typeof k === "string"); } catch {}
+    return ["KeyN"];
+  };
+  window.__aimOpenAgentPicker = () => { if (!isOpen()) open(); };
   window.addEventListener("keydown", (e) => {
     if (typing() || e.ctrlKey || e.metaKey || e.altKey) return;
     const code = e.code;
     if (!isOpen()) {
-      if (code === "KeyN" && !e.repeat && inGame()) { e.preventDefault(); e.stopImmediatePropagation(); open(); }
+      if (pickerKeys().includes(code) && !e.repeat && inGame()) { e.preventDefault(); e.stopImmediatePropagation(); open(); }
       return;
     }
     const n = AGENTS.length;
     let used = true;
-    if (code === "KeyN" || code === "Escape") close();
+    if (pickerKeys().includes(code) || code === "Escape") close();
     else if (code === "Digit1" || code === "Numpad1") pick(AGENTS[0].id);
     else if (code === "Digit2" || code === "Numpad2") pick(AGENTS[1].id);
     else if (code === "Digit3" || code === "Numpad3") pick(AGENTS[2].id);
     else if (code === "Digit4" || code === "Numpad4") pick(AGENTS[3].id);
     else if (code === "Digit5" || code === "Numpad5") pick(AGENTS[4].id);
     else if (code === "Digit6" || code === "Numpad6") pick(AGENTS[5].id);
+    else if (code === "Digit7" || code === "Numpad7") pick(AGENTS[6].id);
     else if (code === "ArrowLeft" || code === "ArrowUp") { focus = (focus + n - 1) % n; render(); }
     else if (code === "ArrowRight" || code === "ArrowDown") { focus = (focus + 1) % n; render(); }
     else if (code === "Enter" || code === "NumpadEnter") pick(AGENTS[focus].id);
@@ -165,7 +177,7 @@
     if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   window.addEventListener("keyup", (e) => {
-    if (["KeyN", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6"].includes(e.code) && (isOpen() || e.code === "KeyN") && !typing()) e.stopImmediatePropagation();
+    if ([...pickerKeys(), "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7"].includes(e.code) && (isOpen() || pickerKeys().includes(e.code)) && !typing()) e.stopImmediatePropagation();
   }, true);
   // Leaving the round closes it.
   document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement && isOpen() && !document.querySelector('[class*="al-pause"]')) close(); });

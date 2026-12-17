@@ -12,12 +12,15 @@
 //        [--resources app/dist/win-unpacked/resources] [--out app/dist/upload-1.5.1]
 // --prev latest (default) downloads openVaim-manifest.json from the newest GitHub release.
 // --prev none makes a full pack (needed once: the first release that ships this updater).
+// game-files-v1: the files the setup leaves out (scripts/content-roots.mjs) are packed too, as if they sat under
+// resources/; the installed game downloads them on first start. --no-content skips them (old setups only).
 // Upload every file it writes (manifest + packs) to the vX.Y.Z release next to openVaim-Setup.exe.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
+import { contentFiles } from "./content-roots.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(here, "..", "app");
@@ -72,8 +75,14 @@ const files = [];
 let part = 1, partSize = 0, partFd = null, newBytes = 0, reused = 0;
 const packName = n => `openVaim-pack-${n}.bin`;
 function openPart() { partFd = fs.openSync(path.join(out, packName(part)), "w"); partSize = 0; }
-for (const rel of walk(resources)) {
-  const data = fs.readFileSync(path.join(resources, rel));
+const sources = walk(resources).map(rel => ({ rel, full: path.join(resources, rel) }));
+if (!("no-content" in args)) {
+  const have = new Set(sources.map(s => s.rel.toLowerCase()));
+  for (const c of contentFiles()) if (!have.has(c.rel.toLowerCase())) sources.push(c);
+  sources.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+}
+for (const { rel, full } of sources) {
+  const data = fs.readFileSync(full);
   const hash = sha256(data);
   const old = known.get(hash);
   if (old) { files.push({ path: rel, size: data.length, sha256: hash, ...old }); reused += data.length; continue; }

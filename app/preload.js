@@ -13,6 +13,9 @@ try {
     const aidsOff = { headLines: false, killOrder: false, aimLine: false, minimapBots: false };
     localStorage.setItem("al-aim-aids-v1", JSON.stringify({ easy: aidsOff, other: aidsOff }));
     localStorage.setItem("al-preaim-assist-v1", JSON.stringify({ line: false, easyLine: false, spots: false }));
+    // tester-settings-v1: a tester zip's own video settings (main.js "aim:tester-settings").
+    const seed = ipcRenderer.sendSync("aim:tester-settings");
+    if (seed) for (const [key, value] of Object.entries(seed)) localStorage.setItem(key, value);
   }
   // skin-defaults-v1 (14 Nov 2026): once per player, new AND updating (e.g. from 1.3.0): Kuronami melee,
   // Champions 2021 Vandal, Recon Phantom (red), Arcane Sheriff. The flag stops it running again, so a skin the
@@ -27,12 +30,13 @@ try {
   }
 } catch (error) { console.warn("New player defaults:", error); }
 
+const dialogLocale = () => document.documentElement.lang === "ru" ? "ru" : "en";
 contextBridge.exposeInMainWorld("__aimDesktop", {
   // From release 1.3.0: in-app updater (release-updates.js) and VALORANT settings import (valorant-import-ipc.js).
   updates: {
     state: () => ipcRenderer.invoke("aim:updates:state"),
     check: () => ipcRenderer.invoke("aim:updates:check"),
-    directory: () => ipcRenderer.invoke("aim:updates:directory"),
+    directory: () => ipcRenderer.invoke("aim:updates:directory", dialogLocale()),
     install: () => ipcRenderer.invoke("aim:updates:install"),
     cancel: () => ipcRenderer.invoke("aim:updates:cancel"),
     releases: () => ipcRenderer.invoke("aim:updates:releases"),
@@ -43,10 +47,32 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     },
   },
   valorant: {
-    choose: () => ipcRenderer.invoke("aim:valorant:choose"),
+    choose: () => ipcRenderer.invoke("aim:valorant:choose", dialogLocale()),
     setVsync: on => ipcRenderer.invoke("aim:valorant:vsync", on),
   },
   fullscreen: () => ipcRenderer.send("aim:fullscreen"),
+  // native-round-v1 (native-round.js / native-round-ui.js): rounds in the native engine.
+  native: {
+    state: () => ipcRenderer.invoke("aim:native:state"),
+    warm: () => ipcRenderer.invoke("aim:native:warm"),
+    load: (doc, brief, storage) => ipcRenderer.invoke("aim:native:load", doc, brief, storage),
+    start: () => ipcRenderer.send("aim:native:cmd", "start"),
+    resume: (storage) => ipcRenderer.send("aim:native:cmd", "resume", storage),
+    quit: () => ipcRenderer.send("aim:native:cmd", "quit-round"),
+    // restart-inplace-v1: native rebuilds the round itself (same drill, new seed), no quit + reload.
+    restart: () => ipcRenderer.send("aim:native:cmd", "restart"),
+    // replay-inplace-v1: Play again after a result, same drill, current settings.
+    replay: (storage) => ipcRenderer.send("aim:native:cmd", "replay", storage),
+    // handback-paint-v1: the results screen has painted; the native window may hide now.
+    handback: () => ipcRenderer.send("aim:native:cmd", "handback"),
+    // replay-controls-v1: Watch seek / speed / pause ({ seek: seconds, speed, paused }).
+    watchControl: (control) => ipcRenderer.send("aim:native:cmd", "watch-control", control),
+    onEvent: callback => {
+      const listener = (_event, message) => callback(message);
+      ipcRenderer.on("aim:native:event", listener);
+      return () => ipcRenderer.removeListener("aim:native:event", listener);
+    },
+  },
   // exit-button-v1 (exit-button.js): close the app (main.js checks it comes from the trainer window).
   quit: () => ipcRenderer.send("aim:app:quit"),
   // Backups panel (lobby-bar.js); see backups.js.
@@ -54,8 +80,8 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     list: () => ipcRenderer.invoke("aim:backups:list"),
     create: () => ipcRenderer.invoke("aim:backups:create"),
     restore: (id) => ipcRenderer.invoke("aim:backups:restore", id),
-    exportTo: (id) => ipcRenderer.invoke("aim:backups:export", id),
-    importFrom: () => ipcRenderer.invoke("aim:backups:import"),
+    exportTo: (id) => ipcRenderer.invoke("aim:backups:export", id, dialogLocale()),
+    importFrom: () => ipcRenderer.invoke("aim:backups:import", dialogLocale()),
     openFolder: () => ipcRenderer.invoke("aim:backups:open"),
   },
   // Studio drills, also listed in VALORANT Training (studio-store.js).
@@ -78,7 +104,7 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     removeBot: (id) => ipcRenderer.invoke("aim:studio:removeBot", id),
   },
   hitSound: {
-    pick: () => ipcRenderer.invoke("aim:hitsound:pick"),
+    pick: () => ipcRenderer.invoke("aim:hitsound:pick", dialogLocale()),
     read: () => ipcRenderer.invoke("aim:hitsound:read"),
   },
   workshop: {
@@ -88,9 +114,14 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     avatar: () => ipcRenderer.invoke("aim:workshop:avatar"),
     like: (code, on) => ipcRenderer.invoke("aim:workshop:like", code, on),
     likeState: (code) => ipcRenderer.invoke("aim:workshop:likeState", code),
-    scores: (code) => ipcRenderer.invoke("aim:workshop:scores", code),
+    boards: () => ipcRenderer.invoke("aim:workshop:boards"),
+    rankedCodes: () => ipcRenderer.invoke("aim:workshop:rankedCodes"), // unrank-fix-v1
+    scores: (code, options) => ipcRenderer.invoke("aim:workshop:scores", code, options),
     refresh: () => ipcRenderer.invoke("aim:workshop:refresh"),
-    submitScore: (code, round) => ipcRenderer.invoke("aim:workshop:submitScore", code, round),
+    setPerk: (perk) => ipcRenderer.invoke("aim:workshop:setPerk", perk),
+    setTitle: (title) => ipcRenderer.invoke("aim:workshop:setTitle", title),
+    submitScore: (code, round, played) => ipcRenderer.invoke("aim:workshop:submitScore", code, round, played),
+    watchRun: (code, place, name) => ipcRenderer.invoke("aim:workshop:watchRun", code, place, name), // run-replay-v1
     setCover: (code, image, type) => ipcRenderer.invoke("aim:workshop:cover", code, image, type),
     publish: (code, form) => ipcRenderer.invoke("aim:workshop:publish", code, form ?? null),
     own: (code, action, value) => ipcRenderer.invoke("aim:workshop:own", code, action, value ?? null),
@@ -128,6 +159,16 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     }),
   },
   restart: () => ipcRenderer.send("aim:shell:restart"),
+  // discord-status-v1: Settings > General > Discord status (discord-status-setting.js)
+  // display-mode-v1: 0 Fullscreen, 1 Windowed fullscreen, 2 Windowed (main.js).
+  display: {
+    get: () => ipcRenderer.sendSync("aim:display:get"),
+    set: (mode) => ipcRenderer.send("aim:display:set", Number(mode)),
+  },
+  discord: {
+    get: () => ipcRenderer.sendSync("aim:discord:get"),
+    set: on => ipcRenderer.send("aim:discord:set", on === true),
+  },
 });
 
 const shellInfo = ipcRenderer.sendSync("aim:shell:info");

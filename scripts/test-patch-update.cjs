@@ -32,7 +32,7 @@ async function makeResources(dir, version, files) {
 }
 function buildPack(resources, version, out, prev) {
   execFileSync(process.execPath, [path.join(root, "scripts/build-update-pack.mjs"), "--version", version,
-    "--resources", resources, "--out", out, "--prev", prev], { stdio: "pipe" });
+    "--resources", resources, "--out", out, "--prev", prev, "--no-content"], { stdio: "pipe" });
   return JSON.parse(fs.readFileSync(path.join(out, "openVaim-manifest.json"), "utf8"));
 }
 function snapshotDir(dir) {
@@ -179,7 +179,11 @@ test("different Electron, or a corrupt pack, never touches the install", async t
   await bad.check(); const state = await bad.install();
   assert.equal(state.status, "available"); assert.match(state.error, /verification failed/); assert.equal(helper, 0);
   assert.deepEqual(snapshotDir(path.join(s.install, "resources")), before);
-  assert(!fs.existsSync(path.join(s.install, patch.STAGING)));
+  // update-resume-v1: the staging folder may stay for a retry, but never with an unchecked file or a plan to apply.
+  const staged = path.join(s.install, patch.STAGING);
+  assert(!fs.existsSync(path.join(staged, "plan.json")));
+  const kept = fs.existsSync(path.join(staged, "files")) ? snapshotDir(path.join(staged, "files")) : {};
+  for (const [rel, hash] of Object.entries(kept)) assert.equal(hash, s.m2.files.find(x => x.path === rel)?.sha256, "kept file is checked: " + rel);
 });
 
 test("manifest paths cannot escape resources/", () => {
@@ -195,4 +199,35 @@ test("hashing inside Electron treats app.asar as one file", async t => {
   const out = execFileSync(electronExe, ["-e", script], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, encoding: "utf8" });
   const keys = JSON.parse(out);
   assert(keys.includes("app.asar")); assert(!keys.some(k => k.startsWith("app.asar/")));
+});
+
+test("update-resume-v1: a later try reuses checked staged files and fetches only the rest", async t => {
+  const s = await setup(t);
+  const files = s.m2.files.filter(f => f.tag === "v1.0.1" && f.length > 0);
+  assert(files.length >= 2);
+  const dir = path.join(s.tmp, "resume-files");
+  await patch.downloadFiles(files, dir, { fetchImpl: s.fetchImpl, retryDelay: 1 });
+  const refetch = async () => {
+    const ranges = [];
+    const counting = async (url, opts) => { if (url.includes("pack")) ranges.push(opts.headers.Range); return s.fetchImpl(url, opts); };
+    await patch.downloadFiles(files, dir, { fetchImpl: counting, retryDelay: 1 });
+    for (const f of files) assert.equal(snapshotDir(dir)[f.path], f.sha256, f.path);
+    return ranges.reduce((n, r) => { const [, a, b] = /bytes=(\d+)-(\d+)/.exec(r); return n + (+b - +a + 1); }, 0);
+  };
+  const gone = files[files.length - 1];
+  fs.rmSync(path.join(dir, ...gone.path.split("/")));
+  assert.equal(await refetch(), gone.length, "only the missing file is fetched");
+  fs.writeFileSync(path.join(dir, ...files[0].path.split("/")), "damaged");
+  assert.equal(await refetch(), files[0].length, "a damaged staged file is fetched again");
+  assert.equal(await refetch(), 0, "nothing left to fetch");
+});
+
+test("update-resume-v1: a dropped range is retried within the same try", async t => {
+  const s = await setup(t);
+  const files = s.m2.files.filter(f => f.tag === "v1.0.1");
+  const dir = path.join(s.tmp, "retry-files");
+  let drops = 2;
+  const flaky = async (url, opts) => { if (url.includes("pack") && drops-- > 0) throw new TypeError("fetch failed"); return s.fetchImpl(url, opts); };
+  await patch.downloadFiles(files, dir, { fetchImpl: flaky, retryDelay: 1 });
+  for (const f of files) assert.equal(snapshotDir(dir)[f.path], f.sha256, f.path);
 });

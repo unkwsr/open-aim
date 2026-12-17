@@ -634,13 +634,13 @@
       },
       {
        "kind": "shooter",
-       "difficulty": "hard",
+       "difficulty": "easy",
        "reaction": [
-        0.42,
-        0.52
+        0.75,
+        0.9
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 3.5,
+       "aimErrorDeg": 7,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [

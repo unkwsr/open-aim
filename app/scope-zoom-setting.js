@@ -14,7 +14,10 @@
     return Array.isArray(window.__aimKeybinds?.adsZoom2) && window.__aimKeybinds.adsZoom2.some((k) => k !== null);
   };
   // Scope mode from the game's own row: the active option's text.
-  const toggleMode = (anchor) => !/hold/i.test(anchor.querySelector(".is-active, [aria-checked=true]")?.textContent ?? "toggle");
+  const toggleMode = (anchor) => {
+    const active = anchor.querySelector(".is-active, [aria-checked=true]");
+    return !/hold/i.test(window.__aimLang?.sourceText?.(active) ?? active?.textContent ?? "toggle");
+  };
 
   function sync() {
     for (const anchor of document.querySelectorAll('[data-setting="adsMode"]')) {

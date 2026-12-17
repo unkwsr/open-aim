@@ -74,7 +74,7 @@
   function paintText(card, p) {
     card.classList.toggle("es-mimic", p.mirror === true);
     for (const el of card.querySelectorAll(".al-wk-body p, .al-wk-desc")) {
-      const now = el.textContent, seen = swapped.get(el);
+      const now = window.__aimLang?.sourceText?.(el) ?? el.textContent, seen = swapped.get(el);
       const base = seen && now.startsWith(seen.mine) ? seen.orig + now.slice(seen.mine.length) : now;
       const m = DESC.exec(base);
       if (!m) continue;

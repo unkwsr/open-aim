@@ -100,10 +100,38 @@ function groupRanges(entries) {
   return ranges;
 }
 
-async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, signal, onProgress = () => {} } = {}) {
+// update-resume-v1 (17 Dec 2026): files already staged by an earlier try (same sha256) are kept, and a range that
+// fails mid-way is fetched again a few times before giving up, so a 3 GB update does not restart from zero.
+const RANGE_TRIES = 4;
+function stagedOk(filesDir, f) {
+  try {
+    const file = path.join(filesDir, ...f.path.split("/"));
+    if (fs.statSync(file).size !== f.size) return false;
+    return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex") === f.sha256;
+  } catch { return false; }
+}
+async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, signal, onProgress = () => {}, retryDelay = 1500 } = {}) {
   const total = entries.reduce((n, f) => n + f.length, 0) || 1;
   let done = 0;
-  for (const range of groupRanges(entries)) {
+  const todo = [];
+  for (const f of entries) { if (stagedOk(filesDir, f)) done += f.length; else todo.push(f); }
+  if (done) onProgress(done / total);
+  for (const range of groupRanges(todo)) {
+    for (let tries = 1; ; tries++) {
+      const before = done;
+      try { await fetchRange(range, filesDir, { fetchImpl, signal, onBytes: (n) => { done += n; onProgress(done / total); } }); break; }
+      catch (err) {
+        done = before; onProgress(done / total);
+        if (err instanceof FallbackError || signal?.aborted || tries >= RANGE_TRIES) throw err;
+        await new Promise(r => setTimeout(r, retryDelay * tries));
+      }
+    }
+  }
+}
+
+async function fetchRange(range, filesDir, { fetchImpl, signal, onBytes }) {
+  let got = 0;
+  {
     signal?.throwIfAborted();
     const url = `${PACK_PREFIX}${range.tag}/openVaim-pack-${range.part}.bin`;
     let body;
@@ -121,7 +149,7 @@ async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, 
         chunks.push(chunk);
         // progress by bytes of wanted files, approximated over the merged range
         const share = Math.min(chunk.length, range.files.reduce((n, f) => n + f.length, 0) - counted);
-        counted += share; done += share; onProgress(done / total);
+        counted += share; got += share; onBytes(share);
       }
       body = Buffer.concat(chunks);
       if (body.length !== range.end - range.start) throw new Error("The update download was cut off. Please try again.");
@@ -134,15 +162,18 @@ async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, 
       }
       const target = path.join(filesDir, ...f.path.split("/"));
       fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, data);
+      fs.writeFileSync(target + ".part", data);
+      fs.renameSync(target + ".part", target);
     }
   }
+  return got;
 }
 
 // Remove a staging folder a crashed / abandoned update left behind (the helper deletes its own on success).
 function cleanStaging(installDir, now = Date.now()) {
   const dir = path.join(installDir, STAGING);
-  try { if (now - fs.statSync(dir).mtimeMs > 10 * 60 * 1000) fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  // update-resume-v1: kept for 3 days so a stopped update can continue (staged files are sha256-checked again).
+  try { if (now - fs.statSync(dir).mtimeMs > 3 * 24 * 3600 * 1000) fs.rmSync(dir, { recursive: true, force: true }); } catch {}
 }
 
 // Hash, download and stage; returns the plan file for patch-apply.cjs. Throws FallbackError when only the
@@ -152,7 +183,15 @@ async function preparePatch({ manifest, installDir, electronVersion, userData, f
   const resources = path.join(installDir, "resources");
   if (!fs.existsSync(path.join(resources, "app.asar"))) throw new FallbackError("No resources/app.asar in the install folder.");
   const staging = path.join(installDir, STAGING);
-  try { fs.rmSync(staging, { recursive: true, force: true }); fs.mkdirSync(path.join(staging, "files"), { recursive: true }); }
+  // update-resume-v1: files staged for this same version by an earlier try are kept (checked again before use).
+  const versionFile = path.join(staging, "version.txt");
+  let sameVersion = false;
+  try { sameVersion = fs.readFileSync(versionFile, "utf8") === manifest.version; } catch {}
+  try {
+    if (!sameVersion) fs.rmSync(staging, { recursive: true, force: true });
+    fs.mkdirSync(path.join(staging, "files"), { recursive: true });
+    fs.writeFileSync(versionFile, manifest.version);
+  }
   catch { throw new FallbackError("The install folder is not writable without the installer."); }
   try {
     onStage("checking", 0);
@@ -171,7 +210,8 @@ async function preparePatch({ manifest, installDir, electronVersion, userData, f
       resultFile: path.join(userData, "update-result.json") }, null, 1));
     return { planFile, helper: path.join(staging, "patch-apply.cjs"), bytes: plan.bytes, files: plan.download.length };
   } catch (error) {
-    try { fs.rmSync(staging, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch {}
+    // update-resume-v1: keep what was downloaded unless only the full installer can do this update.
+    if (error instanceof FallbackError) { try { fs.rmSync(staging, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch {} }
     throw error;
   }
 }

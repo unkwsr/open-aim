@@ -491,11 +491,11 @@
        "kind": "shooter",
        "difficulty": "easy",
        "reaction": [
-        0.5,
-        0.62
+        0.6,
+        0.75
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 4.5,
+       "aimErrorDeg": 5.5,
        "maxRangeM": 40,
        "engage": "stop",
        "resumeDelay": [
@@ -560,11 +560,11 @@
        "kind": "shooter",
        "difficulty": "easy",
        "reaction": [
-        0.5,
-        0.62
+        0.6,
+        0.75
        ],
        "cadence": "weapon",
-       "aimErrorDeg": 4.5,
+       "aimErrorDeg": 5.5,
        "maxRangeM": 80,
        "engage": "stop",
        "resumeDelay": [

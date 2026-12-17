@@ -142,8 +142,11 @@ function register(ipcMain, getWindow) {
   ipcMain.handle("aim:backups:create", () => backUpLive("manual"));
   ipcMain.handle("aim:backups:restore", (_e, id) => scheduleRestore(String(id)));
   ipcMain.handle("aim:backups:open", () => { fs.mkdirSync(root(), { recursive: true }); shell.openPath(root()); });
-  ipcMain.handle("aim:backups:export", async (_e, id) => {
-    const res = await dialog.showOpenDialog(getWindow(), { title: "Choose where to save the backup", properties: ["openDirectory", "createDirectory"] });
+  ipcMain.handle("aim:backups:export", async (_e, id, locale) => {
+    const res = await dialog.showOpenDialog(getWindow(), {
+      title: locale === "ru" ? "Выберите папку для резервной копии" : "Choose where to save the backup",
+      properties: ["openDirectory", "createDirectory"],
+    });
     if (res.canceled || !res.filePaths[0]) return null;
     const source = id ? path.join(root(), String(id)) : path.join(root(), await backUpLive("export"));
     const dest = path.join(res.filePaths[0], `AimTrainer backup ${stamp()}`);
@@ -151,8 +154,11 @@ function register(ipcMain, getWindow) {
     shell.showItemInFolder(path.join(dest, "backup.json"));
     return dest;
   });
-  ipcMain.handle("aim:backups:import", async () => {
-    const res = await dialog.showOpenDialog(getWindow(), { title: "Choose an AimTrainer backup folder", properties: ["openDirectory"] });
+  ipcMain.handle("aim:backups:import", async (_e, locale) => {
+    const res = await dialog.showOpenDialog(getWindow(), {
+      title: locale === "ru" ? "Выберите папку с резервной копией AimTrainer" : "Choose an AimTrainer backup folder",
+      properties: ["openDirectory"],
+    });
     if (res.canceled || !res.filePaths[0]) return null;
     const from = res.filePaths[0];
     if (!fs.existsSync(path.join(from, "Local Storage"))) throw new Error("That folder isn't an AimTrainer backup (no \"Local Storage\" folder inside).");

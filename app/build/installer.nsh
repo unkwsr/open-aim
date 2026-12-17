@@ -2,6 +2,29 @@
 !include "LogicLib.nsh"
 
 !ifndef BUILD_UNINSTALLER
+  ; install-check-v1 (17 Dec 2026): some installs ended without the game exe and players only saw Windows'
+  ; "Missing Shortcut" box (issues #40, #66; cause unknown, not antivirus). Check once the files are in and say
+  ; so plainly. Silent in-app updates skip the box.
+  !macro customInstall
+    ${IfNot} ${Silent}
+      Sleep 2000
+      StrCpy $R9 ""
+      ${IfNot} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+        StrCpy $R9 "${APP_EXECUTABLE_FILENAME}"
+      ${EndIf}
+      ${IfNot} ${FileExists} "$INSTDIR\resources\native\aimval-engine.exe"
+        ${If} $R9 == ""
+          StrCpy $R9 "aimval-engine.exe"
+        ${Else}
+          StrCpy $R9 "$R9 and aimval-engine.exe"
+        ${EndIf}
+      ${EndIf}
+      ${If} $R9 != ""
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Setup could not finish: $R9 is missing from$\r$\n$INSTDIR$\r$\n$\r$\nPlease run this setup again. If it happens again, tell us on Discord or GitHub (open-aim issues)."
+      ${EndIf}
+    ${EndIf}
+  !macroend
+
   !macro customPageAfterChangeDir
     ; electron-builder's directory-page hook adds the app subfolder. Silent
     ; updates already received an exact, validated /D path from the running app.
