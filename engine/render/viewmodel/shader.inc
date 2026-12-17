@@ -214,7 +214,7 @@ float3 apply_kuronami_after_lighting(float3 lit, float3 base_rgb, float kuronami
     } else if (kuronami.x > 4.5 && kuronami.x < 5.5) {
         float3 silver = pow(max(base_rgb, 0), .78) * float3(1.04, 1.04, 1.06);
         lit = lerp(lit, max(lit, silver), .78);
-    } else if (kuronami.x > 5.5) {
+    } else if (kuronami.x > 5.5 && kuronami.x < 7.5) { // sheriff water only: 8 packed / 9 legion-edge had a scrolling blue sheen (packed-no-water-v1)
         float2 waterUv = frac(uv * .35 + float2(.02, .08) * viewTime.x);
         float foam = glowMap.Sample(materialSampler, waterUv).r;
         float vein = smoothstep(.18, .8, foam);
@@ -497,6 +497,7 @@ float4 ps_main(Pixel i) : SV_Target {
             float legionGlow = legionTip * (0.085 + 0.14 * legionFacet + 0.94 * legionBevel);
             float3 rawEmit = emissive.rgb * emitTint * legionGlow
                            + float3(0.32, 0.32, 0.32) * (legionTip * pow(legionBevel, 4.0));
+        rawEmit *= champsState.x; // aemondir-inspect-glow-v2: blade edge glows only while inspecting
             baseEmit = (rawEmit * (2.51 * rawEmit + 0.03)) / (rawEmit * (2.43 * rawEmit + 0.59) + 0.14);
         }
             if (glowMask.y > 2.5 && glowMask.y < 3.5) {
@@ -565,6 +566,7 @@ float4 ps_main(Pixel i) : SV_Target {
             float legionGlow = legionTip * (0.085 + 0.14 * legionFacet + 0.94 * legionBevel);
             float3 rawEmit = emissive.rgb * emitTint * legionGlow
                            + float3(0.32, 0.32, 0.32) * (legionTip * pow(legionBevel, 4.0));
+        rawEmit *= champsState.x; // aemondir-inspect-glow-v2: blade edge glows only while inspecting
             baseEmit = (rawEmit * (2.51 * rawEmit + 0.03)) / (rawEmit * (2.43 * rawEmit + 0.59) + 0.14);
         }
         if (glowMask.y > 2.5 && glowMask.y < 3.5) {
@@ -640,6 +642,7 @@ float4 ps_emissive(Pixel i) : SV_Target {
         float legionGlow = legionTip * (0.085 + 0.14 * legionFacet + 0.94 * legionBevel);
         float3 rawEmit = emissive.rgb * emitTint * legionGlow
                        + float3(0.32, 0.32, 0.32) * (legionTip * pow(legionBevel, 4.0));
+        rawEmit *= champsState.x; // aemondir-inspect-glow-v2: blade edge glows only while inspecting
         baseEmit = (rawEmit * (2.51 * rawEmit + 0.03)) / (rawEmit * (2.43 * rawEmit + 0.59) + 0.14);
     }
     if (glowMask.y > 2.5 && glowMask.y < 3.5) {

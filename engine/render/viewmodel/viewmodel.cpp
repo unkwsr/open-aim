@@ -1867,14 +1867,23 @@ struct Viewmodel::Impl {
         ViewTextures textures;
         glm::mat4 offset{1};
     };
+    struct GunBuddyMount {
+        Rig rig;
+        Mesh mesh;
+        ViewTextures textures;
+        glm::vec3 ring_offset{0.f, 0.f, -1.26f};
+    };
     int buddy_socket{-1};
     glm::mat4 buddy_socket_local{1};
     std::string buddy_weapon;
+    std::string buddy_skin_id;
     std::vector<glm::vec3> buddy_gun_positions;
     std::vector<std::filesystem::path> buddy_pack_dirs;
     std::string buddy_id;
     std::optional<GunBuddy> buddy;
+    std::optional<GunBuddyMount> buddy_mount;
     void load_buddy(const std::string& id);
+    void load_buddy_mount();
     std::optional<PackedClip> arm_equip;
     std::optional<PackedClip> gun_equip;
     std::vector<Mesh> meshes;
@@ -2097,6 +2106,7 @@ void Viewmodel::Impl::load_buddy(const std::string& id)
 {
     buddy_id = id;
     buddy.reset();
+    buddy_mount.reset();
     if (id.empty() || id == "none" || buddy_socket < 0) {
         return;
     }
@@ -2201,9 +2211,88 @@ void Viewmodel::Impl::load_buddy(const std::string& id)
             }
         }
         b.offset = glm::translate(glm::mat4{1}, woff + extra) * glm::mat4_cast(attach_q);
+        if (id == "immortal" || id == "radiant") {
+            load_buddy_mount();
+        }
     } catch (const std::exception& exception) {
         buddy.reset();
+        buddy_mount.reset();
         av::log(LogLevel::warning, "Gun buddy " + id + " unavailable: " + exception.what());
+    }
+}
+
+void Viewmodel::Impl::load_buddy_mount()
+{
+    try {
+        const auto layers = FileLayers::from_content(asset_root);
+        const auto cfg_path = layers.resolve("aim-viewmodel/buddy-mounts.json");
+        if (!cfg_path) {
+            return;
+        }
+        const auto cfg = read_json(*cfg_path);
+        const json* entry = nullptr;
+        if (const auto skins_it = cfg.find("skins");
+            skins_it != cfg.end() && skins_it->is_object() && !buddy_skin_id.empty()) {
+            if (const auto hit = skins_it->find(buddy_skin_id);
+                hit != skins_it->end() && hit->is_object()) {
+                entry = &*hit;
+            }
+        }
+        if (!entry) {
+            if (const auto def_it = cfg.find("default");
+                def_it != cfg.end() && def_it->is_object()) {
+                entry = &*def_it;
+            }
+        }
+        if (!entry) {
+            return;
+        }
+        const auto mesh_id = entry->value("mesh", std::string{});
+        if (mesh_id.empty()) {
+            return;
+        }
+        const auto stem = "aim-viewmodel/buddy-mounts/" + mesh_id;
+        const auto json_path = layers.resolve(stem + ".json");
+        const auto bin_path = layers.resolve(stem + ".bin");
+        if (!json_path || !bin_path) {
+            return;
+        }
+        const auto manifest = read_json(*json_path);
+        const auto bin_bytes = assets::read_asset_bytes(*bin_path);
+        assets::Pack mem_pack;
+        const auto load_tex = [&](const std::string& rel, assets::ImageUsage usage) {
+            if (rel.empty()) {
+                return;
+            }
+            const auto key = "aim-viewmodel/" + rel;
+            if (std::ranges::any_of(mem_pack.images, [&](const auto& img) { return img.name == key; })) {
+                return;
+            }
+            if (const auto p = layers.resolve(key)) {
+                mem_pack.images.push_back({key, assets::decode_image(
+                    assets::read_asset_bytes(*p), p->filename().string(), usage)});
+            }
+        };
+        const auto mat_overrides = entry->value("materials", json::array({json::object()}));
+        for (const auto& mat : mat_overrides) {
+            if (!mat.is_object()) {
+                continue;
+            }
+            load_tex(mat.value("colorMap", std::string{}), assets::ImageUsage::color);
+            load_tex(mat.value("emissiveMap", std::string{}), assets::ImageUsage::color);
+            load_tex(mat.value("normalMap", std::string{}), assets::ImageUsage::linear);
+            load_tex(mat.value("ormMap", std::string{}), assets::ImageUsage::linear);
+        }
+        auto& bm = buddy_mount.emplace();
+        bm.rig = read_rig(manifest.at("skeleton"));
+        if (const auto ro = manifest.find("ringOffsetCm"); ro != manifest.end() && ro->is_array() && ro->size() >= 3) {
+            bm.ring_offset = {ro->at(0).get<float>(), ro->at(1).get<float>(), ro->at(2).get<float>()};
+        }
+        const auto mats = materials_from(device.Get(), bm.textures, mem_pack, json::object(), mat_overrides);
+        bm.mesh = mesh(device.Get(), manifest, bin_bytes, "mesh", bm.rig, false, mats);
+    } catch (const std::exception& exception) {
+        buddy_mount.reset();
+        av::log(LogLevel::warning, "Gun buddy mount unavailable: " + std::string(exception.what()));
     }
 }
 
@@ -2880,6 +2969,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         const auto texture_name = lower(gun_spec.value("texture", std::string{}));
         const auto skin_name = lower(manifest.contains("skin") && manifest.at("skin").is_object()
             ? manifest.at("skin").value("id", std::string{}) : std::string{});
+        buddy_skin_id = !skin_name.empty() ? skin_name : lower(std::string(id));
         for (const auto* family : {"classic", "ghost", "bandit", "warden", "stinger", "spectre",
                  "bucky", "judge", "bulldog", "guardian", "phantom", "marshal", "outlaw", "ares",
                  "odin", "vandal", "sheriff", "operator", "shorty"}) {
@@ -4304,6 +4394,16 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         c21.last_time = seconds;
         champs_state_val = {inspect_val, c21.mvp ? 1.f : 0.f, 0.f, c21.beat};
     }
+    else {
+        // aemondir-inspect-glow-v2 (16 Dec 2026, user): the legion-edge blade (shader kuronami 9) reads
+        // champsState.x as its glow: on only while inspecting (4.167 s, in 0.25 s, out 0.5 s, firing ends it).
+        constexpr float legion_inspect = 4.167f;
+        const float t = input.inspect_seconds;
+        const bool inspecting = !input.hidden && t >= 0.f && t < legion_inspect &&
+            (input.fire_seconds < 0.f || t <= input.fire_seconds);
+        champs_state_val.x = inspecting
+            ? std::clamp(t / 0.25f, 0.f, 1.f) * std::clamp((legion_inspect - t) / 0.5f, 0.f, 1.f) : 0.f;
+    }
     if (vandal_fx) {
         const VandalFxFrame vf{cb.projection, gun_mount, gun.names, gw,
                                input.seconds, input.equip_seconds, input.inspect_seconds,
@@ -4519,7 +4619,46 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         const int parent = gun.parents[static_cast<std::size_t>(buddy_socket)];
         const glm::mat4 parent_world = parent >= 0 && static_cast<std::size_t>(parent) < gw.size()
             ? gw[static_cast<std::size_t>(parent)] : glm::mat4{1};
-        const glm::mat4 origin = gun_mount * parent_world * buddy_socket_local * bd.offset;
+        const glm::mat4 mount_origin = gun_mount * parent_world * buddy_socket_local * bd.offset;
+        const auto draw_mesh_groups = [&](const Mesh& m) {
+            const UINT stride = sizeof(Vertex);
+            const UINT offset = 0;
+            context->IASetVertexBuffers(0, 1, m.vertices.GetAddressOf(), &stride, &offset);
+            context->IASetIndexBuffer(m.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+            for (const auto& group : m.groups) {
+                const auto transparent = group.material.transparent;
+                context->RSSetState(raster.Get());
+                context->OMSetBlendState(transparent ? (group.material.additive ? additive_blend.Get() : blend.Get()) : nullptr, nullptr, UINT_MAX);
+                context->OMSetDepthStencilState(model_depth(transparent), 1);
+                cb.tint = group.material.tint;
+                cb.material = group.material.values;
+                cb.emissive = group_emission(m, group);
+                cb.glow_mask = group.material.glow_mask;
+                cb.kuronami = group.material.kuronami;
+                cb.view_time = {input.seconds, 0.f, 0.f, 0.f};
+                cb.surface = group.material.surface;
+                cb.surface.z = effects ? 1.f : 0.f;
+                cb.iridescence = group.material.iridescence;
+                apply_skin_shader_constants(group);
+                apply_arm_tint_and_mask(m, group);
+                context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
+                const auto& bound_textures =
+                    input.valorant_lighting ? group.material.valorant_textures : group.material.textures;
+                context->PSSetShaderResources(0, 6, bound_textures.data());
+                context->DrawIndexed(group.count, group.first, 0);
+            }
+        };
+        if (buddy_mount) {
+            const auto& bm = *buddy_mount;
+            const auto mworld = bm.rig.world(bm.rig.bind);
+            for (std::size_t i = 0; i < mworld.size(); ++i) {
+                cb.palette[i] = mount_origin * mworld[i] * bm.rig.inverse[i];
+            }
+            draw_mesh_groups(bm.mesh);
+        }
+        const glm::mat4 origin = buddy_mount
+            ? mount_origin * glm::translate(glm::mat4{1}, buddy_mount->ring_offset)
+            : mount_origin;
         // Procedural sway (SWAY in gun-buddy.mjs): pendulum on the root, spin on the inner disc.
         auto bpose = bd.rig.bind;
         const float el = input.seconds;
@@ -4532,32 +4671,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         for (std::size_t i = 0; i < bworld.size(); ++i) {
             cb.palette[i] = origin * bworld[i] * bd.rig.inverse[i];
         }
-        const UINT stride = sizeof(Vertex);
-        const UINT offset = 0;
-        context->IASetVertexBuffers(0, 1, bd.mesh.vertices.GetAddressOf(), &stride, &offset);
-        context->IASetIndexBuffer(bd.mesh.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
-        for (const auto& group : bd.mesh.groups) {
-            const auto transparent = group.material.transparent;
-            context->RSSetState(raster.Get());
-            context->OMSetBlendState(transparent ? (group.material.additive ? additive_blend.Get() : blend.Get()) : nullptr, nullptr, UINT_MAX);
-            context->OMSetDepthStencilState(model_depth(transparent), 1);
-            cb.tint = group.material.tint;
-            cb.material = group.material.values;
-            cb.emissive = group_emission(bd.mesh, group);
-            cb.glow_mask = group.material.glow_mask;
-            cb.kuronami = group.material.kuronami;
-            cb.view_time = {input.seconds, 0.f, 0.f, 0.f};
-            cb.surface = group.material.surface;
-            cb.surface.z = effects ? 1.f : 0.f;
-            cb.iridescence = group.material.iridescence;
-            apply_skin_shader_constants(group);
-            apply_arm_tint_and_mask(bd.mesh, group);
-            context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
-            const auto& bound_textures =
-                input.valorant_lighting ? group.material.valorant_textures : group.material.textures;
-            context->PSSetShaderResources(0, 6, bound_textures.data());
-            context->DrawIndexed(group.count, group.first, 0);
-        }
+        draw_mesh_groups(bd.mesh);
     }
     // Collection sights: the device hangs off the gun's Reflex socket and folds with ADS.
     // port: app/site/next/js/DXHU7cEs.js:35,182 and device-runtime.mjs:4 @91eb5be

@@ -1013,11 +1013,17 @@ void VandalFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
         cb.params = {static_cast<float>(part.kind), frame.seconds, heat, out_srgb};
         cb.extra = part.extra;
         if (part.kind == 10) {
-            const bool inspect = frame.inspect_seconds >= 0.f && frame.inspect_seconds < 4.167f &&
-                (frame.fire_seconds < 0.f || frame.inspect_seconds <= frame.fire_seconds);
-            const bool drawing = frame.equip_seconds >= 0.f && frame.equip_seconds < 1.65f;
+            // aemondir-inspect-glow-v1 (16 Dec 2026, user): the blade aura shows only while inspecting
+            // (was always on, brighter on inspect/draw). Fades in 0.25 s, out over the last 0.5 s.
+            constexpr float inspect_life = 4.167f;
+            const float t = frame.inspect_seconds;
+            const bool inspect = t >= 0.f && t < inspect_life &&
+                (frame.fire_seconds < 0.f || t <= frame.fire_seconds);
+            if (!inspect) continue;
+            const float fade = std::clamp(t / 0.25f, 0.f, 1.f) *
+                std::clamp((inspect_life - t) / 0.5f, 0.f, 1.f);
             const float pulse = 0.94f + 0.115f * std::sin(frame.seconds * 3.1f);
-            const float energy = pulse * (inspect ? 1.42f : drawing ? 1.22f : 1.f) *
+            const float energy = pulse * 1.42f * fade *
                 (1.f - 0.62f * std::clamp(frame.ads, 0.f, 1.f));
             cb.color_a.a = energy;
             cb.params.y = std::fmod(frame.seconds, 50.f);
