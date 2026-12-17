@@ -54,6 +54,7 @@ struct AbilitySlotHud {
     // equip progress). < 0 draws no ring; nothing fills it yet (see TEAM.md Requests).
     float progress{-1.f};
     bool progress_warn{}; // ring drawn #ffb35c instead of #d6ecff (Tailwind's last 3 s)
+    bool locked{}; // iso-duel-no-abilities-v1: cannot be cast now; drawn dimmed, no lit pips
 };
 
 enum class HudPortraitKind : std::uint8_t { none, jett, neon, chamber, kayo, bot, reyna, iso, raze, cypher };

@@ -1426,6 +1426,12 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         input.ability2 = std::exchange(ability_edge_[1], false);
         input.ability3 = std::exchange(ability_edge_[2], false);
         input.ultimate = std::exchange(ability_edge_[3], false);
+        // iso-duel-no-abilities-v1 (17 Dec 2026, user): inside Iso's Kill Contract duel no ability
+        // or ultimate casts, as in VALORANT's arena. Presses are dropped, not queued for later.
+        if (round_.iso_duel()) {
+            input.ability1 = input.ability2 = input.ability3 = input.ultimate = false;
+            input.ability1Held = false;
+        }
         input.weaponSelect = std::exchange(ability_edge_[4], false);
         input.use = std::exchange(use_edge_, false);
         input.fire = !release_fire_ && (click_ || intent_.fire);
@@ -2694,6 +2700,14 @@ SessionPresentation DrillSession::presentation() const
         h.cypher_cam_cooldown = av.cypherCamCooldownSeconds;
         h.cypher_cam_possessed = av.cypherCamPossessed;
         h.cypher_dart_cooldown = av.cypherCamDartCooldownSeconds;
+    }
+    // iso-duel-no-abilities-v1: abilities do nothing in the Kill Contract duel, so the bar shows them off.
+    if (r.iso_duel()) {
+        for (auto& slot : h.abilities) {
+            slot.locked = true;
+            slot.available = slot.active = slot.primed = false;
+            slot.progress = -1.f;
+        }
     }
     // aim-aids-rules-v1: the minimap shows bots only while "Bots on minimap" is on (Hwnlm6zD.js
     // show-bots = workshopBotsShown, the aid for this drill), in every drill type.

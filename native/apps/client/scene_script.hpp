@@ -12,7 +12,7 @@
 namespace aimval {
 
 struct SceneStep {
-    enum class Kind { press, hold, look, shot, end };
+    enum class Kind { press, hold, look, wheel, shot, end };
 
     Kind kind{};
     double at{};
@@ -21,6 +21,7 @@ struct SceneStep {
     unsigned vk{};
     double yaw{};
     double pitch{};
+    int wheel{};
     std::string name;
     bool end_flag{};
 };

@@ -2282,6 +2282,15 @@ void Viewmodel::Impl::load_buddy_mount()
             load_tex(mat.value("emissiveMap", std::string{}), assets::ImageUsage::color);
             load_tex(mat.value("normalMap", std::string{}), assets::ImageUsage::linear);
             load_tex(mat.value("ormMap", std::string{}), assets::ImageUsage::linear);
+            // buddy-mount-material-v1: VALORANT AEM/MRS ride in materialMaps (kuronamiMaps "packed").
+            if (const auto maps = mat.find("materialMaps"); maps != mat.end() && maps->is_object()) {
+                for (const auto& [key, value] : maps->items()) {
+                    if (value.is_string()) {
+                        load_tex(value.get<std::string>(), key == "map" || key == "emissiveMap"
+                            ? assets::ImageUsage::color : assets::ImageUsage::linear);
+                    }
+                }
+            }
         }
         auto& bm = buddy_mount.emplace();
         bm.rig = read_rig(manifest.at("skeleton"));
@@ -3000,41 +3009,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             root / "content-src" / "packs" / "viewmodels" / filename,
             root / "content-src" / "viewmodels" / filename};
     }
-    for (const std::string part :
-         {"gun", "magazine", "magazineSpare", "redDot", "scope", "silencer", "bullets",
-          "scopeGlass"}) {
-        if (manifest.contains(part) && manifest.at(part).is_object() &&
-            manifest.at("offsets").contains(part + ".mesh")) {
-            const auto& spec = manifest.at(part);
-            auto parts = gun_materials;
-            if (part == "scopeGlass" && id != "rogue-operator") {
-                // port: app/site/next/js/DXHU7cEs.js:17 (ro scopeGlass) @f74986c
-                const auto linear = [](float channel) {
-                    const auto srgb = channel / 255;
-                    return srgb <= .04045f ? srgb / 12.92f
-                                           : std::pow((srgb + .055f) / 1.055f, 2.4f);
-                };
-                const json glass{{"baseColorFactor", {linear(11), linear(16), linear(22), .55f}},
-                                 {"roughness", .1f}, {"metalness", .6f}, {"alphaMode", "BLEND"}};
-                parts = materials(json::object(), json::array({glass}));
-            } else if (part != "gun" && spec.contains("texture")) {
-                const auto max_group_material = [&]() -> std::size_t {
-                    std::size_t max_idx = 0;
-                    if (spec.contains("groups") && spec.at("groups").is_array()) {
-                        for (const auto& g : spec.at("groups")) {
-                            max_idx = std::max(max_idx, g.value("materialIndex", std::size_t{0}));
-                        }
-                    }
-                    return max_idx;
-                }();
-                if (manifest.contains(part + "Materials") || max_group_material < default_material.size()) {
-                    parts = materials(spec, manifest.value(part + "Materials", default_material));
-                }
-            }
-            meshes.push_back(mesh(gpu, manifest, payload, part, gun, false, parts));
-            meshes.back().part = part;
-        }
-    }
+    // Resolve env maps before the meshes below copy gun_materials into their groups.
     for (auto& m : gun_materials) {
         if (m.sigil_env_name.empty()) continue;
         const std::string hdr_name = m.sigil_env_name.ends_with(".hdr")
@@ -3127,6 +3102,87 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             it = sigil_envs.emplace(hdr_name, std::move(srv)).first;
         }
         m.sigil_env = it->second.Get();
+    }
+    // studio-steel-v1: knives whose manifest asks for it reflect the neutral two-card studio map
+    // instead of the map sky. port: app/site/next/js/DXHU7cEs.js __aimButterflyEnvironment
+    // (128x64, linear). Rows run top-down here (shader v = acos(y) / pi); three.js runs bottom-up.
+    if (manifest.contains("skin") && manifest.at("skin").is_object() &&
+        manifest.at("skin").value("viewEnvironment", std::string{}) == "studio-steel-v1") {
+        auto it = sigil_envs.find("studio-steel-v1");
+        if (it == sigil_envs.end()) {
+            constexpr unsigned w = 128, h = 64;
+            constexpr float pi = std::numbers::pi_v<float>;
+            std::vector<std::uint8_t> texels(w * h * 4);
+            const auto delta = [](float a, float b) { return std::atan2(std::sin(a - b), std::cos(a - b)); };
+            for (unsigned y = 0; y < h; ++y) {
+                const float elevation = pi / 2 - (static_cast<float>(y) + .5f) / h * pi;
+                for (unsigned x = 0; x < w; ++x) {
+                    const float azimuth = (static_cast<float>(x) + .5f) / w * pi * 2 - pi;
+                    const float card_a = std::exp(-std::pow(delta(azimuth, -.7f) / .45f, 2.f) -
+                                                  std::pow((elevation - .35f) / .8f, 2.f));
+                    const float card_b = std::exp(-std::pow(delta(azimuth, 2.3f) / .7f, 2.f) -
+                                                  std::pow((elevation - .2f) / .6f, 2.f));
+                    const float level = std::min(1.f, .18f + .25f * std::max(0.f, std::sin(elevation)) +
+                                                          .7f * card_a + .55f * card_b);
+                    const auto value = static_cast<std::uint8_t>(std::lround(level * 255.f));
+                    const auto o = (y * w + x) * 4;
+                    texels[o] = texels[o + 1] = texels[o + 2] = value;
+                    texels[o + 3] = 255;
+                }
+            }
+            D3D11_TEXTURE2D_DESC td{};
+            td.Width = w;
+            td.Height = h;
+            td.MipLevels = td.ArraySize = td.SampleDesc.Count = 1;
+            td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            td.Usage = D3D11_USAGE_IMMUTABLE;
+            D3D11_SUBRESOURCE_DATA init{texels.data(), w * 4, 0};
+            ComPtr<ID3D11Texture2D> tex;
+            ComPtr<ID3D11ShaderResourceView> srv;
+            if (SUCCEEDED(gpu->CreateTexture2D(&td, &init, &tex))) {
+                gpu->CreateShaderResourceView(tex.Get(), nullptr, &srv);
+            }
+            it = sigil_envs.emplace("studio-steel-v1", std::move(srv)).first;
+        }
+        for (auto& m : gun_materials) {
+            if (!m.sigil_env) m.sigil_env = it->second.Get();
+        }
+    }
+    for (const std::string part :
+         {"gun", "magazine", "magazineSpare", "redDot", "scope", "silencer", "bullets",
+          "scopeGlass"}) {
+        if (manifest.contains(part) && manifest.at(part).is_object() &&
+            manifest.at("offsets").contains(part + ".mesh")) {
+            const auto& spec = manifest.at(part);
+            auto parts = gun_materials;
+            if (part == "scopeGlass" && id != "rogue-operator") {
+                // port: app/site/next/js/DXHU7cEs.js:17 (ro scopeGlass) @f74986c
+                const auto linear = [](float channel) {
+                    const auto srgb = channel / 255;
+                    return srgb <= .04045f ? srgb / 12.92f
+                                           : std::pow((srgb + .055f) / 1.055f, 2.4f);
+                };
+                const json glass{{"baseColorFactor", {linear(11), linear(16), linear(22), .55f}},
+                                 {"roughness", .1f}, {"metalness", .6f}, {"alphaMode", "BLEND"}};
+                parts = materials(json::object(), json::array({glass}));
+            } else if (part != "gun" && spec.contains("texture")) {
+                const auto max_group_material = [&]() -> std::size_t {
+                    std::size_t max_idx = 0;
+                    if (spec.contains("groups") && spec.at("groups").is_array()) {
+                        for (const auto& g : spec.at("groups")) {
+                            max_idx = std::max(max_idx, g.value("materialIndex", std::size_t{0}));
+                        }
+                    }
+                    return max_idx;
+                }();
+                if (manifest.contains(part + "Materials") || max_group_material < default_material.size()) {
+                    parts = materials(spec, manifest.value(part + "Materials", default_material));
+                }
+            }
+            meshes.push_back(mesh(gpu, manifest, payload, part, gun, false, parts));
+            meshes.back().part = part;
+        }
     }
     if (id_sv == "champions-2021-karambit-mvp" &&
         gun_spec.contains("aura") && gun_spec.at("aura").is_object() &&
@@ -4648,17 +4704,25 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 context->DrawIndexed(group.count, group.first, 0);
             }
         };
+        // buddy-mount-game-v1 (17 Dec 2026): Gunbuddy_Attachment_Skeletal does
+        // AddSkeletalMeshToMesh(mount, "Gun_Buddy") then AddSkeletalMeshToMesh(charm, "Ring"):
+        // the holder sits exactly on the gun's own Gun_Buddy socket (skins like Oni move that socket
+        // themselves) and the charm sits exactly on the holder's Ring bone. No per-gun shift,
+        // clearance push or twist; those are only for a charm without a holder.
+        glm::mat4 origin = mount_origin;
         if (buddy_mount) {
             const auto& bm = *buddy_mount;
             const auto mworld = bm.rig.world(bm.rig.bind);
+            const glm::mat4 socket_world = gun_mount * parent_world * buddy_socket_local;
             for (std::size_t i = 0; i < mworld.size(); ++i) {
-                cb.palette[i] = mount_origin * mworld[i] * bm.rig.inverse[i];
+                cb.palette[i] = socket_world * mworld[i] * bm.rig.inverse[i];
             }
             draw_mesh_groups(bm.mesh);
+            const int ring = bm.rig.index("Ring");
+            origin = ring >= 0 && static_cast<std::size_t>(ring) < mworld.size()
+                ? socket_world * mworld[static_cast<std::size_t>(ring)]
+                : socket_world * glm::translate(glm::mat4{1}, bm.ring_offset);
         }
-        const glm::mat4 origin = buddy_mount
-            ? mount_origin * glm::translate(glm::mat4{1}, buddy_mount->ring_offset)
-            : mount_origin;
         // Procedural sway (SWAY in gun-buddy.mjs): pendulum on the root, spin on the inner disc.
         auto bpose = bd.rig.bind;
         const float el = input.seconds;
