@@ -662,6 +662,16 @@ if (!app.requestSingleInstanceLock()) {
   process.exit(0);
 }
 
+if (app.isPackaged && process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_FILE) {
+  try {
+    const { recoverInterruptedPatch } = require("./patch-apply.cjs");
+    if (!recoverInterruptedPatch(path.dirname(app.getPath("exe")), app.getPath("userData"))) process.exit(0);
+  } catch (error) {
+    dialog.showErrorBox("openVaim", `Could not recover the interrupted update. Run the full installer to repair the game.\n\n${error.message}`);
+    process.exit(1);
+  }
+}
+
 // Desktop shell settings saved on this PC (Discord status). video-rows-v1 (15 Dec 2026): the VSync (desktop) row is
 // gone (it only changed how the menus are drawn, never native rounds); VSync is always off, old saves are ignored.
 const SHELL_FILE = path.join(app.getPath("userData"), "shell-settings.json");

@@ -13,7 +13,7 @@ const patch = require("./patch-update");
 
 // Folders under resources/ that the setup leaves out (the build filters and content-list.mjs use the same list).
 const CONTENT_ROOTS = ["site/aim-maps", "site/aim-viewmodel", "native/assets-local"];
-const RELEASE_PREFIX = "https://github.com/unkwsr/open-aim/releases/download/";
+const RELEASE_PREFIX = require("./update-release-source.cjs").releaseSource().assets;
 const RETRIES = 4;
 const STALL_MS = 60 * 1000;
 

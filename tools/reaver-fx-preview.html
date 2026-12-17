@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- Contact sheet of the Reaver Karambit effect sets (served by tools/preview-reaver-fx.cjs). ?fx=reaver-karambit-fx-v3 picks a chroma. -->
+<meta charset="utf-8">
+<title>Reaver FX preview</title>
+<style>body{margin:0;background:#222;color:#ddd;font:12px sans-serif}canvas{display:block}#info{position:fixed;left:6px;top:4px}</style>
+<div id="info"></div>
+<script type="module">
+import { Bone, Box3, Group, PerspectiveCamera, Scene, Color, WebGLRenderer, Vector3 } from '/studio/vendor/three.module.js';
+import { createPrimeKunai } from '/aim-viewmodel/prime-kunai.mjs';
+
+const q = new URLSearchParams(location.search), fx = q.get('fx') ?? 'reaver-karambit-fx';
+const SETS = (q.get('sets') ?? 'idle,equip,attack1,attack2,attack3,heavy,inspect').split(',');
+const TIMES = (q.get('times') ?? '0.05,0.12,0.2,0.3,0.45,0.65,0.9,1.15').split(',').map(Number);
+const CELL = +(q.get('cell') ?? 150);
+const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(CELL * TIMES.length, CELL * SETS.length);
+renderer.setScissorTest(true);
+document.body.append(renderer.domElement);
+
+const scene = new Scene(), arms = new Bone(), knife = new Bone(), gun = new Group();
+window.scene = scene; // for inspection from the console
+arms.name = knife.name = 'Root';
+arms.add(knife, gun);
+scene.add(arms);
+// Valorant 1P camera bones, so arms:VFX_Camera parts sit where the game puts them (Root -> Camera z 167.4 -> VFX_Camera x 16.8)
+const camBone = new Bone(), vfxBone = new Bone();
+camBone.name = 'Camera'; vfxBone.name = 'VFX_Camera';
+camBone.position.set(0, 0, 167.4); vfxBone.position.set(16.8, 0, 0);
+arms.add(camBone); camBone.add(vfxBone);
+// stand-in dual-blade roots in front of the camera, so blade-attached (R:/L:Root) parts can be inspected
+const rRoot = new Bone(), lRoot = new Bone();
+rRoot.name = 'R:Root'; lRoot.name = 'L:Root';
+rRoot.position.set(45, -14, 150); lRoot.position.set(45, 14, 150);
+arms.add(rRoot, lRoot);
+gun.skeleton = { bones: [knife, rRoot, lRoot] };
+const player = createPrimeKunai({ gun, manifest: { primeKunai: { fx, combo: 3, object: 'fx' } } });
+const camera = new PerspectiveCamera(40, 1, 0.1, 5000);
+Object.assign(window, { renderer, camera, player, frame }); // for inspection from the console
+
+const event = set => set === 'equip' ? { equipAt: 0, melee: [] } : set === 'idle' ? { melee: [] }
+  : { melee: [{ at: 0, inspect: set === 'inspect', heavy: set === 'heavy', combo: set.startsWith('attack') ? +set.slice(6) - 1 : 0 }] };
+
+function frame(set, t) {
+  player.update({ seconds: t, ...event(set) }, true);
+  if (set !== 'idle') scene.traverse(o => { if (/_ldle/.test(o.name)) o.visible = false; });
+}
+function bounds(set) {
+  const box = new Box3();
+  for (const t of TIMES) { frame(set, t); scene.traverse(o => { if (o.isMesh && o.visible) box.expandByObject(o); }); }
+  return box;
+}
+
+(async () => {
+  for (let i = 0; i < 100 && !scene.getObjectByProperty('isMesh', true); i++) await new Promise(r => setTimeout(r, 100));
+  await new Promise(r => setTimeout(r, 800)); // textures
+  SETS.forEach((set, row) => {
+    const box = bounds(set);
+    if (box.isEmpty()) return;
+    const c = box.getCenter(new Vector3()), r = box.getSize(new Vector3()).length() / 2;
+    // Unreal-basis packing (Z up): look from -X (in front of the blade), slightly above
+    camera.up.set(0, 0, 1);
+    if (q.has('fp')) { camera.position.set(0, 0, 167.3); camera.lookAt(100, 0, 160); camera.fov = 70; }
+    else { camera.position.copy(c).add(new Vector3(-r * 2.4, r * 0.6, r * 0.8)); camera.lookAt(c); camera.fov = 40; }
+    camera.updateProjectionMatrix();
+    TIMES.forEach((t, col) => {
+      frame(set, t);
+      const x = col * CELL, y = (SETS.length - 1 - row) * CELL;
+      renderer.setViewport(x, y, CELL, CELL); renderer.setScissor(x, y, CELL, CELL);
+      scene.background = new Color(col % 2 ? 0x8a8f96 : 0x24262b); // light and dark backdrops: shows darkening and glow
+      renderer.render(scene, camera);
+    });
+  });
+  document.getElementById('info').textContent = fx + ' | rows ' + SETS.join(' ') + ' | t ' + TIMES.join(' ');
+  window.done = true;
+})();
+</script>

@@ -53,7 +53,7 @@
   const GOAL = { immortal: "Finish a season in the top 10 of a ranked board", radiant: "Finish a season #1 on a ranked board" };
   // buddy-test-unlock-all (16 Dec 2026, user test): every buddy unlocked so the buddy holder can be tried.
   // Set to false (or remove) before a release.
-  const TEST_UNLOCK_ALL = true;
+  const TEST_UNLOCK_ALL = false;
   const ALL_BUDDIES = ["radiant", "immortal"];
   if (TEST_UNLOCK_ALL) { try { localStorage.setItem(UNLOCKS_KEY, JSON.stringify(ALL_BUDDIES)); } catch {} }
   const unlocked = () => { try { const v = JSON.parse(localStorage.getItem(UNLOCKS_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };

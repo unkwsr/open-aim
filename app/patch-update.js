@@ -9,9 +9,9 @@ const asarFs = require("node:fs"); // reads our own helper out of app.asar
 const path = require("node:path");
 const crypto = require("node:crypto");
 const zlib = require("node:zlib");
+const { STAGING, hasPendingPatch, recoverInterruptedPatch } = require("./patch-apply.cjs");
 
-const PACK_PREFIX = "https://github.com/unkwsr/open-aim/releases/download/";
-const STAGING = ".openvaim-update";
+const { releaseSource } = require("./update-release-source.cjs");
 const MAX_FILES = 200000;
 const MERGE_GAP = 1024 * 1024;      // fetch neighbouring files in one request if the gap is small
 const MAX_RANGE = 64 * 1024 * 1024; // ...but keep one request's body in memory below this
@@ -23,7 +23,7 @@ function safeRelative(rel) {
     !rel.startsWith("/") && rel.split("/").every(p => p && p !== "." && p !== ".." && !/[<>"|?*\x00-\x1f]/.test(p));
 }
 function parseManifest(data, expectedVersion) {
-  const ok = data && data.format === 1 && data.version === expectedVersion && typeof data.electron === "string" &&
+  const ok = data && (data.format === 1 || data.format === 2) && data.version === expectedVersion && typeof data.electron === "string" &&
     Array.isArray(data.files) && data.files.length > 0 && data.files.length <= MAX_FILES;
   if (!ok) throw new FallbackError("Unsupported update manifest.");
   const seen = new Set();
@@ -110,7 +110,8 @@ function stagedOk(filesDir, f) {
     return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex") === f.sha256;
   } catch { return false; }
 }
-async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, signal, onProgress = () => {}, retryDelay = 1500 } = {}) {
+async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, signal, repository, onProgress = () => {}, retryDelay = 1500 } = {}) {
+  const prefix = releaseSource(repository).assets;
   const total = entries.reduce((n, f) => n + f.length, 0) || 1;
   let done = 0;
   const todo = [];
@@ -119,7 +120,7 @@ async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, 
   for (const range of groupRanges(todo)) {
     for (let tries = 1; ; tries++) {
       const before = done;
-      try { await fetchRange(range, filesDir, { fetchImpl, signal, onBytes: (n) => { done += n; onProgress(done / total); } }); break; }
+      try { await fetchRange(range, filesDir, { prefix, fetchImpl, signal, onBytes: (n) => { done += n; onProgress(done / total); } }); break; }
       catch (err) {
         done = before; onProgress(done / total);
         if (err instanceof FallbackError || signal?.aborted || tries >= RANGE_TRIES) throw err;
@@ -129,11 +130,11 @@ async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, 
   }
 }
 
-async function fetchRange(range, filesDir, { fetchImpl, signal, onBytes }) {
+async function fetchRange(range, filesDir, { prefix, fetchImpl, signal, onBytes }) {
   let got = 0;
   {
     signal?.throwIfAborted();
-    const url = `${PACK_PREFIX}${range.tag}/openVaim-pack-${range.part}.bin`;
+    const url = `${prefix}${range.tag}/openVaim-pack-${range.part}.bin`;
     let body;
     if (range.end === range.start) body = Buffer.alloc(0);
     else {
@@ -172,17 +173,19 @@ async function fetchRange(range, filesDir, { fetchImpl, signal, onBytes }) {
 // Remove a staging folder a crashed / abandoned update left behind (the helper deletes its own on success).
 function cleanStaging(installDir, now = Date.now()) {
   const dir = path.join(installDir, STAGING);
-  // update-resume-v1: kept for 3 days so a stopped update can continue (staged files are sha256-checked again).
-  try { if (now - fs.statSync(dir).mtimeMs > 3 * 24 * 3600 * 1000) fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  // update-resume-v1: kept for 3 days so a stopped update can continue (staged files are sha256-checked again);
+  // never while patch-apply.cjs recovery files are there.
+  try { if (!hasPendingPatch(installDir) && now - fs.statSync(dir).mtimeMs > 3 * 24 * 3600 * 1000) fs.rmSync(dir, { recursive: true, force: true }); } catch {}
 }
 
 // Hash, download and stage; returns the plan file for patch-apply.cjs. Throws FallbackError when only the
 // full installer can do this update (different Electron, folder not writable, pack missing, ...).
-async function preparePatch({ manifest, installDir, electronVersion, userData, fetchImpl, signal, onStage = () => {} }) {
+async function preparePatch({ manifest, installDir, electronVersion, userData, fetchImpl, signal, repository, onStage = () => {} }) {
   if (manifest.electron !== electronVersion) throw new FallbackError("This update changes the Electron runtime.");
   const resources = path.join(installDir, "resources");
   if (!fs.existsSync(path.join(resources, "app.asar"))) throw new FallbackError("No resources/app.asar in the install folder.");
   const staging = path.join(installDir, STAGING);
+  if (hasPendingPatch(installDir)) throw new FallbackError("A previous update still has recovery files.");
   // update-resume-v1: files staged for this same version by an earlier try are kept (checked again before use).
   const versionFile = path.join(staging, "version.txt");
   let sameVersion = false;
@@ -200,7 +203,7 @@ async function preparePatch({ manifest, installDir, electronVersion, userData, f
     const plan = planPatch(manifest, local);
     onStage("downloading", 0, plan.bytes);
     await downloadFiles(plan.download, path.join(staging, "files"),
-      { fetchImpl, signal, onProgress: p => onStage("downloading", p, plan.bytes) });
+      { fetchImpl, signal, repository, onProgress: p => onStage("downloading", p, plan.bytes) });
     signal?.throwIfAborted();
     // The helper runs outside app.asar, so it is copied out as a plain file.
     fs.writeFileSync(path.join(staging, "patch-apply.cjs"), asarFs.readFileSync(path.join(__dirname, "patch-apply.cjs")));
@@ -216,4 +219,7 @@ async function preparePatch({ manifest, installDir, electronVersion, userData, f
   }
 }
 
-module.exports = { FallbackError, parseManifest, planPatch, groupRanges, hashInstalled, downloadFiles, preparePatch, cleanStaging, safeRelative, STAGING };
+module.exports = {
+  FallbackError, parseManifest, planPatch, groupRanges, hashInstalled, downloadFiles, preparePatch,
+  cleanStaging, hasPendingPatch, recoverInterruptedPatch, safeRelative, STAGING,
+};
