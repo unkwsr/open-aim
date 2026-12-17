@@ -1730,7 +1730,11 @@ async function uploadRun(code, boardScore) {
   const text = fs.readFileSync(file, "utf8");
   const run = JSON.parse(text);
   if (Math.round(Number(run?.result?.score)) !== boardScore) return false; // not the round that made the place
-  const gz = require("zlib").gzipSync(Buffer.from(text, "utf8")).toString("base64");
+  // run-upload-no-paths-v1 (17 Dec 2026): the engine's local folders (recordDir, the map's collision file path)
+  // name the player's Windows account and never leave this PC. Watching needs neither field.
+  delete run.recordDir;
+  if (typeof run.collision === "string") run.collision = path.basename(run.collision.replace(/\\/g, "/"));
+  const gz = require("zlib").gzipSync(Buffer.from(JSON.stringify(run), "utf8")).toString("base64");
   const res = await workshopRequest("/v1/workshop/" + code + "/run", { method: "POST", authorized: true, body: { run: gz } });
   return !!res?.kept;
 }
