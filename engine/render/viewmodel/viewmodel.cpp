@@ -4648,17 +4648,25 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 context->DrawIndexed(group.count, group.first, 0);
             }
         };
+        // buddy-mount-game-v1 (17 Dec 2026): Gunbuddy_Attachment_Skeletal does
+        // AddSkeletalMeshToMesh(mount, "Gun_Buddy") then AddSkeletalMeshToMesh(charm, "Ring"):
+        // the holder sits exactly on the gun's own Gun_Buddy socket (skins like Oni move that socket
+        // themselves) and the charm sits exactly on the holder's Ring bone. No per-gun shift,
+        // clearance push or twist; those are only for a charm without a holder.
+        glm::mat4 origin = mount_origin;
         if (buddy_mount) {
             const auto& bm = *buddy_mount;
             const auto mworld = bm.rig.world(bm.rig.bind);
+            const glm::mat4 socket_world = gun_mount * parent_world * buddy_socket_local;
             for (std::size_t i = 0; i < mworld.size(); ++i) {
-                cb.palette[i] = mount_origin * mworld[i] * bm.rig.inverse[i];
+                cb.palette[i] = socket_world * mworld[i] * bm.rig.inverse[i];
             }
             draw_mesh_groups(bm.mesh);
+            const int ring = bm.rig.index("Ring");
+            origin = ring >= 0 && static_cast<std::size_t>(ring) < mworld.size()
+                ? socket_world * mworld[static_cast<std::size_t>(ring)]
+                : socket_world * glm::translate(glm::mat4{1}, bm.ring_offset);
         }
-        const glm::mat4 origin = buddy_mount
-            ? mount_origin * glm::translate(glm::mat4{1}, buddy_mount->ring_offset)
-            : mount_origin;
         // Procedural sway (SWAY in gun-buddy.mjs): pendulum on the root, spin on the inner disc.
         auto bpose = bd.rig.bind;
         const float el = input.seconds;
