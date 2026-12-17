@@ -11,7 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path -Parent $PSScriptRoot) -Parent
 $app = Join-Path $root "build/$Preset/apps/client"
-$exe = Join-Path $app 'aimval.exe'
+$exe = Join-Path $app 'aimval-engine.exe'
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {
     throw "Build aimval using the $Preset preset first."
 }

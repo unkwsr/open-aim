@@ -17,7 +17,7 @@ const env = {
 };
 for (const skin of ['vct-2026-sigil-green', 'vct-2026-sigil-purple-red']) {
     const shot = join(output, skin + '.png');
-    const result = spawnSync(join(client, 'aimval.exe'), [
+    const result = spawnSync(join(client, 'aimval-engine.exe'), [
         '--shot', 'ascent', '0', '--state', 'fire', '--viewmodel', skin, '--out', shot,
     ], { cwd: client, env, timeout: 30_000, windowsHide: true, stdio: 'inherit' });
     if (result.error) throw result.error;

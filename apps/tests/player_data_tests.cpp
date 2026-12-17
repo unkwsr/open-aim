@@ -734,7 +734,7 @@ TEST_CASE("Updates link opens the launcher notes for this build")
           L"aimval://updates/0.1.0+abc123");
     CHECK(aimval::running_build_version(root / "checkout").empty());
     // An executable path is not the folder, so it must not resolve.
-    CHECK(aimval::running_build_version(slot / "aimval.exe").empty());
+    CHECK(aimval::running_build_version(slot / "aimval-engine.exe").empty());
     write_text(root / "current.json", R"({"version":"0.1.0+abc123","slot":"other"})");
     CHECK(aimval::running_build_version(slot).empty());
     write_text(slot / "version.json", R"({"version":"0.1.0+abc123"})");

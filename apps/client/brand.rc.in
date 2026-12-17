@@ -1,4 +1,4 @@
-// Host-game branding for aimval.exe, used instead of ../common/aimval.rc when
+// Host-game branding for aimval-engine.exe, used instead of ../common/aimval.rc when
 // AIMVAL_BRAND_NAME is set at configure time. Task Manager shows FileDescription and the icon.
 #include <winver.h>
 

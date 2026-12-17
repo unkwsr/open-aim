@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const executable = path.join(root, "build/dev/apps/client/aimval.exe");
+const executable = path.join(root, "build/dev/apps/client/aimval-engine.exe");
 if (!existsSync(executable)) throw Error("Build the dev AimVal client before comparing shots.");
 
 const results = path.join(root, "build/validation/viewmodel");

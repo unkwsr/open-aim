@@ -188,7 +188,7 @@ function devAssets(add, stage) {
 }
 
 function collect(stage, key, previousLauncher) {
-    const client = artifact('aimval.exe');
+    const client = artifact('aimval-engine.exe');
     const importer = artifact('aimval_import.exe');
     if (!keepSetup) {
         const setup = artifact('AimValSetup.exe');
@@ -204,7 +204,7 @@ function collect(stage, key, previousLauncher) {
         copyFileSync(source, join(blobs, sha256));
         return file;
     }
-    const files = [add('aimval.exe', client), add('aimval_import.exe', importer)];
+    const files = [add('aimval-engine.exe', client), add('aimval_import.exe', importer)];
     if (!process.env.VCToolsRedistDir) throw new Error('MSVC redistributable directory is unset');
     const crt = join(process.env.VCToolsRedistDir, 'x64', 'Microsoft.VC143.CRT');
     const runtime = new Map();

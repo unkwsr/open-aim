@@ -16,7 +16,7 @@ param(
 # throwaway folder so Ryan's real profile is never touched.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$exe = Join-Path $root 'build/dev/apps/client/aimval.exe'
+$exe = Join-Path $root 'build/dev/apps/client/aimval-engine.exe'
 if (!$OutputDir) {
     $OutputDir = 'build/validation/s14a'
 }

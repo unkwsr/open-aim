@@ -100,7 +100,7 @@ try {
     const repair = {
         version: 'repair-fixture',
         launcher: { ...testFile, path: 'AimValLauncher.exe' },
-        files: ['aimval.exe', 'aimval_import.exe'].map(path => ({ ...testFile, path })),
+        files: ['aimval-engine.exe', 'aimval_import.exe'].map(path => ({ ...testFile, path })),
         content: { upstreamCommit: 'a'.repeat(40), files: [] },
         notes: '',
     };

@@ -1,6 +1,6 @@
-// Tiny Electron host for bridge step 3: a real owner window for aimval.exe in round-only mode.
+// Tiny Electron host for bridge step 3: a real owner window for aimval-engine.exe in round-only mode.
 // Checks one taskbar button, focus hand-over, Escape -> pause menu here -> Resume, and the result.
-// Start: "Start Electron Host Test.cmd" in this folder. Log: host-electron-test.log beside aimval.exe.
+// Start: "Start Electron Host Test.cmd" in this folder. Log: host-electron-test.log beside aimval-engine.exe.
 const { app, BrowserWindow, ipcMain } = require('electron');
 const net = require('node:net');
 const path = require('node:path');
@@ -9,7 +9,7 @@ const { spawn } = require('node:child_process');
 
 const native = path.resolve(__dirname, '../..');
 const original = path.resolve(native, '../original');
-const exe = path.join(native, 'build/release/apps/client/aimval.exe');
+const exe = path.join(native, 'build/release/apps/client/aimval-engine.exe');
 const APP_ID = 'local.aimtrainer.offline'; // openVaim's appId (original/app/package.json)
 const logFile = path.join(path.dirname(exe), 'host-electron-test.log');
 fs.writeFileSync(logFile, `${new Date().toString()}${String.fromCharCode(10)}`);
@@ -52,7 +52,7 @@ function startEngine() {
     server.listen(B + B + '.' + B + 'pipe' + B + pipeName, () => {
         const hwnd = win.getNativeWindowHandle().readBigUInt64LE(0).toString();
         const args = ['--host-pipe', pipeName, '--owner-hwnd', hwnd, '--app-id', APP_ID];
-        log(`spawn aimval.exe ${args.join(' ')}`);
+        log(`spawn aimval-engine.exe ${args.join(' ')}`);
         child = spawn(exe, args, {
             env: {
                 ...process.env,
@@ -61,7 +61,7 @@ function startEngine() {
                 AIMVAL_ASSETS: path.join(native, 'assets-local'),
             },
         });
-        child.on('exit', (code) => log(`aimval.exe exit ${code}`));
+        child.on('exit', (code) => log(`aimval-engine.exe exit ${code}`));
     });
 }
 

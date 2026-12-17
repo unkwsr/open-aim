@@ -1,4 +1,4 @@
-// Stand-in for the Electron host until bridge step 4 exists. Drives aimval.exe in
+// Stand-in for the Electron host until bridge step 4 exists. Drives aimval-engine.exe in
 // round-only mode (--host-pipe) and prints every message.
 //   node tools/host-pipe-test.mjs            protocol check: load, ready, quit-round, inline drill, shutdown
 //   node tools/host-pipe-test.mjs load <drill.json>   inline drill load check (Studio files work as-is)
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const native = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const original = path.resolve(native, '../original');
-const exe = path.join(native, 'build/release/apps/client/aimval.exe');
+const exe = path.join(native, 'build/release/apps/client/aimval-engine.exe');
 const scenarios = path.join(original, 'scenarios');
 const play = process.argv[2] === 'play';
 const loadOnly = process.argv[2] === 'load';  // node tools/host-pipe-test.mjs load <drill.json>: inline load check
@@ -90,6 +90,6 @@ server.listen(B + B + '.' + B + 'pipe' + B + name, () => {
         AIMVAL_UPSTREAM: original.replaceAll(B, '/'),
         AIMVAL_ASSETS: path.join(native, 'assets-local'),
     };
-    log('starting aimval.exe (setup takes ~20 s)');
+    log('starting aimval-engine.exe (setup takes ~20 s)');
     spawn(exe, ['--host-pipe', name], { env }).on('exit', (code) => log('exe exit', code));
 });

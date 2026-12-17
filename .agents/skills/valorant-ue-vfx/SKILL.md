@@ -36,7 +36,7 @@ description: Code-verified pipeline for importing Valorant FModel skins, animati
    ```powershell
    cmake --build --preset dev
    build/dev/apps/tests/aimval_tests.exe -tc="*vfx*,*registry*,*skin*,*Kuronami*,*Prelude ADS*"
-   build/dev/apps/client/aimval.exe --shot ascent 0 --viewmodel <id> --state idle|fire|ads|equip|reload|inspect --out <png>
+   build/dev/apps/client/aimval-engine.exe --shot ascent 0 --viewmodel <id> --state idle|fire|ads|equip|reload|inspect --out <png>
    ```
 
 ## Unreal -> AimVal Math Conversions

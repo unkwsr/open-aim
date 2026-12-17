@@ -4,7 +4,7 @@ export AIMVAL_PACK_ROOT=$PWD/assets-local/content AIMVAL_UPSTREAM=${AIMVAL_UPSTR
 node -e "const fs=require('fs');const p='data/overrides/aim-maps/triad.visual.json';const v=JSON.parse(fs.readFileSync(p));v.exposure=Number(process.argv[1]);fs.writeFileSync(p,JSON.stringify(v,null,2)+'\n')" $1
 ./build/release/apps/import/aimval_import.exe --map triad 2>&1 | tail -1
 D=$(cygpath -m $PWD/../screenshots/map-brightness)
-cd build/release/apps/client; for p in 0 1 2 3 4; do ./aimval.exe --shot triad $p --shot-size 960x540 --out "$D/triad-x$1-$p.png" >/dev/null 2>&1; done
+cd build/release/apps/client; for p in 0 1 2 3 4; do ./aimval-engine.exe --shot triad $p --shot-size 960x540 --out "$D/triad-x$1-$p.png" >/dev/null 2>&1; done
 cd $D && python -c "
 from PIL import Image
 def lum(f):

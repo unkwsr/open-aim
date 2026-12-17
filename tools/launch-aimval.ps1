@@ -24,7 +24,7 @@ function Update-FromGitHub {
     if ($LASTEXITCODE -ne 0) { Write-Warning 'Local main has commits GitHub lacks. Building it without updating.' }
 }
 
-$exe = Join-Path $root "build\$Preset\apps\client\aimval.exe"
+$exe = Join-Path $root "build\$Preset\apps\client\aimval-engine.exe"
 $log = Join-Path $root "build\validation\launch-$Preset.log"
 New-Item -ItemType Directory -Force (Split-Path -Parent $log) | Out-Null
 

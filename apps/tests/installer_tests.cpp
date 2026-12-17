@@ -136,7 +136,7 @@ void coexistence_test(const wchar_t* importer) {
         options.headless = true;
         const auto slot = options.root / L"versions" / L"fixture";
         fs::create_directory(slot);
-        fs::copy_file(source, slot / L"aimval.exe");
+        fs::copy_file(source, slot / L"aimval-engine.exe");
         std::ofstream(options.root / L"current.json") <<
             R"({"version":"fixture","slot":"fixture","content":"fixture"})";
         play(options);
@@ -217,8 +217,8 @@ void repair_test(const fs::path& fixture, std::wstring_view server) {
     fs::create_directories(old);
     fs::create_directory(active);
     fs::create_directories(content / L"packs");
-    fs::copy_file(executable(), old / L"aimval.exe");
-    fs::copy_file(executable(), active / L"aimval.exe");
+    fs::copy_file(executable(), old / L"aimval-engine.exe");
+    fs::copy_file(executable(), active / L"aimval-engine.exe");
     std::ofstream(options.root / L".aimval-install") << "AimVal";
     std::ofstream(active / L"aimval_import.exe") << "damaged";
     std::ofstream(old / L"data.txt") << "running version data";
@@ -319,9 +319,9 @@ void resume_test(const fs::path& fixture, std::wstring_view server) {
     fs::create_directories(packs);
     fs::copy_file(fixture / L"content-fixture", upstream / L"test.txt");
     fs::copy_file(executable(), options.root / L"AimValLauncher.exe");
-    fs::copy_file(executable(), active / L"aimval.exe");
+    fs::copy_file(executable(), active / L"aimval-engine.exe");
     // A harmless PE overlay makes the current build differ from the signed upgrade.
-    std::ofstream(active / L"aimval.exe", std::ios::binary | std::ios::app) << "old";
+    std::ofstream(active / L"aimval-engine.exe", std::ios::binary | std::ios::app) << "old";
     std::ofstream(options.root / L".aimval-install") << "AimVal";
     std::ofstream(options.root / L"current.json")
         << R"({"version":"previous","slot":"previous","content":"previous"})";
@@ -363,7 +363,7 @@ void resume_test(const fs::path& fixture, std::wstring_view server) {
     if (play_failure) std::rethrow_exception(play_failure);
     require(fs::remove(active / L"played-fixture"),
             "Manual Play must start the installed build during the import wait");
-    require(saw_wait && fs::is_regular_file(staging / L"aimval.exe") &&
+    require(saw_wait && fs::is_regular_file(staging / L"aimval-engine.exe") &&
                 fs::is_regular_file(staging / L"aimval_import.exe"),
             "Cancelling the import wait must keep the verified build");
     std::ofstream(fixture / L"deny-resume-blobs") << "fixture";
@@ -381,7 +381,7 @@ void resume_test(const fs::path& fixture, std::wstring_view server) {
     std::ofstream(packs / L"fail-import") << "fixture";
     rejects(apply, "aimval_import: fixture error");
     require(WaitForSingleObject(stand_in.process.get(), 0) == WAIT_TIMEOUT &&
-                installed(options).slot == "previous" && fs::exists(staging / L"aimval.exe") &&
+                installed(options).slot == "previous" && fs::exists(staging / L"aimval-engine.exe") &&
                 read(packs / L"resume.pack") == "completed" && !fs::exists(content / L"ready.json"),
             "An orphan content folder must allow import while the old game runs and keep completed work");
     fs::remove(packs / L"fail-import");
@@ -754,7 +754,7 @@ int wmain(int argc, wchar_t** argv) {
             std::ofstream(dev_opts.root / L".aimval-install") << "AimVal";
             save_dev_access_code(dev_opts.root, L"DEV12345");
             apply_release(dev_opts, [](std::wstring, int) {}, nullptr, key);
-            require(fs::exists(dev_opts.root / L"versions" / L"resume-fixture" / L"aimval.exe"),
+            require(fs::exists(dev_opts.root / L"versions" / L"resume-fixture" / L"aimval-engine.exe"),
                     "Dev apply_release must install the Dev build");
 
             dev_opts.dev_access = L"WRONG999";
@@ -769,7 +769,7 @@ int wmain(int argc, wchar_t** argv) {
                     "403 on Dev channel must clear the stored dev access code");
             require(read(dev_opts.root / L"launcher.json").find("\"live\"") != std::string::npos,
                     "403 on Dev channel must fall back to Live in launcher.json");
-            require(fs::exists(dev_opts.root / L"versions" / L"resume-fixture" / L"aimval.exe"),
+            require(fs::exists(dev_opts.root / L"versions" / L"resume-fixture" / L"aimval-engine.exe"),
                     "403 on Dev channel must not delete the installed Dev build");
         }
         repair_test(root, base_url);

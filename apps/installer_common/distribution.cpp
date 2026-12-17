@@ -90,7 +90,7 @@ void lock_content(InstalledFilesLock& lock, UpdateControl& update, bool headless
         bool active{};
         ~GameWait() { if (active) --count; }
     } waiting{update.waiting_for_aimval};
-    const wchar_t* client = client_watch.empty() ? L"aimval.exe" : client_watch.c_str();
+    const wchar_t* client = client_watch.empty() ? L"aimval-engine.exe" : client_watch.c_str();
     const auto started = GetTickCount64();
     for (;;) {
         if (update.cancelled || (batch_cancel && *batch_cancel)) {
@@ -587,7 +587,7 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
     progress(L"Checking for updates", -1);
     const auto manifest = fetch(options, cancel_only, verification_key);
     if (!component(manifest.version) || !manifest.launcher || !std::ranges::any_of(manifest.files,
-        [](const File& file) { return file.path == "aimval.exe"; })) {
+        [](const File& file) { return file.path == "aimval-engine.exe"; })) {
         throw std::runtime_error("The signed release is missing the launcher or game.");
     }
 
@@ -598,13 +598,13 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
         target = old_dir;
     }
     const auto valid = [&] {
-        if (!fs::is_regular_file(target / L"aimval.exe")) return false;
+        if (!fs::is_regular_file(target / L"aimval-engine.exe")) return false;
         return std::ranges::all_of(manifest.files, [&](const File& file) {
             return matches(target / file.path, file);
         });
     };
     const bool need_build = (options.repair || old.version != manifest.version ||
-                             !fs::exists(target / "aimval.exe")) && !valid();
+                             !fs::exists(target / "aimval-engine.exe")) && !valid();
     const auto content = options.root / L"content" / manifest.upstream_commit;
     const auto ready = content / L"ready.json";
     // A previous attempt can leave files in this folder without making the content playable.
@@ -769,7 +769,7 @@ bool apply_release(const Options& options, const Progress& progress, UpdateContr
         write(current, {{"version", manifest.version}, {"slot", slot}, {"previous", keep},
               {"content", manifest.upstream_commit}, {"notes", manifest.notes}});
         // After the switch Play can only start the slot we are keeping.
-        const wchar_t* client = options.client_watch.empty() ? L"aimval.exe" : options.client_watch.c_str();
+        const wchar_t* client = options.client_watch.empty() ? L"aimval-engine.exe" : options.client_watch.c_str();
         can_prune = !av::running_executable(client);
     }
     try {
@@ -846,7 +846,7 @@ void play(const Options& options) {
         args += L" --join " + options.invite.substr(std::wstring_view(L"aimval://join/").size());
     }
     const auto content = options.root / L"content" / state.content;
-    const auto result = start(options.root / L"versions" / state.slot / L"aimval.exe",
+    const auto result = start(options.root / L"versions" / state.slot / L"aimval-engine.exe",
                               args, wait, content);
     if (wait && result != 0) {
         throw std::runtime_error("Game smoke run failed with exit " + std::to_string(result));

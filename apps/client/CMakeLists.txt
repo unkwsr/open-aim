@@ -1,4 +1,6 @@
 add_executable(aimval WIN32 main.cpp frame_loop.cpp host_link.cpp host_settings.cpp hang_watch.cpp)
+# aimval-engine-rename (17 Dec 2026): the file is aimval-engine.exe; the build target stays "aimval".
+set_target_properties(aimval PROPERTIES OUTPUT_NAME "aimval-engine")
 # Antigravity request (user OK 8 Dec night): the crosshair decoder is its own TU.
 target_sources(aimval PRIVATE host_settings_crosshair.cpp)
 target_compile_definitions(aimval PRIVATE AIMVAL_HOST_SETTINGS_CROSSHAIR_LINKED)

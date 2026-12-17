@@ -20,11 +20,11 @@ if ($guardExit -ne 0 -or ($gameState -match 'GAME RUNNING')) {
 if ($Map -cnotmatch '^[a-z0-9_-]+$') {
     throw "Invalid map id $Map"
 }
-$exe = Join-Path $root "build/$Preset/apps/client/aimval.exe"
+$exe = Join-Path $root "build/$Preset/apps/client/aimval-engine.exe"
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {
     throw "Build aimval with the $Preset preset first."
 }
-$existing = Get-CimInstance Win32_Process -Filter "Name='aimval.exe'"
+$existing = Get-CimInstance Win32_Process -Filter "Name='aimval-engine.exe'"
 if ($existing) {
     throw 'AimVal is already running.'
 }

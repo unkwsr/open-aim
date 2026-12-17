@@ -15,7 +15,7 @@ if (!$PackRoot) {
 if (!$SharedContent) {
     $SharedContent = Join-Path $root 'assets-local/content'
 }
-$exe = Join-Path $root 'build/dev/apps/client/aimval.exe'
+$exe = Join-Path $root 'build/dev/apps/client/aimval-engine.exe'
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {
     throw 'Build the Debug client first.'
 }

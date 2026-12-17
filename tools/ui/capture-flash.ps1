@@ -10,7 +10,7 @@ param(
 # stage file at the pop, and the window is read back with PrintWindow.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$exe = Join-Path $root 'build/dev/apps/client/aimval.exe'
+$exe = Join-Path $root 'build/dev/apps/client/aimval-engine.exe'
 if (!$OutputDir) {
     $OutputDir = 'build/validation/m5.6'
 }

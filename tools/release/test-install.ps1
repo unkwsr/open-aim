@@ -86,7 +86,7 @@ function Capture-Drill($clientRoot, $content) {
         'No secondary monitor found.')
     $output = Join-Path $screens 'installed-drill.json'
     $image = Join-Path $screens 'installed-drill.png'
-    $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $clientRoot 'aimval.exe'))
+    $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $clientRoot 'aimval-engine.exe'))
     $start.UseShellExecute = $false
     $start.Arguments = '--play-test ascent-a-main-attack-pre-aim-easy.json ' +
         "--rml-ui --pipeline valorant --monitor secondary --no-capture --reflex off --fps-cap 120 --out `"$output`""
@@ -376,7 +376,7 @@ try {
         'The played version did not include the updated game data.')
     $requests = Get-Content -LiteralPath (Join-Path $run 'requests.log')
     Require ($requests -contains "$blob bytes=$resume-") 'Missing HTTP Range request.'
-    $game = $second.files | Where-Object { $_.path -eq 'aimval.exe' }
+    $game = $second.files | Where-Object { $_.path -eq 'aimval-engine.exe' }
     $gameRequests = @($requests | Where-Object { $_ -match "^blobs/$($game.sha256) " })
     Require ($gameRequests.Count -eq 1) 'The update downloaded the unchanged game executable.'
     Require ((Get-FileHash -LiteralPath $launcher).Hash -eq $second.launcher.sha256) 'Self-update failed.'

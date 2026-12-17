@@ -22,14 +22,14 @@ if ($guardExit -ne 0 -or ($gameState -match 'GAME RUNNING')) {
     throw 'Game guard blocked the client smoke test.'
 }
 
-$exe = Join-Path $root "build/$Configuration/apps/client/aimval.exe"
+$exe = Join-Path $root "build/$Configuration/apps/client/aimval-engine.exe"
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {
-    throw "Missing $Configuration aimval.exe."
+    throw "Missing $Configuration aimval-engine.exe."
 }
 if (($Drill1440p -or $PlayHarness) -and ($Stretched -or $Resize)) {
     throw 'Scripted drill checks use the full secondary display.'
 }
-$existing = Get-CimInstance Win32_Process -Filter "Name='aimval.exe'"
+$existing = Get-CimInstance Win32_Process -Filter "Name='aimval-engine.exe'"
 if ($existing) {
     $details = $existing | ForEach-Object { "$($_.ProcessId) $($_.ExecutablePath)" }
     throw "AimVal is already running ($($details -join ', '))."

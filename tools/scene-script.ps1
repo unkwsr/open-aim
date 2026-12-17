@@ -10,14 +10,14 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
-$existing = Get-Process -Name 'aimval' -ErrorAction SilentlyContinue
+$existing = Get-Process -Name 'aimval-engine' -ErrorAction SilentlyContinue
 if ($existing) {
     throw 'AimVal is already running.'
 }
 
-$exe = Join-Path $root "build/$Configuration/apps/client/aimval.exe"
+$exe = Join-Path $root "build/$Configuration/apps/client/aimval-engine.exe"
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {
-    throw "Missing $Configuration aimval.exe at $exe."
+    throw "Missing $Configuration aimval-engine.exe at $exe."
 }
 
 $scriptPath = if ([System.IO.Path]::IsPathRooted($Script)) { $Script } else { Join-Path $root $Script }

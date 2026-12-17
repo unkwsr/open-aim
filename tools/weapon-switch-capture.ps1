@@ -16,11 +16,11 @@ if ($guardExit -ne 0 -or ($gameState -match 'GAME RUNNING')) {
     throw 'Game guard blocked the weapon switch capture.'
 }
 
-$exe = Join-Path $root "build/$Configuration/apps/client/aimval.exe"
+$exe = Join-Path $root "build/$Configuration/apps/client/aimval-engine.exe"
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {
-    throw "Missing $Configuration aimval.exe."
+    throw "Missing $Configuration aimval-engine.exe."
 }
-$existing = Get-CimInstance Win32_Process -Filter "Name='aimval.exe'"
+$existing = Get-CimInstance Win32_Process -Filter "Name='aimval-engine.exe'"
 if ($existing) {
     throw "AimVal is already running."
 }
