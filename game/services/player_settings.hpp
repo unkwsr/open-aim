@@ -64,7 +64,7 @@ struct PlayerSettings {
     int cap{};
     bool limit_fps_background{true};
     int max_fps_background{30};
-    int reflex{1};
+    int reflex{2}; // reflex-boost-default-v1: On + boost by default
     bool show_network_rtt{true};
     bool show_packet_loss{false};
     ShotGraphMode shot_graph{ShotGraphMode::off};
@@ -106,7 +106,7 @@ struct PlayerSettings {
     bool threaded{true};
     // VALORANT's Raw Input Buffer (patch 3.07, Beta). Off is the VALORANT default, inferred
     // from "enabling" in the patch notes; see docs/INPUT_LATENCY.md.
-    bool raw_input_buffer{false};
+    bool raw_input_buffer{true}; // raw-input-buffer-default-v1: on by default (user, 17 Dec 2026)
     bool ads_toggle{true};
     bool scope_zoom_key_only{false};
     bool crouch_toggle{false};

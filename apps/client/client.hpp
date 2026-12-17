@@ -16,7 +16,7 @@ enum class MapMode { none, free_camera, shot, bench, verify_pvs };
 
 struct Options {
     av::WindowOptions window;
-    av::ReflexMode reflex{av::ReflexMode::on};
+    av::ReflexMode reflex{av::ReflexMode::boost}; // reflex-boost-default-v1
     unsigned frames{};
     std::optional<unsigned> cap_fps;
     bool capture{true};
