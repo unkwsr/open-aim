@@ -975,7 +975,8 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
 
             const int segs = std::clamp(i == 3 ? 1 : slot.max_charges, 1, 4);
             for (int s = 0; s < segs; ++s) {
-                const bool filled = slot.available && (i == 3 ? slot.charges > 0 : s < slot.charges);
+                const bool filled = slot.available && !slot.locked &&
+                                    (i == 3 ? slot.charges > 0 : s < slot.charges);
                 std::array<float, 4> scol{0.62f, 0.66f, 0.70f, 0.30f};
                 if (slot.active || slot.primed) {
                     scol = {0.34f, 0.94f, 0.72f, 0.96f};
@@ -1237,7 +1238,7 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                 const float pr = 2.6f * scale;
                 for (int p = 0; p < count; ++p) {
                     const float px = pip_x0 + p * pip_step;
-                    const bool lit = slot.available && p < slot.charges;
+                    const bool lit = slot.available && !slot.locked && p < slot.charges;
                     const ImU32 pcol = slot.active ? IM_COL32(86, 232, 184, 245)
                                      : lit ? IM_COL32(236, 242, 246, 235)
                                            : IM_COL32(120, 128, 138, 90);
@@ -1984,7 +1985,7 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                 const auto& ab = data.abilities[static_cast<std::size_t>(i)];
                 const float x = x0 + static_cast<float>(c) * (slot + gap);
                 const bool lit_slot = ab.active || ab.primed;
-                const bool empty = !ab.available && ab.charges <= 0;
+                const bool empty = ab.locked || (!ab.available && ab.charges <= 0);
                 // .is-active / .is-priming: Jett/Neon #d6ecff, Chamber #ffd98a, Reyna #f0c4ff, Iso #d6c8ff, Raze #ff9c40.
                 const ImU32 lit = agent_idx == 2 ? IM_COL32(0xff, 0xd9, 0x8a, 255)
                     : agent_idx == 3 ? IM_COL32(0xf0, 0xc4, 0xff, 255)
@@ -2069,7 +2070,7 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                         const float pw = (agent_idx == 0 && (i == 1 || i == 3) ? 8.f : 12.f) * u, pg = 4.f * u;
                         const float px0 = x + (slot - (count * pw + (count - 1) * pg)) * .5f;
                         for (int p = 0; p < count; ++p) {
-                            const bool on = p < ab.charges && !(agent_idx == 1 && ab.primed);
+                            const bool on = p < ab.charges && !ab.locked && !(agent_idx == 1 && ab.primed);
                             dl->AddRectFilled({px0 + p * (pw + pg), py}, {px0 + p * (pw + pg) + pw, py + 4.f * u},
                                               on ? IM_COL32_WHITE : web_rgba(255, 255, 255, .22f));
                         }
