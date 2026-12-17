@@ -363,11 +363,6 @@ try {
     $played = Json (Join-Path $install 'played.json')
     Require ($played.version -eq $second.version) 'Play failed.'
     $clientRoot = Join-Path $install ("versions/" + $played.slot)
-    $documents = Join-Path $repo 'game/screens/documents'
-    foreach ($document in Get-ChildItem -LiteralPath $documents -File) {
-        $installed = Join-Path $clientRoot ('data/ui/screens/' + $document.Name)
-        Require (Test-Path -LiteralPath $installed -PathType Leaf) "Missing installed UI file $($document.Name)."
-    }
     if ($FullContent) { Capture-Drill $clientRoot $content }
     $smoke = Join-Path $clientRoot 'smoke-report.json'
     Require ((Json $smoke).frames -eq 30) 'The client did not finish its smoke run.'

@@ -46,8 +46,6 @@ Options parse(int argc, wchar_t** argv)
     Options result;
     bool monitor_specified = false;
     bool view_seconds_set = false;
-    std::wstring menu_screen_name;
-    std::optional<std::array<int, 2>> menu_size;
     for (int i = 1; i < argc; ++i) {
         const std::wstring_view flag = argv[i];
         const auto arg = [&]() -> std::wstring_view {
@@ -179,12 +177,8 @@ Options parse(int argc, wchar_t** argv)
                                           static_cast<unsigned>(height)};
         } else if (flag == L"--d3d-debug") {
             result.d3d_debug = true;
-        } else if (flag == L"--menu-flow") {
-            result.menu_flow = true;
-        } else if (flag == L"--rml-ui") {
-            result.rml_ui = true;
-        } else if (flag == L"--imgui-ui") {
-            result.rml_ui = false;
+        } else if (flag == L"--rml-ui" || flag == L"--imgui-ui") {
+            // native-ui-removed-v1: the menus are gone; old scripts may still pass these.
         } else if (flag == L"--play-test") {
             result.play_test = std::filesystem::path(arg()).string();
         } else if (flag == L"--play-test-fixed-step") {
@@ -195,54 +189,6 @@ Options parse(int argc, wchar_t** argv)
             result.script = std::filesystem::path(arg());
         } else if (flag == L"--lang") {
             result.language = std::filesystem::path(arg()).string();
-        } else if (flag == L"--menu-screen") {
-            const auto value = arg();
-            menu_screen_name = std::wstring(value);
-            if (value == L"drills" || value == L"lobby") {
-                result.menu_capture = Screen::drills;
-            } else if (value == L"lobby-picker" || value == L"lobby-stats" ||
-                       value == L"playlists" || value == L"playlist-edit") {
-                result.menu_capture = Screen::drills;
-                result.rml_ui = true;
-            } else if (value == L"settings" || value == L"sens" || value == L"sensitivity" ||
-                       value == L"crosshair" || value == L"keybinds" || value == L"video" ||
-                       value == L"audio" || value == L"language" || value == L"import") {
-                result.menu_capture = Screen::settings;
-            } else if (value == L"collection") {
-                result.menu_capture = Screen::collection;
-            } else if (value == L"creator") {
-                result.menu_capture = Screen::creator;
-            } else if (value == L"agent-picker" || value == L"agent_picker") {
-                result.menu_capture = Screen::agent_picker;
-            } else if (value == L"pause") {
-                result.menu_capture = Screen::pause;
-            } else if (value == L"match-overlay" || value == L"overlay") {
-                result.menu_capture = Screen::match_overlay;
-                result.rml_ui = true;
-            } else if (value == L"results") {
-                result.menu_capture = Screen::results;
-            } else if (value == L"playlist-result") {
-                result.menu_capture = Screen::results;
-                result.rml_ui = true;
-            } else if (value == L"loading") {
-                result.menu_capture = Screen::loading;
-                result.rml_ui = true;
-            } else if (value == L"combat-report") {
-                result.menu_capture = Screen::combat_report;
-                result.rml_ui = true;
-            } else {
-                throw std::runtime_error("Unknown menu screen");
-            }
-        } else if (flag == L"--menu-size") {
-            const auto value = arg();
-            const auto x = value.find(L'x');
-            if (x == value.npos) throw std::runtime_error("--menu-size expects WIDTHxHEIGHT");
-            const auto width = number(value.substr(0, x));
-            const auto height = number(value.substr(x + 1));
-            if (width < 640 || width > 7680 || height < 480 || height > 4320) {
-                throw std::runtime_error("--menu-size is outside the supported capture range");
-            }
-            menu_size = std::array{static_cast<int>(width), static_cast<int>(height)};
         } else if (flag == L"--frames") {
             result.frames = number(arg());
             if (!result.frames) {
@@ -443,8 +389,7 @@ Options parse(int argc, wchar_t** argv)
     }
     if (result.host_pipe) {
         if (result.smoke || result.latency_report || result.map_mode != MapMode::none ||
-            result.menu_capture || result.menu_flow || result.play_test ||
-            result.script || result.death_shot) {
+            result.play_test || result.script || result.death_shot) {
             throw std::runtime_error("--host-pipe requires its own session");
         }
         // Menus stay constructed (they hold settings and the drill list) but are never drawn.
@@ -461,16 +406,11 @@ Options parse(int argc, wchar_t** argv)
     const bool non_menu_mode = result.smoke || result.latency_report ||
                                result.map_mode != MapMode::none;
     const int menu_argc = argc - static_cast<int>(result.kayo_arms.has_value());
-    result.use_menus = menu_argc == 1 ||
-                       result.menu_capture || result.menu_flow || result.play_test ||
-                       (result.movement_ruleset && !non_menu_mode);
-    if (result.menu_capture || result.menu_flow) {
-        result.capture = false;
-        if (!menu_size || !monitor_specified) result.window.monitor.reset();
-        result.window.borderless = false;
-        if (result.menu_flow) result.frames = 0;
-        else if (!result.frames) result.frames = 180;
-    }
+    // native-ui-removed-v1: the engine has no menus of its own. Started with nothing to do (no
+    // round from AimTrainer, no play test or tool mode), it says so and exits.
+    result.use_menus = result.play_test.has_value();
+    result.needs_host = menu_argc == 1 ||
+                        (result.movement_ruleset && !non_menu_mode && !result.play_test);
     if (result.play_test) {
         result.capture = false;
         result.window.borderless = true;
@@ -495,41 +435,6 @@ Options parse(int argc, wchar_t** argv)
             result.window.monitor.reset();
         }
     }
-    if (result.menu_capture == Screen::settings) {
-        if (result.rml_ui) {
-            result.menu_tab = menu_screen_name == L"crosshair" ? 1 :
-                menu_screen_name == L"keybinds" ? 2 : menu_screen_name == L"video" ? 3 :
-                menu_screen_name == L"audio" ? 4 : menu_screen_name == L"language" ? 5 :
-                menu_screen_name == L"import" ? 6 : 0;
-        } else {
-            result.menu_tab = menu_screen_name == L"keybinds" ? 1 :
-                menu_screen_name == L"video" ? 2 : menu_screen_name == L"audio" ? 3 :
-                menu_screen_name == L"import" ? 4 : 0;
-        }
-    }
-    if (menu_size && (!result.menu_capture || result.smoke)) {
-        throw std::runtime_error("--menu-size requires --menu-screen");
-    }
-    if (menu_size) {
-        result.menu_size = {static_cast<unsigned>((*menu_size)[0]),
-                            static_cast<unsigned>((*menu_size)[1])};
-        result.window.borderless = true;
-    }
-    if (result.menu_capture && result.output) {
-        result.window.hidden = true;
-        result.window.no_activate = true;
-        if (!monitor_specified) {
-            result.window.monitor = 1;
-        }
-    }
-    Menus::configure_menu_size(menu_size);
-    Menus::configure_lobby_capture(
-        (menu_screen_name == L"lobby-picker" || menu_screen_name == L"lobby-stats" ||
-         menu_screen_name == L"playlists" || menu_screen_name == L"playlist-edit" ||
-         menu_screen_name == L"playlist-result")
-            ? std::string(menu_screen_name.begin(), menu_screen_name.end())
-            : std::string{});
-    Menus::configure_combat_report_fixture(result.menu_capture == Screen::combat_report);
     return result;
 }
 
@@ -584,13 +489,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             // Must happen before any window exists.
             (void)SetCurrentProcessExplicitAppUserModelID(options.app_id->c_str());
         }
-        wchar_t menu_backend[2]{};
-        if (GetEnvironmentVariableW(L"AIMVAL_RML_UI", menu_backend, 2) == 1) {
-            if (menu_backend[0] == L'0') {
-                options.rml_ui = false;
-            } else if (menu_backend[0] == L'1') {
-                options.rml_ui = true;
-            }
+        if (options.needs_host) {
+            MessageBoxW(nullptr, L"AimVal plays rounds for AimTrainer. Start AimTrainer and pick "
+                        L"Native in Video settings.", L"AimVal", MB_OK | MB_ICONINFORMATION);
+            return 0;
         }
         const auto data = root / "data";
         auto settings = aimval::read_settings(data);
@@ -609,7 +511,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             defaults.sensitivity = settings.sens;
             defaults.cap = static_cast<int>(settings.cap_fps);
             defaults.binds = binds;
-            if (options.menu_capture || options.menu_flow || options.play_test || options.death_shot) {
+            if (options.play_test || options.death_shot) {
                 defaults.volume = 0;
                 if (options.play_test) {
                     defaults.rank = 1;
@@ -653,17 +555,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             if (options.map_video.anisotropy != 1) options.player->anisotropic_filtering = options.map_video.anisotropy;
         }
         const auto report = aimval::run(options, settings, binds);
-        if (options.smoke || options.latency_report || options.menu_flow || options.play_test) {
+        if (options.smoke || options.latency_report || options.play_test) {
             std::ofstream output(options.output.value_or(root / "smoke-report.json"));
             output << report.dump(2) << '\n';
             output.close();
             if (!output) {
                 throw std::runtime_error("Cannot write smoke-report.json");
             }
-        }
-        if (options.menu_flow && (report.at("frames") != 12 ||
-                                  report.at("marker_order_ok") != true)) {
-            return 1;
         }
         if (options.play_test && !options.smoke && !options.switch_test && !options.script &&
             (report.at("marker_order_ok") != true || report.at("drill").at("complete") != true ||

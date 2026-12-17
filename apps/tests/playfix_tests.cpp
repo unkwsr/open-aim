@@ -2,11 +2,9 @@
 #include "../client/drill_draw.hpp"
 #include "../client/ingame_hud.hpp"
 #include "../client/map_session.hpp"
-#include "../../game/screens/match_overlay.hpp"
 
 #include "av/audio/bank.hpp"
 #include "av/core/json.hpp"
-#include "crosshair_presets.hpp"
 #include "vfx/descriptor.hpp"
 
 #include <doctest/doctest.h>
@@ -111,28 +109,6 @@ TEST_CASE("Playfix drill loading falls back to the base pack for absent or inval
             CHECK(fs::equivalent(chroma.pack, expected));
         }
     }
-}
-
-TEST_CASE("Match overlay pauses a drill round and resume continues the same round")
-{
-    DrillSession session(source, {"aimval-arena", "Arena targets", "", "aim", "vandal", "arena.json"}, 1);
-    for (int i = 0; i < 4; ++i) {
-        session.advance(av::sim::tick_seconds, nullptr);
-    }
-    const double before_pause = session.result().time;
-    REQUIRE(before_pause > 0.0);
-
-    MatchOverlayState overlay;
-    overlay.toggle();
-    REQUIRE(overlay.blocks_gameplay());
-    // Frame loop skips drill->advance() while match_overlay is open.
-    CHECK(session.result().time == doctest::Approx(before_pause));
-
-    overlay.close();
-    CHECK_FALSE(overlay.blocks_gameplay());
-    session.resume();
-    session.advance(av::sim::tick_seconds, nullptr);
-    CHECK(session.result().time > before_pause);
 }
 
 TEST_CASE("Switch map loads the new map with the same drill config and fails cleanly on bad map")
@@ -450,32 +426,6 @@ TEST_CASE("Playfix offscreen arena renders the fresh shot and keeps the dark imp
     }) > 0);
     const auto faded = render({}, effects.decals(), session.result().time + 2., nullptr);
     CHECK(faded == before);
-}
-
-TEST_CASE("Playfix presets produce distinct static crosses and a small dot")
-{
-    constexpr std::array<std::array<float, 4>, 5> colors{{
-        {0, 1, 1, 1}, {1, 1, 1, 1}, {0, 1, 0, 1}, {1, 1, 1, 1}, {1, 1, 1, 1},
-    }};
-    constexpr std::array<std::array<float, 4>, 5> bounds{{
-        {-1, 2, 1, 6}, {-1, -1, 1, 1}, {-1, 2, 1, 5}, {-1, 0, 1, 4}, {-1, 2, 1, 6},
-    }};
-    for (unsigned i = 0; i < std::size(crosshair_presets); ++i) {
-        const auto& preset = crosshair_presets[i];
-        CAPTURE(preset.name);
-        nlohmann::json profile{{"sniperCenterDot", false}, {"innerVerticalSeparate", true}};
-        profile.update(preset_settings(preset));
-        av::CrosshairInput input;
-        input.movement_error_px = 8;
-        input.firing_error_px = 10;
-        input.spread_px = 4;
-        input.fade = 1;
-        const auto rects = av::crosshair_rects(profile, input);
-        REQUIRE(rects.size() == (i == 1 ? 2 : 4));
-        CHECK(rects.back().color == colors[i]);
-        CHECK(rects.back().bounds == bounds[i]);
-        CHECK_FALSE(profile.at("sniperCenterDot").get<bool>());
-    }
 }
 
 TEST_CASE("Scope 2x binding and unbound fallback in drill input")
@@ -1722,28 +1672,6 @@ TEST_CASE("DrillSession head_wall_lines come from RouteSession planner grid acro
     CHECK(session.head_wall_lines() == nullptr);
     session.advance_angle_aids(player, true);
     CHECK(session.head_wall_lines() == lines);
-}
-
-TEST_CASE("Match overlay pauses a drill round and resume continues the same round")
-{
-    DrillSession session(source, {"aimval-arena", "Arena targets", "", "aim", "vandal", "arena.json"}, 1);
-    for (int i = 0; i < 4; ++i) {
-        session.advance(av::sim::tick_seconds, nullptr);
-    }
-    const double before_pause = session.result().time;
-    REQUIRE(before_pause > 0.0);
-
-    MatchOverlayState overlay;
-    overlay.toggle();
-    REQUIRE(overlay.blocks_gameplay());
-    // Frame loop skips drill->advance() while match_overlay is open.
-    CHECK(session.result().time == doctest::Approx(before_pause));
-
-    overlay.close();
-    CHECK_FALSE(overlay.blocks_gameplay());
-    session.resume();
-    session.advance(av::sim::tick_seconds, nullptr);
-    CHECK(session.result().time > before_pause);
 }
 
 TEST_CASE("Switch map loads the new map with the same drill config and fails cleanly on bad map")

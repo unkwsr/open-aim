@@ -4,44 +4,21 @@
 #include "ui_preferences.hpp"
 #include "av/sim/drill_history.hpp"
 #include "av/sim/lobby_data.hpp"
-#include "combat_report.hpp"
-#include "match_overlay.hpp"
 
 #include <array>
-#include <atomic>
-#include <chrono>
-#include <future>
-#include <memory>
-#include <mutex>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
 
-struct ImGuiContext;
-namespace av { class D3D11Renderer; }
-
 namespace aimval {
 
-enum class Screen { drills, settings, collection, agent_picker, creator, pause, results,
-                    playing, loading, combat_report, match_overlay, buy_menu };
+// native-ui-removed-v1 (16 Dec 2026, user): the AimTrainer Electron UI hosts every round, so the
+// engine's own menu screens (lobby, settings, collection, creator, pause, results, match overlay)
+// are gone. Menus is now only the session state the round code reads: settings, UI preferences,
+// the drill catalog and the picked drill. Nothing here draws.
+enum class Screen { drills, pause, results, playing };
 enum class MenuAction { none, start, resume, finish, leave, quit };
-enum class MatchOverlayAction {
-    none, resume, settings, leave, pause, unpause, change_map, back_to_lobby, end_session,
-    skip, flag_stuck, flag_seen, flag_angle, flag_other
-};
-
-struct MatchOverlayRequest {
-    MatchOverlayAction action{};
-    std::string map;
-};
-
-struct MatchOverlayControls {
-    bool host{}, paused{}, duel{};
-    bool map_picker{}, allow_random_map{};
-    std::string map, status;
-    std::vector<std::string> available_maps;
-    bool operator==(const MatchOverlayControls&) const = default;
-};
 
 struct Drill {
     std::string id, name, map, type, weapon, file;
@@ -80,54 +57,19 @@ struct DrillResult {
     int rank{-1};
 };
 
-class PlayerScreens;
-
 class Menus {
 public:
-    static void configure_menu_size(std::optional<std::array<int, 2>> capture_size);
-    static void configure_combat_report_fixture(bool enabled);
-    static void configure_lobby_capture(std::string view);
-    static std::string_view lobby_capture_view();
-    Menus(const av::D3D11Renderer&, void* window, std::filesystem::path file,
-          PlayerSettings, Screen initial, int initial_tab, bool use_rml,
-          std::optional<std::string> movement_ruleset = {});
-    ~Menus();
-    Menus(const Menus&) = delete;
-    Menus& operator=(const Menus&) = delete;
+    Menus(std::filesystem::path file, PlayerSettings, std::optional<std::string> movement_ruleset = {});
 
-    MenuAction draw(const av::D3D11Renderer&, double fov, bool reflex_available);
+    // Standalone sessions (play tests) have no menus: leaving or pausing a round ends the session.
+    MenuAction draw();
     void escape();
-    void open_agent_picker();
-    void set_screen(Screen next);
-
-    void open_match_overlay();
-    void close_match_overlay();
-    void request_match_overlay(MatchOverlayAction action, std::string map = {});
-    [[nodiscard]] MatchOverlayRequest poll_match_overlay();
-    void set_match_controls(MatchOverlayControls value);
-    [[nodiscard]] MatchOverlayControls match_controls();
-    [[nodiscard]] bool match_overlay_open() const { return match_overlay_open_.load(); }
-    [[nodiscard]] bool match_overlay_visible() const { return match_overlay_visible_.load(); }
-    [[nodiscard]] bool match_settings() const { return match_settings_.load(); }
-    void open_match_settings();
-    void return_from_settings();
-    void draw_match_overlay(const av::D3D11Renderer&, double fov, bool reflex_available);
-    void open_buy_menu();
-    void close_buy_menu();
-    [[nodiscard]] bool buy_menu_open() const { return buy_menu_open_.load(); }
-    [[nodiscard]] bool buy_menu_visible() const { return buy_menu_open_.load(); }
-    void set_buy_weapon(std::string weapon);
-    [[nodiscard]] std::string buy_weapon() const;
-    void request_buy_weapon(std::string weapon);
-    [[nodiscard]] std::string poll_buy_weapon();
-    void draw_buy_menu(const av::D3D11Renderer&, double fov, bool reflex_available);
-    [[nodiscard]] std::vector<std::pair<std::string, std::vector<std::string>>> duel_buy_groups() const;
+    void set_screen(Screen next) { screen_ = next; }
     void set_language(std::string_view code);
     void results(DrillResult value);
     void select_drill(std::string_view file);
     // Re-reads the player's Creator drills beside the lobby catalog.
     void refresh_creator_drills();
-    bool message(unsigned, std::uintptr_t, std::intptr_t);
     const Drill& selected() const { return drills_.at(selected_); }
     const DrillLaunchConfig& drill_launch_config() const { return launch_config_; }
     const PlayerSettings& settings() const { return settings_; }
@@ -143,79 +85,23 @@ public:
         settings_ = std::move(settings);
         ui_prefs_ = std::move(prefs);
     }
-    const CombatReport& combat_report() const { return combat_report_; }
-    void set_combat_report(CombatReport value) { combat_report_ = std::move(value); }
     Screen screen() const { return screen_; }
     bool open() const { return screen_ != Screen::playing; }
-    [[nodiscard]] std::string creator_map() const;
-    void draw_loading(av::D3D11Renderer&);
-    void draw_combat_report(const av::D3D11Renderer&, const CombatReport&, float opacity);
-    bool using_rml() const { return use_rml_ && bool(player_screens_); }
     void error(std::string value) { error_ = std::move(value); }
+    [[nodiscard]] const std::string& last_error() const { return error_; }
 
 private:
-    friend class PlayerScreens;
-    static bool button(const char* text, float width = 120, bool primary = false);
-    void save();
-    void save_ui_prefs();
-    void save_menu_backend();
-    MenuAction drill_list();
-    void settings_page(double fov, bool reflex_available);
-    void keybinds();
-    const char* map_name(const std::string&) const;
-    void publish_match_overlay();
-    void clear_match_messages();
-    struct OverlayMessage {
-        unsigned message{};
-        std::uintptr_t wp{};
-        std::intptr_t lp{};
-    };
-
-    void* window_;
-    ImGuiContext* context_{};
     std::filesystem::path path_;
-    std::filesystem::path ui_prefs_path_;
     PlayerSettings settings_;
-    PlayerSettings default_settings_;
-    PlayerSettings startup_settings_;
     std::optional<std::string> session_movement_ruleset_;
     UiPreferences ui_prefs_;
-    Screen screen_;
-    Screen return_to_{Screen::drills};
+    Screen screen_{Screen::drills};
     std::vector<Drill> drills_;
-    std::vector<std::string> maps_;
-    std::vector<std::string> map_names_;
     std::size_t selected_{};
     std::size_t catalog_size_{};
-    int map_{}, type_{};
-    int settings_tab_{};
-    bool select_tab_{true};
-    bool only_favorites_{};
-    std::string binding_;
-    unsigned bind_slot_{};
-    bool changed_binding_{};
-    bool escape_{};
-    std::vector<std::pair<std::string, std::vector<std::string>>> duel_weapon_tiers_;
     std::string error_;
     DrillResult result_;
-    CombatReport combat_report_;
-    MatchOverlayState match_overlay_;
-    std::atomic_bool match_overlay_open_{};
-    std::atomic_bool match_overlay_visible_{};
-    std::atomic_bool match_settings_{};
-    std::mutex match_message_mutex_;
-    MatchOverlayRequest match_request_;
-    MatchOverlayControls match_controls_;
-    std::string match_map_selection_{"random"};
-    std::vector<OverlayMessage> match_messages_;
-    std::atomic_bool buy_menu_open_{};
-    mutable std::mutex buy_mutex_;
-    std::string buy_weapon_request_;
-    std::string current_buy_weapon_{"vandal"};
     DrillLaunchConfig launch_config_;
-    std::unique_ptr<PlayerScreens> player_screens_;
-    bool lobby_selection_dirty_{};
-    bool use_rml_{};
 };
 
 }

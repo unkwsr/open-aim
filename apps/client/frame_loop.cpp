@@ -433,8 +433,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<av::Latency> latency_owner;
     const SIZE fixed_size = options.shot_size
         ? SIZE{static_cast<LONG>((*options.shot_size)[0]), static_cast<LONG>((*options.shot_size)[1])}
-        : options.menu_size
-            ? SIZE{static_cast<LONG>((*options.menu_size)[0]), static_cast<LONG>((*options.menu_size)[1])}
         : options.script_size
             ? SIZE{static_cast<LONG>((*options.script_size)[0]), static_cast<LONG>((*options.script_size)[1])}
         : options.smoke && options.play_test ? SIZE{2560, 1440} : SIZE{};
@@ -443,11 +441,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     Overlay overlay(renderer, settings.trace_frames);
     std::optional<Menus> menus;
     if (options.use_menus) {
-        menus.emplace(renderer, window.handle(), options.settings_file, *options.player,
-                      options.menu_capture.value_or(Screen::drills),
-                      options.menu_tab,
-                      options.rml_ui,
-                      options.movement_ruleset);
+        menus.emplace(options.settings_file, *options.player, options.movement_ruleset);
         if (options.language) {
             menus->set_language(*options.language);
         }
@@ -610,7 +604,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::shared_ptr<const av::sim::FlashRules> flash_rules;
     std::optional<DrillAudio> audio;
     const bool playback = options.capture && !options.smoke && !options.play_test &&
-                          !options.menu_capture && !options.menu_flow && !options.latency_report;
+                          !options.latency_report;
     std::optional<DrillDraw> drill_draw;
     std::optional<AbilityWorldFx> ability_world_fx; // ability-world-fx-v1
     std::optional<AgentWorldFx> agent_world_fx; // agent-world-fx-v1
@@ -695,8 +689,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             return;
         }
-        const bool match_overlay_visible = menus && menus->match_overlay_visible();
-        const bool buy_menu_visible = menus && menus->buy_menu_visible();
         marker(frame, FrameStep::render_submit_start, LatencyMarker::render_submit_start);
         frame.trace.record(FrameStep::render);
         auto video = options.map_video;
@@ -1088,13 +1080,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             ingame_hud->draw(renderer.context(), hud_target, hud_w,
                              hud_h, frame.ingame_hud);
         }
-        // player-death-cam-v2: the user asked for no Combat Report panel over the death camera; the
-        // report still marks the player as dead (no crosshair, flash or kill banner above).
-        constexpr bool show_death_report = false;
-        if (show_death_report && frame.combat_report && frame.fade < 1 && !match_overlay_visible &&
-            !buy_menu_visible) {
-            menus->draw_combat_report(renderer, *frame.combat_report, 1 - frame.fade);
-        }
+        // player-death-cam-v2: no Combat Report panel over the death camera; the report still marks
+        // the player as dead (no crosshair, flash or kill banner above).
         if (kill_banner && frame.kill_banner && !frame.combat_report && frame.fade < 1) {
             kill_banner->draw(renderer.context(), hud_target, hud_w,
                               hud_h, frame.kills, frame.fx_seconds,
@@ -1117,11 +1104,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
                      frame.ingame_hud.active && !frame.ingame_hud.blinded
                          ? 30.f + static_cast<float>(std::clamp(frame.ingame_hud.web_minimap.size, 140, 320))
                          : 0.f);
-        if (match_overlay_visible) {
-            menus->draw_match_overlay(renderer, settings.fov_16_9, latency.available());
-        } else if (buy_menu_visible) {
-            menus->draw_buy_menu(renderer, settings.fov_16_9, latency.available());
-        }
         if (options.death_shot && !death_captured && frame.death_age) {
             if (std::getenv("AIMVAL_TEST_DEATH_SEQ")) {
                 static int seq_index = 0;
@@ -1781,23 +1763,19 @@ nlohmann::json run(const Options& options, const Settings& settings,
             return summary;
         };
         try {
-            if (options.menu_flow) {
-                menus->results(fallback_summary());
+            const auto history = options.play_test
+                ? options.output->parent_path() / "history" : std::filesystem::path();
+            if (drill && drill->used_unranked_aids()) {
+                auto unranked = result;
+                unranked.rank = "unranked";
+                menus->results(save_drill_result(run.id, unranked, history));
             } else {
-                const auto history = options.play_test
-                    ? options.output->parent_path() / "history" : std::filesystem::path();
-                if (drill && drill->used_unranked_aids()) {
-                    auto unranked = result;
-                    unranked.rank = "unranked";
-                    menus->results(save_drill_result(run.id, unranked, history));
-                } else {
-                    menus->results(save_drill_result(run.id, result, history));
-                }
-                if (options.play_test) {
-                    av::sim::DrillHistory reopened(history);
-                    record_saved = reopened.record(run.id, drill && drill->used_unranked_aids()
-                        ? "unranked" : result.rank).has_value();
-                }
+                menus->results(save_drill_result(run.id, result, history));
+            }
+            if (options.play_test) {
+                av::sim::DrillHistory reopened(history);
+                record_saved = reopened.record(run.id, drill && drill->used_unranked_aids()
+                    ? "unranked" : result.rank).has_value();
             }
         } catch (const std::exception& error) {
             menus->results(fallback_summary());
@@ -1807,9 +1785,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
     };
     bool awaiting_escape_release = false;
     bool awaiting_agent_release = false;
-    unsigned menu_frames = 0;
-    std::string creator_ambience_map;
-    unsigned flow_step = 0;
     // Scripted 2, 3, 1 slot test. Each stage sends a real bind edge through apply_input.
     struct SwitchStage {
         const char* action;
@@ -1892,15 +1867,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
     auto reflex_mode = options.reflex; // native-input-settings-v1: the trainer can change it per round
     unsigned background_cap{};
     std::uint64_t next_background_frame{};
-    const auto local_match_controls = [&](std::string status = {}) {
-        MatchOverlayControls controls;
-        controls.map_picker = true;
-        controls.status = std::move(status);
-        controls.map = drill ? drill->drill_file().doc.environment.map.value_or("") : loaded_map;
-        const auto all_maps = av::sim::upstream_map_ids();
-        controls.available_maps = local_available_maps(drill.has_value(), controls.map, all_maps);
-        return controls;
-    };
     std::optional<PlayerSettings> host_base_settings_store;
     std::optional<UiPreferences> host_base_prefs_store;
     if (host) {
@@ -2379,98 +2345,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
         start_buy_preload(av::sim::AgentId::jett, {"vandal", "classic"});
     if (host) hang_watch_start(); // hang-watch-v1
     for (std::uint64_t id = 1; !options.frames || id <= options.frames;) {
-        if (menus) {
-            const auto request = menus->poll_match_overlay();
-            const auto overlay_action = request.action;
-            if (overlay_action == MatchOverlayAction::settings) {
-                stop_render_thread();
-                menus->open_match_settings();
-            } else if (overlay_action == MatchOverlayAction::leave) {
-                stop_render_thread();
-                if (audio) {
-                    audio->mixer.stop();
-                }
-                menus->close_match_overlay();
-                menus->escape();
-                input.drain(false);
-                continue;
-            } else if (overlay_action == MatchOverlayAction::resume) {
-                menus->close_match_overlay();
-                if (drill) drill->resume();
-                previous_frame_time = av::monotonic_ns();
-                awaiting_escape_release = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
-                first_game_frame = true;
-            } else if (overlay_action == MatchOverlayAction::change_map) {
-                const auto allowed = local_match_controls().available_maps;
-                if (!request.map.empty() &&
-                    std::ranges::find(allowed, request.map) != allowed.end()) {
-                    stop_render_thread();
-                    menus->draw_loading(renderer);
-                    try {
-                        const auto target_map = request.map;
-                        const std::wstring map_id(target_map.begin(), target_map.end());
-                        std::unique_ptr<av::StaticMap> next_map;
-                        av::MapEnvironment next_env{};
-                        MapPose next_pose{};
-                        load_off_window_thread([&] {
-                            next_pose = map_poses(root / "data", map_id,
-                                                  settings.fov_16_9).front();
-                            next_map = std::make_unique<av::StaticMap>(renderer.device(),
-                                map_pack(root, map_id), map_sky(root, map_id));
-                            next_env = next_pose.environment;
-                        });
-                        if (quit_during_load) break;
-                        map = std::move(next_map);
-                        loaded_map = target_map;
-                        map_environment = next_env;
-                        if (drill) {
-                            auto chosen = menus->selected();
-                            chosen.map = target_map;
-                            load_off_window_thread([&] {
-                                drill.emplace(root, chosen, menus->settings().rank,
-                                    menus->ui_prefs().agent, menus->movement_ruleset());
-                                preload_viewmodels(*drill);
-                                if (!drill_draw) {
-                                    drill_draw.emplace(renderer.device(), root);
-                                }
-                                drill_draw->reset(target_map);
-                            });
-                            if (quit_during_load) break;
-                            flash_rules = std::make_shared<const av::sim::FlashRules>(
-                                drill->flash_rules());
-                        } else if (free_camera) {
-                            free_camera.emplace(root / "data", binds, next_pose.camera);
-                            constexpr double degrees = 180 / std::numbers::pi;
-                            view.yaw = next_pose.camera.yaw * degrees;
-                            view.pitch = next_pose.camera.pitch * degrees;
-                        }
-                        if (audio) {
-                            audio->stop_ambience();
-                            (void)audio->start_ambience(target_map);
-                        }
-                        menus->close_match_overlay();
-                        if (options.threaded) {
-                            render_thread.emplace(settings.lag, draw, id - 1);
-                        }
-                        previous_frame_time = av::monotonic_ns();
-                        round_started = previous_frame_time;
-                        first_game_frame = true;
-                    } catch (const std::exception& error) {
-                        menus->set_match_controls(local_match_controls(error.what()));
-                        if (options.threaded && !render_thread) {
-                            render_thread.emplace(settings.lag, draw, id - 1);
-                        }
-                    }
-                }
-            }
-        }
         if (!render_thread) renderer.apply_exclusive(); // display-mode-v1: main thread draws (or nothing does)
         const bool focused = window.focused();
         const bool minimized = IsIconic(window.handle());
         const bool menu_open = menus && menus->open();
-        const bool match_overlay = menus && menus->match_overlay_open();
-        const bool buy_menu = menus && menus->buy_menu_open();
-        const bool ui_overlay = match_overlay || buy_menu;
         const auto& player = player_settings();
         const auto new_background_cap = !focused && !options.script && player.limit_fps_background
             ? static_cast<unsigned>(player.max_fps_background) : 0U;
@@ -2510,47 +2388,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     continue;
                 }
             } else {
-                if (!drill) {
-                    const float bg[] = {0.035f, 0.043f, 0.059f, 1.0f};
-                    renderer.clear(bg);
-                }
-                action = menus->draw(renderer, settings.fov_16_9, latency.available());
+                // native-ui-removed-v1: no menus to draw; a standalone session only plays its round.
+                const float bg[] = {0.035f, 0.043f, 0.059f, 1.0f};
+                renderer.clear(bg);
+                action = menus->draw();
                 update_audio_volume();
-                if (menus->screen() == Screen::creator && !drill) {
-                    const auto map_id = menus->creator_map();
-                    if (map_id != creator_ambience_map) {
-                        creator_ambience_map = map_id;
-                        if (audio->start_ambience(map_id)) {
-                            const std::wstring map_wide(map_id.begin(), map_id.end());
-                            const auto camera = map_poses(root / "data", map_wide,
-                                                          settings.fov_16_9).front().camera;
-                            const auto forward = av::map_forward(camera.yaw, camera.pitch);
-                            audio->mixer.listener({camera.eye[0], camera.eye[1], camera.eye[2]},
-                                glm::vec3{forward[0], forward[1], forward[2]});
-                        }
-                    }
-                } else if (!creator_ambience_map.empty()) {
-                    audio->stop_ambience();
-                    creator_ambience_map.clear();
-                }
-                if (options.rml_ui && (options.menu_flow || options.play_test) &&
-                    !menus->using_rml()) {
-                    throw std::runtime_error("RmlUi menu harness fell back to ImGui");
-                }
                 if (options.play_test && !drill) {
                     action = MenuAction::start;
-                }
-                if (options.menu_flow) {
-                    constexpr MenuAction sequence[]{MenuAction::start, MenuAction::resume,
-                        MenuAction::finish, MenuAction::leave, MenuAction::quit};
-                    if (flow_step < std::size(sequence)) {
-                        action = sequence[flow_step++];
-                    }
-                }
-                if (options.menu_capture && options.output && menu_frames + 1 >= 2) {
-                    save_render_target_png(*options.output, renderer.device(),
-                                           renderer.context(), renderer.target());
-                    break;
                 }
                 (void)renderer.present(false);
             }
@@ -2563,8 +2407,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
             }
             if (!background_cap) Sleep(12);
-            if (action == MenuAction::quit ||
-                (options.menu_capture && ++menu_frames >= options.frames)) {
+            if (action == MenuAction::quit) {
                 break;
             }
             if ((drill || free_camera) && menus->screen() == Screen::playing &&
@@ -2589,7 +2432,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     };
                     std::future<LoadedMap> map_future;
                     if (action == MenuAction::start) {
-                        if (!host) menus->draw_loading(renderer);
                         const auto chosen = menus->selected();
                         const auto launch = host_launch.value_or(menus->drill_launch_config());
                         const auto effective_weapon_utf8 = !launch.start_weapon.empty()
@@ -2979,7 +2821,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             {"timings", host_timings}};
                     }
                 } catch (const std::exception& error) {
-                    if (options.menu_flow || options.play_test) {
+                    if (options.play_test) {
                         throw;
                     }
                     menus->error(error.what());
@@ -3029,7 +2871,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         frame.trace.record(FrameStep::drain);
         input.set_smooth_aim(player_settings().smooth_aim);
         input.set_buffered(player_settings().raw_input_buffer);
-        const auto& raw = input.drain(options.capture && !ui_overlay && !buy_open && !(drill && drill->playback()));
+        const auto& raw = input.drain(options.capture && !buy_open && !(drill && drill->playback()));
         av::InputSample switch_sample;
         if (options.switch_test && drill && switch_stage < switch_stages.size()) {
             const auto& stage = switch_stages[switch_stage];
@@ -3091,8 +2933,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (awaiting_agent_release && !agent_key_held()) {
             awaiting_agent_release = false;
         }
-        const bool flow_pause = options.menu_flow &&
-            ((flow_step == 1 && id == 7) || (flow_step == 2 && id == 13));
         // buy-menu-v1 (port: OkAdunfX.js BuyMenuLayer f/v): the buy key opens the shop and freezes
         // the round; a gun click buys and resumes, armor keeps it open, the key closes, Esc pauses.
         if (!buy_loads.empty() || !buy_preload_pending.empty()) finish_buy_loads();
@@ -3172,7 +3012,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 first_game_frame = true;
                 previous_frame_time = av::monotonic_ns();
             }
-        } else if (buy_allowed && !match_overlay &&
+        } else if (buy_allowed &&
                    std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
                        if (!edge.down) return false;
                        const auto& keys = menus->settings().binds.at("buyMenu");
@@ -3387,7 +3227,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             });
         if (host_restart) host_pause_reason = "restart";
         if (replay_to_pause) host_pause_reason = "escape";
-        if (flow_pause || host_focus_lost || buy_to_pause || replay_to_pause || host_agent_pick || host_restart || std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
+        if (host_focus_lost || buy_to_pause || replay_to_pause || host_agent_pick || host_restart || std::ranges::any_of(sample.edges, [&](const av::KeyEdge& edge) {
             return !awaiting_escape_release && edge.down &&
                 std::ranges::find(exit_keys, edge.key) != exit_keys.end();
         })) {
@@ -3395,26 +3235,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 break;
             }
             // Rounds hosted by the Electron UI hand every pause (Esc, N agent, restart, focus) back
-            // to it; only standalone rounds open the built-in match overlay.
-            if (flow_pause || host) {
-                stop_render_thread();
-                if (audio) {
-                    audio->mixer.stop();
-                }
-                menus->escape();
-                input.drain(false);
-                continue;
+            // to it. native-ui-removed-v1: a standalone round has no menus, so Esc ends it.
+            if (!host) {
+                break;
             }
-            if (menus->match_overlay_open()) {
-                menus->close_match_overlay();
-                if (drill) drill->resume();
-                previous_frame_time = av::monotonic_ns();
-                first_game_frame = true;
-            } else {
-                menus->set_match_controls(local_match_controls());
-                menus->open_match_overlay();
+            stop_render_thread();
+            if (audio) {
+                audio->mixer.stop();
             }
-            awaiting_escape_release = true;
+            menus->escape();
             input.drain(false);
             continue;
         }
@@ -3430,21 +3259,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
             wall_spray_renderer.press(drill->collision(), drill->camera(settings.fov_16_9, drill->alpha()),
                                       0, audio ? &audio->mixer : nullptr);
         }
-        if (menus && !host && !options.menu_flow && !options.play_test &&
-            !awaiting_agent_release && agent_key_pressed(sample.edges)) {
-            stop_render_thread();
-            if (audio) {
-                audio->mixer.stop();
-            }
-            menus->open_agent_picker();
-            input.drain(false);
-            awaiting_agent_release = true;
-            continue;
-        }
         frame.trace.record(FrameStep::apply_look);
         const av::InputSample empty;
         const bool first_game_input = std::exchange(first_game_frame, false);
-        const bool suppress_game_input = ui_overlay || buy_open || host_ready_shot || (first_game_input && !options.play_test);
+        const bool suppress_game_input = buy_open || host_ready_shot || (first_game_input && !options.play_test);
         // buy-release-v1: key releases still reach the round while the buy menu (or an overlay)
         // holds input, or a movement key let go there stays held and the player keeps walking.
         releases_only.edges.clear();
@@ -3478,7 +3296,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (audio) update_audio_volume();
         if (drill) {
             const auto now = av::monotonic_ns();
-            if (!match_overlay) {
+            {
                 const auto switch_start = av::monotonic_ns();
                 const int previous_slot = drill->active_slot();
                 const bool fast_test = options.play_test && !options.smoke &&
@@ -3727,7 +3545,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 // agent-picker-host-v1; blocked online and in menu flows) plus the buy menu key when
                 // buy-menu-v1 allows it -- the same test as buy_allowed.
                 std::string tag;
-                if (menus && !options.menu_flow && !options.play_test)
+                if (host)
                     tag = "N change agent";
                 if (menus && drill && !options.play_test && !options.script &&
                     !drill->result().complete && !drill->result().playerDied &&

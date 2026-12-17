@@ -49,15 +49,11 @@ struct Options {
     std::optional<std::filesystem::path> sequence;
     bool pvs{true};
     bool d3d_debug{};
-    std::optional<Screen> menu_capture;
-    std::optional<std::array<unsigned, 2>> menu_size;
-    bool menu_flow{};
     std::optional<std::string> play_test;
     LookOptions look;
     bool play_test_fixed_step{};
-    int menu_tab{};
     bool use_menus{};
-    bool rml_ui{true};
+    bool needs_host{}; // native-ui-removed-v1: nothing to run without AimTrainer
     // Scripted 2, 3, 1 slot test through the play harness; never the real keyboard.
     bool switch_test{};
     std::optional<std::filesystem::path> script;

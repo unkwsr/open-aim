@@ -1,4 +1,3 @@
-#include "match_overlay.hpp"
 #include "player_settings.hpp"
 #include "crouch_toggle.hpp"
 #include "scroll_input.hpp"
@@ -658,39 +657,6 @@ TEST_CASE("VALORANT import reads copies from a single fixture account")
     CHECK(settings.sensitivity == .39);
 }
 
-TEST_CASE("Match overlay closes on Escape and only Leave exits")
-{
-    MatchOverlayState overlay;
-    CHECK_FALSE(overlay.open);
-    CHECK_FALSE(overlay.visible());
-    CHECK_FALSE(overlay.blocks_gameplay());
-    CHECK_FALSE(overlay.enter_settings());
-
-    overlay.toggle();
-    CHECK(overlay.open);
-    CHECK(overlay.visible());
-    CHECK(overlay.blocks_gameplay());
-
-    REQUIRE(overlay.enter_settings());
-    CHECK(overlay.settings);
-    CHECK_FALSE(overlay.visible());
-    CHECK(overlay.blocks_gameplay());
-
-    overlay.leave_settings();
-    CHECK_FALSE(overlay.settings);
-    CHECK(overlay.visible());
-
-    overlay.toggle();
-    CHECK_FALSE(overlay.open);
-    CHECK_FALSE(overlay.blocks_gameplay());
-
-    overlay.toggle();
-    overlay.close();
-    CHECK_FALSE(overlay.open);
-    CHECK_FALSE(overlay.visible());
-    CHECK_FALSE(overlay.settings);
-}
-
 TEST_CASE("S38 nextBotXray defaults, presets, and persistence")
 {
     const PlayerSettings defaults;
@@ -906,18 +872,6 @@ TEST_CASE("S44 video restart flags match upstream restart notes")
     // it raises the restart banner too.
     apply_graphics_preset(current, GraphicsPreset::compat);
     CHECK(video_restart_pending(fresh, current));
-}
-
-TEST_CASE("Map-specific drills do not offer other maps in the match overlay")
-{
-    const std::array<std::string_view, 3> maps{"ascent", "duality", "triad"};
-    const auto specific = local_available_maps(true, "ascent", maps);
-    CHECK(specific.empty());
-
-    const auto local_free = local_available_maps(false, "ascent", maps);
-    REQUIRE(local_free.size() == 2);
-    CHECK(local_free[0] == "duality");
-    CHECK(local_free[1] == "triad");
 }
 
 TEST_CASE("Brief 6 player settings round-trip and sky background")

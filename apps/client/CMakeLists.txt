@@ -37,25 +37,15 @@ target_link_libraries(aimval PRIVATE windowscodecs ole32 d3dcompiler)
 find_package(imgui CONFIG REQUIRED)
 target_sources(aimval PRIVATE overlay.cpp)
 target_compile_definitions(aimval PRIVATE "$<$<CONFIG:Debug>:AV_DEV_OVERLAY>")
-target_sources(aimval PRIVATE menus.cpp menu_settings.cpp)
+# native-ui-removed-v1: menus.cpp is only session state now; the engine's own screens are gone.
+target_sources(aimval PRIVATE menus.cpp)
 target_sources(aimval PRIVATE
-    ../../game/screens/player_screens.cpp
-    ../../game/screens/screen_lobby.cpp
-    ../../game/screens/screen_playlist.cpp
-    ../../game/screens/lobby_art.cpp
-    ../../game/screens/screen_settings.cpp
-    ../../game/screens/screen_collection.cpp
-    ../../game/screens/screen_creator.cpp
     ../../game/screens/creator_map.cpp
-    ../../game/screens/creator_detailed.cpp
     ../../game/screens/i18n.cpp
     ../../game/screens/ui_preferences.cpp
-    ../../game/screens/sens_tools.cpp
-    ../../game/screens/valorant_preview.cpp
     ../../game/screens/collection_catalog.cpp
 )
 target_include_directories(aimval PRIVATE ../../game/screens .)
-target_link_libraries(aimval PRIVATE av_ui)
 add_library(av_player_settings STATIC
     ../../game/services/player_settings.cpp ../../game/services/valorant_import.cpp
     ../../game/services/player_data.cpp
@@ -69,11 +59,6 @@ target_link_libraries(aimval PRIVATE imgui::imgui av_player_settings comctl32 co
 add_custom_target(aimval_data
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/data"
         "$<TARGET_FILE_DIR:aimval>/data"
-    VERBATIM
-)
-add_custom_command(TARGET aimval_data POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/game/screens/documents"
-        "$<TARGET_FILE_DIR:aimval>/data/ui/screens"
     VERBATIM
 )
 add_dependencies(aimval aimval_data)

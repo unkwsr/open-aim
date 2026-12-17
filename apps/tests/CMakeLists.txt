@@ -32,11 +32,8 @@ if(NOT AIMVAL_HEADLESS)
     target_sources(aimval_tests PRIVATE ui_rml_tests.cpp)
     target_link_libraries(aimval_tests PRIVATE av_ui)
     target_sources(aimval_tests PRIVATE
-        ui_rml_screens2_tests.cpp
         ../../game/screens/i18n.cpp
         ../../game/screens/ui_preferences.cpp
-        ../../game/screens/sens_tools.cpp
-        ../../game/screens/valorant_preview.cpp
         ../../game/screens/collection_catalog.cpp
     )
     target_include_directories(aimval_tests PRIVATE ../../game/screens ../client)
@@ -66,7 +63,7 @@ if(NOT AIMVAL_HEADLESS)
     target_sources(aimval_tests PRIVATE playfix_tests.cpp ../client/drill_session.cpp ../client/loadout_rules.cpp
         ../client/impact_emitters.cpp impact_emitters_tests.cpp
         ../client/drill_audio.cpp ../client/drill_draw.cpp ../../game/screens/creator_map.cpp
-        creator_map_tests.cpp ../../game/screens/creator_detailed.cpp player_data_tests.cpp)
+        creator_map_tests.cpp player_data_tests.cpp)
     target_sources(aimval_tests PRIVATE mode_presentation_tests.cpp
         ../client/ingame_hud.cpp ../client/ability_screen_fx.cpp ../client/agent_world_fx.cpp ../client/flash_fx.cpp ../client/raze_vfx.cpp ../client/bladestorm_vfx.cpp ../client/tourdeforce_vfx.cpp ../client/ability_world_fx.cpp
         death_camera_tests.cpp ../client/death_camera.cpp)
