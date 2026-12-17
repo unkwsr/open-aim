@@ -2282,6 +2282,15 @@ void Viewmodel::Impl::load_buddy_mount()
             load_tex(mat.value("emissiveMap", std::string{}), assets::ImageUsage::color);
             load_tex(mat.value("normalMap", std::string{}), assets::ImageUsage::linear);
             load_tex(mat.value("ormMap", std::string{}), assets::ImageUsage::linear);
+            // buddy-mount-material-v1: VALORANT AEM/MRS ride in materialMaps (kuronamiMaps "packed").
+            if (const auto maps = mat.find("materialMaps"); maps != mat.end() && maps->is_object()) {
+                for (const auto& [key, value] : maps->items()) {
+                    if (value.is_string()) {
+                        load_tex(value.get<std::string>(), key == "map" || key == "emissiveMap"
+                            ? assets::ImageUsage::color : assets::ImageUsage::linear);
+                    }
+                }
+            }
         }
         auto& bm = buddy_mount.emplace();
         bm.rig = read_rig(manifest.at("skeleton"));
