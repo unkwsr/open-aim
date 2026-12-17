@@ -470,8 +470,9 @@ float4 ps_main(Pixel i) : SV_Target {
             float ev = acos(clamp(er.y, -1.0, 1.0)) / pi;
             envLight = sigilEnv.Sample(materialSampler, float2(eu, ev)).rgb * surface.y;
         }
-        float bounce = clamp(dot(hemiSky / pi + sunColor.rgb * .15, luminance),
-                             .22, 1);
+        // A skin's own env map (studio-steel-v1, Sigil HDR, Midas) is not lit by the map on web.
+        float bounce = midasScroll.z > 0.5 ? 1.0
+                     : clamp(dot(hemiSky / pi + sunColor.rgb * .15, luminance), .22, 1);
         float3 specEnv = envLight * bounce * orm.r * env_brdf_approx(f0, roughness, ndv) * (1 - step(.5, skyLight.w));
         if (midasMode.x > .5 && midasMode.x < 1.5) {
             float midasLuma = dot(specEnv, luminance);
@@ -545,7 +546,9 @@ float4 ps_main(Pixel i) : SV_Target {
         float3 er = float3(refl.x * cs + refl.z * sn, refl.y, -refl.x * sn + refl.z * cs);
         float eu = atan2(er.z, er.x) / (6.2831853) + 0.5;
         float ev = acos(clamp(er.y, -1.0, 1.0)) / 3.14159265;
-        environment = f0 * orm.r * sigilEnv.Sample(materialSampler, float2(eu, ev)).rgb * surface.y;
+        // three.js split-sum (f0 * A + B), as on web: black metal still shows a grey Fresnel sheen.
+        environment = env_brdf_approx(f0, roughness, nv) * orm.r *
+                      sigilEnv.Sample(materialSampler, float2(eu, ev)).rgb * surface.y;
     }
     float3 lit = diffuse + spec * nl + environment;
     if (surface.z < .5) {
