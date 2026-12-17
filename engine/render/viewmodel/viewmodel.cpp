@@ -1866,7 +1866,6 @@ struct Viewmodel::Impl {
         Mesh mesh;
         ViewTextures textures;
         glm::mat4 offset{1};
-        glm::mat4 attach{1};  // buddy-mount-socket-v1: the twist alone, for charms that hang from a mount
     };
     struct GunBuddyMount {
         Rig rig;
@@ -2212,7 +2211,6 @@ void Viewmodel::Impl::load_buddy(const std::string& id)
             }
         }
         b.offset = glm::translate(glm::mat4{1}, woff + extra) * glm::mat4_cast(attach_q);
-        b.attach = glm::mat4_cast(attach_q);
         if (id == "immortal" || id == "radiant") {
             load_buddy_mount();
         }
@@ -4650,31 +4648,17 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 context->DrawIndexed(group.count, group.first, 0);
             }
         };
-        // buddy-mount-socket-v1 (17 Dec 2026): VALORANT attaches the mount mesh to the Gun_Buddy socket itself
-        // and hangs the charm from the mount's Ring bone. The mount used to get the charm's own per-weapon
-        // shift, clearance push and 90 degree twist, so it floated beside the gun (Phantom). The charm keeps
-        // its twist. AIMVAL_BUDDY_MOUNT_OLD=1 draws the old placement (A/B).
-        static const bool old_mount_place = std::getenv("AIMVAL_BUDDY_MOUNT_OLD") != nullptr;
-        glm::mat4 origin = mount_origin;
         if (buddy_mount) {
             const auto& bm = *buddy_mount;
             const auto mworld = bm.rig.world(bm.rig.bind);
-            const glm::mat4 socket_world = gun_mount * parent_world * buddy_socket_local;
-            const glm::mat4 mount_world = old_mount_place ? mount_origin : socket_world;
             for (std::size_t i = 0; i < mworld.size(); ++i) {
-                cb.palette[i] = mount_world * mworld[i] * bm.rig.inverse[i];
+                cb.palette[i] = mount_origin * mworld[i] * bm.rig.inverse[i];
             }
             draw_mesh_groups(bm.mesh);
-            if (old_mount_place) {
-                origin = mount_origin * glm::translate(glm::mat4{1}, bm.ring_offset);
-            } else {
-                // The charm's top ring hooks into the mount's Ring bone.
-                const int ring = bm.rig.index("Ring");
-                const glm::vec3 hang = ring >= 0 && static_cast<std::size_t>(ring) < mworld.size()
-                    ? glm::vec3{mworld[static_cast<std::size_t>(ring)][3]} : bm.ring_offset;
-                origin = socket_world * glm::translate(glm::mat4{1}, hang) * bd.attach;
-            }
         }
+        const glm::mat4 origin = buddy_mount
+            ? mount_origin * glm::translate(glm::mat4{1}, buddy_mount->ring_offset)
+            : mount_origin;
         // Procedural sway (SWAY in gun-buddy.mjs): pendulum on the root, spin on the inner disc.
         auto bpose = bd.rig.bind;
         const float el = input.seconds;
