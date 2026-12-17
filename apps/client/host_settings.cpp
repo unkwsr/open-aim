@@ -325,6 +325,10 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             if (d.contains("crouchToggle") && d["crouchToggle"].is_boolean()) {
                 settings.crouch_toggle = d["crouchToggle"].get<bool>();
             }
+            // scroll-weapon-switch-v1: Settings > Controls "Scroll to switch weapons" (Dc2Dm9E6.js).
+            if (d.contains("scrollWeaponSwitch") && d["scrollWeaponSwitch"].is_boolean()) {
+                settings.scroll_cycle = d["scrollWeaponSwitch"].get<bool>();
+            }
             if (d.contains("adsMode") && d["adsMode"].is_string()) {
                 settings.ads_toggle = d["adsMode"].get<std::string>() != "hold";
             }

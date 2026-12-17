@@ -95,6 +95,16 @@ SceneStep parse_step(const nlohmann::json& item)
             }
         }
     }
+    if (item.contains("wheel")) {
+        // Mouse wheel notches, positive for wheel up (InputSample::wheel).
+        ++actions;
+        step.kind = SceneStep::Kind::wheel;
+        const auto notches = finite_number(item.at("wheel"), "wheel");
+        if (notches == 0.0 || notches != std::trunc(notches) || std::abs(notches) > 10.0) {
+            throw std::runtime_error("Scene script 'wheel' must be a whole number of notches (-10..10, not 0)");
+        }
+        step.wheel = static_cast<int>(notches);
+    }
     if (item.contains("shot")) {
         ++actions;
         step.kind = SceneStep::Kind::shot;
@@ -115,7 +125,7 @@ SceneStep parse_step(const nlohmann::json& item)
     }
     for (const auto& [key, _] : item.items()) {
         if (key == "at" || key == "press" || key == "hold" || key == "for" ||
-            key == "look" || key == "shot" || key == "end") {
+            key == "look" || key == "wheel" || key == "shot" || key == "end") {
             if (key == "for" && step.kind != SceneStep::Kind::hold) {
                 throw std::runtime_error("Scene script 'for' is only valid with 'hold'");
             }
@@ -196,6 +206,9 @@ av::InputSample SceneScriptRunner::step_input(double now, double degrees_per_cou
         } else if (state.step.kind == SceneStep::Kind::look) {
             yaw_delta += state.step.yaw;
             pitch_delta += state.step.pitch;
+            state.done = true;
+        } else if (state.step.kind == SceneStep::Kind::wheel) {
+            sample.wheel += state.step.wheel;
             state.done = true;
         }
     }
