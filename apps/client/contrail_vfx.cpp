@@ -239,6 +239,7 @@ std::filesystem::path find_texture_dir(const std::filesystem::path& root)
     std::vector<std::filesystem::path> candidates;
     if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
         candidates.push_back(std::filesystem::path(upstream) / "app" / "site" / "aim-viewmodel");
+        candidates.push_back(std::filesystem::path(upstream) / "site" / "aim-viewmodel");
     }
     candidates.push_back(root / "assets-local" / "aim-viewmodel");
     candidates.push_back(root / ".." / "original" / "app" / "site" / "aim-viewmodel");

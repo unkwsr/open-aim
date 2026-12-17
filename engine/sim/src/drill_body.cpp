@@ -281,6 +281,8 @@ void DrillBodies::load_copycat_clips(const std::filesystem::path& rules)
     const fs::path relative = fs::path("app") / "site" / "local" / "copycat-anims" / "body-clips.mjs";
     if (const char* upstream = std::getenv("AIMVAL_UPSTREAM"); upstream && *upstream) {
         candidates.push_back(fs::path(upstream) / relative);
+        // installed-layout-v1: an installed game has resources/site, not app/site.
+        candidates.push_back(fs::path(upstream) / relative.lexically_relative("app"));
     }
     std::error_code error;
     for (auto dir = fs::absolute(rules, error).parent_path(); !dir.empty(); dir = dir.parent_path()) {

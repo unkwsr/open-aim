@@ -762,6 +762,7 @@ std::optional<std::pair<std::string, double>> copycat_clip(Rig& rig, const fs::p
         std::vector<fs::path> candidates;
         if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
             candidates.push_back(fs::path(upstream) / "app" / "site" / "local" / "copycat-anims" / "body-clips.mjs");
+            candidates.push_back(fs::path(upstream) / "site" / "local" / "copycat-anims" / "body-clips.mjs");
         }
         for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
             candidates.push_back(dir / "original" / "app" / "site" / "local" / "copycat-anims" / "body-clips.mjs");
@@ -875,6 +876,7 @@ std::optional<DeathClip> Renderer::death_clip(std::string_view region, std::stri
         std::vector<fs::path> candidates;
         if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
             candidates.push_back(fs::path(upstream) / "app" / "site" / "local" / "bot-death-clips.json");
+            candidates.push_back(fs::path(upstream) / "site" / "local" / "bot-death-clips.json");
         }
         for (auto dir = d.root; !dir.empty(); dir = dir.parent_path()) {
             candidates.push_back(dir / "original" / "app" / "site" / "local" / "bot-death-clips.json");

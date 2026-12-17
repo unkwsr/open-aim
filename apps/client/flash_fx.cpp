@@ -837,6 +837,7 @@ std::vector<std::filesystem::path> viewmodel_dirs(const std::filesystem::path& r
     std::vector<std::filesystem::path> dirs;
     if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
         dirs.push_back(std::filesystem::path(upstream) / "app" / "site" / "aim-viewmodel");
+        dirs.push_back(std::filesystem::path(upstream) / "site" / "aim-viewmodel");
         dirs.push_back(std::filesystem::path(upstream) / "base" / "aim-viewmodel");
     }
     if (const auto* assets = _wgetenv(L"AIMVAL_ASSETS"); assets && *assets)

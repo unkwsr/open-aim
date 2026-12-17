@@ -569,6 +569,7 @@ std::filesystem::path find_local_dir(const std::filesystem::path& root, const ch
     std::vector<std::filesystem::path> dirs;
     if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
         dirs.push_back(std::filesystem::path(upstream) / "app" / "site" / "local" / name);
+        dirs.push_back(std::filesystem::path(upstream) / "site" / "local" / name);
     }
     if (const auto* assets = _wgetenv(L"AIMVAL_ASSETS"); assets && *assets) {
         dirs.push_back(std::filesystem::path(assets) / name);

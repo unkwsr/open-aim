@@ -1,4 +1,5 @@
 // Upstream app/site/next/js/OkAdunfX.js valHeadshotRenderer, openVaim 1.5.0.
+#include <cstdlib>
 #include "../client/impact_emitters.hpp"
 
 #include "av/core/file_layers.hpp"

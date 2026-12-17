@@ -141,6 +141,7 @@ std::filesystem::path find_wind_texture(const std::filesystem::path& root)
     std::vector<std::filesystem::path> candidates;
     if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
         candidates.push_back(std::filesystem::path(upstream) / "app" / "site" / "aim-tracers" / "bladestorm-wind.png");
+        candidates.push_back(std::filesystem::path(upstream) / "site" / "aim-tracers" / "bladestorm-wind.png");
     }
     candidates.push_back(root / "assets-local" / "aim-tracers" / "bladestorm-wind.png");
     candidates.push_back(root / ".." / "original" / "app" / "site" / "aim-tracers" / "bladestorm-wind.png");

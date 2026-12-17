@@ -153,6 +153,7 @@ std::filesystem::path find_smoke_dir(const std::filesystem::path& root)
     std::vector<std::filesystem::path> dirs;
     if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
         dirs.push_back(std::filesystem::path(upstream) / "app" / "site" / "local" / "jett-smoke");
+        dirs.push_back(std::filesystem::path(upstream) / "site" / "local" / "jett-smoke");
     }
     dirs.push_back(root.parent_path() / "original" / "app" / "site" / "local" / "jett-smoke");
     dirs.push_back(root / "assets-local" / "jett-smoke");

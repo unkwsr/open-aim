@@ -74,6 +74,7 @@ std::filesystem::path find_sky(const std::filesystem::path& root)
     std::vector<std::filesystem::path> dirs;
     if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
         dirs.push_back(std::filesystem::path(upstream) / "app" / "site" / "local" / "skies");
+        dirs.push_back(std::filesystem::path(upstream) / "site" / "local" / "skies");
     }
     dirs.push_back(root.parent_path() / "original" / "app" / "site" / "local" / "skies");
     dirs.push_back(root / "assets-local" / "skies");

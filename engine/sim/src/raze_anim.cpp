@@ -91,6 +91,8 @@ std::shared_ptr<const RazeClips> RazeClips::find(const std::filesystem::path& ne
     std::vector<fs::path> candidates;
     if (const char* upstream = std::getenv("AIMVAL_UPSTREAM"); upstream && *upstream) {
         candidates.push_back(fs::path(upstream) / relative);
+        // installed-layout-v1: an installed game has resources/site, not app/site.
+        candidates.push_back(fs::path(upstream) / relative.lexically_relative("app"));
     }
     std::error_code error;
     for (auto dir = fs::absolute(near, error).parent_path(); !dir.empty(); dir = dir.parent_path()) {

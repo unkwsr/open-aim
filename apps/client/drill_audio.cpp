@@ -195,6 +195,9 @@ void DrillAudio::track_blip()
             const auto p = std::filesystem::path(upstream) / "app" / "site" / "aim-audio" / "track-blip" / "blip.wav";
             std::error_code ec;
             if (std::filesystem::is_regular_file(p, ec)) file = p;
+            // installed-layout-v1: an installed game has resources/site, not app/site.
+            const auto q = std::filesystem::path(upstream) / "site" / "aim-audio" / "track-blip" / "blip.wav";
+            if (!file && std::filesystem::is_regular_file(q, ec)) file = q;
         }
         std::error_code ec;
         for (auto dir = std::filesystem::current_path(ec); !file && !dir.empty(); dir = dir.parent_path()) {

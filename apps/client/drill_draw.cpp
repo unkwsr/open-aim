@@ -232,6 +232,7 @@ std::filesystem::path find_flash_glow(const std::filesystem::path& root)
     if (const auto* upstream = _wgetenv(L"AIMVAL_UPSTREAM"); upstream && *upstream) {
         candidates.push_back(std::filesystem::path(upstream) / "app" / "site" / "aim-impact"
                              / "flash-glow.png");
+        candidates.push_back(std::filesystem::path(upstream) / "site" / "aim-impact" / "flash-glow.png");
         // The web serves /aim-impact from base/ (original/base/aim-impact/flash-glow.png).
         candidates.push_back(std::filesystem::path(upstream) / "base" / "aim-impact"
                              / "flash-glow.png");
