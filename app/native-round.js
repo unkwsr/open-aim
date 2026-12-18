@@ -155,7 +155,19 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
         });
       } catch (err) { stop(`spawn failed: ${err.message}`); return; }
       e.child.on("error", (err) => stop(`engine error: ${err.message}`));
-      e.child.on("exit", (code) => stop(`engine exit ${code}`));
+      // engine-error-text-v1 (18 Dec 2026): on a startup error the engine writes the reason to client-error.txt next to
+      // the exe and exits 1. Players' logs only said "engine exit 1"; put that reason in the log and the failure screen.
+      const spawnedAt = Date.now();
+      e.child.on("exit", (code) => {
+        let why = "";
+        if (code !== 0) {
+          try {
+            const file = path.join(path.dirname(EXE), "client-error.txt");
+            if (fs.statSync(file).mtimeMs >= spawnedAt - 2000) why = fs.readFileSync(file, "utf8").trim().split(/\r?\n/)[0].slice(0, 300);
+          } catch {}
+        }
+        stop(`engine exit ${code}${why ? ": " + why : ""}`);
+      });
     });
     e.server.on("error", (err) => stop(`pipe server: ${err.message}`));
     // Setup to hello measured 14-26 s; give it room on slow PCs.
