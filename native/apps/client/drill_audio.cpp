@@ -1,4 +1,5 @@
 #include "drill_audio.hpp"
+#include "av/core/custom_skins.hpp"
 
 #include <random>
 #include "av/audio/ability_cues.hpp"
@@ -56,10 +57,28 @@ void DrillAudio::play(av::audio::Cue cue, std::string_view weapon, std::string_v
     }
 }
 
+void DrillAudio::gun_inspect(std::string_view weapon)
+{
+    // Restarting the pose must leave an active custom inspect voice playing.
+    const auto it = skins_.find(weapon);
+    const auto* entry = av::custom_skins::find(it == skins_.end() ? skin_ : it->second);
+    const bool single = entry && entry->audio && !entry->has('l') && entry->weapon == weapon;
+    if (single && gun_inspecting_ && mixer.voice_active(folder_inspect_voice_)) return;
+    const auto before = mixer.last_voice();
+    emit(av::audio::Cue::inspect, weapon);
+    folder_inspect_voice_ = single && mixer.last_voice() != before ? mixer.last_voice() : 0;
+
+}
+
 void DrillAudio::emit(av::audio::Cue cue, std::string_view weapon, unsigned stage)
 {
     if (cue == av::audio::Cue::inspect) gun_inspecting_ = true;
-    if (cue == av::audio::Cue::equip || cue == av::audio::Cue::reload) gun_inspecting_ = false;
+    if (cue == av::audio::Cue::equip || cue == av::audio::Cue::reload) {
+        if (gun_inspecting_ && mixer.voice_active(folder_inspect_voice_))
+            mixer.stop(av::audio::VoiceGroup::action);
+        folder_inspect_voice_ = 0;
+        gun_inspecting_ = false;
+    }
     const auto skin = skins_.find(weapon);
     play(cue, weapon, skin != skins_.end() ? skin->second : skin_, stage);
 }

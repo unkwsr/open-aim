@@ -39,6 +39,12 @@ cbuffer Model : register(b0) {
     float4 midasScroll;    // x = scroll, y = time, z = sigilEnvEnabled, w = sigilEnvRot
     float4 reconCamo;      // x = mode (0 off, 1 darkUpper, 2 housing, 3 goldFinish), y = lowerCm, z = upperCm, w = 0
     float4 reconOffset;    // xyz = offset, w = 0
+    float4 skinState;
+    float4 skinAction;
+    float4 skinTimes; // equip, reload, fire, ADS
+    float4 skinEvent; // elimination count, controller pulse, age, event weight
+    float4 skinShots; // per-slot seconds since fire, cycling xyzw, -1 when unused
+#define FOLDER_SHOT_CLOCKS 1
 };
 Texture2D colorMap : register(t0);
 Texture2D normalMap : register(t1);
@@ -73,6 +79,7 @@ Pixel vs_main(Vertex v) {
         + bones[v.joints.z] * v.weights.z + bones[v.joints.w] * v.weights.w;
     Pixel o;
     float3 pos = v.p;
+    // @folder_vertex
     if (armMaskInfo.w > .5) {
         float4 baseView = mul(skin, float4(pos, 1));
         float dist = length(baseView.xyz) * 100.0;
@@ -192,7 +199,7 @@ float3 apply_kuronami_after_lighting(float3 lit, float3 base_rgb, float kuronami
     if (kuronami.x > .5 && kuronami.x < 1.5) {
         float3 authoredSteel = pow(max(base_rgb, 0), .72);
         float silver = smoothstep(.32, .87, kuronami_metal);
-        float blueSteel = smoothstep(.005, .045, base_rgb.b - base_rgb.r);
+        float blueSteel = smoothstep(.005, .045, base_rgb.b - base_rgb.r);)HLSL" R"HLSL(
         float steelValue = dot(authoredSteel, float3(.2126, .7152, .0722));
         float3 coolSteel = lerp(authoredSteel, steelValue * float3(.90, 1.02, 1.20), .32);
         float3 restored = lerp(coolSteel, authoredSteel * 1.06, silver);
@@ -306,7 +313,16 @@ float3 champions_source_emission(Pixel i, inout float3 colorRgb, inout float rou
          + champsEmitCol.rgb * mask * (champsEmitCol.w + song);
 }
 
+)HLSL" R"HLSL(
+// @folder_surface
+)HLSL" R"HLSL(
 float4 ps_main(Pixel i) : SV_Target {
+#ifdef SKIN_OVERRIDE
+    if (skinState.x > 0.) {
+        float4 result;
+        if (skinOverride(i, result)) return result;
+    }
+#endif
     if (armMaskInfo.w > .5) {
         return float4(srgb(emissive.rgb), tint.a);
     }
@@ -412,7 +428,7 @@ float4 ps_main(Pixel i) : SV_Target {
     float midasBodyScale = 1.0;
     if (midasMode.x > .5 && midasMode.x < 1.5) {
         float2 trimDx = ddx(i.uv) * 1.4;
-        float2 trimDy = ddy(i.uv) * 1.4;
+        float2 trimDy = ddy(i.uv) * 1.4;)HLSL" R"HLSL(
         float trim = glow.r;
         float4 trimNeighbors = float4(
             glowMap.Sample(materialSampler, i.uv - trimDx).r,
@@ -521,6 +537,9 @@ float4 ps_main(Pixel i) : SV_Target {
             rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));
         }
         float brightness = glowMask.z > 0 ? glowMask.z : 1.0;
+        #ifdef SKIN_SURFACE
+    if (skinState.x > 0.) return skinShade(i, float4(srgb(rgb)*brightness,1));
+#endif
         return float4(srgb(rgb) * brightness, color.a);
     }
     float3 l = normalize(float3(.6, 1, .8));
@@ -584,6 +603,9 @@ float4 ps_main(Pixel i) : SV_Target {
     lit = apply_kuronami_after_lighting(lit, color.rgb, orm.b, i.uv);
     lit = apply_champions_blade(lit, i.localPos);
     float brightness = glowMask.z > 0 ? glowMask.z : 1.0;
+    #ifdef SKIN_SURFACE
+    if (skinState.x > 0.) return skinShade(i, float4(srgb(lit)*brightness,1));
+#endif
     return float4(srgb(lit) * brightness, color.a);
 }
 

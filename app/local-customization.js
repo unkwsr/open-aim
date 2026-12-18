@@ -3,11 +3,12 @@
 (() => {
   if (window.__aimLocalAudio) return;
   window.__aimPlayerModel = localStorage.getItem('es-player-model') || 'jett';
+  const folderHas = (weapon,id) => (window.__aimFolderSkins || []).some(s => s.weapon === weapon && s.id === id);
   const SKIN = 'es-vandal-skin';
   const savedVandal = localStorage.getItem(SKIN);
   if (savedVandal === 'holo-meridian') localStorage.setItem(SKIN, 'holo-meridian-level-2');/* holo-meridian-lvl2-only-v1 */
   else if (['kuronami-vandal-white', 'kuronami-vandal-purple'].includes(savedVandal)) localStorage.setItem(SKIN, 'kuronami-vandal-standard');
-  else if(savedVandal&&!['default-vandal','black-market-vandal','holo-meridian','holo-meridian-level-2','champions-vandal','champions-vandal-mvp','vct-2025-vandal','rgx-vandal-yellow','rgx-vandal-blue','gaia-vandal-orange','gaia-vandal-white','gaia-vandal-blue','primordium-vandal','primordium-vandal-cobalt','kuronami-vandal-standard','kuronami-vandal-black-red','prime-vandal','prime-vandal-orange','prime-vandal-blue','prime-vandal-yellow','singularity-vandal','rogue-vandal','rogue-vandal-white','evori-vandal-pink','solarstride-vandal-blue','solarstride-vandal-purple','prelude-vandal'/* rogue-vandal-v1 rogue-vandal-white-v1 evori-vandal-v1 solarstride-vandal-v1 prelude-vandal-v1 */].includes(savedVandal))localStorage.setItem(SKIN,'default-vandal');
+  else if(savedVandal&&!folderHas('vandal',savedVandal)&&!['default-vandal','black-market-vandal','holo-meridian','holo-meridian-level-2','champions-vandal','champions-vandal-mvp','vct-2025-vandal','rgx-vandal-yellow','rgx-vandal-blue','gaia-vandal-orange','gaia-vandal-white','gaia-vandal-blue','primordium-vandal','primordium-vandal-cobalt','kuronami-vandal-standard','kuronami-vandal-black-red','prime-vandal','prime-vandal-orange','prime-vandal-blue','prime-vandal-yellow','singularity-vandal','rogue-vandal','rogue-vandal-white','evori-vandal-pink','solarstride-vandal-blue','solarstride-vandal-purple','prelude-vandal'/* rogue-vandal-v1 rogue-vandal-white-v1 evori-vandal-v1 solarstride-vandal-v1 prelude-vandal-v1 */].includes(savedVandal))localStorage.setItem(SKIN,'default-vandal');
   const savedMelee = localStorage.getItem('es-melee-skin');
   if (savedMelee === 'reaver-karambit') localStorage.setItem('es-melee-skin', 'damascus-karambit');
   else if (['silkleaf-fan', 'orange-butterfly'].includes(savedMelee)) localStorage.setItem('es-melee-skin', 'default');
@@ -16,14 +17,14 @@
     const key = 'es-' + weapon + '-skin';
     const saved = localStorage.getItem(key);
     if (saved === null) return missing;
-    if (choices.includes(saved)) return saved;
+    if (folderHas(weapon,saved) || choices.includes(saved)) return saved;
     localStorage.setItem(key, fallback);
     return fallback;
   }
   window.__aimPhantomSkin = restoreSkin('phantom', ['default', 'blastx-phantom', 'recon-phantom', 'recon-phantom-red', 'helix-phantom-purple', 'oni-phantom', 'mystbloom-phantom', 'mystbloom-phantom-blue', 'mystbloom-phantom-orange', 'mystbloom-phantom-purple','ayakashi-phantom','ayakashi-phantom-red','ayakashi-phantom-pink','ayakashi-phantom-blue'] /* oni-phantom-v1 mystbloom-phantom-v1 *//* ayakashi-phantom-v1 */, 'default', 'blastx-phantom');
   window.__aimSheriffSkin = restoreSkin('sheriff', ['default', 'singularity-sheriff', 'arcane-sheriff', 'kuronami-sheriff-white', 'kuronami-sheriff-black-red'] /* kuronami-sheriff-v1 */);
   window.__aimOperatorSkin = restoreSkin('operator', ['default', 'rogue-operator']);
-  window.__aimGuardianSkin = localStorage.getItem('es-guardian-skin') === 'prime-guardian' ? 'prime-guardian' : 'default';
+  window.__aimGuardianSkin = restoreSkin('guardian', ['default', 'prime-guardian']);
   localStorage.setItem('es-classic-skin','default');
   window.__aimClassicSkin = 'default';
   window.__aimGhostSkin = restoreSkin('ghost', ['default', 'smite-ghost', 'phaseguard-ghost'] /* phaseguard-ghost-v1 */);

@@ -1,4 +1,5 @@
 #include "drill_session.hpp"
+#include "av/core/custom_skins.hpp"
 #include "map_session.hpp"
 
 #include "av/core/log.hpp"
@@ -191,7 +192,7 @@ DrillSkin select_drill_skin(const fs::path& root, const std::wstring& weapon,
     if (pack.empty() && selected != weapon) {
         pack = find(weapon);
     }
-    return {pack, pack.stem().string()};
+    return {pack, viewmodel_id(pack, selected)};
 }
 
 DrillLoadout::DrillLoadout(const WeaponRules& weapons, const DrillLoadoutRules& rules,
@@ -1422,6 +1423,10 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         input.kuronamiMelee = melee_skin == "kuronami";
         input.meleeSwingCount = av::melee::swing_count(
             melee_skin, round_.weapon_state().naru.form == av::melee::NaruForm::kunai);
+        if (const auto* folder = av::custom_skins::find(melee_skin); folder && folder->weapon == "melee") {
+            const unsigned count = folder->playback->attacks.load();
+            if (count) input.meleeSwingCount = count;
+        }
         input.ability1 = std::exchange(ability_edge_[0], false);
         input.ability2 = std::exchange(ability_edge_[1], false);
         input.ability3 = std::exchange(ability_edge_[2], false);
@@ -1720,7 +1725,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                 kill_streak_ = fx_time() - last_kill_time_ <= multikill_seconds_
                     ? std::min(kill_streak_ + 1, 5u) : 1u;
                 last_kill_time_ = fx_time();
-                kill_events_.push_back({fx_time(), headshot, kill_streak_});
+                kill_events_.push_back({fx_time(), headshot, kill_streak_, {}, static_cast<unsigned>(i+1)});
                 // port: app/site/local/bot-ragdoll.mjs (start): the killing shot's hit part
                 // picks the region; shot events carry no damage (999, the Large rows), a knife
                 // hit is a body hit with its melee damage.
@@ -2028,6 +2033,9 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     model.hidden = !viewmodel_visible_ || av.cypherCamPossessed || (model.ability_kit.empty()
         && (av.reynaHandsBusy || av.isoHandsBusy || av.razeHandsBusy));
     model.seconds = static_cast<float>(seconds);
+    model.eliminations = result().kills;
+    if (model.eliminations)
+        model.elimination_seconds = static_cast<float>(std::max(0., seconds - last_kill_time_));
     // Upstream publishes equipAt from equipTick; the clip age starts at the last switch.
     model.equip_seconds = static_cast<float>(std::max(0.0, seconds - equip_start_));
     if (inspect_start_) model.inspect_seconds = static_cast<float>(seconds - *inspect_start_);

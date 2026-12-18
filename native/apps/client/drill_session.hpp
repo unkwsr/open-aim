@@ -248,6 +248,7 @@ struct DrillKillEvent {
     bool headshot;
     unsigned tier;
     std::string skin;
+    unsigned ordinal{};
 };
 
 class DrillShotEffects {

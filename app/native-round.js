@@ -40,6 +40,7 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
   };
   try { fs.writeFileSync(logFile, `${new Date().toString()}  exe ${EXE}${NL}`); } catch {}
 
+  let inRound = false;
   let engine = null; // { child, server, sock, hello: Promise, pending }
   // handback-race-v1: the delayed focus re-check below must not fire once a new round has
   // started, or it pulls focus off the playing game window and the round pauses ("focus").
@@ -53,6 +54,8 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
 
   function send(message) {
     if (!engine || !engine.sock) return false;
+    if (ROUND_STARTERS.has(message.type)) inRound = true;
+    if (message.type === "quit-round") inRound = false;
     if (handbackTimer && ROUND_STARTERS.has(message.type)) {
       clearTimeout(handbackTimer);
       handbackTimer = null;
@@ -85,6 +88,7 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
       }
     }
     if (m.type === "hello") engine.helloDone();
+    if (m.type === "result" || (m.type === "error" && m.for === "load")) inRound = false;
     if (m.type === "result") {
       if (m.runFile) keepRun(m.runFile);
       if (m.watch && watching) {
@@ -121,6 +125,8 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
     if (!win) return Promise.reject(new Error("no game window"));
     const pipeName = `openvaim-round-${process.pid}`;
     const e = { child: null, server: null, sock: null };
+    // The outgoing idle engine may exit after its replacement has started.
+    const stopThis = reason => { if (engine === e) stop(reason); };
     e.hello = new Promise((resolve, reject) => { e.helloDone = resolve; e.helloFail = reject; });
     engine = e;
     e.server = net.createServer((sock) => {
@@ -132,13 +138,14 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
         for (let i; (i = buf.indexOf(NL)) >= 0;) {
           const line = buf.slice(0, i);
           buf = buf.slice(i + 1);
-          try { onMessage(JSON.parse(line)); } catch (err) { log(`bad line: ${err.message}`); }
+          try { if (engine === e) onMessage(JSON.parse(line)); } catch (err) { log(`bad line: ${err.message}`); }
         }
       });
       sock.on("error", (err) => log(`pipe error ${err.message}`));
       sock.on("close", () => { log("pipe closed"); if (engine === e) e.sock = null; });
     });
     e.server.listen("\\\\.\\pipe\\" + pipeName, () => {
+      if (engine !== e) return;
       const hwnd = win.getNativeWindowHandle().readBigUInt64LE(0).toString();
       const args = ["--host-pipe", pipeName, "--owner-hwnd", hwnd, "--app-id", appId];
       log(`spawn ${args.join(" ")}`);
@@ -147,6 +154,7 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
           windowsHide: false,
           env: {
             ...process.env,
+            ...require("./custom-skins.js").current().env,
             AIMVAL_PACK_ROOT: path.join(NATIVE_ROOT, "assets-local/content"),
             AIMVAL_UPSTREAM: UPSTREAM,
             AIMVAL_ASSETS: path.join(NATIVE_ROOT, "assets-local"),
@@ -154,12 +162,12 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
           },
         });
       } catch (err) { stop(`spawn failed: ${err.message}`); return; }
-      e.child.on("error", (err) => stop(`engine error: ${err.message}`));
-      e.child.on("exit", (code) => stop(`engine exit ${code}`));
+      e.child.on("error", (err) => stopThis(`engine error: ${err.message}`));
+      e.child.on("exit", (code) => stopThis(`engine exit ${code}`));
     });
-    e.server.on("error", (err) => stop(`pipe server: ${err.message}`));
+    e.server.on("error", (err) => stopThis(`pipe server: ${err.message}`));
     // Setup to hello measured 14-26 s; give it room on slow PCs.
-    const timer = setTimeout(() => stop("engine did not start within 90 s"), 90000);
+    const timer = setTimeout(() => stopThis("engine did not start within 90 s"), 90000);
     e.hello.then(() => clearTimeout(timer), () => clearTimeout(timer));
     return e.hello;
   }
@@ -168,6 +176,7 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
     const e = engine;
     if (!e) return;
     engine = null;
+    inRound = false;
     log(reason);
     e.helloFail(new Error(reason));
     try { e.server.close(); } catch {}
@@ -253,7 +262,8 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
   });
   ipcMain.handle("aim:native:load", async (event, doc, brief, storage) => {
     if (event.sender !== getWindow()?.webContents) return { ok: false, msg: "not the game window" };
-    try { return await load(doc, brief, storage); } catch (err) { log(`load failed: ${err.message}`); return { ok: false, msg: err.message }; }
+    inRound = true;
+    try { return await load(doc, brief, storage); } catch (err) { inRound = false; log(`load failed: ${err.message}`); return { ok: false, msg: err.message }; }
   });
   ipcMain.on("aim:native:cmd", (event, type, storage) => {
     if (event.sender !== getWindow()?.webContents) return;
@@ -276,6 +286,12 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
     setTimeout(() => { try { if (child && child.exitCode === null) child.kill(); } catch {} }, 1500).unref();
   });
   return {
+    inRound: () => inRound,
+    // The child mounts its immutable catalog on spawn. Retire only an idle child.
+    // The next warm/load starts it with the new list, even after multiple edits.
+    skinsChanged() {
+      if (engine && !inRound) stop("Collection changed");
+    },
     runDir: RUN_DIR,
     lastRun: (code) => { const r = lastRuns.get(code); return r && Date.now() - r.at < 15 * 60000 ? r.file : null; },
     watch: (w) => { pendingWatch = { ...w, at: Date.now() }; },

@@ -734,6 +734,15 @@ fn write_header<W: Write>(w: &mut W, header: &Header) -> Result<(), PackError> {
     Ok(())
 }
 
+// Decode an already expanded frame through the same archive and checksum checks.
+pub fn read_pack_bytes(bytes: &[u8]) -> Result<Pack, PackError> {
+    let mut reader = std::io::Cursor::new(bytes);
+    let header = read_header(&mut reader, bytes.len() as u64)?;
+    verify_checksum(&mut reader, &header)?;
+    reader.set_position(HEADER_SIZE as u64);
+    Reader::new(reader, header.size).read_pack(header.source_key)
+}
+
 pub fn read_pack(path: &Path) -> Result<Pack, PackError> {
     let file = File::open(path).map_err(PackError::OpenFailed)?;
     let file_len = file

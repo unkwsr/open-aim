@@ -164,6 +164,11 @@ private:
     bool occlusion_enabled_{}, enemy_equip_enabled_{}, stock_actions_enabled_{};
     bool drill_gunfire_linear_falloff_{}, reference_falloff_{}, directional_gunfire_{};
     std::mt19937 random_{1};
+    struct LayeredAudio {
+        unsigned variants, intro_ms, loop_ms, stop_ms;
+        float tail_gain, shot_gain, inspect_gain, kill_gain;
+    };
+    std::map<std::string, LayeredAudio, std::less<>> layered_audio_;
     unsigned rotation_{};
     int previous_body_{-1}, previous_head_{-1}, previous_step_{-1};
 };

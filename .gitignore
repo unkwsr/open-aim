@@ -28,3 +28,21 @@ Desktop.ini
 /app/content-list.json
 /app/dist*/
 /app/build/vc-runtime/
+
+# Only skin content is eligible for review. Never publish user receipts or updater state.
+/CustomSkins/**
+!/CustomSkins/**/
+!/CustomSkins/*/manifest.json
+!/CustomSkins/*/vfx.json
+!/CustomSkins/*/**/*.json
+!/CustomSkins/*/**/*.pack
+!/CustomSkins/*/**/*.png
+!/CustomSkins/*/**/*.bin
+!/CustomSkins/*/**/*.hlsl
+!/CustomSkins/*/**/*.wav
+/CustomSkins/**/.*
+/CustomSkins/**/.*/
+/skin-loader-report.json
+/skin-update-report.json
+/.skin-updates/
+/.skin-feed-dev/

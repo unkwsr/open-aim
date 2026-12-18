@@ -152,6 +152,7 @@ const SNIPER_SCOPES_JS = fs.readFileSync(path.join(__dirname,"sniper-scopes.js")
 const HAS_CLASSES_JS = fs.readFileSync(path.join(__dirname, "has-classes.js"), "utf-8");
 const FAN_AUDIO_JS = fs.readFileSync(path.join(__dirname,"fan-audio.js"),"utf-8");
 const ADVANCED_TRACERS_JS = fs.readFileSync(path.join(__dirname, "advanced-tracers.js"), "utf-8");
+let customSkinCatalog;
 const LOCAL_CUSTOMIZATION_JS = fs.readFileSync(path.join(__dirname, "local-customization.js"), "utf-8");
 // Hit sound: Porphyr or the player's own file; Settings > Audio cards (hit-sound.js).
 const HIT_SOUND_JS = fs.readFileSync(path.join(__dirname, "hit-sound.js"), "utf-8");
@@ -321,14 +322,74 @@ const uiScriptRun = (name, source) => {
   return `try {\n${body}\n} catch (err) { console.error(${JSON.stringify(name)} + ":", err); }`;
 };
 const STARTUP_SCREEN_RUN = uiScriptRun("STARTUP SCREEN", STARTUP_SCREEN_JS);
-const UI_SCRIPT_BATCH = UI_SCRIPTS.map(([name, source]) => uiScriptRun(name, source)).join("\n");
+let UI_SCRIPT_BATCH, BROWSER_BODY;
 // The lobby page opened in a normal browser (http://localhost:8137/aim) gets the same look and UI
 // scripts as the game window, built into the page, so it shows the red openVaim UI instead of the
 // site's own green one. The game window is left alone (it adds these itself, see createWindow);
 // it is recognised by "Electron" in its user agent. Desktop-only features still need the game window.
 const noCloseTag = (text, tag) => text.replace(new RegExp(`</${tag}`, "gi"), `<\\/${tag}`);
 const BROWSER_HEAD = `<style id="aim-browser-theme">${noCloseTag([HIDE_CSS, UI_CSS, THEME_CSS, OFFLINE_CSS].join("\n"), "style")}</style>`;
-const BROWSER_BODY = `<script>${noCloseTag(STARTUP_SCREEN_RUN, "script")}</script><script>${noCloseTag(UI_SCRIPT_BATCH, "script")}</script>`;
+// Collection runs in the lobby window. Only allow IDs already verified in the main process.
+function registerSkinLibrary() {
+  const loader = require("./custom-skins.js");
+  const library = loader.library();
+  function trusted(event) {
+    return mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents &&
+      event.senderFrame === event.sender.mainFrame && new URL(event.senderFrame.url).origin === ORIGIN;
+  }
+  ipcMain.handle("aim:skins:list", (event,retry) => {
+    if (trusted(event)) return library.catalog(loader.current().list,retry === true);
+  });
+  ipcMain.handle("aim:skins:preview", (event,id) => {
+    if (trusted(event)) return library.preview(id);
+  });
+  ipcMain.on("aim:skins:cancel", (event,id) => {
+    if (trusted(event)) library.cancel(id);
+  });
+  let pending = false;
+  ipcMain.handle("aim:skins:change", async (event,action,id) => {
+    if (!trusted(event) || !["download","delete"].includes(action) || typeof id !== "string") return;
+    if (pending) return {error:"A skin change is already in progress."};
+    pending = true;
+    function beforeCommit() {
+      if (!trusted(event) || nativeRoundApi?.inRound()) throw Error("Finish the current round first.");
+    }
+    try {
+      beforeCommit();
+      const list = loader.current().list;
+      if (action === "delete") {
+        const skin = list.find(s=>s.id === id);
+        if (!skin || !library.managed(id)) return {error:"Only downloaded skins can be deleted."};
+        const answer = await dialog.showMessageBox(mainWindow,{
+          type:"warning",title:"openVaim",message:"Delete " + skin.name + "?",
+          detail:"This removes the skin and all its variants from this PC. If equipped, the default weapon will replace it. You can download it again while it is listed.",
+          buttons:["Cancel","Delete"],defaultId:0,cancelId:0,noLink:true
+        });
+        if (answer.response !== 1) return {cancelled:true};
+      }
+      const progress = (id,done,total)=>{
+        if (trusted(event)) event.sender.send("aim:skins:progress",{id,done,total});
+      };
+      await library.change(action,id,{count:list.length,progress,beforeCommit});
+      const fresh = loader.refresh();
+      prepareLobbyScripts(fresh);
+      nativeRoundApi?.skinsChanged();
+      return {list:fresh.list};
+    } catch (error) {
+      if (error.name === "AbortError") return {cancelled:true};
+      console.warn("Collection skin change:",error.message);
+      return {error:error.code === "ENOSPC" ? "Not enough disk space." :
+        error.code ? "Skin files are busy or unavailable. Try again." : error.message};
+    } finally { pending = false; }
+  });
+}
+
+function prepareLobbyScripts(catalog) {
+  customSkinCatalog = catalog;
+  const skins = ["NATIVE SKIN CATALOG", "window.__aimFolderSkins = " + JSON.stringify(catalog.list) + ";"];
+  UI_SCRIPT_BATCH = [skins, ...UI_SCRIPTS].map(([name, source]) => uiScriptRun(name, source)).join("\n");
+  BROWSER_BODY = `<script>${noCloseTag(STARTUP_SCREEN_RUN, "script")}</script><script>${noCloseTag(UI_SCRIPT_BATCH, "script")}</script>`;
+}
 function themedForBrowser(html) {
   let out = html.replace(/<\/head>/i, (m) => BROWSER_HEAD + m); // function: no $ patterns
   out = /<\/body>/i.test(out) ? out.replace(/<\/body>(?![\s\S]*<\/body>)/i, (m) => BROWSER_BODY + m) : out + BROWSER_BODY;
@@ -748,6 +809,8 @@ function safeJoin(root, urlPath, fallback = "index.html") {
 }
 const MISSING_FILE = path.join(OUT, "\0missing"); // isFile() is false for it, so the request gets a 404
 function diskPath(urlPath) {
+  const thumbnail = customSkinCatalog.thumbnail(urlPath);
+  if (thumbnail) return thumbnail;
   return safeJoin(OUT, decode(urlPath)) || MISSING_FILE;
 }
 
@@ -1907,6 +1970,12 @@ app.whenReady().then(async () => {
     gameFilesWindow = await require("./game-files").ensure({ app, BrowserWindow, ipcMain,
       fetchImpl: testServer ? (url, init) => globalThis.fetch(String(url).replace("https://github.com", testServer), init) : globalThis.fetch });
   }
+  const skinProgress = require("./skin-progress.js").create(BrowserWindow);
+  try {
+    prepareLobbyScripts(await require("./custom-skins.js").prepare(app, skinProgress.update, skinProgress.signal));
+  } finally {
+    skinProgress.finish();
+  }
   try {
     await startServer();
   } catch (err) {
@@ -1917,7 +1986,9 @@ app.whenReady().then(async () => {
     app.quit();
     return;
   }
+  registerSkinLibrary();
   mainWindow = createWindow(ORIGIN + START_PATH);
+  skinProgress.close();
   gameFilesWindow.close();
   // In-app updater (from 1.3.0): checks GitHub releases in the installed app only.
   require("./release-updates").register(() => mainWindow);

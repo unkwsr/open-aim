@@ -3,3 +3,6 @@
 
 *.ico binary
 *.png binary
+
+# Manifests store SHA-256 over the exact bytes, including shader and JSON line endings.
+CustomSkins/** -text

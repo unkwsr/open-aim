@@ -23,6 +23,7 @@ struct MapPose {
                                  std::wstring_view map = {});
 [[nodiscard]] std::filesystem::path map_collision_path(const std::filesystem::path& root,
                                                        std::string_view map);
+[[nodiscard]] std::string viewmodel_id(const std::filesystem::path& pack, const std::wstring& selection);
 [[nodiscard]] std::filesystem::path viewmodel_pack(const std::filesystem::path& root,
                                                    const std::wstring& id);
 [[nodiscard]] std::vector<MapPose> map_poses(const std::filesystem::path& data,

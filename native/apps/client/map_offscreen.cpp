@@ -515,7 +515,7 @@ void render_sequence(Offscreen& output, av::StaticMap& map, const Pose& pose,
                 if (!slot) {
                     const auto pack = viewmodel_pack(root, fs::path(id).wstring());
                     slot = std::make_unique<av::Viewmodel>(output.device.Get(), pack, root,
-                                                           pack.stem().string());
+                                                           viewmodel_id(pack, fs::path(id).wstring()));
                 }
                 model = slot.get();
                 melee = e.value("melee", false);
@@ -523,6 +523,8 @@ void render_sequence(Offscreen& output, av::StaticMap& map, const Pose& pose,
                 inspect_start.reset();
                 fire_at.reset();
             }
+            // Let an offscreen sequence exercise both edges of the ADS animation.
+            if (e.contains("ads")) view.ads = e.at("ads").get<bool>() ? 1.f : 0.f;
             if (e.value("inspect", false)) inspect_start = at;
             if (e.value("fire", false)) {
                 fire_at = at;
@@ -672,7 +674,7 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
                        pose.environment, video, options.pvs, -1, draw_agent);
         if (!options.viewmodel.empty()) {
             const auto pack = viewmodel_pack(root, options.viewmodel);
-            av::Viewmodel viewmodel(output.device.Get(), pack, root, pack.stem().string());
+            av::Viewmodel viewmodel(output.device.Get(), pack, root, viewmodel_id(pack, options.viewmodel));
             if (!scope) {
                 weapon_view.world_camera = pose.camera; // muzzle-port-v1
                 weapon_view.valorant_lighting = options.map_video.valorant_lighting;
