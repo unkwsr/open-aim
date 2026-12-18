@@ -1,8 +1,10 @@
 #include "av/platform/window.hpp"
+#include "av/core/log.hpp"
 
 #include <algorithm>
 #include <array>
 #include <stdexcept>
+#include <string>
 #include <system_error>
 
 namespace av {
@@ -53,10 +55,18 @@ MONITORINFO get_monitor(std::optional<unsigned> index)
 
 Window::Window(const WindowOptions& options) : no_activate_(options.no_activate)
 {
+    // dpi-locked-v1 (18 Dec 2026): a player's engine quit at start with "SetProcessDpiAwarenessContext: Access is
+    // denied": Windows had already fixed the process DPI mode (exe Compatibility > high DPI override, or a shim).
+    // Not fatal: try the per-thread mode for our window, else keep the mode Windows chose and log it.
     if (!SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) &&
         !AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(),
                                       DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {
-        window_error("SetProcessDpiAwarenessContext");
+        const auto error = GetLastError();
+        SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        log(LogLevel::warning, "DPI mode locked by Windows (error " + std::to_string(error) +
+            "); per-thread per-monitor v2 " +
+            (AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(),
+                                          DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) ? "on" : "refused"));
     }
     const auto monitor = get_monitor(options.monitor);
     const DWORD style = options.borderless ? WS_POPUP : WS_OVERLAPPEDWINDOW;
