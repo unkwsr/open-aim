@@ -48,14 +48,33 @@ async function fetchManifest(version, fetchImpl, signal) {
   return patch.parseManifest(JSON.parse(Buffer.from(await response.arrayBuffer()).toString("utf8")), version);
 }
 
-// Download one grouped range and write its files. Retried by the caller.
-async function fetchRange(range, resources, { fetchImpl, signal, onBytes }) {
-  const url = `${RELEASE_PREFIX}${range.tag}/openVaim-pack-${range.part}.bin`;
-  const want = range.end - range.start;
+// parallel-download-v1 (18 Dec 2026, "0.2 MB/s, about 3.4 h left"): GitHub's release CDN caps each connection
+// (~0.1-0.2 MB/s on some routes) while the line itself does 4+ MB/s, and one request at a time also left a single
+// 373 MB map pack on one connection. Ranges are now fetched as PIECE-sized requests, CONNECTIONS at once, with
+// up to RANGES_AT_ONCE ranges in memory. Each piece is retried on its own; a range is still unpacked, checked
+// and written only once all of its bytes are in.
+const CONNECTIONS = 8;
+const PIECE = 4 * 1024 * 1024;
+const RANGES_AT_ONCE = 3;
+
+// Run at most n of the given async jobs at a time.
+function limiter(n) {
+  let active = 0; const queue = [];
+  const next = () => {
+    if (active >= n || !queue.length) return;
+    active++;
+    const { job, resolve, reject } = queue.shift();
+    Promise.resolve().then(job).then(resolve, reject).finally(() => { active--; next(); });
+  };
+  return (job) => new Promise((resolve, reject) => { queue.push({ job, resolve, reject }); next(); });
+}
+
+// One ranged request. Resolves with exactly end - start bytes.
+async function fetchPiece(url, start, end, { fetchImpl, signal, onBytes }) {
   const guard = stallGuard(STALL_MS);
   try {
-    if (range.end === range.start) { for (const f of range.files) await patch.writeAtomic(path.join(resources, ...f.path.split("/")), Buffer.alloc(0)); return; }
-    const response = await fetchImpl(url, { headers: { Range: `bytes=${range.start}-${range.end - 1}` }, signal: signal ? AbortSignal.any([signal, guard.signal]) : guard.signal });
+    const want = end - start;
+    const response = await fetchImpl(url, { headers: { Range: `bytes=${start}-${end - 1}` }, signal: signal ? AbortSignal.any([signal, guard.signal]) : guard.signal });
     if (response.status !== 206) throw Object.assign(new Error(`GitHub answered ${response.status} for a game file.`), { kind: "server", status: response.status });
     const chunks = []; let size = 0;
     for await (const chunk of response.body) {
@@ -64,15 +83,40 @@ async function fetchRange(range, resources, { fetchImpl, signal, onBytes }) {
       chunks.push(chunk); onBytes(chunk.length);
     }
     if (size !== want) throw new Error("A game file download was cut off.");
-    const body = Buffer.concat(chunks);
-    for (const f of range.files) {
-      const raw = body.subarray(f.offset - range.start, f.offset - range.start + f.length);
-      // download-no-freeze-v1: unzip, check and write without blocking the window (patch-update.js).
-      const data = await patch.unpackChecked(raw, f).catch(() => null);
-      if (!data) throw Object.assign(new Error("A downloaded game file did not pass its check."), { kind: "damaged" });
-      await patch.writeAtomic(path.join(resources, ...f.path.split("/")), data);
-    }
+    return Buffer.concat(chunks, size);
   } finally { guard.stop(); }
+}
+
+// A piece, tried up to RETRIES times. Bytes of a failed try are taken back out of the progress.
+async function fetchPieceRetried(url, start, end, { fetchImpl, signal, onBytes }) {
+  for (let tries = 1; ; tries++) {
+    signal?.throwIfAborted();
+    let got = 0;
+    try {
+      return await fetchPiece(url, start, end, { fetchImpl, signal, onBytes: (n) => { got += n; onBytes(n); } });
+    } catch (err) {
+      onBytes(-got);
+      if (signal?.aborted || tries >= RETRIES) throw err;
+      await new Promise(r => setTimeout(r, 1500 * tries));
+    }
+  }
+}
+
+// Download one grouped range (in parallel pieces) and write its files.
+async function fetchRange(range, resources, { fetchImpl, signal, onBytes, slot }) {
+  if (range.end === range.start) { for (const f of range.files) await patch.writeAtomic(path.join(resources, ...f.path.split("/")), Buffer.alloc(0)); return; }
+  const url = `${RELEASE_PREFIX}${range.tag}/openVaim-pack-${range.part}.bin`;
+  const pieces = [];
+  for (let a = range.start; a < range.end; a += PIECE) pieces.push([a, Math.min(range.end, a + PIECE)]);
+  const body = Buffer.concat(await Promise.all(pieces.map(([a, b]) =>
+    slot(() => fetchPieceRetried(url, a, b, { fetchImpl, signal, onBytes })))), range.end - range.start);
+  for (const f of range.files) {
+    const raw = body.subarray(f.offset - range.start, f.offset - range.start + f.length);
+    // download-no-freeze-v1: unzip, check and write without blocking the window (patch-update.js).
+    const data = await patch.unpackChecked(raw, f).catch(() => null);
+    if (!data) throw Object.assign(new Error("A downloaded game file did not pass its check."), { kind: "damaged" });
+    await patch.writeAtomic(path.join(resources, ...f.path.split("/")), data);
+  }
 }
 
 // Download every missing file. onProgress({ done, total, file }) in bytes of the download.
@@ -89,21 +133,24 @@ async function download({ version, resources, missing, fetchImpl = globalThis.fe
   let done = 0, last = 0;
   const report = (force) => { const t = Date.now(); if (force || t - last > 200) { last = t; onProgress({ done, total }); } };
   report(true);
-  for (const range of patch.groupRanges(entries)) {
-    let tries = 0;
-    for (;;) {
-      signal?.throwIfAborted();
-      let got = 0;
+  // The first range that fails for good stops the others, so a broken run ends promptly with that range's error.
+  const stop = new AbortController();
+  const inner = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
+  const slot = limiter(CONNECTIONS);
+  const queue = patch.groupRanges(entries);
+  let failure = null;
+  const worker = async () => {
+    while (queue.length && !failure) {
+      const range = queue.shift();
       try {
-        await fetchRange(range, resources, { fetchImpl, signal, onBytes: (n) => { got += n; done += n; report(); } });
-        break;
+        await fetchRange(range, resources, { fetchImpl, signal: inner, slot, onBytes: (n) => { done += n; report(n < 0); } });
       } catch (err) {
-        done -= got; report(true);
-        if (signal?.aborted || ++tries >= RETRIES) throw err;
-        await new Promise(r => setTimeout(r, 1500 * tries));
+        if (!failure) { failure = signal?.aborted ? (signal.reason ?? err) : err; stop.abort(err); }
       }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: RANGES_AT_ONCE }, worker));
+  if (failure) { report(true); throw failure; }
   report(true);
 }
 
