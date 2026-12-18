@@ -101,6 +101,8 @@ function rememberSpawn(d, url) {
   while (spawnViews.size > 8) spawnViews.delete(spawnViews.keys().next().value);
 }
 
+const NATIVE_SPAWNERS = new Set(["fixed", "area"]);
+const webOnlySpawners = (d) => { try { return Array.isArray(d?.spawners) && d.spawners.some(sp => sp && !NATIVE_SPAWNERS.has(sp.kind ?? "fixed")); } catch { return false; } };
 const targetTask = () => { try { return globalThis.__aimSceneBrief?.()?.workshop?.type === "ball"; } catch { return false; } };
 
 export function createNativeGame(host, settings, callbacks, options, webFactory) {
@@ -409,6 +411,10 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
 
   async function prepare(report, signal) {
     if (!web && targetTask()) toWeb("Target Workshop plays on the web engine");
+    // web-spawners-v1 (18 Dec 2026): the native engine reads only "fixed" and "area" spawners; grid/slots drills
+    // (Grid shooting, 3x3 gridshot, 5x5 grid, Three-ball grid, Long-range micro-adjustments, Peek practice)
+    // failed with "Preparation failed". They play on the web engine, like Target Workshop.
+    if (!web && webOnlySpawners(doc)) toWeb("spawner kind the native engine does not read");
     if (web) return web.engine.prepareScenario(report, signal);
     try {
       await prepareNative(report, signal);
