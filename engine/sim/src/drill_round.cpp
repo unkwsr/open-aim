@@ -3556,6 +3556,19 @@ struct DrillRound::State {
                 {cb.expandTicks, cb.lifeTicks, 0, cb.telegraphTicks, cb.radius, true,
                  cb.expandCurve, cb.contractCurve}});
         }
+        // cage-blocks-sight-v1 (18 Dec 2026, user): bots saw and shot the player through an active Cyber Cage.
+        // Like VALORANT, the cage now blocks sight both ways, as a smoke cylinder of the cage's size that rises
+        // over the deploy time and drops over the contract time (same timing as abilities.cpp step 6).
+        const auto& cyr = abilityRules.cypher;
+        const auto secs = [](double s) { return static_cast<std::int64_t>(std::llround(s / tick_seconds)); };
+        for (const auto& cage : ability.cyCages) {
+            if (!cage.activated || cage.activateTick < 0) continue;
+            const std::int64_t deploy = secs(cyr.cageDeploySeconds);
+            propSmokes.push_back({cage.position - Vec3{0, 0.25, 0}, cage.activateTick,
+                {deploy, deploy + secs(cyr.cageSustainSeconds), secs(cyr.cageContractSeconds), 0,
+                 cyr.cageRadius, false, {{0.0, 0.0}, {1.0, 1.0}}, {{0.0, 1.0}, {1.0, 0.0}},
+                 true, cyr.cageHeight + 0.25}});
+        }
         const bool hasSmokes = botSmokes || propSmokes.size() > sceneSmokeCount;
         mirrorHistory.write(player, tick);
         const bool holdWaiting = step_hold_dot(eye);
