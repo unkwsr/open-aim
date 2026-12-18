@@ -1,5 +1,7 @@
 #include "av/render/d3d11_renderer.hpp"
 
+#include <dxgi1_6.h>
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -29,15 +31,42 @@ SIZE render_size(HWND window, bool stretched, double width_scale = 1)
     return {width, height};
 }
 
+// dgpu-pick-v1 (18 Dec 2026): laptops with Intel + NVIDIA/AMD graphics give the Intel chip as the
+// default adapter, so the engine ran there (165 -> 30-90 FPS on an RTX 5050 laptop). Ask Windows for
+// the high-performance adapter first; any failure keeps the old default-adapter path.
+ComPtr<IDXGIAdapter> fast_adapter()
+{
+    ComPtr<IDXGIFactory6> factory;
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
+        return nullptr;
+    }
+    ComPtr<IDXGIAdapter1> adapter;
+    if (FAILED(factory->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+                                                   IID_PPV_ARGS(&adapter)))) {
+        return nullptr;
+    }
+    DXGI_ADAPTER_DESC1 desc{};
+    if (FAILED(adapter->GetDesc1(&desc)) || (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) {
+        return nullptr;
+    }
+    return adapter;
+}
+
 }
 
 D3D11Renderer::D3D11Renderer(HWND window, bool stretched, SIZE fixed_size)
     : window_(window), stretched_(stretched), fixed_size_(fixed_size)
 {
     ComPtr<ID3D11DeviceContext> context;
-    require(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0,
-                              D3D11_SDK_VERSION, &device_, nullptr, &context),
-            "D3D11CreateDevice");
+    const auto fast = fast_adapter();
+    if (!fast || FAILED(D3D11CreateDevice(fast.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0, nullptr,
+                                          0, D3D11_SDK_VERSION, &device_, nullptr, &context))) {
+        device_.Reset();
+        context.Reset();
+        require(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0,
+                                  D3D11_SDK_VERSION, &device_, nullptr, &context),
+                "D3D11CreateDevice");
+    }
     require(context.As(&context_), "Query ID3D11DeviceContext1");
 
     ComPtr<IDXGIDevice> dxgi_device;
