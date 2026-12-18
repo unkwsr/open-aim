@@ -611,11 +611,14 @@ struct DrillRound::State {
     {
         tuning = settings(rules, movementRules.document());
         const auto scene = drill.doc.rules;
+        const auto lockAgentStr = scene.extras.value("lockAgent", std::string{});
+        const bool noAgent = lockAgentStr == "none" || (scene.agent && *scene.agent == "none");
         const auto playerAgentStr = scene.extras.value("playerAgent", std::string{});
-        const auto chosen = scene.agent ? agent_from_string(*scene.agent)
+        const auto chosen = noAgent ? AgentId::none
+            : scene.agent ? agent_from_string(*scene.agent)
             : !playerAgentStr.empty() ? agent_from_string(playerAgentStr)
             : options.agent.value_or(AgentId::jett);
-        ability.agent = chosen == AgentId::none ? AgentId::jett : chosen;
+        ability.agent = noAgent ? AgentId::none : (chosen == AgentId::none ? AgentId::jett : chosen);
         // port: app/site/local/jett-kit.mjs, neon-kit.mjs, chamber-kit.mjs @f74986c
         // Jett and Neon need a movable, non-melee round or their own scene rules. Chamber
         // needs any non-melee weapon; upstream does not require a movable round for it.
@@ -626,7 +629,7 @@ struct DrillRound::State {
         const bool kitEnabled = (ability.agent == AgentId::chamber
             || ability.agent == AgentId::reyna || ability.agent == AgentId::iso
             || ability.agent == AgentId::raze || ability.agent == AgentId::cypher) ? !melee : sceneOptIn;
-        ability.enabled = abilityRules.enabled && scene.abilities.value_or(true) && kitEnabled;
+        ability.enabled = !noAgent && abilityRules.enabled && scene.abilities.value_or(true) && kitEnabled;
         ability.tailwindCharges = abilityRules.jett.tailwind.maxCharges;
         ability.updraftCharges = abilityRules.jett.updraft.maxCharges;
         ability.blades = abilityRules.jett.bladestormKnives;

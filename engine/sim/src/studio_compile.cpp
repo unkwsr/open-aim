@@ -2331,9 +2331,10 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
     }
     {
         const auto agent = text(round, "lockAgent", "");
-        for (const char* id : {"jett", "neon", "chamber", "reyna", "iso", "raze", "cypher"}) {
+        for (const char* id : {"none", "jett", "neon", "chamber", "reyna", "iso", "raze", "cypher"}) {
             if (agent == id) {
                 doc["rules"]["lockAgent"] = agent;
+                if (agent == "none") doc["rules"]["abilities"] = false;
             }
         }
     }

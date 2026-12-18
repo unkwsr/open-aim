@@ -1425,5 +1425,8 @@ TEST_CASE("Studio gun and agent locks compile like drill.js (drill-locks-v1)")
     const auto locked = rules({{"lockGun", true}, {"lockAgent", "reyna"}});
     CHECK(locked.value("buyMenu", true) == false);
     CHECK(locked.value("lockAgent", "") == "reyna");
+    const auto no_agent = rules({{"lockAgent", "none"}});
+    CHECK(no_agent.value("lockAgent", "") == "none");
+    CHECK(no_agent.value("abilities", true) == false);
     CHECK(!rules({{"lockAgent", "sova"}}).contains("lockAgent")); // not an agent the game has
 }
