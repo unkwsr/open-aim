@@ -139,6 +139,7 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     coachRank: (code, on) => ipcRenderer.invoke("aim:workshop:coachRank", code, on), // coach-tools-v1
     mine: () => ipcRenderer.invoke("aim:workshop:mine"),
     update: (code, target, form) => ipcRenderer.invoke("aim:workshop:update", code, target, form ?? null),
+    editInStudio: (code) => ipcRenderer.invoke("aim:workshop:editInStudio", code), // studio-source-v1
     own: (code, action, value) => ipcRenderer.invoke("aim:workshop:own", code, action, value ?? null),
     pending: () => ipcRenderer.invoke("aim:workshop:pending"),
     moderate: (code, action) => ipcRenderer.invoke("aim:workshop:moderate", code, action),
@@ -148,6 +149,7 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     banned: () => ipcRenderer.invoke("aim:workshop:banned"),
     unban: (accountId) => ipcRenderer.invoke("aim:workshop:unban", accountId),
     boardRemove: (accountId) => ipcRenderer.invoke("aim:workshop:boardRemove", accountId), // board-remove-v1
+    boardShadow: (accountId) => ipcRenderer.invoke("aim:workshop:boardShadow", accountId), // board-shadow-v1
     preview: (code) => ipcRenderer.invoke("aim:workshop:preview", code),
     download: (code, on) => ipcRenderer.invoke("aim:workshop:download", code, on), // workshop-download-v1
     sharePlaylist: (pl) => ipcRenderer.invoke("aim:playlist:share", pl), // playlist-share-v1

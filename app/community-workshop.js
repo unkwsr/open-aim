@@ -1465,6 +1465,24 @@
       menu.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); shut(); button.focus(); } });
       menu.append(el2("h4", moderator ? "Moderator" : rankOnly ? "Coach" : "Your drill"));
       if (!rankOnly) {
+      // studio-source-v1 (18 Dec 2026, user): get the drill back into Studio (as a new copy) and open it there.
+      if (api.editInStudio) {
+        const studioItem = item("Edit in Studio", "Opens a copy in Studio. Publish it to update this drill", async () => {
+          if (studioItem.disabled) return;
+          studioItem.disabled = true;
+          studioItem.firstElementChild.textContent = "Opening…";
+          try {
+            const result = await api.editInStudio(code);
+            if (!/^[a-f0-9]{16}$/i.test(String(result?.code || ""))) throw new Error("The drill could not be saved in Studio.");
+            shut();
+            location.assign("/studio/#edit=" + result.code);
+          } catch (error) {
+            shut();
+            scoreToast(reason(error, "The drill could not be opened in Studio."), false);
+          }
+        });
+        menu.append(studioItem);
+      }
       menu.append(item("Rename", null, () => { shut(); startRename(drawer, code, moderator); }));
       menu.append(item("Edit description", "Shown to players in the panel and in VALORANT Training", () => { shut(); startDescribe(drawer, code, moderator); }));
       menu.append(item("Change picture", "JPEG, PNG or WebP", () => {

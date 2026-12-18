@@ -559,7 +559,8 @@ function publishBox(entry, user) {
       const list = Array.isArray(result?.data) ? result.data : [];
       for (const d of list) target.append(h("option", { value: d.shareCode }, "Update: " + d.name));
       if (list.length) targetRow.hidden = false;
-      const same = list.find((d) => d.name === entry.name);
+      // studio-source-v1: a drill got with Edit in Studio knows which published drill it came from
+      const same = list.find((d) => d.shareCode === entry.drill?.workshopCode) || list.find((d) => d.name === entry.name);
       if (same) { target.value = same.shareCode; if (!touched) mode = "none"; show(); }
     }).catch(() => {});
     const name = h("input", { class: "text", type: "text", maxlength: 80, value: entry.name, "aria-label": "Name", spellcheck: "false" });

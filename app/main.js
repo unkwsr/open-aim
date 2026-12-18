@@ -1862,15 +1862,30 @@ ipcMain.handle("aim:workshop:like", async (_event, code, on) => {
   communityCache = { at: 0, promise: null }; // next catalog read shows the new count
   return result;
 });
+// studio-source-v1 (18 Dec 2026, user): Publish and Update also send the Studio's own drill, so the creator can open it
+// in Studio again later (Workshop > Edit > Edit in Studio). Too big to send: left out. A server from before this
+// (smaller upload limit) answers 413: sent again without it.
+const STUDIO_SOURCE_BYTES = 300000;
+function studioSource(entry) {
+  const drill = { ...entry.drill };
+  delete drill.code; // this PC's own file code
+  const source = { drill, type: entry.item.type || "basic" };
+  return Buffer.byteLength(JSON.stringify(source)) <= STUDIO_SOURCE_BYTES - 200 ? source : null;
+}
+const withSource = (send, entry) => {
+  const source = studioSource(entry);
+  return send(source).catch((error) => { if (source && error.status === 413) return send(null); throw error; });
+};
 ipcMain.handle("aim:workshop:publish", async (_event, code, form) => {
   const entry = studio.all().find((item) => item.item.shareCode === code);
   if (!entry) throw new Error("Save the drill in Studio before publishing.");
   const scene = typeof entry.scene.doc === "string" ? JSON.parse(entry.scene.doc) : entry.scene.doc;
-  return workshopRequest("/v1/workshop", { method: "POST", authorized: true, body: {
+  return withSource((source) => workshopRequest("/v1/workshop", { method: "POST", authorized: true, body: {
     // publish-form-v1: the name and description typed in the Publish dialog, else the drill's own
     title: typeof form?.title === "string" && form.title.trim() ? form.title.trim().slice(0, 80) : entry.item.name,
     description: typeof form?.description === "string" ? form.description.trim().slice(0, 500) : entry.item.description || "", scene,
-  } });
+    ...(source ? { source } : {}),
+  } }), entry);
 });
 // coach-tools-v1 (18 Dec 2026, user): coaches change Ranked and update their published drills in place.
 const coachTools = (error) => {
@@ -1888,10 +1903,33 @@ ipcMain.handle("aim:workshop:update", async (_event, code, target, form) => {
   const entry = studio.all().find((item) => item.item.shareCode === code);
   if (!entry) throw new Error("Save the drill in Studio before updating.");
   const scene = typeof entry.scene.doc === "string" ? JSON.parse(entry.scene.doc) : entry.scene.doc;
-  return workshopRequest(`/v1/own/${String(target).toLowerCase()}/update`, { method: "POST", authorized: true, body: {
+  return withSource((source) => workshopRequest(`/v1/own/${String(target).toLowerCase()}/update`, { method: "POST", authorized: true, body: {
     title: typeof form?.title === "string" && form.title.trim() ? form.title.trim().slice(0, 80) : null,
     description: typeof form?.description === "string" ? form.description.trim().slice(0, 500) : null, scene,
-  } }).catch(coachTools).finally(() => { communityCache = { at: 0, promise: null }; });
+    ...(source ? { source } : {}),
+  } }), entry).catch(coachTools).finally(() => { communityCache = { at: 0, promise: null }; });
+});
+// studio-source-v1: Edit in Studio. Gets the published drill's Studio copy and saves it as a NEW Studio drill (a copy
+// already on this PC is never overwritten). workshopCode makes Publish pick "Update: <that drill>". Returns its code.
+ipcMain.handle("aim:workshop:editInStudio", async (_event, code) => {
+  if (!/^[a-f0-9]{16}$/i.test(String(code || ""))) throw new Error("Invalid drill.");
+  const target = String(code).toLowerCase();
+  let result;
+  try { result = await workshopRequest(`/v1/own/${target}/source`, { authorized: true }); }
+  catch (error) {
+    if (error.status === 404 && /^not found\.?$/i.test(error.message || "")) throw new Error("The workshop server has not been updated for Edit in Studio yet.");
+    throw error;
+  }
+  const data = result?.data;
+  const drill = data?.drill;
+  if (!drill || typeof drill !== "object" || !Array.isArray(drill.items)) throw new Error("The Studio copy of this drill could not be read.");
+  let doc;
+  try { doc = typeof data.doc === "string" ? JSON.parse(data.doc) : data.doc; } catch { doc = null; }
+  if (!doc || doc.schemaVersion !== 2 || !doc.meta) throw new Error("The published drill could not be read.");
+  const copy = { ...drill, workshopCode: target };
+  delete copy.code;
+  if (typeof data.name === "string" && data.name.trim()) copy.name = data.name.trim().slice(0, 60); // a rename since then
+  return { code: studio.save({ drill: copy, doc, type: data.type }).code };
 });
 ipcMain.handle("aim:workshop:pending", () => workshopRequest("/v1/mod/pending", { authorized: true }));
 ipcMain.handle("aim:workshop:moderate", (_event, code, action) => {
@@ -1943,6 +1981,15 @@ ipcMain.handle("aim:workshop:unban", (_event, accountId) => {
   return workshopRequest(`/v1/mod/account/${accountId}/unban`, { method: "POST", authorized: true })
     .catch(oldServiceForBan)
     .finally(() => { communityCache = { at: 0, promise: null }; });
+});
+// board-shadow-v1 (18 Dec 2026, user): 4-day shadow ban from the leaderboards (moderator only, checked by the service).
+ipcMain.handle("aim:workshop:boardShadow", (_event, accountId) => {
+  if (!/^\d{16,22}$/.test(String(accountId || ""))) throw new Error("Invalid account.");
+  return workshopRequest(`/v1/mod/account/${accountId}/boardshadow`, { method: "POST", authorized: true })
+    .catch((error) => {
+      if (/^(not found|method not allowed)\.?$/i.test(error.message || "")) throw new Error("The workshop server has not been updated for the 4-day ban yet. Deploy the new worker first.");
+      throw error;
+    });
 });
 // board-remove-v1 (18 Dec 2026, user): take a cheater off every leaderboard (moderator only, checked by the service).
 ipcMain.handle("aim:workshop:boardRemove", (_event, accountId) => {

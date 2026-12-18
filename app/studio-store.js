@@ -257,4 +257,4 @@ function register(ipcMain) {
   ipcMain.handle("aim:studio:removeBot", (_e, id) => botRemove(id));
 }
 
-module.exports = { all, recording, register, rename, onSaved, setRank };
+module.exports = { all, recording, register, rename, onSaved, save, setRank };
