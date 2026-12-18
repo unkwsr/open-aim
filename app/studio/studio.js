@@ -544,9 +544,23 @@ const workshopReason = (error, fallback) =>
 // bots and routes; card-picture.js) and lets you pick your own picture instead.
 // publish-form-v1 (3 Dec 2026): it also asks for the drill's name (required) and a description (optional), and the
 // picture is optional ("No picture" = the card shows the map picture). Resolves { title, description, cover } or null.
-function publishBox(entry, author) {
+// coach-tools-v1 (18 Dec 2026): coaches (and the moderator) can instead replace one of their published drills in place
+// (same code, likes and picture; no review; its leaderboard starts over). Resolves { ..., target } then.
+function publishBox(entry, user) {
+  const author = user?.name || "Creator";
   return new Promise((resolve) => {
     let cover = null, mode = "made", made = null, busy = true;
+    const target = h("select", { class: "text", "aria-label": "Publish as", onchange: () => show() },
+      h("option", { value: "" }, "A new drill (sent for review)"));
+    const targetRow = h("div", { class: "field", hidden: true }, h("label", {}, "Publish as"), target,
+      h("p", { class: "pub-pic-what" }, "Updating keeps the drill's code, likes and picture and skips review. Its leaderboard starts over."));
+    if ((user?.coach || user?.moderator) && workshop?.mine) workshop.mine().then((result) => {
+      const list = Array.isArray(result?.data) ? result.data : [];
+      for (const d of list) target.append(h("option", { value: d.shareCode }, "Update: " + d.name));
+      if (list.length) targetRow.hidden = false;
+      const same = list.find((d) => d.name === entry.name);
+      if (same) { target.value = same.shareCode; show(); }
+    }).catch(() => {});
     const name = h("input", { class: "text", type: "text", maxlength: 80, value: entry.name, "aria-label": "Name", spellcheck: "false" });
     const about = h("textarea", { class: "text pub-about", maxlength: 500, rows: 3, placeholder: "What the drill trains and how to play it", "aria-label": "Description" });
     about.value = entry.item?.description || "";
@@ -572,6 +586,7 @@ function publishBox(entry, author) {
       if (cover) { img.src = cover.url; img.hidden = false; note.hidden = true; }
       else { img.hidden = true; note.hidden = false; note.textContent = mode === "none" ? "Map picture" : busy ? "Making the card picture…" : "The picture could not be made. Pick your own or none."; }
       go.disabled = mode === "made" && busy;
+      go.textContent = target.value ? "Update drill" : "Submit for review";
       count.textContent = about.value.length + " / 500";
     };
     about.addEventListener("input", show);
@@ -582,13 +597,14 @@ function publishBox(entry, author) {
       if (!title) return fail("Give the drill a name.", name);
       if (/[<>]/.test(title)) return fail("The name can't contain < or >.", name);
       if (/[<>]/.test(description)) return fail("The description can't contain < or >.", about);
-      close({ title, description, cover: mode === "none" ? null : cover });
+      close({ title, description, cover: mode === "none" ? null : cover, target: target.value || null });
     };
     const close = (v) => { scrim.remove(); resolve(v); };
     const scrim = h("div", { class: "scrim", onclick: (e) => e.target === scrim && close(null) },
       h("div", { class: "dialog medium pub-dialog", role: "dialog", "aria-modal": "true" },
         h("h2", {}, "Publish to Community Workshop"),
         h("p", { class: "sub" }, `A moderator checks it before anyone else can see it. Once approved, it is public with your Discord display name (${author}) as the author.`),
+        targetRow,
         h("div", { class: "field" }, h("label", {}, "Name"), name),
         h("div", { class: "field" }, h("label", {}, "Description ", h("em", { class: "pub-opt" }, "optional"), count), about),
         h("div", { class: "field" }, h("label", {}, "Picture ", h("em", { class: "pub-opt" }, "optional")),
@@ -616,7 +632,7 @@ async function publishDrill(entry) {
       toast("Finish Discord sign-in in your browser, then press Publish again.");
       return;
     }
-    const ok = await publishBox(entry, status.user.name);
+    const ok = await publishBox(entry, status.user);
     if (!ok) return;
     // hunter-publish-walls-v1: the uploaded copy is rebuilt with the map's walls first, whatever save it came from
     try { await resaveWithWalls(entry); } catch (err) {
@@ -624,7 +640,9 @@ async function publishDrill(entry) {
       toast("Couldn't load the map for the Hunter bots. Open the drill once, then publish again.", true);
       return;
     }
-    const result = await workshop.publish(entry.code, { title: ok.title, description: ok.description }); // publish-form-v1
+    const result = ok.target // coach-tools-v1: replace a published drill in place
+      ? { ...(await workshop.update(entry.code, ok.target, { title: ok.title, description: ok.description })), shareCode: ok.target, message: "Updated. Players get the new version now; its leaderboard starts over." }
+      : await workshop.publish(entry.code, { title: ok.title, description: ok.description }); // publish-form-v1
     let note = result.message || "Submitted for review.";
     // publish-cover-v1: the card picture goes up right after the drill (same upload as the creator's Change picture)
     if (ok.cover && result && result.shareCode) {

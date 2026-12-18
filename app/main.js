@@ -1814,6 +1814,27 @@ ipcMain.handle("aim:workshop:publish", async (_event, code, form) => {
     description: typeof form?.description === "string" ? form.description.trim().slice(0, 500) : entry.item.description || "", scene,
   } });
 });
+// coach-tools-v1 (18 Dec 2026, user): coaches change Ranked and update their published drills in place.
+const coachTools = (error) => {
+  if (/^not found.?$/i.test(error.message || "")) throw new Error("The workshop server has not been updated for coach tools yet. Deploy the new worker first.");
+  throw error;
+};
+ipcMain.handle("aim:workshop:coachRank", (_event, code, on) => {
+  if (!/^[a-f0-9]{16}$/i.test(String(code || "")) || typeof on !== "boolean") throw new Error("Invalid request.");
+  return workshopRequest(`/v1/coach/${String(code).toLowerCase()}/${on ? "rank" : "unrank"}`, { method: "POST", authorized: true })
+    .catch(coachTools).finally(() => { communityCache = { at: 0, promise: null }; });
+});
+ipcMain.handle("aim:workshop:mine", () => workshopRequest("/v1/own/mine", { authorized: true }).catch(coachTools));
+ipcMain.handle("aim:workshop:update", async (_event, code, target, form) => {
+  if (!/^[a-f0-9]{16}$/i.test(String(target || ""))) throw new Error("Pick a published drill to update.");
+  const entry = studio.all().find((item) => item.item.shareCode === code);
+  if (!entry) throw new Error("Save the drill in Studio before updating.");
+  const scene = typeof entry.scene.doc === "string" ? JSON.parse(entry.scene.doc) : entry.scene.doc;
+  return workshopRequest(`/v1/own/${String(target).toLowerCase()}/update`, { method: "POST", authorized: true, body: {
+    title: typeof form?.title === "string" && form.title.trim() ? form.title.trim().slice(0, 80) : null,
+    description: typeof form?.description === "string" ? form.description.trim().slice(0, 500) : null, scene,
+  } }).catch(coachTools).finally(() => { communityCache = { at: 0, promise: null }; });
+});
 ipcMain.handle("aim:workshop:pending", () => workshopRequest("/v1/mod/pending", { authorized: true }));
 ipcMain.handle("aim:workshop:moderate", (_event, code, action) => {
   if (!/^[a-f0-9]{16}$/i.test(code) || !["approve", "reject", "hide", "unhide", "pin", "unpin", "delete", "ban", "coach", "uncoach", "rank", "unrank"].includes(action)) {

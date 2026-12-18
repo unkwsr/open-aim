@@ -124,6 +124,9 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     watchRun: (code, place, name) => ipcRenderer.invoke("aim:workshop:watchRun", code, place, name), // run-replay-v1
     setCover: (code, image, type) => ipcRenderer.invoke("aim:workshop:cover", code, image, type),
     publish: (code, form) => ipcRenderer.invoke("aim:workshop:publish", code, form ?? null),
+    coachRank: (code, on) => ipcRenderer.invoke("aim:workshop:coachRank", code, on), // coach-tools-v1
+    mine: () => ipcRenderer.invoke("aim:workshop:mine"),
+    update: (code, target, form) => ipcRenderer.invoke("aim:workshop:update", code, target, form ?? null),
     own: (code, action, value) => ipcRenderer.invoke("aim:workshop:own", code, action, value ?? null),
     pending: () => ipcRenderer.invoke("aim:workshop:pending"),
     moderate: (code, action) => ipcRenderer.invoke("aim:workshop:moderate", code, action),

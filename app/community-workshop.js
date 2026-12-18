@@ -1276,7 +1276,8 @@
       state = { likes: Number(result?.likes) || 0, liked: !!result?.liked }; likedByCode[code] = state.liked;
       paint();
       setCardLikes(code, state.likes);
-      if (result?.own && !identity?.moderator) editMenu(drawer, code, false);
+      // coach-tools-v1: a coach gets the menu on every drill, with only Ranked on drills that are not theirs.
+      if (!identity?.moderator && (result?.own || identity?.coach)) editMenu(drawer, code, false, !result?.own);
     }).catch(() => {});
     syncBoard(drawer, code);
   }
@@ -1419,13 +1420,13 @@
     drawer.classList.add("es-describing");
     input.focus();
   }
-  function editMenu(drawer, code, moderator) {
+  function editMenu(drawer, code, moderator, rankOnly = false) {
     const acts = drawer.querySelector(".es-acts");
     if (!acts || acts.querySelector(".es-act-edit")) return;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "pw-gbtn es-act-edit";
-    button.title = moderator ? "Edit this drill (moderator)" : "Edit your drill";
+    button.title = moderator ? "Edit this drill (moderator)" : rankOnly ? "Ranked (coach)" : "Edit your drill";
     button.setAttribute("aria-haspopup", "menu");
     button.setAttribute("aria-expanded", "false");
     button.innerHTML = EDIT_ICON;
@@ -1462,7 +1463,8 @@
       menu.setAttribute("role", "menu");
       keepKeys(menu);
       menu.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); shut(); button.focus(); } });
-      menu.append(el2("h4", moderator ? "Moderator" : "Your drill"));
+      menu.append(el2("h4", moderator ? "Moderator" : rankOnly ? "Coach" : "Your drill"));
+      if (!rankOnly) {
       menu.append(item("Rename", null, () => { shut(); startRename(drawer, code, moderator); }));
       menu.append(item("Edit description", "Shown to players in the panel and in VALORANT Training", () => { shut(); startDescribe(drawer, code, moderator); }));
       menu.append(item("Change picture", "JPEG, PNG or WebP", () => {
@@ -1470,7 +1472,8 @@
         chooseCover(savePicture, (error) => scoreToast(reason(error, "That file could not be read as a picture."), false));
       }));
       menu.append(item("Use the map picture", null, () => { shut(); savePicture(null); }));
-      if (moderator) {
+      }
+      if (moderator || identity?.coach) { // coach-tools-v1: coaches change Ranked too
         // ranked-v1: put this drill on the main Leaderboards (or take it off). Scores stay either way.
         // unrank-fix-v1: the card list only holds the newest 100 drills, so the whole catalog is asked as well.
         let ranked = !!(window.__aimWorkshopItems || []).find((i) => i.code === code)?.ranked || rankedNow.has(code);
@@ -1478,7 +1481,8 @@
           shut();
           const on = !(ranked && !rankedOff.has(code));
           try {
-            await api.moderate(code, on ? "rank" : "unrank");
+            if (moderator) await api.moderate(code, on ? "rank" : "unrank");
+            else await api.coachRank(code, on);
             if (on) { rankedNow.add(code); rankedOff.delete(code); } else { rankedOff.add(code); rankedNow.delete(code); }
             scoreToast(on ? "Added to Ranked" : "Removed from Ranked", true);
           } catch (error) { scoreToast(reason(error, "The leaderboard could not be changed."), false); }
@@ -1489,11 +1493,19 @@
           ranked = true;
           if (!rankedOff.has(code)) rankItem.querySelector("b").textContent = "Remove from Ranked";
         }).catch(() => {});
-        menu.append(item("Hide", "Show it again from Review uploads > Published", async () => {
+        if (moderator) menu.append(item("Hide", "Show it again from Review uploads > Published", async () => {
           shut();
           try { await api.moderate(code, "hide"); hideCards(code); scoreToast("Hidden from the workshop", true); }
           catch (error) { scoreToast(reason(error, "The drill could not be hidden."), false); }
         }));
+      }
+      if (rankOnly) {
+        acts.append(menu);
+        button.classList.add("is-open");
+        button.setAttribute("aria-expanded", "true");
+        document.addEventListener("pointerdown", outside, true);
+        menu.querySelector(".es-edit-item")?.focus();
+        return;
       }
       menu.append(Object.assign(document.createElement("hr"), { className: "es-edit-sep" }));
       const remove = item("Delete drill", "Erases it, its likes and its leaderboard", null, " is-danger");
