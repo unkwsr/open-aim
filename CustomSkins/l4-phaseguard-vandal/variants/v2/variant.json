@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "name": "Black",
+  "swatch": "#2e3640",
+  "files": {
+    "viewmodel/override.pack": {
+      "bytes": 9215617,
+      "sha256": "e6d3b252ecd2233628139231d8cad8faa9f49a5007d1462aed27b549ce2d745e"
+    },
+    "sight/color.png": {
+      "bytes": 103966,
+      "sha256": "66b54478eaaf4db34bedae38ca537efd272e09c37c07d2cf28c48f1ceb084713"
+    },
+    "sight/normal.png": {
+      "bytes": 294295,
+      "sha256": "68073abba18e600967fdd78a219e808b58e7d54cced5fbb52c1bbfebeb5bcfdd"
+    },
+    "sight/orm.png": {
+      "bytes": 129688,
+      "sha256": "0b46238c96479cb8d1a5bb5b95cb8cf9ff1a33dc9f38b85eb7c5625147507e38"
+    },
+    "sight/overlay.json": {
+      "bytes": 41,
+      "sha256": "bc5a55c119d5dc7e8ffd1bef8d5ca1c3e64b18501e89891ba5782e2e6384fda9"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 47207,
+      "sha256": "bf84b294ae057f5728b0f3ccff133389a0466ace9af045a5221f602683203c07"
+    }
+  }
+}

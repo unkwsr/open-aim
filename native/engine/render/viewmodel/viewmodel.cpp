@@ -1664,6 +1664,7 @@ struct Viewmodel::Impl {
     float ads_x{};
     float hip_y{};
     float ads_y{};
+    float ads_fire_additive{1.f}; // ads-fire-scale-v1: manifest adsFireAdditive
     float ads_pitch{};
     // headhunter-ads-v1: Headhunter ADS transition, flaps, and sight (DXHU7cEs.js __aimHH).
     struct HeadhunterTransition {
@@ -2675,6 +2676,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         clip->second.sample(0, false, pose);
         ads_x = -(camera * arms.world(pose)[attach_bone])[3].x;
     }
+    ads_fire_additive = std::clamp(manifest.value("adsFireAdditive", 1.f), 0.f, 1.f);
     if (const auto offset = manifest.find("viewOffsetCm"); offset != manifest.end()) {
         hip_y = offset->value("hipY", 0.f) / 100;
         ads_y = offset->value("adsY", 0.f) / 100;
@@ -4078,6 +4080,11 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         blend_pose(a, equip_cut_arms, keep);
         blend_pose(g, equip_cut_gun, keep);
     }
+    // ads-fire-scale-v2: skins with their own (canted) ADS pose set adsFireAdditive 0 in their manifest; whatever
+    // fire path ran (graph additive or full armsFire swing), they keep that ADS pose while aimed. The ADS recoil on
+    // the mount still kicks the gun.
+    if (ads_fire_additive < 1.f && !ads_pose.empty() && !equip && !reload && !inspect && ads > 0.f)
+        blend_pose(a, ads_pose, (1.f - ads_fire_additive) * ads);
     const float slot_ads = equip || reload || (!native_frame && ads_pose.empty()) ? 0.f : ads;
     if (!is_headhunter && !native_frame && slot_ads > 0) blend_pose(a, ads_pose, slot_ads);
     if (is_headhunter && !reload && !equip && !inspect) {
