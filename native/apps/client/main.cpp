@@ -17,6 +17,13 @@
 #include <stdexcept>
 #include <string_view>
 
+// dgpu-pick-v1 (18 Dec 2026): tell NVIDIA Optimus / AMD switchable-graphics laptop drivers to run
+// this exe on the dedicated GPU, not the built-in Intel/AMD one.
+extern "C" {
+__declspec(dllexport) unsigned long NvOptimusEnablement = 1;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+
 namespace aimval {
 namespace {
 
