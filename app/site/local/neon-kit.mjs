@@ -20,7 +20,7 @@ export function pickedAgent(option) {
   // chamber-kit-v1: Chamber added 13 Nov 2026 (site/local/chamber-kit.mjs).
   // reyna-pick-v1: Reyna (Devour / Dismiss / Empress, site/local/reyna-kit.mjs) selectable 26 Nov 2026.
   // iso-double-tap-v1: Iso (Double Tap only, site/local/iso-kit.mjs) selectable 28 Nov 2026.
-  if (option === 'neon' || option === 'jett' || option === 'chamber' || option === 'reyna' || option === 'iso' || option === 'raze' || option === 'cypher') return option;
+  if (option === 'none' || option === 'neon' || option === 'jett' || option === 'chamber' || option === 'reyna' || option === 'iso' || option === 'raze' || option === 'cypher') return option;
   try { const v = globalThis.localStorage?.getItem('aim-agent'); return v === 'neon' || v === 'chamber' || v === 'reyna' || v === 'iso' || v === 'raze' || v === 'cypher' ? v : 'jett'; } catch { return 'jett'; }
 }
 

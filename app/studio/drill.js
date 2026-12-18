@@ -444,8 +444,8 @@ export function normalize(drill) {
   return drill;
 }
 
-// drill-locks-v1: agents a drill can lock (agent-picker.js list).
-export const LOCK_AGENTS = ["jett", "neon", "chamber", "reyna", "iso", "raze", "cypher"];
+// drill-locks-v1: agents a drill can lock (agent-picker.js list; "none" = no agent / no abilities).
+export const LOCK_AGENTS = ["none", "jett", "neon", "chamber", "reyna", "iso", "raze", "cypher"];
 
 export const newTargets = (at) => ({
   id: newId("tz"), kind: "targets", x: at.x, y: at.y, z: at.z, lift: 1.6, width: 6, height: 2.5,
@@ -2110,6 +2110,7 @@ function compileDrill(drill, floorAt) {
   // so a published drill's leaderboard compares the same gun and agent.
   if (round.lockGun === true) doc.rules.buyMenu = false;
   if (LOCK_AGENTS.includes(round.lockAgent)) doc.rules.lockAgent = round.lockAgent;
+  if (round.lockAgent === "none") doc.rules.abilities = false;
   if (trackDamage) doc.rules.trackDamage = trackDamage;
   if (round.goal === "track" && !trackDamage) doc.rules.targetsInvincible = true;
   if (round.goal === "track" && round.headZones === true) doc.rules.trackingZones = true; // duel-strafe-v1

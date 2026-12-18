@@ -1762,7 +1762,7 @@ ipcMain.handle("aim:workshop:submitScore", async (_event, code, round, played) =
   }
   // drill-locks-v1: the native engine always plays the locked agent; the web engine plays the saved one.
   const lock = servedLocks.get(code);
-  if (lock && played?.engine !== "native" && played?.agent !== lock) return { ok: false, notSent: true, reason: "this drill is locked to " + lock[0].toUpperCase() + lock.slice(1) };
+  if (lock && played?.engine !== "native" && played?.agent !== lock) return { ok: false, notSent: true, reason: lock === "none" ? "this drill has no agent" : "this drill is locked to " + lock[0].toUpperCase() + lock.slice(1) };
   const pick = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
   const body = { score: pick(round.score), seconds: pick(round.seconds), accuracy: pick(round.accuracy),
     killed: Number.isInteger(round.killed) ? round.killed : null, total: Number.isInteger(round.total) ? round.total : null };

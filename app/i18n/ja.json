@@ -4567,5 +4567,14 @@
  "Crates": "木箱",
  "Grid lines color": "グリッド線の色",
  "Walls and blocks color": "壁とブロックの色",
- "Loading the Creator · {}/{}": "クリエイターを読み込み中 · {}/{}"
+ "Loading the Creator · {}/{}": "クリエイターを読み込み中 · {}/{}",
+ "Streaming on Discord or recording? Share your whole screen (in OBS: Display Capture). Rounds play in their own window": "Discordで配信・録画する場合は画面全体を共有してください（OBSは「画面キャプチャ」）。ラウンドは別のウィンドウで動きます",
+ "Cypher": "サイファー",
+ "Abilities while you play Cypher": "サイファーでプレイ中のアビリティ",
+ "Trapwire": "トラップワイヤー",
+ "Cyber Cage": "サイバーケージ",
+ "Spycam": "スパイカメラ",
+ "Press to take out a Trapwire, then fire at a wall to stretch it to the opposite wall. Bots that walk into it are tethered and revealed. 2 charges.": "押してトラップワイヤーを取り出し、壁を撃つと反対側の壁まで張られます。触れたボットは拘束され位置が表示されます。2チャージ。",
+ "Press to throw a cage. Look at it and press Use to turn it into a smoke that blocks sight both ways. 2 charges.": "押してケージを投げます。ケージを見て「使用」キーを押すと、双方の視界を遮るスモークになります。2チャージ。",
+ "Press to take out the camera and fire to place it; press again to look through it and fire a tracking dart at bots.": "押してカメラを取り出し、撃って設置します。もう一度押すとカメラ視点になり、ボットに追跡ダートを撃てます。"
 }

@@ -4433,5 +4433,14 @@
   "Crates": "Caixas",
   "Grid lines color": "Cor das linhas da grade",
   "Walls and blocks color": "Cor das paredes e blocos",
-  "Loading the Creator · {}/{}": "Carregando o Criador · {}/{}"
+  "Loading the Creator · {}/{}": "Carregando o Criador · {}/{}",
+  "Streaming on Discord or recording? Share your whole screen (in OBS: Display Capture). Rounds play in their own window": "Transmitindo no Discord ou gravando? Compartilhe a tela inteira (no OBS: Captura de tela). As rodadas rodam em uma janela própria",
+  "Cypher": "Cypher",
+  "Abilities while you play Cypher": "Habilidades ao jogar de Cypher",
+  "Trapwire": "Trapwire",
+  "Cyber Cage": "Cyber Cage",
+  "Spycam": "Spycam",
+  "Press to take out a Trapwire, then fire at a wall to stretch it to the opposite wall. Bots that walk into it are tethered and revealed. 2 charges.": "Aperte para pegar a Trapwire e atire numa parede para esticá-la até a parede oposta. Bots que encostarem nela ficam presos e revelados. 2 cargas.",
+  "Press to throw a cage. Look at it and press Use to turn it into a smoke that blocks sight both ways. 2 charges.": "Aperte para jogar uma gaiola. Olhe para ela e aperte Usar para virar uma fumaça que bloqueia a visão dos dois lados. 2 cargas.",
+  "Press to take out the camera and fire to place it; press again to look through it and fire a tracking dart at bots.": "Aperte para pegar a câmera e atire para colocá-la; aperte de novo para ver por ela e atirar um dardo rastreador nos bots."
 }

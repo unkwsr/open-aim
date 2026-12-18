@@ -212,7 +212,7 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
     return settings;
   }
   // drill-locks-v1 (16 Dec 2026): a drill with rules.lockAgent plays that agent whatever the player picked.
-  const LOCK_AGENTS = new Set(["jett", "neon", "chamber", "reyna", "iso", "raze", "cypher"]);
+  const LOCK_AGENTS = new Set(["none", "jett", "neon", "chamber", "reyna", "iso", "raze", "cypher"]);
   let lockedAgent = null;
   let missingShown = false; // install-check-v1
   const withLock = (settings) => (lockedAgent ? { ...settings, "aim-agent": lockedAgent } : settings);

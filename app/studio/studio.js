@@ -3491,8 +3491,12 @@ function drillPanel() {
         "Full auto works like in the game: hold the button and rifles keep firing.")),
     // drill-locks-v1: everyone plays this agent (and its abilities); the agent picker stays shut in this drill.
     h("div", { class: "group" },
-      field("Agent", seg([["", "Any"], ...LOCK_AGENTS.map((a) => [a, a[0].toUpperCase() + a.slice(1)])], r.lockAgent || "", (v) => edit((dd) => { if (v) dd.round.lockAgent = v; else delete dd.round.lockAgent; })),
-        r.lockAgent ? `Everyone plays ${r.lockAgent[0].toUpperCase() + r.lockAgent.slice(1)}. Players can't switch agent in this drill.` : "Any: players use the agent they picked.")),
+      field("Agent", seg([["", "Any"], ...LOCK_AGENTS.map((a) => [a, a === "none" ? "No agent" : a[0].toUpperCase() + a.slice(1)])], r.lockAgent || "", (v) => edit((dd) => { if (v) dd.round.lockAgent = v; else delete dd.round.lockAgent; })),
+        r.lockAgent === "none"
+          ? "No agent: abilities are off in this drill. Players can't switch agent."
+          : r.lockAgent
+            ? `Everyone plays ${r.lockAgent[0].toUpperCase() + r.lockAgent.slice(1)}. Players can't switch agent in this drill.`
+            : "Any: players use the agent they picked.")),
     h("div", { class: "group" },
       h("label", {}, "You"),
       field(null, toggle(r.move, "I can walk around", "Off: you stay on your start spot and only aim.", (dd, v) => (dd.round.move = v))),

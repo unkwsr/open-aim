@@ -4636,5 +4636,14 @@
  "Crates": "箱子",
  "Grid lines color": "网格线颜色",
  "Walls and blocks color": "墙体和方块颜色",
- "Loading the Creator · {}/{}": "正在加载创作器 · {}/{}"
+ "Loading the Creator · {}/{}": "正在加载创作器 · {}/{}",
+ "Streaming on Discord or recording? Share your whole screen (in OBS: Display Capture). Rounds play in their own window": "在 Discord 直播或录制？请共享整个屏幕（OBS 中用“显示器采集”）。回合在单独的窗口中运行",
+ "Cypher": "零",
+ "Abilities while you play Cypher": "使用零时的技能",
+ "Trapwire": "绊线",
+ "Cyber Cage": "网络牢笼",
+ "Spycam": "间谍摄像头",
+ "Press to take out a Trapwire, then fire at a wall to stretch it to the opposite wall. Bots that walk into it are tethered and revealed. 2 charges.": "按下取出绊线，射击墙面即可拉到对面的墙。碰到的机器人会被束缚并暴露位置。2 次充能。",
+ "Press to throw a cage. Look at it and press Use to turn it into a smoke that blocks sight both ways. 2 charges.": "按下投掷牢笼。看向它并按使用键，变成双向阻挡视线的烟雾。2 次充能。",
+ "Press to take out the camera and fire to place it; press again to look through it and fire a tracking dart at bots.": "按下取出摄像头并射击放置；再次按下可通过摄像头观察，并向机器人发射追踪飞镖。"
 }

@@ -25,8 +25,9 @@
     // Raze (29 Nov 2026): Blast Pack (Q) and Showstopper (X), own keys since 30 Nov; site/local/raze-kit.mjs.
     { id: "raze", name: "Raze", role: "Duelist", face: "/local/loading/faces/raze.png",
       kit: [["razeBlastPack", "Blast Pack"], ["razeShowstopper", "Showstopper"]] },
-    { id: "cypher", name: "Cypher", role: "Sentinel", face: "/local/loading/faces/cypher.png", kb: false,
-      kit: [["cloudburst", "Trapwire"], ["updraft", "Cyber Cage"], ["tailwind", "Spycam"]] },
+    // Cypher: own Controls tab since 18 Dec 2026 (cypher-keybinds-v1); before, he used Jett's C / Q / E.
+    { id: "cypher", name: "Cypher", role: "Sentinel", face: "/local/loading/faces/cypher.png",
+      kit: [["cypherTrapwire", "Trapwire"], ["cypherCage", "Cyber Cage"], ["cypherSpycam", "Spycam"]] },
   ];
   const read = () => { try { const v = localStorage.getItem("aim-agent"); return v === "neon" || v === "chamber" || v === "reyna" || v === "iso" || v === "raze" || v === "cypher" ? v : "jett"; } catch { return "jett"; } };
 
@@ -65,8 +66,10 @@
 
   // Kit keys are the player's own bindings (Settings > Controls > agent tabs); plain text passes through.
   const KEY_DEFAULTS = { tailwind: "KeyE", updraft: "KeyQ", cloudburst: "KeyC", bladestorm: "KeyX", highGear: "KeyE", headhunter: "KeyQ", tourdeforce: "KeyX",
-    reynaDevour: "KeyQ", reynaDismiss: "KeyE", isoDoubleTap: "KeyE", razeBlastPack: "KeyQ", razeShowstopper: "KeyX" };
-  const KEY_OLD = { reynaDevour: "updraft", reynaDismiss: "tailwind", isoDoubleTap: "tailwind", razeBlastPack: "updraft", razeShowstopper: "bladestorm" };
+    reynaDevour: "KeyQ", reynaDismiss: "KeyE", isoDoubleTap: "KeyE", razeBlastPack: "KeyQ", razeShowstopper: "KeyX",
+    cypherTrapwire: "KeyC", cypherCage: "KeyQ", cypherSpycam: "KeyE" };
+  const KEY_OLD = { reynaDevour: "updraft", reynaDismiss: "tailwind", isoDoubleTap: "tailwind", razeBlastPack: "updraft", razeShowstopper: "bladestorm",
+    cypherTrapwire: "cloudburst", cypherCage: "updraft", cypherSpycam: "tailwind" };
   const KEY_NAMES = { Mouse0: "M1", Mouse1: "M3", Mouse2: "M2", Mouse3: "M4", Mouse4: "M5", WheelUp: "Wheel up", WheelDown: "Wheel down", Space: "Space", ShiftLeft: "Shift", ShiftRight: "Shift", ControlLeft: "Ctrl", ControlRight: "Ctrl", AltLeft: "Alt", AltRight: "Alt", Tab: "Tab", CapsLock: "Caps" };
   function keyLabel(action) {
     if (!(action in KEY_DEFAULTS)) return action;
@@ -116,7 +119,7 @@
   function open() {
     // drill-locks-v1 (16 Dec 2026): the drill's maker locked the agent (native-game-bridge.mjs sets the lock).
     const lock = window.__aimDrillLock?.agent;
-    if (lock) { const a = AGENTS.find((x) => x.id === lock); toast(`This drill is locked to ${a ? a.name : lock}`); return; }
+    if (lock) { const a = AGENTS.find((x) => x.id === lock); toast(lock === "none" ? "This drill has no agent" : `This drill is locked to ${a ? a.name : lock}`); return; }
     if (!root) build();
     focus = Math.max(0, AGENTS.findIndex((a) => a.id === read()));
     render(); root.hidden = false;

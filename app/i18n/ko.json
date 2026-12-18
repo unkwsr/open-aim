@@ -4654,5 +4654,14 @@
  "Crates": "상자",
  "Grid lines color": "격자선 색",
  "Walls and blocks color": "벽과 블록 색",
- "Loading the Creator · {}/{}": "제작기 불러오는 중 · {}/{}"
+ "Loading the Creator · {}/{}": "제작기 불러오는 중 · {}/{}",
+ "Streaming on Discord or recording? Share your whole screen (in OBS: Display Capture). Rounds play in their own window": "디스코드 방송이나 녹화를 하나요? 화면 전체를 공유하세요 (OBS: 디스플레이 캡처). 라운드는 별도 창에서 실행됩니다",
+ "Cypher": "사이퍼",
+ "Abilities while you play Cypher": "사이퍼로 플레이할 때 스킬",
+ "Trapwire": "함정",
+ "Cyber Cage": "사이버 감옥",
+ "Spycam": "스파이캠",
+ "Press to take out a Trapwire, then fire at a wall to stretch it to the opposite wall. Bots that walk into it are tethered and revealed. 2 charges.": "눌러서 함정을 꺼내고 벽을 쏘면 맞은편 벽까지 줄이 이어집니다. 걸린 봇은 묶이고 위치가 드러납니다. 2회 충전.",
+ "Press to throw a cage. Look at it and press Use to turn it into a smoke that blocks sight both ways. 2 charges.": "눌러서 감옥을 던집니다. 감옥을 보고 상호작용 키를 누르면 양쪽 시야를 막는 연막이 됩니다. 2회 충전.",
+ "Press to take out the camera and fire to place it; press again to look through it and fire a tracking dart at bots.": "눌러서 카메라를 꺼내고 쏴서 설치합니다. 다시 누르면 카메라로 보며 봇에게 추적 다트를 쏠 수 있습니다."
 }
