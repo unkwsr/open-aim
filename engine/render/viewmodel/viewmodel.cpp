@@ -1,4 +1,6 @@
-﻿#include "viewmodel.hpp"
+#include "av/core/custom_skins.hpp"
+#include "skin_controller.hpp"
+#include "viewmodel.hpp"
 #include "agents/kayo_tints.hpp"
 #include "av/render/scene_target.hpp"
 #include "fpgraph.hpp"
@@ -179,6 +181,7 @@ struct Vertex {
 
 struct Material {
     std::string name;
+    unsigned skin_layer{};
     std::array<ID3D11ShaderResourceView*, 6> textures{};
     std::array<ID3D11ShaderResourceView*, 6> valorant_textures{};
     ID3D11ShaderResourceView* arm_mask{nullptr};
@@ -275,6 +278,10 @@ struct Constants {
     glm::vec4 midas_scroll{0};
     glm::vec4 recon_camo{0};
     glm::vec4 recon_offset{0};
+    glm::vec4 skin_state{0};  // layer, inspect clock, ray count, envelope
+    glm::vec4 skin_action{0};
+    glm::vec4 skin_times{0}, skin_event{0};
+    glm::vec4 skin_shots{-1.f};
 };
 
 void require(HRESULT status, const char* action)
@@ -295,6 +302,8 @@ ComPtr<ID3DBlob> compile_source(const char* src, std::size_t len, const char* en
     }
     return code;
 }
+
+#include "folder_mesh.inc"
 
 ComPtr<ID3DBlob> compile(const char* entry, const char* profile)
 {
@@ -649,6 +658,13 @@ Mesh mesh(ID3D11Device* device, const json& manifest, std::span<const std::byte>
                     std::to_string(rig.bind.size()) + " bone skeleton");
             }
         }
+    }
+    if (!materials.empty() && materials.front().skin_layer && !is_arms &&
+        manifest.contains("sheetProfile") && manifest.at("sheetProfile").contains("vertexTags") &&
+        manifest.at("sheetProfile").at("vertexTags").contains(name)) {
+        const auto& ids = manifest.at("sheetProfile").at("vertexTags").at(name);
+        for (std::size_t i=0; i+1<ids.size(); i+=2)
+            vertices.at(ids[i].get<std::size_t>()).tangent.w = ids[i+1].get<float>();
     }
     if (indices.empty() || std::ranges::any_of(indices, [count](auto i) { return i >= count; })) {
         throw std::runtime_error("Invalid viewmodel mesh indices");
@@ -1613,7 +1629,7 @@ struct Viewmodel::Impl {
     };
 
     Impl(ID3D11Device* device, const std::filesystem::path& file,
-         const std::filesystem::path& root, std::string_view id);
+         const std::filesystem::path& root, std::string_view id, bool optional);
     void prepare(const ViewmodelInput& input);
     void load_kayo_arms();
     void load_player_arms(const std::string& name);
@@ -1778,6 +1794,38 @@ struct Viewmodel::Impl {
     int muzzle_bone_{-1};
     glm::vec3 muzzle_local_offset_{0.f};
     std::optional<EvaluatedPose> prepared_;
+    // Independent clocks for four rotating cosmetic slots. Keep them per viewmodel,
+    // so a cached model cannot inherit another skin's shot history.
+    struct ShotClocks {
+        std::int64_t tick{-1};
+        unsigned next{};
+        float last_time{-1.f};
+        float last_start{-1.f};
+        glm::vec4 ages{-1.f};
+
+        void update(const ViewmodelInput& in)
+        {
+            const float t = in.fire_seconds;
+            if (in.hidden || t < 0.f || (in.equip_seconds >= 0.f && in.equip_seconds < t) ||
+                (in.reload_seconds >= 0.f && in.reload_seconds < t)) {
+                *this = {};
+                return;
+            }
+            if (in.seconds < last_time || (in.fire_tick >= 0 && in.fire_tick < tick)) *this = {};
+            const float start = in.seconds - t;
+            const bool changed = last_time < 0.f || (in.fire_tick >= 0
+                ? in.fire_tick != tick : std::abs(start - last_start) > .002f);
+            for (int i = 0; i < 4; ++i)
+                if (ages[i] >= 0.f) ages[i] += in.seconds - last_time;
+            if (changed) {
+                tick = in.fire_tick;
+                last_start = start;
+                next = (next + 1u) % 4u;
+            }
+            ages[(next + 3u) % 4u] = t;
+            last_time = in.seconds;
+        }
+    } shot_clocks;
     std::optional<std::array<float, 3>> muzzle_view_pos_;
     std::optional<std::array<float, 3>> ads_reticle_dir_; // ads-crosshair-follow-v1
     // jett-ult-v1: Blade Storm motion and Knife1..Knife5 markers (DXHU7cEs.js blade-storm-montage-motion).
@@ -1819,6 +1867,8 @@ struct Viewmodel::Impl {
     std::optional<SightData> sight;
     av::sight::OpenState sight_open;
     std::optional<MeleeMontage> melee_inspect;
+    bool folder_melee_active{}, folder_actions{}, split_inspect{};
+    float intro_seconds{}, loop_seconds{}, phases_seconds{};
     std::vector<MeleeMontage> melee_attacks;
     std::optional<MeleeMontage> melee_heavy;
     std::optional<NaruKami> naru;
@@ -1892,6 +1942,12 @@ struct Viewmodel::Impl {
     float reload_clip_seconds{-1};
     // DXHU7cEs.js rifleMotion inspectBlendIn/Out; > 0 only for vandalMotion / kuronamiVandalMotion.
     float inspect_blend_in{-1}, inspect_blend_out{-1};
+    float inspect_limit{}, inspect_loop_start{}, inspect_cycle{};
+    bool sample_inspect_objects{};
+    std::vector<float> music_envelope;
+    float music_rate{};
+    av::custom_skins::Controller controller;
+    std::vector<FolderMesh> folder_meshes;
     // vandal-runtime.mjs createVandalStrap: Holo Meridian strap bones (gun rig) and spring state.
     std::vector<int> strap_bones;
     struct Strap {
@@ -2349,7 +2405,7 @@ void Viewmodel::Impl::load_kayo_arms()
 }
 
 Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
-                      const std::filesystem::path& root, std::string_view id)
+                      const std::filesystem::path& root, std::string_view id, bool optional)
     : device(gpu), asset_root(root)
 {
     // agent-arms-v1: web keeps Damascus Karambit's own arms for every agent.
@@ -2357,9 +2413,41 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     if (av::agents::find_kayo_tints_file(root)) {
         tints = av::agents::load_kayo_tints(root);
     }
-    const auto pack = assets::read_pack(file);
-    const auto stem = "aim-viewmodel/" + std::string(id);
+    const auto* custom = av::custom_skins::find(id);
+    const auto stem = "aim-viewmodel/" + (custom ? custom->base_id : std::string(id));
+    const bool material_fx = optional && custom && custom->has('s');
+    if (material_fx) controller.load(*custom, shader);
+    const bool sheets_fx = material_fx && !controller.sheets.empty();
+    auto pack = custom ? assets::read_skin_pack(file) : assets::read_pack(file);
+    if (custom && custom->has('D') && custom->has('P')) {
+        auto delta = assets::read_skin_pack(custom->overlay / "viewmodel/override.pack");
+        // Keep the base namespace so inherited clips and texture references still resolve.
+        const auto merge = [](auto& target, auto& changes) {
+            std::map<std::string, std::size_t> slots;
+            for (std::size_t i = 0; i < target.size(); ++i) slots.emplace(target[i].name, i);
+            for (auto& item : changes) {
+                auto [it, added] = slots.emplace(item.name, target.size());
+                if (added) target.push_back(std::move(item));
+                else target[it->second] = std::move(item);
+            }
+        };
+        merge(pack.blobs, delta.blobs);
+        merge(pack.images, delta.images);
+    }
     auto manifest = parse(blob(pack, stem + ".json"));
+    if (custom && manifest.contains("inspectTimeline")) {
+        const auto& timeline = manifest.at("inspectTimeline");
+        inspect_limit = timeline.at("inspectDuration").get<float>();
+        inspect_loop_start = timeline.at("inspectLoopStart").get<float>();
+        inspect_cycle = timeline.at("inspectCycle").get<float>();
+        if (!(inspect_cycle > inspect_loop_start && inspect_loop_start >= 0.f))
+            throw std::runtime_error("Invalid folder inspect cycle");
+        if (sheets_fx && timeline.contains("musicEnvelope")) {
+            const auto& env = timeline.at("musicEnvelope");
+            music_envelope = env.at("values").get<std::vector<float>>();
+            music_rate = std::clamp(env.at("rate").get<float>(), 0.f, 10000.f);
+        }
+    }
     const auto& payload = blob(pack, stem + ".bin").bytes;
     if (payload.size() == 1205380 &&
         (id == "vct-2026-sigil-green" || id == "vct-2026-sigil-purple-red")) {
@@ -2381,6 +2469,18 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     const auto& gun_spec = manifest.at("gun");
     arms = read_rig(manifest.at("arms").at("skeleton"));
     gun = read_rig(gun_spec.at("skeleton"));
+    if(optional && custom && custom->has('g')){
+        try {
+            const auto list=read_json(custom->asset("effects/meshes.json"));
+            const auto& names=list.at("meshes");
+            if(list.at("version")==1 && names.is_array() && names.size()<=16){
+                for(const auto& key:names){
+                    try { folder_meshes.emplace_back(gpu,*custom,gun,key.get<std::string>()); }
+                    catch(const std::exception& e){ log(LogLevel::warning,std::string("Skipping AVFX mesh: ")+e.what()); }
+                }
+            }
+        } catch(const std::exception& e){ log(LogLevel::warning,std::string("Skipping AVFX list: ")+e.what()); }
+    }
     ik = find_arm_ik_rig(arms);
     const auto& attach = manifest.at("attach");
     attach_bone = arms.index(attach.at("bone").get<std::string>());
@@ -2486,7 +2586,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     // port: vandal-runtime.mjs standardVandalClip + DXHU7cEs.js activeClip (PR 44): Vandal packs
     // without vandalMotion take the clean vandal-s0.motions export for every clip whose source
     // matches (armsWalk also replaces the old Burst walk add).
-    if (graph_stem(id) == "viewmodel" && !manifest.contains("vandalMotion")) {
+    if ((custom ? custom->weapon == "vandal" : graph_stem(id) == "viewmodel") && !manifest.contains("vandalMotion")) {
         try {
             if (const auto standard = animation_pack(pack, FileLayers::from_content(root),
                                                      "aim-viewmodel/vandal-s0.motions")) {
@@ -2527,6 +2627,13 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             reload_clip_seconds = motion->at("reloadSeconds").get<float>();
         else if (standard_reload || id == "prime-guardian")
             reload_clip_seconds = 2.5f;
+        sample_inspect_objects = motion && motion->value("animateInspectObjects", false);
+        if (custom && custom->weapon != "melee" && clips.contains("armsInspect")) {
+            // Non-Vandal folder rigs can supply inspect tracks without a rifle-specific block.
+            if (!motion) inspect_blend_in = inspect_blend_out = .12f;
+            if (!motion || !motion->contains("animateInspectObjects"))
+                sample_inspect_objects = clips.contains("gunInspect");
+        }
         if (manifest.contains("vandalMotion") && manifest.at("vandalMotion").contains("strap")) {
             for (const auto& name : manifest.at("vandalMotion").at("strap")) {
                 const int bone = gun.index(name.get<std::string>());
@@ -2574,7 +2681,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         ads_pitch = offset->value("adsPitch", 0.f);
     }
     const auto layers = FileLayers::from_content(root);
-    const auto weapon = graph_stem(id);
+    const auto weapon = graph_stem(custom ? std::string_view{custom->weapon} : std::string_view{id});
     tuning = gun_motion_tuning(weapon);
     const auto graph_paths = read_json(root / "data/render/viewmodel-graphs.json");
     const auto load_graph = [&](const char* key, const char* extension, bool loco) {
@@ -2662,7 +2769,27 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             sight_diag(diag.str());
         }
     }
-    reflex_sight = std::make_unique<ReflexSight>(device.Get(), root, id, weapon);
+    if (optional && custom && custom->has('h')) {
+        try {
+            auto body = std::make_unique<ReflexSight>(device.Get(), root, id, weapon, custom->folder / "sight");
+            if (!body->ready() || gun.index(std::string(body->socket_bone())) < 0)
+                throw std::runtime_error("unsupported sight or missing model socket");
+            reflex_sight = std::move(body);
+        } catch (const std::exception& e) {
+            av::log(LogLevel::warning, std::string("Using standard sight: ") + e.what());
+        }
+    }
+    if (!reflex_sight) {
+        try {
+            const std::string_view fallback = custom && !manifest.contains("redDot")
+                ? (weapon == "viewmodel" ? std::string_view{"default-vandal"} : std::string_view{weapon})
+                : std::string_view{id};
+            reflex_sight = std::make_unique<ReflexSight>(device.Get(), root, fallback, weapon);
+        } catch (const std::exception& e) {
+            if (!custom) throw;
+            av::log(LogLevel::warning, std::string("Optional sight disabled: ") + e.what());
+        }
+    }
     if (reflex_sight && reflex_sight->housing_visible() && !reflex_sight->housing_vertices().empty()) {
         std::vector<Vertex> housing;
         housing.reserve(reflex_sight->housing_vertices().size());
@@ -2694,13 +2821,19 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         reflex_bone = gun.index(std::string(reflex_sight->socket_bone()));
         if (reflex_bone >= 0 && reflex_sight->has_scope_target()) {
             const auto idle_gw = gun.world(gun.bind);
-            reflex_sight->pose(true, 0.f, -1e9f, 0.25f, true);
+            reflex_sight->pose(true, 0.f, -1e9f, reflex_sight->open_sample_time(), true);
             sight_local = glm::vec3(
                 idle_gw[static_cast<std::size_t>(reflex_bone)] *
                 glm::vec4(reflex_sight->scope_target_in_socket(), 1.f));
             sight_matrix = idle_gw[static_cast<std::size_t>(reflex_bone)] *
                 reflex_sight->scope_target_matrix_in_socket();
             ads_forward_offset_m = (weapon == "guardian") ? 0.50f : 0.25f;
+            if (reflex_sight->has_folder_overlay()) {
+                const auto aligned_target = glm::mat4_cast(camera_view_q) *
+                    glm::scale(glm::mat4{1}, glm::vec3{.01f}) *
+                    glm::translate(glm::mat4{1}, {ads_forward_offset_m * 100.f, 0.f, 0.f});
+                reflex_sight->calibrate_folder_overlay(aligned_target);
+            }
             sight_ready = true;
             reflex_sight->pose(false, -1e9f, -1e9f, 0.f, true);
         }
@@ -2819,7 +2952,13 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     kogitsune_sim = KogitsuneSim::create(gpu, pack, manifest);
     reaver_fx = ReaverFx::create(gpu, pack, manifest);
     // port: app/site/next/js/DXHU7cEs.js:5 (Nt and bo, melee montages) @91eb5be
-    if (const auto motion = av::melee::motion_stem(id); !motion.empty()) {
+    const bool folder_melee = custom && custom->weapon == "melee";
+    folder_melee_active = folder_melee;
+    const std::string folder_motion = custom ? custom->base_id + ".motions" : std::string{};
+    const bool packed_motion = folder_melee && optional && has_blob(pack, stem + ".motions.json") &&
+                               has_blob(pack, stem + ".motions.bin");
+    if (const auto motion = custom ? (packed_motion ? folder_motion : std::string{})
+                                   : av::melee::motion_stem(id); !motion.empty()) {
         if (const auto source = animation_pack(pack, layers, "aim-viewmodel/" + motion)) {
             const auto& montages = source->manifest.value("montages", json::object());
             const auto load_montage = [&](const char* name, std::optional<MeleeMontage>& target) {
@@ -2847,6 +2986,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                 const auto name = "attack" + std::to_string(i);
                 std::optional<MeleeMontage> attack;
                 load_montage(name.c_str(), attack);
+                if (!attack && folder_melee) break; // Never shift a later cue into a missing slot.
                 if (attack) melee_attacks.push_back(std::move(*attack));
             }
             load_montage("heavy", melee_heavy);
@@ -2866,6 +3006,43 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         }
     }
 
+    if (custom) {
+        // Legacy folder packs can carry the same channels directly in anims.
+        const auto duration = [&](const std::string& action) {
+            const auto it = clips.find("arms" + action);
+            if (it == clips.end() || !(it->second.duration > 0.f && it->second.duration <= 300.f))
+                return 0.f;
+            return it->second.duration;
+        };
+        const float intro = duration("InspectIntro"), loop = duration("InspectLoop");
+        folder_actions = true;
+        intro_seconds = intro;
+        loop_seconds = loop;
+        phases_seconds = intro + loop + duration("InspectEnd");
+        split_inspect = !clips.contains("armsInspect") && phases_seconds > 0.f;
+        custom->playback->loop_ms = static_cast<unsigned>(intro * 1000.f + .5f);
+        custom->playback->end_ms = static_cast<unsigned>((intro + loop) * 1000.f + .5f);
+        if (folder_melee) {
+            const auto channel = [&](std::string action) -> std::optional<MeleeMontage> {
+                const float seconds = duration(action);
+                if (!seconds) return std::nullopt;
+                MeleeMontage out;
+                out.duration = seconds;
+                out.arms = clips.at("arms" + action);
+                if (const auto found = clips.find("gun" + action); found != clips.end())
+                    out.gun = found->second;
+                return out;
+            };
+            for (unsigned i = static_cast<unsigned>(melee_attacks.size()) + 1; i <= 7; ++i) {
+                auto next = channel("Attack" + std::to_string(i));
+                if (!next) break;
+                melee_attacks.push_back(std::move(*next));
+            }
+            if (!melee_heavy) melee_heavy = channel("Heavy");
+            custom->playback->attacks = static_cast<unsigned>(melee_attacks.size());
+        }
+    }
+
     const auto texture = [&](std::string name, bool color,
                              std::array<std::uint8_t, 4> fallback) -> const ViewTexture& {
         return texture_from(gpu, textures, pack, std::move(name), color, fallback);
@@ -2877,6 +3054,30 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     const json default_material = json::array({json::object()});
     const auto arm_materials = materials(manifest.at("arms"), default_material, true);
     auto gun_materials = materials(gun_spec, manifest.value("skinMaterials", default_material));
+    if (material_fx && !sheets_fx) {
+        for (unsigned i=0; i<gun_materials.size() && i<controller.layers; ++i)
+            gun_materials[i].skin_layer = i+1;
+    }
+    if (sheets_fx) {
+        // t4 holds the supplied LED sheet as linear data in both lighting paths.
+        const bool present = std::ranges::find(pack.images, "aim-viewmodel/sheets.png",
+                                                &assets::PackedImage::name) != pack.images.end();
+        const auto& led = texture_from(gpu, textures, pack, present ? "sheets.png" : "",
+                                       false, {0,0,0,255});
+        const auto& profile = manifest.at("sheetProfile");
+        for (unsigned i=0; i<controller.layers; ++i) {
+            auto& mat = gun_materials.at(i);
+            mat.skin_layer = i + 1;
+            mat.textures[4] = led.legacy.Get();
+            mat.valorant_textures[4] = led.enhanced();
+            const auto& style = profile.at("layers").at(i);
+            mat.transparent = style.value("transparent", mat.transparent);
+            if (style.contains("outline")) {
+                const float width = style.at("outline").get<float>();
+                mat.outline_params = {width, width*1.45f, 80.f, 1.f};
+            }
+        }
+    }
     // Web shows the gold hull outline only on MVP (champions2021.mvp); normal Champions has none.
     if (std::string_view{id} == "champions-vandal") {
         for (auto& m : gun_materials) {
@@ -3184,6 +3385,52 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             meshes.back().part = part;
         }
     }
+    if (sheets_fx) {
+        // Draw the opaque facets before the glass. Each sheet follows the gun root
+        // through equip, inspect and reload. The magazines retain their own weights.
+        const auto& fx = manifest.at("sheetProfile");
+        const int joint = gun.index("Root");
+        if (joint < 0 || joint > 255) throw std::runtime_error("Missing sheet root");
+        for (auto& m : meshes) {
+            if (m.arms) continue;
+            std::stable_sort(m.groups.begin(), m.groups.end(), [](auto& a, auto& b) {
+                return a.material.transparent < b.material.transparent;
+            });
+        }
+        auto sheet = [&](const char* key, unsigned layer) {
+            const auto& data = fx.at("meshes").at(key);
+            const auto p = data.at("p").get<std::vector<float>>();
+            const auto uv = data.value("uv", std::vector<float>{});
+            const auto indices = data.at("idx").get<std::vector<std::uint16_t>>();
+            if (p.empty() || p.size()%3 || p.size()/3 > 65536 || indices.empty() || indices.size()%3 ||
+                *std::max_element(indices.begin(),indices.end()) >= p.size()/3)
+                throw std::runtime_error("Invalid skin sheet");
+            std::vector<Vertex> verts;
+            for (std::size_t i=0; i<p.size()/3; ++i) {
+                Vertex vert{};
+                vert.position = {p[3*i],p[3*i+1],p[3*i+2]};
+                vert.normal = {0, 1, 0};
+                if (!uv.empty()) vert.uv = {uv.at(i*2),uv.at(i*2+1)};
+                vert.joints[0] = static_cast<std::uint8_t>(joint);
+                vert.weights[0] = 255;
+                verts.push_back(vert);
+            }
+            Mesh m;
+            m.part = key;
+            m.vertices = buffer(gpu, static_cast<unsigned>(verts.size()*sizeof(Vertex)),
+                                D3D11_BIND_VERTEX_BUFFER, verts.data());
+            m.indices = buffer(gpu, static_cast<unsigned>(indices.size()*sizeof(std::uint16_t)),
+                               D3D11_BIND_INDEX_BUFFER, indices.data());
+            auto mat = gun_materials.at(fx.at("baseMaterial").get<unsigned>());
+            mat.skin_layer = layer;
+            mat.additive = !(controller.mask.at(layer) & controller.opaque);
+            mat.transparent = mat.additive;
+            m.groups.push_back({0,static_cast<unsigned>(indices.size()),mat});
+            meshes.push_back(std::move(m));
+        };
+        for (const auto& [key,layer] : controller.sheets)
+            sheet(key.c_str(),layer);
+    }
     if (id_sv == "champions-2021-karambit-mvp" &&
         gun_spec.contains("aura") && gun_spec.at("aura").is_object() &&
         manifest.at("offsets").contains("gunAura.mesh")) {
@@ -3317,20 +3564,28 @@ float4 ps_main(Pixel i) : SV_Target {
         weapon_key.erase(0, 8);
     }
     const auto registry_path = root / "data/skins/registry.json";
-    if (std::filesystem::is_regular_file(registry_path)) {
+    std::optional<vfx::SkinEntry> entry;
+    if (custom) {
+        weapon_key = custom->weapon;
+        if (optional && custom->vfx) entry = vfx::SkinEntry{"custom-" + std::string(id), "standard", "vfx.json"};
+    } else if (std::filesystem::is_regular_file(registry_path)) {
         const auto registry = read_json(registry_path);
-        if (const auto entry = vfx::find_skin(registry, id)) {
-            if (registry.contains("skins") && registry.at("skins").is_array()) {
-                for (const auto& skin : registry.at("skins")) {
-                    if (skin.value("family", std::string{}) == entry->family &&
-                        skin.contains("weapon") && skin.at("weapon").is_string()) {
-                        weapon_key = skin.at("weapon").get<std::string>();
-                        break;
-                    }
+        entry = vfx::find_skin(registry, id);
+        if (entry) {
+            for (const auto& skin : registry.at("skins")) {
+                if (skin.value("family", std::string{}) == entry->family &&
+                    skin.contains("weapon") && skin.at("weapon").is_string()) {
+                    weapon_key = skin.at("weapon").get<std::string>();
+                    break;
                 }
             }
-            if (!entry->vfx.empty() && std::filesystem::is_regular_file(root / entry->vfx)) {
-                auto descriptor = vfx::parse_descriptor(read_json(root / entry->vfx), entry->chroma);
+        }
+    }
+    if (entry && !entry->vfx.empty()) {
+        const auto descriptor_file = custom ? custom->asset(entry->vfx) : root / entry->vfx;
+        if (std::filesystem::is_regular_file(descriptor_file)) {
+            try {
+                auto descriptor = vfx::parse_descriptor(read_json(descriptor_file), entry->chroma);
                 // muzzle-port-v1: the stock muzzle system draws the shot flash; skin fire-only
                 // muzzle effects would double it.
                 const auto at_muzzle = [](const vfx::Effect& effect) {
@@ -3364,19 +3619,24 @@ float4 ps_main(Pixel i) : SV_Target {
                                                 {255, 255, 255, 255}).legacy.Get();
                         });
                 }
+            } catch (const std::exception& error) {
+                if (!custom) throw;
+                av::log(LogLevel::warning, "Disabled optional VFX for " + std::string(id) + ": " + error.what());
             }
         }
     }
     if (muzzle_bone_ >= 0) {
         try {
             const auto layers = FileLayers::upward(root);
-            muzzle = MuzzleFlash::load(gpu, root, weapon_key,
+            muzzle = MuzzleFlash::load(gpu, root, optional && custom && custom->has('m') ? id : std::string_view(weapon_key),
                 [&](const std::string& name, bool color) -> ID3D11ShaderResourceView* {
                     const auto key = "upstream:" + name + (color ? ":color" : ":linear");
                     if (const auto it = textures.find(key); it != textures.end()) {
                         return it->second.legacy.Get();
                     }
-                    const auto file = layers.resolve(std::filesystem::path("aim-viewmodel") / name);
+                    auto file = layers.resolve(std::filesystem::path("aim-viewmodel") / name);
+                    if (custom && custom->has('m') && std::filesystem::is_regular_file(custom->asset(std::filesystem::path("viewmodel") / name)))
+                        file = custom->asset(std::filesystem::path("viewmodel") / name);
                     if (!file) return nullptr;
                     const auto bytes = assets::read_asset_bytes(*file);
                     const auto decoded = assets::decode_image(bytes, name,
@@ -3390,9 +3650,13 @@ float4 ps_main(Pixel i) : SV_Target {
         }
     }
 
-    const auto vertex = compile("vs_main", "vs_5_0");
-    const auto pixel = compile("ps_main", "ps_5_0");
-    const auto emissive_pixel = compile("ps_emissive", "ps_5_0");
+    const auto make_shader = [&](const char* name, const char* target) {
+        return controller.program.empty() ? compile(name,target) :
+            compile_source(controller.program.data(),controller.program.size(),name,target);
+    };
+    const auto vertex = make_shader("vs_main", "vs_5_0");
+    const auto pixel = make_shader("ps_main", "ps_5_0");
+    const auto emissive_pixel = make_shader("ps_emissive", "ps_5_0");
     require(gpu->CreateVertexShader(vertex->GetBufferPointer(), vertex->GetBufferSize(),
                                    nullptr, &vs), "Create viewmodel vertex shader");
     require(gpu->CreatePixelShader(pixel->GetBufferPointer(), pixel->GetBufferSize(),
@@ -3577,9 +3841,11 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const auto inspect_clip = clips.find("armsInspect");
     // Guns inspect only with a rifle motion block (DXHU7cEs.js kuronamiInspect = rifleMotion ? ...).
     const bool rifle_inspect = !is_melee && inspect_blend_in > 0.f;
+    const float inspect_length = inspect_limit > 0.f ? inspect_limit :
+        (inspect_clip == clips.end() ? 0.f : inspect_clip->second.duration);
     const bool clip_inspect = !equip && !reload && inspect_clip != clips.end() &&
         (is_melee || (rifle_inspect && input.ads <= 0.f)) &&
-        input.inspect_seconds >= 0 && input.inspect_seconds < inspect_clip->second.duration &&
+        input.inspect_seconds >= 0 && input.inspect_seconds < inspect_length &&
         !(input.fire_seconds >= 0 && input.fire_seconds <= input.inspect_seconds);
     // port: app/site/next/js/DXHU7cEs.js:5 (br, inspecting condition) and 109 (pick) @91eb5be
     const MeleeMontage* active_inspect = melee_inspect ? &*melee_inspect : nullptr;
@@ -3604,7 +3870,10 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         av::melee::inspect_running(input.inspect_seconds, active_inspect->duration,
             input.fire_seconds, input.reload_seconds, input.equip_seconds, input.ads,
             active_inspect->looping);
-    const bool inspect = melee_inspecting || clip_inspect;
+    const bool phase_inspect = split_inspect && !melee_inspect && !equip && !reload &&
+        av::melee::inspect_running(input.inspect_seconds, phases_seconds, input.fire_seconds,
+                                   input.reload_seconds, input.equip_seconds, input.ads);
+    const bool inspect = melee_inspecting || clip_inspect || phase_inspect;
     // DXHU7cEs.js:40,133-141 @91eb5be (bb, __aimFrame and __aimGunParent).
     const bool native_frame = input.native_graph_frame && graph && ik.wgo >= 0 &&
         !is_melee && !equip && !reload && !inspect;
@@ -3650,7 +3919,8 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         input.aim_pitch || !input.grounded || input.crouch_alpha > 0 ||
         graph_state.land_blend > 0;
     const bool gun_firing = [&] {
-        const auto clip = clips.find("gunFire");
+        const auto clip = clips.find(folder_actions && input.fire_heavy && clips.contains("gunFireAlt")
+            ? "gunFireAlt" : "gunFire");
         return input.fire_seconds >= 0 && clip != clips.end() &&
             input.fire_seconds < clip->second.duration;
     }();
@@ -3660,15 +3930,17 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
             ? input.fire_seconds * clip->second.duration / input.fire_interval_seconds
             : input.fire_seconds;
     };
-    const bool alt_fire = is_melee && input.fire_heavy && clips.contains("armsFireAlt");
+    const bool alt_fire = (is_melee || folder_actions) && input.fire_heavy && clips.contains("armsFireAlt");
     const char* arms_fire = alt_fire ? "armsFireAlt" : "armsFire";
-    const char* gun_fire = alt_fire ? "gunFireAlt" : "gunFire";
-    const bool swing = playing(arms_fire, gun_fire, input.fire_seconds);
-    const auto* selected_melee = input.melee_heavy ?
+    const char* gun_fire = (alt_fire && !folder_actions) ||
+        (folder_actions && input.fire_heavy && clips.contains("gunFireAlt")) ? "gunFireAlt" : "gunFire";
+    const bool generic_swing = playing(arms_fire, gun_fire, input.fire_seconds);
+    const auto* selected_melee = (input.melee_heavy || (folder_melee_active && input.fire_heavy)) ?
         active_heavy :
         (active_attacks->empty() ? nullptr :
             &(*active_attacks)[input.melee_combo % active_attacks->size()]);
-    const bool melee_swinging = !reload && !equip && !alt_fire && !melee_inspecting &&
+    const bool swing = generic_swing && !(folder_melee_active && selected_melee && !alt_fire);
+    const bool melee_swinging = !reload && !equip && !alt_fire && !melee_inspecting && !phase_inspect &&
         is_melee && selected_melee && input.fire_seconds >= 0.f &&
         input.fire_seconds < selected_melee->duration;
     hide_spare = !reload || cosmetic_reload;
@@ -3736,13 +4008,25 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
                 blend_pose(g, gun_target, weight);
             }
         }
+    } else if (phase_inspect) {
+        const float t = input.inspect_seconds;
+        const bool opening = t < intro_seconds;
+        const bool middle = !opening && t < intro_seconds + loop_seconds;
+        const float local = opening ? t : middle ? t - intro_seconds : t - intro_seconds - loop_seconds;
+        sample(opening ? "armsInspectIntro" : middle ? "armsInspectLoop" : "armsInspectEnd", local, false, a);
+        sample(opening ? "gunInspectIntro" : middle ? "gunInspectLoop" : "gunInspectEnd", local, false, g);
     } else if (inspect && rifle_inspect) {
         // DXHU7cEs.js if(inspecting): sample over the arm base, then blend back by 1 - weight.
         const float t = input.inspect_seconds;
         const float weight = std::clamp(std::min(t / inspect_blend_in,
-            (inspect_clip->second.duration - t) / inspect_blend_out), 0.f, 1.f);
+            (inspect_length - t) / inspect_blend_out), 0.f, 1.f);
         auto target = a;
-        inspect_clip->second.sample(t, false, target);
+        // Blend only at the ends of the complete action. The intro plays once.
+        const float sample_time = inspect_limit > 0.f && t > inspect_loop_start
+            ? inspect_loop_start + std::fmod(t - inspect_loop_start, inspect_cycle - inspect_loop_start)
+            : t;
+        inspect_clip->second.sample(sample_time, false, target);
+        if (inspect_limit > 0.f || sample_inspect_objects) sample("gunInspect", sample_time, false, g);
         blend_pose(a, target, weight);
     } else if (inspect) {
         sample("armsInspect", input.inspect_seconds, false, a);
@@ -3756,7 +4040,7 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         }
         apply_layers(*graph);
         if (gun_firing) {
-            sample("gunFire", input.fire_seconds, false, g);
+            sample(gun_fire, input.fire_seconds, false, g);
             pin_gun_idle(g);
         }
     } else if (!is_bladestorm && swing) {
@@ -3933,7 +4217,7 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const bool active_gunfire = !is_melee && input.fire_seconds >= 0.f &&
         (recoil.kick_alpha > 0.f || fallback_envelope > 0.f);
     EvaluatedPose pose;
-    pose.idle = !equip && !reload && !inspect && !swing && !gun_firing &&
+    pose.idle = !equip && !reload && !inspect && !swing && !(folder_melee_active && melee_swinging) && !gun_firing &&
         !melee_swinging && !active_gunfire;
     if (pose.idle && equip_duration > 0.f && input.equip_seconds >= equip_duration &&
         !shot_since_equip) {
@@ -3951,7 +4235,9 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         breath_blend += (breath_target - breath_blend) * (1.f - std::exp(-dt / tau));
     }
     pose.inspect_seconds = inspect || inspect_clip == clips.end() ? input.inspect_seconds : -1.f;
-    if (inspect && inspect_clip != clips.end()) {
+    if (phase_inspect) {
+        pose.inspect_progress = input.inspect_seconds / phases_seconds;
+    } else if (inspect && inspect_clip != clips.end()) {
         pose.inspect_progress = input.inspect_seconds / inspect_clip->second.duration;
     }
     const int gun_bone = native_frame ? ik.wgo : attach_bone;
@@ -4253,8 +4539,19 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
                 ? (dir.z * ads_forward_offset_m + placement_z - sw.z) * alpha
                 : (-ads_forward_offset_m - sw.z) * alpha;
             const float depth = -(sw.z + dz_shift);
-            const float dx_shift = (dir.x / -dir.z * depth - sw.x) * alpha;
-            const float dy_shift = (dir.y / -dir.z * depth - sw.y) * alpha;
+            glm::vec2 target = glm::vec2(dir) / -dir.z;
+            if (reflex_align && reflex_sight->has_folder_overlay() && input.ads_hud_projection > 0.f) {
+                // Project the same live ray as the HUD into viewmodel space. Replace the
+                // mesh offset so the two recoil rotations never stack on folder overlays.
+                const glm::vec3 ray = recoil_frame.reticle * glm::vec3{0.f, 0.f, -1.f};
+                if (ray.z < -1e-6f) {
+                    const float fov = glm::radians(std::clamp(input.fov_horizontal, 10.f, 170.f));
+                    const float tan_v = std::tan(fov * .5f) / (16.f / 9.f);
+                    target = glm::vec2(ray) / -ray.z * (input.ads_hud_projection * tan_v);
+                }
+            }
+            const float dx_shift = (target.x * depth - sw.x) * alpha;
+            const float dy_shift = (target.y * depth - sw.y) * alpha;
             const glm::mat4 anchor = glm::translate(glm::mat4{1}, {dx_shift, dy_shift, dz_shift});
             pose.mount = anchor * pose.mount;
             pose.gun_mount = anchor * pose.gun_mount;
@@ -4478,6 +4775,17 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         }
         return keys.back().value;
     };
+    if (!controller.program.empty()) shot_clocks.update(input);
+    const float folder_inspect = pose.inspect_seconds;
+    const float emblem_beat = controller.sample(folder_inspect);
+    float folder_beat = 0.f;
+    if (!music_envelope.empty() && folder_inspect >= 0.f) {
+        const float phase = folder_inspect <= inspect_loop_start ? folder_inspect : inspect_loop_start +
+            std::fmod(folder_inspect - inspect_loop_start, inspect_cycle - inspect_loop_start);
+        const auto frame = std::min(music_envelope.size()-1, static_cast<std::size_t>(phase*music_rate));
+        for (std::size_t i = 0; i<=std::min(frame,std::size_t{8}); ++i)
+            folder_beat = std::max(folder_beat,music_envelope[frame-i]*(1.f-static_cast<float>(i)*.11f));
+    }
     const auto apply_skin_shader_constants = [&](const Group& group) {
         const auto& m = group.material;
         cb.champs_logo = m.champs_logo;
@@ -4501,6 +4809,27 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         }
         cb.recon_camo = m.recon_camo;
         cb.recon_offset = m.recon_offset;
+        cb.skin_state = {};
+        cb.skin_action = {};
+        if (m.skin_layer) {
+            const float pulse = (controller.mask[m.skin_layer] & controller.beat) ? emblem_beat : folder_beat;
+            cb.skin_state = {float(m.skin_layer), folder_inspect,
+                float(std::min(controller.cap, input.eliminations/controller.step)), pulse};
+            const auto decay = [](float t,float rate) { return t < 0.f ? 0.f : std::max(0.f,1.f-t*rate); };
+            const bool milestone = input.eliminations && input.eliminations % controller.milestone == 0;
+            const float age = input.eliminations ? input.elimination_seconds : -1.f;
+            cb.skin_action = {milestone ? 1.f : 0.f,decay(age,controller.pulseDecay),age,
+                             decay(input.fire_seconds,controller.fireDecay)};
+            cb.skin_times = {input.equip_seconds,input.reload_seconds,input.fire_seconds,input.ads};
+            cb.skin_shots = shot_clocks.ages;
+            const auto& event = controller.event;
+            const float t = event=="equip" ? input.equip_seconds : event=="reload" ? input.reload_seconds :
+                event=="fire" ? input.fire_seconds : event=="kill" ? age :
+                event=="milestone" ? (milestone ? age : -1.f) : folder_inspect;
+            const float elapsed = t-controller.delay;
+            cb.skin_event = {float(input.eliminations), emblem_beat,elapsed,
+                elapsed>=0.f && elapsed<controller.duration ? 1.f-elapsed/controller.duration : 0.f};
+        }
         ID3D11ShaderResourceView* senv = m.sigil_env;
         context->PSSetShaderResources(8, 1, &senv);
     };
@@ -4584,6 +4913,11 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 continue;
             }
             const auto& group = active_mesh.groups[group_index];
+            const auto layer = group.material.skin_layer;
+            const auto gate = controller.mask[layer];
+            if (((gate & controller.after) && !input.eliminations) ||
+                ((gate & controller.idle) && folder_inspect >= 0.f) ||
+                ((gate & controller.inspect) && folder_inspect < 0.f)) continue;
             const auto transparent = group.material.transparent;
             context->RSSetState(group.material.back_cull
                 ? (input.left_handed ? raster_cull_back.Get() : raster_cull_front.Get())
@@ -4608,6 +4942,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             context->DrawIndexed(group.count, group.first, 0);
         }
     }
+    cb.skin_state = glm::vec4{0};
     if (evori_familiar && !arms_only && !input.hidden &&
         evori_familiar->mount_bone >= 0 &&
         static_cast<std::size_t>(evori_familiar->mount_bone) < gw.size()) {
@@ -4879,6 +5214,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             cb.view_time = {input.seconds, 0.f, 0.f, 0.f};
             // DXHU7cEs.js Re: gunAlbedoLift 0.45. reflex-housing-env-v1: no reflected sky on the
             // sight body (sky_light.w), so full-metal housings (Prime) stay dark gunmetal as on web.
+            cb.skin_state.x = static_cast<float>(controller.sight);
             cb.surface = {.45f, 0.f, 0.f, 0.f};
             cb.sky_light.w = 1.f;
             cb.iridescence = {0.f, 0.f, 0.f, 0.f};
@@ -4891,6 +5227,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             context->PSSetShaderResources(0, 6, textures.data());
             context->DrawIndexed(g.count, g.start, 0);
         }
+        cb.skin_state = glm::vec4{0};
         cb.sky_light.w = 0.f;
     }
     if (naru_fx) {
@@ -4955,7 +5292,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     if (reflex_sight && reflex_sight->ready() && reflex_bone >= 0 && !arms_only && !input.hidden) {
         reflex_sight->draw(context, target, depth.Get(), w, h, cb.projection,
                            gun_mount * gw[static_cast<std::size_t>(reflex_bone)],
-                           input.map_lighting, input.seconds, input.left_handed, reflex_housing_on);
+                           input.map_lighting, input.seconds, input.left_handed, reflex_housing_on, input.ads);
     }
     if (sigil_outline && !arms_only) {
         const auto& o = *sigil_outline;
@@ -5122,6 +5459,18 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         muzzle->draw(context, target, depth.Get(), w, h, input,
                      gun_mount * gw[static_cast<std::size_t>(muzzle_bone_)], muzzle_local_offset_);
     }
+    if(!folder_meshes.empty() && !arms_only && !input.hidden){
+        context->OMSetRenderTargets(1,&target,depth.Get());
+        const D3D11_VIEWPORT fx_view{0,0,float(w),float(h),0,1};
+        context->RSSetViewports(1,&fx_view);
+        context->RSSetState(raster.Get());
+        context->OMSetDepthStencilState(blend_depth.Get(),0);
+        for(const auto& mesh:folder_meshes){
+            if(static_cast<size_t>(mesh.bone)<gw.size())
+                mesh.draw(context,input,folder_inspect,pose.idle,cb.projection,gun_mount*gw[mesh.bone],
+                          mesh.additive?additive_blend.Get():blend.Get());
+        }
+    }
     ID3D11ShaderResourceView* null_shadow = nullptr;
     context->PSSetShaderResources(6, 1, &null_shadow);
     context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
@@ -5130,8 +5479,15 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
 
 Viewmodel::Viewmodel(ID3D11Device* device, const std::filesystem::path& pack,
                      const std::filesystem::path& root, std::string_view id)
-    : impl_(std::make_unique<Impl>(device, pack, root, id))
 {
+    try {
+        impl_ = std::make_unique<Impl>(device, pack, root, id, true);
+    } catch (const std::exception& e) {
+        const auto* custom = av::custom_skins::find(id);
+        if (!custom || (custom->weapon != "melee" && custom->flags.find_first_of("smvrhg")==std::string::npos)) throw;
+        av::log(LogLevel::warning, "Retrying " + std::string(id) + " without optional VFX: " + e.what());
+        impl_ = std::make_unique<Impl>(device, pack, root, id, false);
+    }
 }
 
 Viewmodel::~Viewmodel() = default;

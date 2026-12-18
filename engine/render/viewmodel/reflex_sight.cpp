@@ -1,4 +1,6 @@
+#include "av/core/log.hpp"
 #include "reflex_sight.hpp"
+#include "av/core/custom_skins.hpp"
 
 #include "av/assets/image.hpp"
 #include "av/assets/pack.hpp"
@@ -74,7 +76,7 @@ struct AnimClip {
 struct DeviceGroup {
     std::uint32_t start{};
     std::uint32_t count{};
-    enum class Role { body, tritium, glass, emissive, lens } role{Role::body};
+    enum class Role { body, tritium, glass, emissive, lens, scope, overlay } role{Role::body};
     int material_index{};
 };
 
@@ -119,6 +121,8 @@ struct FxMeshGpu {
 };
 
 struct FxAttach {
+    glm::vec2 projection_size{};
+    float projection_delay{}, projection_rate{};
     int bone{-1};
     glm::mat4 local{1};
     enum class Kind {
@@ -129,7 +133,8 @@ struct FxAttach {
         mystbloom_ring,
         gaia_sight,
         gaia_projector,
-        primordium_sight
+        primordium_sight,
+        projected_reticle
     } kind{Kind::pannel};
     float delay{0.f};
     float life{0.f}; // 0 = infinite while open
@@ -156,13 +161,24 @@ std::vector<std::byte> read_bytes(const std::filesystem::path& path)
 ComPtr<ID3D11ShaderResourceView> upload_texture(ID3D11Device* device,
                                                 std::span<const std::byte> bytes,
                                                 const std::string& name,
-                                                assets::ImageUsage usage)
+                                                assets::ImageUsage usage,
+                                                std::span<const std::byte> ao_mask = {})
 {
-    const auto decoded = assets::decode_image(bytes, name, usage);
+    auto decoded = assets::decode_image(bytes, name, usage);
     if (decoded.mips.empty()) {
         return nullptr;
     }
-    const auto& mip = decoded.mips.front();
+    auto& mip = decoded.mips.front();
+    if (!ao_mask.empty()) {
+        const auto mask = assets::decode_image(ao_mask, "ao.png", assets::ImageUsage::linear);
+        const auto& ao = mask.mips.at(0);
+        for (unsigned y=0; y<mip.height; ++y) for (unsigned x=0; x<mip.width; ++x) {
+            const auto i = 4ull * (y * mip.width + x);
+            const auto j = 4ull * ((y * ao.height / mip.height) * ao.width + x * ao.width / mip.width);
+            mip.bytes.at(i+2) = mip.bytes.at(i);
+            mip.bytes.at(i) = ao.bytes.at(j);
+        }
+    }
     D3D11_TEXTURE2D_DESC td{};
     td.Width = mip.width;
     td.Height = mip.height;
@@ -347,6 +363,7 @@ struct PSIn {
     float3 viewPos : TEXCOORD0;
     float3 viewNrm : TEXCOORD1;
     float2 uv : TEXCOORD2;
+    float3 localPos : TEXCOORD3;
 };
 
 PSIn vs_main(VSIn v) {
@@ -356,6 +373,7 @@ PSIn vs_main(VSIn v) {
     float3 vn = mul(float4(v.nrm, 0.0), m).xyz;
     o.viewPos = vp.xyz;
     o.viewNrm = normalize(vn);
+    o.localPos = v.pos;
     o.uv = v.uv;
     o.clip = mul(vp, projection);
     return o;
@@ -366,7 +384,26 @@ float4 ps_main(PSIn i) : SV_TARGET {
     float3 V = normalize(-i.viewPos);
     int role = int(flags.x + 0.5);
 
+    if (role == 6) {
+        return colorMap.Sample(wrapSampler, i.uv) * baseColor;
+    }
+    if (role == 5) {
+        // Non-emissive ink on a clear lens. Ignore the baked halo in the source mask.
+        float ink = smoothstep(0.57, 0.86, colorMap.Sample(wrapSampler, i.uv).r);
+        return float4(baseColor.rgb, ink * baseColor.a);
+    }
     if (role == 1) {
+        if (flags.w > 1.5) {
+            // The projected sight has an amber chevron on smoked glass.
+            float3 p = i.localPos;
+            float across = abs(p.y);
+            float along = p.x < 0 ? (p.z-1.19) : (p.x-2.08)*.46;
+            float d = abs(along - .66*across);
+            float cover = (1.-smoothstep(.067,.163,d))*(1.-smoothstep(.55,.82,across));
+            float halo = exp2(-d*d*14.)*(1.-smoothstep(.63,.99,across));
+            return float4(float3(.087,.044,.083) + float3(1.,.79,.115)*cover +
+                          float3(.31,.124,.018)*halo,1.);
+        }
         // Tritium Fresnel glow (device-runtime.mjs Pn)
         float ndotv = max(dot(N, V), 0.0);
         float x = 1.0 - ndotv;
@@ -506,6 +543,20 @@ float4 ps_main(PSIn i) : SV_TARGET {
     float fade = params.y;
     float clock = params.x;
 
+    if (kind == 8) {
+        float2 p = float2(i.uv.x-.5,.5-i.uv.y)*2.;
+        float2 uv = float2(1.-abs(p.x),i.uv.y);
+        float2 dx=float2(.019,0),dy=float2(0,.014);
+        float stroke=smoothstep(.32,.83,tex0.Sample(clampSampler,uv).r);
+        float spill=tex0.Sample(clampSampler,uv+dx).r+tex0.Sample(clampSampler,uv-dx).r+
+                    tex0.Sample(clampSampler,uv+dy).r+tex0.Sample(clampSampler,uv-dy).r;
+        float wing=abs(abs(p.x)-.49+.24*p.y);
+        float projector=exp(-wing*32.)*smoothstep(.32,1.,-p.y);
+        float rays=pow(saturate(.5+.5*cos((abs(p.x)+.19*p.y)*74.)),4.)*
+                   smoothstep(.52,.95,-p.y)*(1.-smoothstep(.26,.56,abs(p.x)));
+        float3 glow=float3(1.,.77,.32)*stroke*(.77+.08*cos(p.y*4.))+float3(.038,.023,.008)*spill;
+        return float4((glow+float3(.54,.31,.08)*(projector+.46*rays))*smoothstep(.72,.98,fade),0.);
+    }
     if (kind == 0 || kind == 1 || kind == 2) {
         // reddot-glow-v2: ADS_Base_Lines_MI / ZoomRays3_MI1 / ZoomRays3_MI pixel shaders from
         // reddot.json (captured DXBC), Material rows folded in. Output is linear HDR with straight
@@ -671,6 +722,11 @@ float4 ps_main(float4 pos : SV_POSITION) : SV_TARGET {
 struct ReflexSight::Impl {
     bool ready{false};
     bool housing_visible{true};
+    bool housing_only{};
+    bool scope_print{};
+    int overlay_bone{-1};
+    glm::mat4 overlay_plane{1.f};
+    float overlay_depth{};
     bool is_kuronami{false};
     std::vector<ReflexSight::HousingVertex> cpu_vertices;
     std::vector<ReflexSight::HousingGroup> body_groups;
@@ -781,7 +837,8 @@ struct ReflexSight::Impl {
 };
 
 ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root,
-                         std::string_view id, std::string_view weapon_stem)
+                         std::string_view id, std::string_view weapon_stem,
+                         const std::filesystem::path& housing)
     : impl_(std::make_unique<Impl>())
 {
     if (!device || !is_reflex_weapon(weapon_stem)) {
@@ -794,13 +851,21 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
     const std::string gaia_v = gaia_variant(id);
     const std::string kuro_v = kuronami_variant(id);
     const std::string myst_v = mystbloom_suffix(id);
+    const auto* package = av::custom_skins::find(id);
+    const auto sight_file = [&](const std::filesystem::path& name) {
+        return package && !housing.empty() ? package->asset(std::filesystem::path("sight") / name) : housing / name;
+    };
+    const auto folder_spec = housing.empty() ? json{} : read_json(sight_file("sight.json"));
+    const bool projected = !housing.empty() && folder_spec.contains("projection");
     const bool is_champions = (id == "champions-vandal" || id == "champions-vandal-mvp");
     const bool is_oni = (id == "oni-phantom");
     const bool is_evori = (id == "evori-vandal-pink");
     const bool is_primordium = (id == "primordium-vandal" || id == "primordium-vandal-cobalt");
-    const bool is_custom_skin = !prime_v.empty() || !rogue_v.empty() || !gaia_v.empty() ||
+    const bool local_body = !housing.empty() && !projected;
+    impl_->housing_only = local_body;
+    const bool is_custom_skin = local_body || !prime_v.empty() || !rogue_v.empty() || !gaia_v.empty() ||
                                 !kuro_v.empty() || myst_v != "NONE" || is_champions ||
-                                is_oni || is_evori || is_primordium;
+                                is_oni || is_evori || is_primordium || projected;
 
     if (id == "blastx-phantom") {
         impl_->mount_z_cm = 3.f;
@@ -809,11 +874,11 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
     // Load reddot.json + reddot.bin as baseline (and for its VFX reticle/rays).
     const auto reddot_json_path = layers.resolve("aim-ads/reflex/reddot.json");
     const auto reddot_bin_path = layers.resolve("aim-ads/reflex/reddot.bin");
-    if (!reddot_json_path || !reddot_bin_path) {
+    if (!local_body && (!reddot_json_path || !reddot_bin_path)) {
         return;
     }
-    const json reddot_json = read_json(*reddot_json_path);
-    const auto reddot_bin = read_bytes(*reddot_bin_path);
+    const json reddot_json = local_body ? json{} : read_json(*reddot_json_path);
+    const auto reddot_bin = local_body ? std::vector<std::byte>{} : read_bytes(*reddot_bin_path);
 
     json device_json = reddot_json;
     std::vector<std::byte> device_bin = reddot_bin;
@@ -822,7 +887,11 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
         return layers.resolve("aim-viewmodel/" + rel);
     };
 
-    if (is_champions) {
+    if (!housing.empty()) {
+        device_json = folder_spec;
+        if (device_json.at("version") != 1) throw std::runtime_error("Unsupported sight version");
+        device_bin = read_bytes(sight_file("sight.bin"));
+    } else if (is_champions) {
         if (const auto jp = resolve_vm("champions-2021-reflex.json")) {
             device_json = read_json(*jp);
         }
@@ -906,11 +975,15 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
     const auto& parents = skel.at("parents");
     const auto& bt = skel.at("t");
     const auto& bq = skel.at("q");
+    if (local_body && (!names.is_array() || names.empty() || names.size() > kMaxBones))
+        throw std::runtime_error("Invalid sight bone count");
     impl_->bones.resize(names.size());
     for (std::size_t i = 0; i < names.size(); ++i) {
         auto& b = impl_->bones[i];
         b.name = names.at(i).get<std::string>();
         b.parent = parents.at(i).get<int>();
+        if (local_body && (b.parent < -1 || b.parent >= static_cast<int>(i)))
+            throw std::runtime_error("Invalid sight parent");
         b.bind_pos = {bt.at(i * 3).get<float>(), bt.at(i * 3 + 1).get<float>(),
                       bt.at(i * 3 + 2).get<float>()};
         // JSON stores [x, y, z, w]; glm::quat is (w, x, y, z).
@@ -937,6 +1010,9 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
             AnimClip clip;
             clip.frames = clip_spec.value("frames", 0);
             clip.duration = clip_spec.value("duration", 0.25f);
+            if (local_body && (clip.frames < 1 || clip.frames > 600 || clip.duration <= 0.f ||
+                clip.duration > 20.f || (clip_name != "open" && clip_name != "openIdle" && clip_name != "close")))
+                throw std::runtime_error("Invalid sight animation");
             clip.tracks.resize(static_cast<std::size_t>(clip.frames),
                                std::vector<TrackSample>(impl_->bones.size()));
             clip.has_track.assign(impl_->bones.size(), false);
@@ -954,6 +1030,10 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
             }
             impl_->clips.emplace(clip_name, std::move(clip));
         }
+    }
+    if (local_body) {
+        if (impl_->clips.contains("open")) impl_->open_duration = impl_->clips.at("open").duration;
+        if (impl_->clips.contains("close")) impl_->close_duration = impl_->clips.at("close").duration;
     }
     if (impl_->is_kuronami && device_json.contains("openPose")) {
         const auto& op = device_json.at("openPose");
@@ -977,19 +1057,63 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
     const std::size_t bone_off = offs.at("bone").get<std::size_t>();
     const std::size_t idx_off = offs.at("idx").get<std::size_t>();
 
+    if (local_body) {
+        const auto fits = [&](std::size_t off, std::size_t bytes) {
+            return off <= device_bin.size() && bytes <= device_bin.size() - off;
+        };
+        if (!vcount || vcount > 65536 || !icount || icount > 3000000 || icount % 3 ||
+            !fits(pos_off, vcount * 12) || !fits(nrm_off, vcount * 12) ||
+            !fits(uv_off, vcount * 8) || !fits(bone_off, vcount) || !fits(idx_off, icount * 2))
+            throw std::runtime_error("Invalid sight mesh ranges");
+    }
     std::vector<DeviceVertex> verts(vcount);
     for (std::size_t i = 0; i < vcount; ++i) {
         std::memcpy(&verts[i].position, device_bin.data() + pos_off + i * 12, 12);
         std::memcpy(&verts[i].normal, device_bin.data() + nrm_off + i * 12, 12);
         std::memcpy(&verts[i].uv, device_bin.data() + uv_off + i * 8, 8);
         verts[i].bone = static_cast<std::uint8_t>(device_bin[bone_off + i]);
+        if (local_body && verts[i].bone >= names.size()) throw std::runtime_error("Invalid sight joint");
     }
     std::vector<std::uint16_t> indices(icount);
     std::memcpy(indices.data(), device_bin.data() + idx_off, icount * 2);
+    if (local_body && *std::max_element(indices.begin(), indices.end()) >= vcount)
+        throw std::runtime_error("Invalid sight index");
 
+    // Optional full-color artwork for folder sights. Keep the original mask as fallback.
+    MaterialParams overlay;
+    if (local_body && vcount <= 65532 && impl_->find_bone("ScopeTarget") >= 0) {
+        try {
+            const auto art = sight_file("overlay.png");
+            if (std::filesystem::is_regular_file(art)) {
+                overlay.pbr = {.265f, .265f, 0.f, 0.f};
+                const auto config = sight_file("overlay.json");
+                if (std::filesystem::is_regular_file(config)) {
+                    const auto spec = read_json(config);
+                    const auto tint = spec.value("tint", std::vector<float>{1,1,1});
+                    if (tint.size() != 3) throw std::runtime_error("Invalid overlay tint");
+                    for (int j=0;j<3;++j) {
+                        if (!(tint[j]>=0.f && tint[j]<=1.f)) throw std::runtime_error("Invalid overlay channel");
+                        overlay.base_color[j]=tint[j];
+                    }
+                    overlay.pbr.x=spec.value("width", .265f);
+                    overlay.pbr.y=spec.value("height", overlay.pbr.x);
+                    if (!(overlay.pbr.x>0 && overlay.pbr.x<=2 && overlay.pbr.y>0 && overlay.pbr.y<=2))
+                        throw std::runtime_error("Invalid overlay size");
+                }
+                overlay.color=upload_texture(device,read_bytes(art),"overlay.png",assets::ImageUsage::color);
+            }
+        } catch (const std::exception& e) {
+            av::log(LogLevel::warning, std::string("Ignoring optional sight overlay: ")+e.what());
+        }
+    }
     impl_->cpu_vertices.reserve(verts.size());
     for (const auto& v : verts) {
         impl_->cpu_vertices.push_back({v.position, v.normal, v.uv, v.bone});
+    }
+    if (overlay.color) {
+        for (glm::vec2 v : {glm::vec2{-1,1}, {1,1}, {1,-1}, {-1,-1}})
+            verts.push_back({{v.x,v.y,0}, {0,0,1}, {.5f+.5f*v.x,.5f-.5f*v.y}, 0});
+        for (int i : {0,1,2,0,2,3}) indices.push_back(static_cast<std::uint16_t>(vcount+i));
     }
     D3D11_BUFFER_DESC vbd{static_cast<UINT>(verts.size() * sizeof(DeviceVertex)),
                           D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0};
@@ -1025,7 +1149,19 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
     float body_metal = 0.15f;
     float body_env = 1.f;
 
-    if (!is_custom_skin && dev.contains("texture")) {
+    if (local_body) {
+        const auto map = [&](const char* name, assets::ImageUsage usage) {
+            return upload_texture(device, read_bytes(sight_file(name)), name, usage);
+        };
+        body_color = map("color.png", assets::ImageUsage::color);
+        if (!body_color) throw std::runtime_error("Invalid sight texture");
+        if (std::filesystem::exists(sight_file("normal.png")))
+            body_normal = map("normal.png", assets::ImageUsage::linear);
+        if (std::filesystem::exists(sight_file("orm.png")))
+            body_orm = map("orm.png", assets::ImageUsage::linear);
+        has_orm = static_cast<bool>(body_orm);
+        if (has_orm) body_rough = body_metal = 1.f;
+    } else if (!is_custom_skin && dev.contains("texture")) {
         const auto& t = dev.at("texture");
         const std::size_t toff = t.at("offset").get<std::size_t>();
         const std::size_t tlen = t.at("byteLength").get<std::size_t>();
@@ -1068,6 +1204,18 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
         body_metal = 1.f;
         const auto& v = device_json.at("variants").at(rogue_v).at("bodyEmissive");
         body_emissive_factor = {v.at(0).get<float>(), v.at(1).get<float>(), v.at(2).get<float>(), 1.f};
+    } else if (projected) {
+        const auto texture = [&](const char* file, assets::ImageUsage usage) {
+            return upload_texture(device, read_bytes(sight_file(file)), file, usage);
+        };
+        body_color = texture("color.png", assets::ImageUsage::color);
+        body_normal = texture("normal.png", assets::ImageUsage::linear);
+        body_orm = upload_texture(device, read_bytes(sight_file("orm.png")),
+            "orm.png", assets::ImageUsage::linear,
+            read_bytes(sight_file("ao.png")));
+        has_orm = static_cast<bool>(body_orm);
+        body_rough = 1.f;
+        body_metal = 1.f;
     } else if (is_evori) {
         if (auto srv = load_vm_tex("evori-reflex-pink-color.png", assets::ImageUsage::color)) body_color = srv;
         body_normal = load_vm_tex("evori-reflex-pink-normal.png", assets::ImageUsage::linear);
@@ -1137,6 +1285,7 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
 
     MaterialParams tritium_mat = body_mat;
     tritium_mat.flags.x = 1.f;
+    if (projected) tritium_mat.flags.w = 2.f;
     if (device_json.contains("tritium") && device_json.at("tritium").is_object()) {
         const auto& tr = device_json.at("tritium");
         const auto& ca = tr.at("colorA");
@@ -1154,8 +1303,21 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
         dg.count = g.at("count").get<std::uint32_t>();
         const std::string mat_name = g.value("material", "body");
         const std::string role_name = g.value("role", "");
+        if (local_body && (dg.start >= icount || !dg.count || dg.count % 3 ||
+            dg.count > icount - dg.start || mat_name != "body" || (!role_name.empty() && role_name != "body" && role_name != "scope")))
+            throw std::runtime_error("Invalid sight group");
         MaterialParams mp = body_mat;
-        if (role_name == "glass") {
+        if (local_body && role_name == "scope") {
+            if (overlay.color) continue;
+            dg.role = DeviceGroup::Role::scope;
+            if (impl_->scope_print) throw std::runtime_error("Duplicate scope group");
+            mp.color = upload_texture(device, read_bytes(sight_file("scope.png")), "scope.png", assets::ImageUsage::linear);
+            if (!mp.color) throw std::runtime_error("Invalid scope mask");
+            mp.base_color = {0.67f, 0.87f, 0.68f, 0.94f};
+            mp.flags.x = 5.f;
+            mp.two_sided = mp.transparent = true;
+            impl_->scope_print = true;
+        } else if (role_name == "glass") {
             dg.role = DeviceGroup::Role::glass;
             const auto& gt = device_json.at("glassTint");
             mp.base_color = {gt.at(0).get<float>(), gt.at(1).get<float>(), gt.at(2).get<float>(), 0.35f};
@@ -1196,6 +1358,25 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
         impl_->groups.push_back(dg);
     }
 
+    if (overlay.color) {
+        overlay.flags.x=6.f;
+        overlay.transparent=overlay.two_sided=true;
+        impl_->groups.push_back({static_cast<std::uint32_t>(icount),6,DeviceGroup::Role::overlay,
+                                 static_cast<int>(impl_->materials.size())});
+        impl_->materials.push_back(std::move(overlay));
+        impl_->scope_print=true;
+    }
+
+    // The main viewmodel pass already draws the lit body. No FX resources are needed.
+    if (local_body) {
+        if (!impl_->vb || !impl_->ib || impl_->body_groups.empty())
+            throw std::runtime_error("Empty sight housing");
+        if (!impl_->scope_print) {
+            impl_->ready = true;
+            return;
+        }
+    }
+
     // Compile shaders & pipeline states.
     const auto dvs_blob = compile_hlsl(kDeviceShader, "vs_main", "vs_5_0");
     const auto dps_blob = compile_hlsl(kDeviceShader, "ps_main", "ps_5_0");
@@ -1211,25 +1392,6 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
                               dvs_blob->GetBufferPointer(), dvs_blob->GetBufferSize(), &impl_->dev_layout);
     D3D11_BUFFER_DESC dcb{sizeof(DeviceConstants), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0};
     device->CreateBuffer(&dcb, nullptr, &impl_->dev_cb);
-
-    const auto fvs_blob = compile_hlsl(kFxShader, "vs_main", "vs_5_0");
-    const auto fps_blob = compile_hlsl(kFxShader, "ps_main", "ps_5_0");
-    device->CreateVertexShader(fvs_blob->GetBufferPointer(), fvs_blob->GetBufferSize(), nullptr, &impl_->fx_vs);
-    device->CreatePixelShader(fps_blob->GetBufferPointer(), fps_blob->GetBufferSize(), nullptr, &impl_->fx_ps);
-    const auto cvs_blob = compile_hlsl(kGlowComposite, "vs_main", "vs_5_0");
-    const auto cps_blob = compile_hlsl(kGlowComposite, "ps_main", "ps_5_0");
-    device->CreateVertexShader(cvs_blob->GetBufferPointer(), cvs_blob->GetBufferSize(), nullptr, &impl_->comp_vs);
-    device->CreatePixelShader(cps_blob->GetBufferPointer(), cps_blob->GetBufferSize(), nullptr, &impl_->comp_ps);
-    const std::array<D3D11_INPUT_ELEMENT_DESC, 4> fx_layout_desc{{
-        {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(FxVertex, position), D3D11_INPUT_PER_VERTEX_DATA, 0},
-        {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(FxVertex, normal), D3D11_INPUT_PER_VERTEX_DATA, 0},
-        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(FxVertex, uv), D3D11_INPUT_PER_VERTEX_DATA, 0},
-        {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(FxVertex, color), D3D11_INPUT_PER_VERTEX_DATA, 0},
-    }};
-    device->CreateInputLayout(fx_layout_desc.data(), static_cast<UINT>(fx_layout_desc.size()),
-                              fvs_blob->GetBufferPointer(), fvs_blob->GetBufferSize(), &impl_->fx_layout);
-    D3D11_BUFFER_DESC fcb{sizeof(FxConstants), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0};
-    device->CreateBuffer(&fcb, nullptr, &impl_->fx_cb);
 
     D3D11_SAMPLER_DESC sd{};
     sd.Filter = D3D11_FILTER_ANISOTROPIC;
@@ -1276,6 +1438,30 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
     device->CreateRasterizerState(&rd, &impl_->cull_back);
     rd.CullMode = D3D11_CULL_FRONT;
     device->CreateRasterizerState(&rd, &impl_->cull_front);
+
+    if (local_body) {
+        impl_->ready = true;
+        return;
+    }
+
+    const auto fvs_blob = compile_hlsl(kFxShader, "vs_main", "vs_5_0");
+    const auto fps_blob = compile_hlsl(kFxShader, "ps_main", "ps_5_0");
+    device->CreateVertexShader(fvs_blob->GetBufferPointer(), fvs_blob->GetBufferSize(), nullptr, &impl_->fx_vs);
+    device->CreatePixelShader(fps_blob->GetBufferPointer(), fps_blob->GetBufferSize(), nullptr, &impl_->fx_ps);
+    const auto cvs_blob = compile_hlsl(kGlowComposite, "vs_main", "vs_5_0");
+    const auto cps_blob = compile_hlsl(kGlowComposite, "ps_main", "ps_5_0");
+    device->CreateVertexShader(cvs_blob->GetBufferPointer(), cvs_blob->GetBufferSize(), nullptr, &impl_->comp_vs);
+    device->CreatePixelShader(cps_blob->GetBufferPointer(), cps_blob->GetBufferSize(), nullptr, &impl_->comp_ps);
+    const std::array<D3D11_INPUT_ELEMENT_DESC, 4> fx_layout_desc{{
+        {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(FxVertex, position), D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(FxVertex, normal), D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(FxVertex, uv), D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(FxVertex, color), D3D11_INPUT_PER_VERTEX_DATA, 0},
+    }};
+    device->CreateInputLayout(fx_layout_desc.data(), static_cast<UINT>(fx_layout_desc.size()),
+                              fvs_blob->GetBufferPointer(), fvs_blob->GetBufferSize(), &impl_->fx_layout);
+    D3D11_BUFFER_DESC fcb{sizeof(FxConstants), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0};
+    device->CreateBuffer(&fcb, nullptr, &impl_->fx_cb);
 
     // Helper to build a quad mesh in cm.
     auto make_quad = [&](const std::string& key, float w, float h) {
@@ -1337,7 +1523,21 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
     };
 
     // Setup skin-specific or standard reddot reticle/VFX.
-    if (!kuro_v.empty()) {
+    const auto reticle_path = sight_file("reticle.png");
+    if (projected && std::filesystem::is_regular_file(reticle_path)) {
+        impl_->fx_tex0 = upload_texture(device, read_bytes(reticle_path), "reticle.png", assets::ImageUsage::linear);
+        make_quad("projected_reticle",2.f,2.f);
+        FxAttach a;
+        a.bone = impl_->find_bone("Lens");
+        const auto& projection_spec = device_json.at("projection");
+        a.projection_size = {projection_spec.at("width").get<float>(), projection_spec.at("height").get<float>()};
+        a.projection_delay = projection_spec.at("delay").get<float>();
+        a.projection_rate = projection_spec.at("rate").get<float>();
+        a.kind = FxAttach::Kind::projected_reticle;
+        a.mesh_key = "projected_reticle";
+        a.additive = true;
+        impl_->fx_attaches.push_back(std::move(a));
+    } else if (!kuro_v.empty()) {
         impl_->fx_tex0 = load_vm_tex("kuronami-reflex-reticle.png", assets::ImageUsage::linear);
         const auto& r = device_json.at("reticle");
         const auto& rc = device_json.at("variants").at(kuro_v).at("reticleColor");
@@ -1551,9 +1751,37 @@ bool ReflexSight::ready() const
     return impl_->ready;
 }
 
+float ReflexSight::open_sample_time() const
+{
+    return impl_->housing_only ? impl_->open_duration : 0.25f;
+}
+
 bool ReflexSight::has_scope_target() const
 {
     return impl_->ready && impl_->find_bone("ScopeTarget") >= 0;
+}
+
+bool ReflexSight::has_folder_overlay() const
+{
+    return impl_->housing_only && !impl_->groups.empty() &&
+           impl_->groups.back().role == DeviceGroup::Role::overlay;
+}
+
+void ReflexSight::calibrate_folder_overlay(const glm::mat4& aligned_target)
+{
+    // Fit the authored resting size once, on the open lens. In motion the artwork
+    // inherits the same perspective, rotation and depth changes as a printed scope.
+    int bone = impl_->find_bone("Lens");
+    if (bone < 0) bone = impl_->find_bone("ScopeTarget");
+    if (bone < 0) return;
+    const auto socket = aligned_target * glm::inverse(scope_target_matrix_in_socket());
+    const auto lens = socket * glm::translate(glm::mat4{1}, {0.f, 0.f, impl_->mount_z_cm}) *
+                      impl_->bones[static_cast<std::size_t>(bone)].world;
+    const float depth = -lens[3].z > .01f ? -lens[3].z : -aligned_target[3].z;
+    impl_->overlay_bone = bone;
+    impl_->overlay_depth = depth;
+    impl_->overlay_plane = glm::inverse(lens) *
+        glm::translate(glm::mat4{1}, {0.f, 0.f, -depth});
 }
 
 std::string_view ReflexSight::socket_bone() const
@@ -1619,6 +1847,9 @@ void ReflexSight::pose(bool open, float open_at, float close_at, float time, boo
             impl_->sample_clip(impl_->clips.at("open"), elapsed);
         } else if (impl_->clips.contains("openIdle")) {
             impl_->sample_clip(impl_->clips.at("openIdle"), 0.f);
+        } else if (impl_->housing_only && impl_->clips.contains("open")) {
+            const auto& clip = impl_->clips.at("open");
+            impl_->sample_clip(clip, clip.duration);
         }
     } else if (close_at > kReflexUnset) {
         const float elapsed = time - close_at;
@@ -1653,8 +1884,9 @@ void ReflexSight::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* tar
                        ID3D11DepthStencilView* depth, unsigned width, unsigned height,
                        const glm::mat4& projection, const glm::mat4& socket_world,
                        const ViewmodelLighting& lighting, float time, bool left_handed,
-                       bool body_drawn_by_caller) const
+                       bool body_drawn_by_caller, float ads) const
 {
+    if (impl_->housing_only && (!impl_->scope_print || !impl_->current_enabled || !impl_->current_open)) return;
     if (!impl_->ready || !context || !target || width == 0 || height == 0) {
         return;
     }
@@ -1704,6 +1936,16 @@ void ReflexSight::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* tar
             cb.tritium_a = m.tritium_a;
             cb.tritium_b = m.tritium_b;
             cb.flags = m.flags;
+            if (g.role == DeviceGroup::Role::overlay) {
+                if (impl_->overlay_bone < 0) continue;
+                const auto& lens = impl_->bones[static_cast<std::size_t>(impl_->overlay_bone)];
+                const float unit = impl_->overlay_depth / projection[1][1];
+                // Overlay vertices use bone zero. The overlay is the last device group.
+                cb.palette[0] = mount * lens.world * impl_->overlay_plane *
+                    glm::scale(glm::mat4{1}, {(left_handed ? -unit : unit) * m.pbr.x,
+                                              unit * m.pbr.y, 1.f});
+                cb.base_color.a *= glm::smoothstep(.55f,.96f,ads);
+            }
             context->UpdateSubresource(impl_->dev_cb.Get(), 0, nullptr, &cb, 0, 0);
             const std::array<ID3D11ShaderResourceView*, 4> srvs{
                 m.color.Get(), m.normal.Get(), m.orm.Get(), m.emissive_map.Get()};
@@ -1716,6 +1958,7 @@ void ReflexSight::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* tar
         }
     }
 
+    if (impl_->housing_only) return;
     // 2. Draw holographic reticle & projector VFX when ADS is open.
     if (!impl_->current_open || !impl_->current_enabled || impl_->current_open_at <= kReflexUnset) {
         return;
@@ -1772,6 +2015,14 @@ void ReflexSight::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* tar
 
         FxConstants fcb{};
         fcb.mvp = projection * world;
+        if (a.kind == FxAttach::Kind::projected_reticle) {
+            fade = std::clamp((elapsed-a.projection_delay)*a.projection_rate,0.f,1.f);
+            const auto center = fcb.mvp[3];
+            fcb.mvp = glm::mat4{0.f};
+            fcb.mvp[0][0] = a.projection_size.x * float(height)/float(width) * center.w * fade;
+            fcb.mvp[1][1] = a.projection_size.y * center.w * fade;
+            fcb.mvp[3] = center;
+        }
         fcb.color = a.color;
         fcb.params = {elapsed, fade, static_cast<float>(static_cast<int>(a.kind)), time};
         fcb.extra = extra;

@@ -1,4 +1,6 @@
 #include "kill_banner.hpp"
+#include "av/core/custom_skins.hpp"
+#include "av/core/log.hpp"
 
 #include "av/assets/image.hpp"
 #include "av/assets/pack.hpp"
@@ -22,6 +24,7 @@ constexpr char shader[] = R"HLSL(
         float4 tint;
         float opacity;
         float rotation;
+        int atlasCell;
     };
     Texture2D sprite : register(t0);
     SamplerState spriteSampler : register(s0);
@@ -40,6 +43,7 @@ constexpr char shader[] = R"HLSL(
         if (any(uv < 0) || any(uv > 1)) {
             discard;
         }
+        if (atlasCell >= 0) uv = (float2(atlasCell % 14, atlasCell / 14) + clamp(uv,.003,.997)) / float2(14,20);
         float4 color = sprite.Sample(spriteSampler, uv);
         return float4(color.rgb * tint.rgb, color.a * tint.a * opacity);
     }
@@ -73,7 +77,7 @@ std::array<float, 4> rgba(const std::array<float, 3>& color, float alpha = 1.f)
 } // namespace
 
 KillBanner::KillBanner(ID3D11Device* device, const std::filesystem::path& root)
-    : device_(device), root_(root), layers_(av::FileLayers::upward(root))
+    : device_(device), layers_(av::FileLayers::upward(root))
 {
     const auto fx_path = root / "data/render/hit-fx.json";
     std::error_code error;
@@ -286,7 +290,7 @@ KillBanner::Config KillBanner::config_for(std::string_view id) const
 
 bool KillBanner::add(const std::filesystem::path& file, Sprite& sprite)
 {
-    const auto resolved = layers_.resolve(file);
+    const auto resolved = file.is_absolute() ? std::optional{file} : layers_.resolve(file);
     if (!resolved) {
         return false;
     }
@@ -389,6 +393,58 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
                       unsigned width, unsigned height, std::span<const DrillKillEvent> kills,
                       double seconds, std::string_view skin)
 {
+    const auto* custom = av::custom_skins::find(skin);
+    // "n" means no HUD banner for this skin, including the default family.
+    // Clear transient state so a previous banner cannot resume after switching back.
+    if (custom && custom->has('n')) {
+        active_.clear();
+        tier23_ = 0;
+        previous23_ = seconds;
+        return;
+    }
+    const bool has_atlas = custom && custom->has('b');
+    if (!has_atlas || seconds < previous23_) tier23_ = 0;
+    previous23_ = seconds;
+    if ((!has_atlas && !atlas_skin_.empty()) || (has_atlas && atlas_skin_ != skin)) {
+        banner23_ = {};
+        tier23_ = 0;
+        atlas_skin_ = has_atlas ? std::string(skin) : std::string{};
+        if (has_atlas) try {
+            const auto b = av::read_json(custom->asset("effects/controller.json")).at("banner");
+            atlas_seconds_ = b.at("seconds").get<std::array<double,2>>();
+            atlas_intro_ = b.at("introFrames").get<std::array<int,2>>();
+            atlas_fps_ = std::clamp(b.at("fps").get<int>(),1,120);
+            atlas_fade_ = std::clamp(b.at("fadeFrames").get<int>(),1,55);
+            if (atlas_intro_[0]<1 || atlas_intro_[1]<1 || atlas_intro_[0]>55 || atlas_intro_[1]>280 ||
+                4*(atlas_intro_[0]+atlas_fade_)+atlas_intro_[1]+atlas_fade_>280)
+                throw std::runtime_error("Invalid atlas frame count");
+            add(custom->asset("ui/banner.png"), banner23_);
+        } catch (const std::exception& e) {
+            av::log(av::LogLevel::warning, std::string("Optional banner disabled: ") + e.what());
+        }
+    }
+    if (has_atlas && banner23_.view && width && height) {
+        for (const auto& kill : kills) {
+            if (!kill.skin.empty() && kill.skin != skin) continue;
+            tier23_ = kill.ordinal ? (kill.ordinal-1)%5+1 : std::clamp(kill.tier,1u,5u);
+            born23_ = kill.seconds;
+        }
+        active_.clear();
+        const double age = seconds-born23_;
+        const bool ace = tier23_ == 5;
+        const double end = atlas_seconds_[ace ? 1 : 0];
+        if (tier23_ && age >= 0 && age < end) {
+            const int intro = atlas_intro_[ace ? 1 : 0];
+            const auto fade_at = end-double(atlas_fade_)/atlas_fps_;
+            const int frame = age < fade_at ? std::min(int(age*atlas_fps_),intro-1) :
+                              intro+std::clamp(int((age-fade_at)*atlas_fps_),0,atlas_fade_-1);
+            const float sx = height*(336.f/1080.f), sy = height*(240.f/1080.f);
+            draw_sprite(context,target,width,height,banner23_,
+                        {(width-sx)*.5f,.8f*height-.5f*sy,sx,sy},{1,1,1,1},1.f,0.f,
+                        int(tier23_-1)*(atlas_intro_[0]+atlas_fade_)+frame);
+        }
+        return;
+    }
     if (!available_ || !width || !height) {
         return;
     }
@@ -398,6 +454,10 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
     std::erase_if(active_, [&](const Entry& entry) { return entry.born > seconds; });
     if (!kills.empty()) {
         for (const auto& kill : kills) {
+            if (!kill.skin.empty()) {
+                const auto* source = av::custom_skins::find(kill.skin);
+                if (source && source->has('n')) continue;
+            }
             const auto family = family_for(kill.skin.empty() ? skin : std::string_view(kill.skin));
             if (active_.size() >= max_live_) {
                 active_.erase(active_.begin());
@@ -566,13 +626,14 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
 void KillBanner::draw_sprite(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                              unsigned width, unsigned height, const Sprite& sprite,
                              std::array<float, 4> rect, std::array<float, 4> tint, float opacity,
-                             float rotation)
+                             float rotation, int cell)
 {
     Constants constants{};
     constants.rect = rect;
     constants.tint = tint;
     constants.opacity = opacity;
     constants.rotation = rotation;
+    constants.atlas_cell = cell;
     const float cx = rect[0] + rect[2] * .5f;
     const float cy = rect[1] + rect[3] * .5f;
     const float hw = std::abs(rect[2] * .5f * std::cos(rotation)) +

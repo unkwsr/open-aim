@@ -2,6 +2,7 @@
 #include "av_pack_ffi.h"
 
 #include <xxhash.h>
+#include <zstd.h>
 
 #include <algorithm>
 #include <bit>
@@ -411,6 +412,44 @@ void write_pack(const std::filesystem::path& path, const Pack& pack)
     if (!av_pack_write(path_u8.c_str(), &ffi_pack, &err)) {
         throw std::runtime_error(path.string() + ": " + take_error(err));
     }
+}
+
+// Custom viewmodels only. The launcher reads the small discovery index, while
+// native rendering trusts only the checksummed inner AIMVALPK archive.
+Pack read_skin_pack(const std::filesystem::path& path)
+{
+    static_assert(std::endian::native == std::endian::little);
+    auto input = open_input(path);
+    const auto length = start_input(input);
+    constexpr std::size_t limit = 512u * 1024u * 1024u;
+    if (length < 16 || length > limit) throw std::runtime_error("invalid skin pack length");
+    char magic[8];
+    input.read(magic, 8);
+    if (std::memcmp(magic, "AIMVALZ1", 8) != 0) {
+        input.close();
+        return read_pack(path);
+    }
+    std::uint32_t size{}, index{};
+    input.read(reinterpret_cast<char*>(&size), 4);
+    input.read(reinterpret_cast<char*>(&index), 4);
+    if (!input || size < 76 || size > limit || index < 2 || index > 65536 || length <= 16u + index)
+        throw std::runtime_error("invalid compressed skin header");
+    input.seekg(16u + index);
+    std::vector<char> frame(static_cast<std::size_t>(length) - 16u - index);
+    if (!input.read(frame.data(), static_cast<std::streamsize>(frame.size())) ||
+        ZSTD_getFrameContentSize(frame.data(), frame.size()) != size ||
+        ZSTD_findFrameCompressedSize(frame.data(), frame.size()) != frame.size())
+        throw std::runtime_error("invalid skin Zstandard frame");
+    PackGuard guard;
+    AvError err{};
+    {
+        auto bytes = std::make_unique_for_overwrite<std::uint8_t[]>(size);
+        if (ZSTD_decompress(bytes.get(), size, frame.data(), frame.size()) != size)
+            throw std::runtime_error("skin decompression failed");
+        if (!av_pack_read_bytes(bytes.get(), size, &guard.pack, &err))
+            throw std::runtime_error(path.string() + ": " + take_error(err));
+    }
+    return from_ffi_pack(guard.pack);
 }
 
 Pack read_pack(const std::filesystem::path& path)

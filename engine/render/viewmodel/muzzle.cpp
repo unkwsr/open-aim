@@ -1,5 +1,7 @@
 // muzzle-port-v1: copied from xBambooz/aimval 58e0800 (openVaim muzzle particles port).
 #include "muzzle.hpp"
+#include "skin_controller.hpp"
+#include "av/core/log.hpp"
 #include "viewmodel.hpp"
 
 #include "av/core/file_layers.hpp"
@@ -185,7 +187,7 @@ struct Module {
     }
 };
 
-enum class MaterialKind { muzzle, generic, silenced, light, radial_smoke, smoke };
+enum class MaterialKind { muzzle, generic, silenced, light, radial_smoke, smoke, folder_flash };
 
 struct MaterialConstants {
     glm::mat4 projection{1};
@@ -671,6 +673,14 @@ struct MuzzleFlash::Impl {
     std::map<std::string, std::optional<Material>> materials;
     std::array<std::vector<Trigger>, 2> triggers;
     std::vector<ShotSystem> systems;
+    struct FolderBurst {
+        Material material;
+        std::array<float,2> life;
+        std::array<float,4> span;
+        std::string program;
+        std::array<ComPtr<ID3D11ShaderResourceView>, 6> maps;
+    };
+    std::unique_ptr<FolderBurst> folder_burst;
     struct Batch {
         const Material* material;
         UINT start, count;
@@ -706,7 +716,8 @@ void MuzzleFlash::Impl::prepare_gpu()
     auto* gpu = device.Get();
     static ShaderBytecode bytecode(shader, "muzzle");
     const auto vs = bytecode.get("particle_vs", "vs_5_0");
-    const auto ps = bytecode.get("particle_ps", "ps_5_0");
+    const auto ps = folder_burst ? ShaderBytecode(folder_burst->program,"folder flash").get("particle_ps","ps_5_0")
+                              : bytecode.get("particle_ps", "ps_5_0");
     const auto screen = bytecode.get("screen_vs", "vs_5_0");
     const auto composite = bytecode.get("composite_ps", "ps_5_0");
     const auto light = bytecode.get("light_ps", "ps_5_0");
@@ -873,6 +884,32 @@ void MuzzleFlash::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
             }
         }
     }
+    // A folder flash uses the animated socket and a single camera-facing sheet.
+    // Scale in reference pixels at 1080p, independent of the world FOV.
+    if (folder_burst) {
+        const bool ads = input.muzzle_zoomed.value_or(input.ads > .5f);
+        const float life = folder_burst->life[ads ? 1 : 0];
+        const float age = input.fire_seconds;
+        if (input.hidden || age < 0.f || age >= life ||
+            (input.equip_seconds >= 0.f && age > input.equip_seconds)) return;
+        const vec3 center = vec3(shift(mount, ratio)[3]);
+        if (center.z >= -.01f) return;
+        const float unit = -center.z / (540.f * projection[1][1]);
+        const auto& dims = folder_burst->span;
+        const vec2 span = ads ? vec2(dims[2],dims[3]) : vec2(dims[0],dims[1]);
+        const auto id = static_cast<std::uint32_t>(std::llround(double(time)*1000.));
+        const auto hash = (id ^ (id >> 11)) * 0x9e3779b1u;
+        auto& mat = folder_burst->material;
+        mat.constants.params = {age/life, ads ? 1.f : 0.f, float(hash)/2147483648.f-1.f,
+                                float((std::uint64_t(hash)*3u) >> 32)};
+        for (const vec2 corner : {vec2(-1,-1), vec2(1,-1), vec2(1,1),
+                                  vec2(-1,-1), vec2(1,1), vec2(-1,1)}) {
+            const vec2 q = corner * span;
+            vertices.push_back({center + vec3(q*unit,0.f),
+                                vec2(input.left_handed ? -q.x : q.x, q.y), vec4(1.f)});
+        }
+        batches.push_back({&mat,0,6});
+    }
     if (batches.empty()) return;
     vec2 low{1.f}, high{-1.f};
     for (const auto& vertex : vertices) {
@@ -938,7 +975,13 @@ void MuzzleFlash::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
                                                  batch.material->textures[1].Get()};
             ID3D11SamplerState* samplers[]{batch.material->samplers[0].Get(),
                                           batch.material->samplers[1].Get()};
-            context->PSSetShaderResources(0, 2, textures);
+            if (folder_burst) {
+                ID3D11ShaderResourceView* maps[6]{};
+                for (unsigned i=0; i<6; ++i) maps[i] = folder_burst->maps[i].Get();
+                context->PSSetShaderResources(0, 6, maps);
+            } else {
+                context->PSSetShaderResources(0, 2, textures);
+            }
             context->PSSetSamplers(0, 2, samplers);
             context->Draw(batch.count, batch.start);
         }
@@ -951,8 +994,8 @@ void MuzzleFlash::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         context->PSSetShader(light ? light_ps.Get() : composite_ps.Get(), nullptr, 0);
         context->PSSetShaderResources(0, 1, scratch_view.GetAddressOf());
         context->Draw(3, 0);
-        ID3D11ShaderResourceView* none[2]{};
-        context->PSSetShaderResources(0, 2, none);
+        ID3D11ShaderResourceView* none[6]{};
+        context->PSSetShaderResources(0, folder_burst ? 6 : 2, none);
     }
     context->RSSetState(nullptr);
 }
@@ -960,6 +1003,44 @@ void MuzzleFlash::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
 std::unique_ptr<MuzzleFlash> MuzzleFlash::load(ID3D11Device* device,
     const std::filesystem::path& root, std::string_view weapon, const vfx::TextureLookup& textures)
 {
+    if (const auto* skin = custom_skins::find(weapon); skin && skin->has('m')) {
+        try {
+        auto out = std::make_unique<Impl>();
+        out->device = device;
+        out->folder_burst = std::make_unique<Impl::FolderBurst>();
+        auto& fx = *out->folder_burst;
+        const auto cfg = read_json(skin->asset("effects/controller.json")).at("flash");
+        fx.life = cfg.at("life").get<std::array<float,2>>();
+        fx.span = cfg.at("span").get<std::array<float,4>>();
+        const auto names = cfg.at("textures").get<std::array<std::string,6>>();
+        fx.program = shader;
+        custom_skins::insert_shader(fx.program,"// @folder_flash",
+            "#define SKIN_FLASH\n" + custom_skins::shader_text(skin->asset("effects/flash.hlsl")));
+        bool ready = true;
+        for (unsigned i=0; i<6; ++i) {
+            if (names[i].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != std::string::npos ||
+                !names[i].ends_with(".png")) throw std::runtime_error("Invalid flash filename");
+            fx.maps[i] = textures(names[i],false);
+            if (!fx.maps[i]) { ready = false; break; }
+        }
+        if (ready) {
+            fx.material.kind = MaterialKind::folder_flash;
+            fx.material.constants.mode.x = static_cast<float>(fx.material.kind);
+            D3D11_SAMPLER_DESC s{};
+            s.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+            s.AddressU = s.AddressV = s.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+            s.ComparisonFunc = D3D11_COMPARISON_NEVER;
+            s.MaxLOD = D3D11_FLOAT32_MAX;
+            require(device->CreateSamplerState(&s,&fx.material.samplers[0]),"Folder flash sampler");
+            out->over_gun = true;
+            out->prepare_gpu();
+            return std::unique_ptr<MuzzleFlash>(new MuzzleFlash(std::move(out)));
+        }
+        } catch (const std::exception& e) {
+            av::log(LogLevel::warning, std::string("Optional flash disabled: ") + e.what());
+        }
+        weapon = skin->weapon;
+    }
     const auto file = FileLayers::upward(root).resolve("aim-viewmodel/muzzle.5073054cbb.json");
     if (!file) return {};
     const auto doc = read_json(*file);

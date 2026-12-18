@@ -10,6 +10,10 @@ cbuffer Material : register(b0) {
 };
 Texture2D image : register(t0);
 Texture2D auxiliary : register(t1);
+Texture2D crest23 : register(t2);
+Texture2D diode23 : register(t3);
+Texture2D rgb23 : register(t4);
+Texture2D ramp23 : register(t5);
 SamplerState imageSampler : register(s0);
 SamplerState auxSampler : register(s1);
 
@@ -96,7 +100,11 @@ float2 tiled(float2 uv, int k) {
     return (rotated + .5) * coords[k + 1].xy + coords[k + 1].zw + coords[k].zw * mode.z;
 }
 
+// @folder_flash
 float4 particle_ps(Pixel vertex) : SV_TARGET {
+#ifdef SKIN_FLASH
+    if (mode.x > 5.5) return skinFlash(vertex.uv);
+#endif
     float2 uv = vertex.uv;
     float3 color = vertex.color.rgb, emission = 0;
     float opacity = 0;
@@ -156,6 +164,7 @@ float4 screen_vs(uint vertex : SV_VertexID) : SV_POSITION {
 
 float4 composite_ps(float4 position : SV_POSITION) : SV_TARGET {
     const float4 value = image.Load(int3(position.xy, 0));
+    if (mode.x > 5.5) return value; // Display-space additive light.
     float3 color = tonemap(value.rgb);
     color = lerp(color * 12.92, 1.055 * pow(color, 1 / 2.4) - .055, step(.0031308, color));
     return float4(color, saturate(value.a));

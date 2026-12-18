@@ -4,6 +4,7 @@
 #include "scene_script.hpp"
 
 #include "av/core/json.hpp"
+#include "av/core/custom_skins.hpp"
 #include "av/core/log.hpp"
 #include "player_data.hpp"
 
@@ -95,6 +96,11 @@ Options parse(int argc, wchar_t** argv)
             result.weapon_view.gun_buddy.assign(id.begin(), id.end());
         } else if (flag == L"--state") {
             result.viewmodel_state = arg();
+        } else if (flag == L"--view-eliminations") {
+            result.weapon_view.eliminations = number(arg());
+        } else if (flag == L"--view-elimination-seconds") {
+            // Replay a specific frame of a post-elimination effect in --shot.
+            result.weapon_view.elimination_seconds = real(arg());
         } else if (flag == L"--view-seconds") {
             // Dev aid for captures: the viewmodel clock, so looping idle motion can be sampled.
             result.weapon_view.seconds = real(arg());
@@ -484,6 +490,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     std::filesystem::path root;
     try {
         root = av::executable_folder();
+        av::custom_skins::mount();
         av::set_log_file(root / "aimval.log");
         int argc = 0;
         const std::unique_ptr<wchar_t*, decltype(&LocalFree)>

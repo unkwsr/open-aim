@@ -23,13 +23,17 @@ namespace av {
 class ReflexSight {
 public:
     ReflexSight(ID3D11Device* device, const std::filesystem::path& root,
-                std::string_view id, std::string_view weapon_stem);
+                std::string_view id, std::string_view weapon_stem,
+                const std::filesystem::path& housing = {});
     ~ReflexSight();
     ReflexSight(const ReflexSight&) = delete;
     ReflexSight& operator=(const ReflexSight&) = delete;
 
     [[nodiscard]] bool ready() const;
     [[nodiscard]] bool has_scope_target() const;
+    [[nodiscard]] bool has_folder_overlay() const;
+    void calibrate_folder_overlay(const glm::mat4& aligned_target);
+    [[nodiscard]] float open_sample_time() const;
     [[nodiscard]] std::string_view socket_bone() const;
 
     // reflex-housing-lit-v1: the housing body (device-runtime.mjs createReflex: a standard material
@@ -73,7 +77,7 @@ public:
               ID3D11DepthStencilView* depth, unsigned width, unsigned height,
               const glm::mat4& projection, const glm::mat4& socket_world,
               const ViewmodelLighting& lighting, float time, bool left_handed,
-              bool body_drawn_by_caller = false) const;
+              bool body_drawn_by_caller = false, float ads = 1.f) const;
 
     struct Impl;
 

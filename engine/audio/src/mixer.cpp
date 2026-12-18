@@ -126,7 +126,7 @@ bool Mixer::preload(const std::filesystem::path& path)
 
 bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,
                  std::optional<glm::vec3> position, VoiceGroup group, unsigned delay_ms,
-                 bool looping, double offset_seconds)
+                 bool looping, double offset_seconds, unsigned stop_after_ms)
 {
     if (!state_->ready) {
         return false;
@@ -191,9 +191,10 @@ bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,
             ma_sound_set_rolloff(sound, 0);
         }
     }
-    if (delay_ms) {
-        ma_sound_set_start_time_in_milliseconds(sound,
-            ma_engine_get_time_in_milliseconds(engine) + delay_ms);
+    if (delay_ms || stop_after_ms) {
+        const auto now = ma_engine_get_time_in_milliseconds(engine);
+        if (delay_ms) ma_sound_set_start_time_in_milliseconds(sound, now + delay_ms);
+        if (stop_after_ms) ma_sound_set_stop_time_in_milliseconds(sound, now + stop_after_ms);
     }
     return ma_sound_start(sound) == MA_SUCCESS;
 }
@@ -242,6 +243,15 @@ void Mixer::move(VoiceGroup group, glm::vec3 position, float gain)
 }
 
 std::uint64_t Mixer::last_voice() const { return state_->serial; }
+
+bool Mixer::voice_active(std::uint64_t id) const
+{
+    if (!id) return false;
+    for (auto& voice : state_->voices) {
+        if (voice.serial == id) return !ma_sound_at_end(&voice.sound);
+    }
+    return false;
+}
 
 bool Mixer::move_voice(std::uint64_t id, glm::vec3 position, float gain)
 {

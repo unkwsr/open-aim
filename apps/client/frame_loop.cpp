@@ -636,7 +636,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     if (!options.viewmodel.empty()) {
         const auto root = av::executable_folder();
         const auto pack = viewmodel_pack(root, options.viewmodel);
-        viewmodel = std::make_shared<av::Viewmodel>(renderer.device(), pack, root, pack.stem().string());
+        viewmodel = std::make_shared<av::Viewmodel>(renderer.device(), pack, root, viewmodel_id(pack, options.viewmodel));
     }
     if (options.map_mode == MapMode::free_camera) {
         const auto root = av::executable_folder();
@@ -752,13 +752,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
         std::optional<std::array<float, 3>> muzzle_view;
         std::array<std::optional<std::array<float, 3>>, 5> knife_views;
         if (frame.viewmodel && frame.hud.scope == 0) {
+            const float aspect = static_cast<float>(screen.camera_aspect);
+            const float tan_h = std::tan(frame.map_camera.fov_16_9 * 3.14159265f / 360.f);
+            frame.weapon.ads_hud_projection = aspect / tan_h;
             frame.viewmodel->prepare(frame.weapon);
             muzzle_view = frame.viewmodel->muzzle_view_position();
             // ads-crosshair-follow-v1: ads-session.mjs offsets() project(adsReticleQ, 1, world fov).
             frame.hud.offset_x = frame.hud.offset_y = 0.f;
             if (const auto d = frame.viewmodel->ads_reticle_direction(); d && (*d)[2] < -1e-6f) {
-                const float aspect = static_cast<float>(screen.camera_aspect);
-                const float tan_h = std::tan(frame.map_camera.fov_16_9 * 3.14159265f / 360.f);
                 frame.hud.offset_x = (*d)[0] / -(*d)[2] / tan_h / 2.f;
                 frame.hud.offset_y = -(*d)[1] / -(*d)[2] / (tan_h / aspect) / 2.f;
             }
