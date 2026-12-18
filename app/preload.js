@@ -132,6 +132,7 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     setSettings: (value) => ipcRenderer.invoke("aim:workshop:setSettings", value),
     banned: () => ipcRenderer.invoke("aim:workshop:banned"),
     unban: (accountId) => ipcRenderer.invoke("aim:workshop:unban", accountId),
+    boardRemove: (accountId) => ipcRenderer.invoke("aim:workshop:boardRemove", accountId), // board-remove-v1
     preview: (code) => ipcRenderer.invoke("aim:workshop:preview", code),
     download: (code, on) => ipcRenderer.invoke("aim:workshop:download", code, on), // workshop-download-v1
     sharePlaylist: (pl) => ipcRenderer.invoke("aim:playlist:share", pl), // playlist-share-v1

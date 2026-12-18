@@ -4410,3 +4410,6 @@ html[data-aim-local] :is(button, a, [role="button"], [tabindex]):focus-visible {
 .es-lba-row .es-lba-watch { margin-left: 10px; padding: 3px 9px; flex: none; font: 700 11px/1.2 var(--es-head); letter-spacing: .05em; text-transform: uppercase; color: #fff; background: rgba(255,70,85,.18); border: 1px solid rgba(255,70,85,.65); cursor: pointer; }
 .es-lba-row .es-lba-watch:hover { background: var(--es-red, #ff4655); }
 .es-lba-row .es-lba-watch:disabled { opacity: .6; cursor: default; }
+/* board-remove-v1: moderator-only Remove, quieter than Watch */
+.es-lba-row .es-lba-remove { background: transparent; border-color: rgba(255,255,255,.28); color: rgba(255,255,255,.7); }
+.es-lba-row .es-lba-remove:hover { background: rgba(255,70,85,.85); border-color: transparent; color: #fff; }

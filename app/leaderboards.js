@@ -204,7 +204,7 @@
     const d = (state.index?.drills || []).find((x) => x.code === state.code) || { name: "Leaderboard", code: state.code };
     const data = state.board;
     const p = pic(d);
-    const line = (r, cls, name) => `<div class="es-lba-row${cls}${perkPair(r?.perk) ? " is-sup" : ""}"${perkStyle(r?.perk)}><em>#${r.rank}</em><b>${supBadge(r, avatar(r))}${nameBlock(r, name)}${r?.run && r.rank <= 10 ? `<button type="button" class="es-lba-watch" data-watch="${r.rank}" data-who="${esc(r.name)}" title="Watch this run from the player's view">▶ Watch</button>` : ""}</b><strong>${pts(r.score)}</strong><span>${secs(r.seconds)}</span><span>${r.accuracy != null ? r.accuracy.toFixed(1) + "%" : "—"}</span></div>`;
+    const line = (r, cls, name) => `<div class="es-lba-row${cls}${perkPair(r?.perk) ? " is-sup" : ""}"${perkStyle(r?.perk)}><em>#${r.rank}</em><b>${supBadge(r, avatar(r))}${nameBlock(r, name)}${r?.run && r.rank <= 10 ? `<button type="button" class="es-lba-watch" data-watch="${r.rank}" data-who="${esc(r.name)}" title="Watch this run from the player's view">▶ Watch</button>` : ""}${r?.uid && !r.mine ? `<button type="button" class="es-lba-watch es-lba-remove" data-remove="${esc(r.uid)}" data-who="${esc(r.name)}" title="Moderator: remove this player from every leaderboard">Remove</button>` : ""}</b><strong>${pts(r.score)}</strong><span>${secs(r.seconds)}</span><span>${r.accuracy != null ? r.accuracy.toFixed(1) + "%" : "—"}</span></div>`;
     const thead = `<div class="es-lba-head"><span>Rank</span><span>Player</span><span>Score</span><span>Time</span><span>Acc</span></div>`;
     let rows = "", pin = "", note = "";
     if (!data) rows = `<p class="es-lb-note">Loading…</p>`;
@@ -289,6 +289,17 @@
     if (t.classList.contains("es-lb-back")) { state.view = "home"; render(); loadIndex(); return; }
     // run-replay-v1 (16 Dec 2026, user): watch a top-10 run in the native engine; it plays the recorded inputs and
     // says at the end whether they give the board score.
+    // board-remove-v1 (18 Dec 2026, user): moderator only (the service sends uid to the moderator alone). Deletes the
+    // player's scores on every board and refuses new ones; they can still play.
+    if (t.dataset.remove) {
+      if (!api.boardRemove) return;
+      const who = t.dataset.who || "this player";
+      if (!window.confirm(`Remove ${who} from all leaderboards?\n\nTheir scores on every board are deleted and they cannot post new ones. They can still play.`)) return;
+      t.disabled = true; t.textContent = "Removing…";
+      api.boardRemove(t.dataset.remove).then(() => loadBoard())
+        .catch((error) => { t.disabled = false; t.textContent = "Failed"; t.title = String(error?.message || error); });
+      return;
+    }
     if (t.dataset.watch) {
       let native = false;
       try { native = localStorage.getItem("aim-3d-engine-v1") === "native" && !!window.__aimDesktop?.native; } catch {}

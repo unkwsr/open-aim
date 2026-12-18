@@ -1865,6 +1865,15 @@ ipcMain.handle("aim:workshop:unban", (_event, accountId) => {
     .catch(oldServiceForBan)
     .finally(() => { communityCache = { at: 0, promise: null }; });
 });
+// board-remove-v1 (18 Dec 2026, user): take a cheater off every leaderboard (moderator only, checked by the service).
+ipcMain.handle("aim:workshop:boardRemove", (_event, accountId) => {
+  if (!/^\d{16,22}$/.test(String(accountId || ""))) throw new Error("Invalid account.");
+  return workshopRequest(`/v1/mod/account/${accountId}/boardremove`, { method: "POST", authorized: true })
+    .catch((error) => {
+      if (/^not found.?$/i.test(error.message || "")) throw new Error("The workshop server has not been updated for Remove yet. Deploy the new worker first.");
+      throw error;
+    });
+});
 // Fetch an upload in any review state (moderator only, checked by the service) and list it
 // in VALORANT Training so it can be played before a decision.
 ipcMain.handle("aim:workshop:preview", async (_event, code) => {
