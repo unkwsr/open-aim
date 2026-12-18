@@ -11,9 +11,16 @@ namespace av::map_detail {
 using nlohmann::json;
 using namespace DirectX;
 
+// Set by the importer AO bake. Upstream (b2edd4b3) also swaps duplicate surfaces onto finer
+// charts when it is set; this engine does not, in the bake or the renderer, so both agree.
+inline constexpr auto duplicate_lightmap_charts = "duplicateLightmapCharts";
+
 struct Atlas {
     const assets::Texture* irradiance{};
     const assets::Texture* sh{};
+    // baked-map-ao-v1 (xBambooz/aimval 7f6bb0de..b8ffa8e4): offline atlas with ambient
+    // occlusion in red and sun visibility in alpha, baked by aimval_import.
+    const assets::Texture* ao{};
     float k{};
     float range{};
     float l0{};
@@ -70,6 +77,10 @@ struct Light {
 
 struct Lighting {
     Light sun;
+    // baked-sun-v1 (xBambooz/aimval 640854ca): a Static sun is already in the lightmap
+    // irradiance with its shadows, so the shader must not add it again. Missing mobility = Static.
+    bool sun_static{};
+    bool bake_sun_shadows{};
     Light sky;
     std::vector<Light> locals;
     std::array<float, 3> fog_color{};
@@ -86,7 +97,7 @@ struct Lighting {
 // that aliasing (Sunset B black blotches) before upload without bleeding between packed charts.
 [[nodiscard]] assets::Texture prefilter_lightmap_charts(const assets::Texture& source,
                                                         const json& metadata, int atlas,
-                                                        bool srgb);
+                                                        bool srgb, int max_radius = 3);
 [[nodiscard]] Geometry build_geometry(const assets::Scene& scene, const json& metadata,
                                       const json& pvs, bool remove_details = true,
                                       const json* object_pvs = nullptr);

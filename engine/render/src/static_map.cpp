@@ -354,6 +354,8 @@ struct MaterialDraw {
     ComPtr<ID3D11Buffer> constants;
     std::array<ID3D11ShaderResourceView*, 9> views{};
     std::array<ID3D11ShaderResourceView*, 9> valorant_views{};
+    // baked-map-ao-v1: t10, the atlas AO bake (white without one).
+    ID3D11ShaderResourceView* baked_ao{};
     std::array<ID3D11SamplerState*, 5> samplers{};
     std::array<ID3D11SamplerState*, 5> valorant_samplers{};
     unsigned blend{};
@@ -704,7 +706,11 @@ struct StaticMap::Impl {
     ComPtr<ID3D11Buffer> frame;
     std::vector<MaterialTexture> textures;
     std::vector<assets::TextureFormat> texture_formats;
-    std::vector<std::array<ComPtr<ID3D11ShaderResourceView>, 2>> baked_textures;
+    std::vector<std::array<ComPtr<ID3D11ShaderResourceView>, 3>> baked_textures;
+    ComPtr<ID3D11ShaderResourceView> ao_white;
+    // baked-map-ao-v1: the pack carries the importer's AO bake, which replaces runtime SSAO
+    // on this map (xBambooz/aimval 8f4dbc3d removed SSAO from static maps).
+    bool has_baked_ao{};
     std::array<MaterialTexture, 2> layers;
     ComPtr<ID3D11ShaderResourceView> sky_texture;
     MapSky sky;
@@ -868,14 +874,26 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
         texture_formats.push_back(texture.format);
     }
     const auto atlases = read_atlases(pack, lightmap);
+    // baked-sun-v1 (xBambooz/aimval 4a03c67a): a wider box filter washes out the sun bands in
+    // static lightmap previews.
+    const int chart_filter_radius = lighting.sun_static ? 1 : 3;
+    {
+        assets::Texture white;
+        white.format = assets::TextureFormat::rgba8;
+        white.srgb = false;
+        white.mips.push_back({1, 1, {255, 255, 255, 255}});
+        ao_white = upload(dev, white, false);
+    }
     for (std::size_t atlas_index = 0; atlas_index < atlases.size(); ++atlas_index) {
         // sunset-blotch-v1 (xBambooz/aimval e5948cfd): smooth each chart before upload.
         const auto& atlas = atlases[atlas_index];
         const auto irradiance = prefilter_lightmap_charts(*atlas.irradiance, lightmap,
-                                                          static_cast<int>(atlas_index), true);
+            static_cast<int>(atlas_index), true, chart_filter_radius);
         const auto sh = prefilter_lightmap_charts(*atlas.sh, lightmap,
-                                                  static_cast<int>(atlas_index), false);
-        baked_textures.push_back({upload(dev, irradiance, true), upload(dev, sh, false)});
+            static_cast<int>(atlas_index), false, chart_filter_radius);
+        baked_textures.push_back({upload(dev, irradiance, true), upload(dev, sh, false),
+                                  atlas.ao ? upload(dev, *atlas.ao, false) : ao_white});
+        has_baked_ao |= atlas.ao != nullptr;
     }
     const auto grass = find_image(pack, id + ".layer-grass.png");
     const auto grass_normal = find_image(pack, id + ".layer-cnormal.png");
@@ -910,6 +928,7 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
             }
             const auto salt = static_cast<unsigned>(batch.atlas + 1);
             auto variant = material(source, atlas, baked, bool(layers[0].legacy));
+            variant.baked_ao = atlas ? baked_textures.at(batch.atlas)[2].Get() : ao_white.Get();
             variant.bias = depth_state(source.name, source.alpha_mode, salt);
             if (id != "rook") {
                 variant.two_sided = true;
@@ -921,6 +940,7 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
                                        atlas, baked, bool(layers[0].legacy), true);
                 visual.two_sided = materials[entry->second].two_sided;
                 visual.bias = variant.bias;
+                visual.baked_ao = materials[entry->second].baked_ao;
                 visual_lookup.emplace(key, static_cast<unsigned>(materials.size()));
                 materials.push_back(std::move(visual));
             }
@@ -1366,6 +1386,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
 {
     auto& m = *impl_;
     MapDrawStats stats;
+    const bool ssao = video.ssao && !m.has_baked_ao;
     const bool owns_profile = profiler && profiler->begin_frame(context);
     if (m.visual_enabled != video.map_vfx) {
         m.visual_enabled = video.map_vfx;
@@ -1428,7 +1449,8 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     FrameConstants constants{};
     XMStoreFloat4x4(&constants.view_projection, view * projection);
     constants.eye = extend(camera.eye);
-    constants.sun_direction = extend(m.lighting.sun.direction);
+    // baked-sun-v1: w marks a Static sun that is already in the lightmaps.
+    constants.sun_direction = extend(m.lighting.sun.direction, m.lighting.sun_static ? 1.0f : 0.0f);
     const float key = m.arena ? 1.0f : environment.key;
     const float ambient = m.arena ? 1.0f : environment.ambient;
     constants.sun_color = scaled(m.lighting.sun.color, m.lighting.sun.intensity * key);
@@ -1484,7 +1506,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     constants.sky_tint = extend(m.sky.tint, 0.0f);
     ID3D11ShaderResourceView* ao_views[2]{};
     context->PSSetShaderResources(12, 2, ao_views);
-    if (video.ssao) {
+    if (ssao) {
         m.ao.reset(m.device.Get(), (w + 1) / 2, (h + 1) / 2);
         XMFLOAT4X4 proj;
         XMStoreFloat4x4(&proj, projection);
@@ -1544,6 +1566,8 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
             const auto& views = m.valorant_lighting ? state.valorant_views : state.views;
             const auto& filters = m.valorant_lighting ? state.valorant_samplers : state.samplers;
             context->PSSetShaderResources(0, static_cast<UINT>(views.size()), views.data());
+            ID3D11ShaderResourceView* baked_ao = state.baked_ao ? state.baked_ao : m.ao_white.Get();
+            context->PSSetShaderResources(10, 1, &baked_ao);
             context->PSSetSamplers(0, static_cast<UINT>(filters.size()), filters.data());
             context->RSSetState(m.raster[state.bias][state.two_sided].Get());
             auto* shader = depth_only ? (state.mask ? m.depth_cutout_ps.Get() : nullptr)
@@ -1584,7 +1608,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
             m.visible_opaque.push_back(i);
         }
     }
-    if (video.ssao) {
+    if (ssao) {
         if (profiler) profiler->begin_pass(context, MapPass::ssao_depth);
         context->OMSetRenderTargets(0, nullptr, m.ao.depth.Get());
         context->ClearDepthStencilView(m.ao.depth.Get(), D3D11_CLEAR_DEPTH, 1, 0);

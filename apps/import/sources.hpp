@@ -24,6 +24,9 @@ struct Inputs {
     std::vector<assets::SourceFile> dependencies;
     std::optional<assets::SourceFile> map_visual;
     std::vector<ImportFile> map_visual_textures;
+    // baked-map-ao-v1 (xBambooz/aimval 7f6bb0de..b8ffa8e4): map packs bake an AO + sun
+    // visibility atlas into the pack from the map render geometry.
+    bool map_ao{};
 
     [[nodiscard]] std::uint64_t key() const;
     [[nodiscard]] assets::Pack build(std::uint64_t source_key) const;
