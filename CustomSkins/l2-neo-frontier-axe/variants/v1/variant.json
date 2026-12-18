@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Gold",
+  "swatch": "#9463a3",
+  "files": {
+    "viewmodel/override.pack": {
+      "bytes": 9164630,
+      "sha256": "2cead4c4566d5d7d4896a6cc2aa96ea587aed2dc454ce864a45f4f30b87acb47"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 76882,
+      "sha256": "aecfdea5420fe01f62e78562418edc7364c0c0ab199859d142230182c43c6a74"
+    }
+  }
+}
