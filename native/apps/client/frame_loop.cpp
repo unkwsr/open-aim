@@ -3877,7 +3877,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     const auto side = BotRagdolls::damage_side(body_yaw,
                         from[0] - death_feet[0], from[2] - death_feet[2]);
                     if (auto clip = drill_draw->agents().death_clip(killed.region, side, killed.damage)) {
-                        self_corpse_look = menus->ui_prefs().agent;
+                        self_corpse_look = menus->ui_prefs().agent == "none" ? std::string("jett") : menus->ui_prefs().agent;
                         self_corpse_clip = std::move(clip->key);
                         self_corpse_hold = clip->hold;
                         av::agents::Instance body{0x7fffff00u, death_born,

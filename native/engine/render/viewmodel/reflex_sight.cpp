@@ -1694,7 +1694,11 @@ ReflexSight::ReflexSight(ID3D11Device* device, const std::filesystem::path& root
         // Frameless skins keep the Lens hexagon only: the wing/center gold rays floated without a housing.
         const bool lens_only = !prime_v.empty() || !rogue_v.empty() || is_oni || is_champions ||
                                !impl_->housing_visible;
+        // prelude-ads-v1 (18 Dec 2026, user): Prelude to Chaos carries its own runic sight frame on the gun; the
+        // standard gold hexagon drew inside it. That frame is the sight now: no standard reflex effects.
+        const bool skin_frame_only = id.starts_with("prelude-chaos-vandal");
         for (const auto& at : vfx.at("attach")) {
+            if (skin_frame_only) break;
             const std::string bname = at.at("bone").get<std::string>();
             if (lens_only && bname != "Lens") continue;
             const std::string sys_name = at.at("system").get<std::string>();

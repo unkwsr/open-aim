@@ -339,6 +339,8 @@ struct Bot {
     double walkLastX = 0, walkLastZ = 0, walkRate = 1.0;
     double leaveAt = -1;
     std::int64_t killedTick = -1, expiredTick = -1;
+    // bait-before-spawn-v1: which Baiters (sensor owner) already swung off this bot's kill (owner, killedTick).
+    mutable std::vector<std::pair<std::string_view, std::int64_t>> baitUsed;
     double respawnAt = -1, crossAt = -1;
     double fullHealth = 0;
     RouteState path, cross, strafe;
@@ -395,6 +397,7 @@ struct Bot {
         std::optional<double> readyAt;
         bool fired = false;
         std::uint64_t armedBorn = 0;
+        std::string_view owner; // bait-before-spawn-v1: spawner/dispatcher id of the Baiter (stays across respawns)
     } crosshairSensor;
 
     // bot-orbit-v1 / bot-tracking-v1 (stopGo)

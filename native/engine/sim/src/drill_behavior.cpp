@@ -1121,6 +1121,7 @@ void initialize(Bot& bot, const Frame& frame)
     bot.crosshairSensor = {};
     bot.crosshairSensor.config = bot.actor->crosshairTrigger;
     bot.crosshairSensor.armedBorn = bot.view.bornTick;
+    bot.crosshairSensor.owner = bot.view.spawnerId; // bait-before-spawn-v1
     for (const auto& behavior : bot.actor->behaviors) {
         if (const auto* cross = behavior.as<CrossBehavior>()) {
             restart_cross(bot, *cross, frame);

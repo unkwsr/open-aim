@@ -60,6 +60,10 @@ constexpr AgentAction agent_actions[]{
     {"raze", "razeBlastPack", "ability2"}, {"raze", "razeShowstopper", "ultimate"},
     {"cypher", "cloudburst", "ability1"}, {"cypher", "updraft", "ability2"},
     {"cypher", "tailwind", "ability3"},
+    // cypher-keybinds-v1 (18 Dec 2026, user): Cypher's own Controls tab. Applied after the Jett keys above, so a
+    // save from before (no cypher* keys) still plays with the Jett keys he used.
+    {"cypher", "cypherTrapwire", "ability1"}, {"cypher", "cypherCage", "ability2"},
+    {"cypher", "cypherSpycam", "ability3"},
 };
 
 // Web actions with the same name in AimVal's default-binds.json.

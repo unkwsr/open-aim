@@ -611,11 +611,14 @@ struct DrillRound::State {
     {
         tuning = settings(rules, movementRules.document());
         const auto scene = drill.doc.rules;
+        const auto lockAgentStr = scene.extras.value("lockAgent", std::string{});
+        const bool noAgent = lockAgentStr == "none" || (scene.agent && *scene.agent == "none");
         const auto playerAgentStr = scene.extras.value("playerAgent", std::string{});
-        const auto chosen = scene.agent ? agent_from_string(*scene.agent)
+        const auto chosen = noAgent ? AgentId::none
+            : scene.agent ? agent_from_string(*scene.agent)
             : !playerAgentStr.empty() ? agent_from_string(playerAgentStr)
             : options.agent.value_or(AgentId::jett);
-        ability.agent = chosen == AgentId::none ? AgentId::jett : chosen;
+        ability.agent = noAgent ? AgentId::none : (chosen == AgentId::none ? AgentId::jett : chosen);
         // port: app/site/local/jett-kit.mjs, neon-kit.mjs, chamber-kit.mjs @f74986c
         // Jett and Neon need a movable, non-melee round or their own scene rules. Chamber
         // needs any non-melee weapon; upstream does not require a movable round for it.
@@ -626,7 +629,7 @@ struct DrillRound::State {
         const bool kitEnabled = (ability.agent == AgentId::chamber
             || ability.agent == AgentId::reyna || ability.agent == AgentId::iso
             || ability.agent == AgentId::raze || ability.agent == AgentId::cypher) ? !melee : sceneOptIn;
-        ability.enabled = abilityRules.enabled && scene.abilities.value_or(true) && kitEnabled;
+        ability.enabled = !noAgent && abilityRules.enabled && scene.abilities.value_or(true) && kitEnabled;
         ability.tailwindCharges = abilityRules.jett.tailwind.maxCharges;
         ability.updraftCharges = abilityRules.jett.updraft.maxCharges;
         ability.blades = abilityRules.jett.bladestormKnives;
@@ -3555,6 +3558,19 @@ struct DrillRound::State {
             propSmokes.push_back({zone.position, zone.bornTick,
                 {cb.expandTicks, cb.lifeTicks, 0, cb.telegraphTicks, cb.radius, true,
                  cb.expandCurve, cb.contractCurve}});
+        }
+        // cage-blocks-sight-v1 (18 Dec 2026, user): bots saw and shot the player through an active Cyber Cage.
+        // Like VALORANT, the cage now blocks sight both ways, as a smoke cylinder of the cage's size that rises
+        // over the deploy time and drops over the contract time (same timing as abilities.cpp step 6).
+        const auto& cyr = abilityRules.cypher;
+        const auto secs = [](double s) { return static_cast<std::int64_t>(std::llround(s / tick_seconds)); };
+        for (const auto& cage : ability.cyCages) {
+            if (!cage.activated || cage.activateTick < 0) continue;
+            const std::int64_t deploy = secs(cyr.cageDeploySeconds);
+            propSmokes.push_back({cage.position - Vec3{0, 0.25, 0}, cage.activateTick,
+                {deploy, deploy + secs(cyr.cageSustainSeconds), secs(cyr.cageContractSeconds), 0,
+                 cyr.cageRadius, false, {{0.0, 0.0}, {1.0, 1.0}}, {{0.0, 1.0}, {1.0, 0.0}},
+                 true, cyr.cageHeight + 0.25}});
         }
         const bool hasSmokes = botSmokes || propSmokes.size() > sceneSmokeCount;
         mirrorHistory.write(player, tick);

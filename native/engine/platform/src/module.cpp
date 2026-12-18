@@ -83,11 +83,14 @@ Window::Window(const WindowOptions& options) : no_activate_(options.no_activate)
     cls.lpfnWndProc = procedure;
     cls.hInstance = instance;
     cls.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
+    // stream-window-v1 (18 Dec 2026, user): the round window had no icon and was titled "AimVal", so players
+    // streaming on Discord or recording could not tell it apart from the menu window. Same name and icon now.
+    cls.hIcon = LoadIconW(instance, L"IDI_AIMVAL");
     cls.lpszClassName = window_class;
     if (!RegisterClassW(&cls) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
         window_error("RegisterClassW");
     }
-    handle_ = CreateWindowExW(ex_style, window_class, L"AimVal", style, rect.left, rect.top,
+    handle_ = CreateWindowExW(ex_style, window_class, L"openVaim", style, rect.left, rect.top,
                               rect.right - rect.left, rect.bottom - rect.top, nullptr,
                               nullptr, instance, this);
     if (!handle_) {
