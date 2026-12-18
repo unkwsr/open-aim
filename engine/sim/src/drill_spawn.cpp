@@ -598,10 +598,20 @@ bool crosshair_hits_target(const CrosshairTrigger& cfg, std::span<const Bot> bot
 
     DrillBodies::Shapes shapes;
     for (const auto& bot : bots) {
-        if (!bot.view.alive || !bot.view.body) {
+        if (std::ranges::find(cfg.targets, bot.view.templateId) == cfg.targets.end()) {
             continue;
         }
-        if (std::ranges::find(cfg.targets, bot.view.templateId) == cfg.targets.end()) {
+        // bait-fast-kill-v1 (18 Dec 2026, player report): a bait killed on the tick the crosshair reached it was
+        // never "aimed at" (it is dead before the sensor looks), so the Baiter never swung. A kill of the bait
+        // this tick or the one before counts as aiming at it.
+        if (!bot.view.alive) {
+            if (bot.killedTick >= static_cast<std::int64_t>(bot.view.bornTick)
+                && bot.killedTick + 1 >= static_cast<std::int64_t>(frame.tick)) {
+                return true;
+            }
+            continue;
+        }
+        if (!bot.view.body) {
             continue;
         }
         const auto placed = frame.bodies->place(*bot.view.body, bot_pose(bot.view), shapes);
