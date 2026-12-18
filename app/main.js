@@ -517,7 +517,7 @@ async function loadCommunityCards() {
     // description-v1: a downloaded drill takes the creator's newer name and description
     const kept = downloads().get(item.shareCode);
     if (kept && (kept.item.name !== item.name || (kept.item.description || "") !== (item.description || ""))) {
-      kept.item = { ...kept.item, name: item.name, description: item.description || null };
+      kept.item = { ...kept.item, name: item.name, description: item.description || "" };
       try { fs.writeFileSync(path.join(DOWNLOAD_DIR(), item.shareCode + ".json"), JSON.stringify({ item: kept.item, scene: kept.scene, at: kept.at })); } catch {}
     }
   }

@@ -223,6 +223,25 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
       shareCode: code, sceneKey: String(known?.sceneKey || code || "host"),
       createTime: known?.createTime || stamp, updateTime: known?.updateTime || stamp,
     };
+    // item-nulls-v1 (18 Dec 2026): Workshop items can carry null/odd fields (seen: description null on
+    // OVERALL AIM (HARD)); the engine requires these to be the right type, or the drill fails to load.
+    item.description = typeof item.description === "string" ? item.description : "";
+    for (const k of ["sort", "status", "playCount"]) if (!Number.isInteger(item[k])) item[k] = k === "status" ? 1 : 0;
+    item.featured = item.featured === true;
+    item.createTime = String(item.createTime || stamp); item.updateTime = String(item.updateTime || stamp);
+    // replay-defaults-v1 (18 Dec 2026): some published drills (seen: "Audio peek: hear it, turn, kill", 5e022d6877fbb95d)
+    // have live Hunter replays without hz/playback/hold/fireWhen; the engine requires them. Same defaults as studio/drill.js.
+    for (const actor of Array.isArray(doc.actors) ? doc.actors : []) {
+      for (const b of Array.isArray(actor?.behaviors) ? actor.behaviors : []) {
+        if (!b || b.kind !== "replay") continue;
+        const live = Number.isFinite(b.live) && b.live > 0;
+        if (!Number.isFinite(b.hz) || b.hz <= 0) b.hz = 30;
+        if (typeof b.playback !== "string") b.playback = live ? "once" : "loop";
+        if (typeof b.fireWhen !== "string") b.fireWhen = "sees";
+        if (typeof b.hold !== "string") b.hold = b.live === 1 ? "move" : "stop";
+        if (!Array.isArray(b.frames)) b.frames = [];
+      }
+    }
     const mapId = doc.environment?.map ?? brief?.mapId ?? known?.mapId;
     if (typeof mapId === "string" && MAPS.has(mapId)) item.mapId = mapId; else delete item.mapId;
     if (typeof item.parSeconds !== "number") delete item.parSeconds;
