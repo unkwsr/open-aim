@@ -309,6 +309,9 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
       saveHostLoadout(m);
     }
     else if (m.type === "result") {
+      // watch-no-history-v1 (18 Dec 2026, user report): a watched leaderboard replay is someone else's round.
+      // Its score must not go into your history or best ("My best", "vs last run"); Hwnlm6zD.js skips the saves.
+      globalThis.__aimWatchedRound = !!m.watch;
       // player-death-cam-v2: the native round already showed VALORANT's death camera, so the
       // results skip the ELIMINATED splash (theme-esports.css html[data-aim-native-death]).
       setNativeDeath(!!m.playerDied);
