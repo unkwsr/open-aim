@@ -1,5 +1,6 @@
 #include "av/core/file_layers.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <utility>
 
@@ -39,8 +40,18 @@ std::filesystem::path pack_root(const std::filesystem::path& data_root)
 }
 
 FileLayers::FileLayers(std::vector<std::filesystem::path> roots)
-    : roots_(std::move(roots))
 {
+    // layers-existing-v1 (18 Dec 2026): keep only folders that exist, once each. Callers build layers for
+    // every parent folder up to the drive root (about 70 roots in an install), almost all missing, and
+    // resolve() tried each one per lookup: the sound bank's thousands of lookups took 30-70 s of engine start.
+    roots_.reserve(roots.size());
+    for (auto& root : roots) {
+        if (root.empty()) continue;
+        std::error_code error;
+        if (!std::filesystem::is_directory(root, error)) continue;
+        if (std::find(roots_.begin(), roots_.end(), root) != roots_.end()) continue;
+        roots_.push_back(std::move(root));
+    }
 }
 
 FileLayers FileLayers::from_content(const std::filesystem::path& repo_root)
