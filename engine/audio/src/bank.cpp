@@ -10,6 +10,7 @@
 #include <glm/geometric.hpp>
 #include <numbers>
 #include <set>
+#include <unordered_map>
 #include <sstream>
 
 namespace av::audio {
@@ -397,6 +398,7 @@ Bank::Bank(const std::filesystem::path& root)
     std::error_code ambience_error;
     if (std::filesystem::is_regular_file(ambience_file, ambience_error)) {
         const auto manifest = read_json(ambience_file);
+        std::unordered_map<std::string, std::optional<std::filesystem::path>> resolved_clips;
         for (const auto& [map, entry] : manifest.at("maps").items()) {
             if (map.empty() || map.size() > 64 ||
                 map.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-") != std::string::npos) {
@@ -426,10 +428,17 @@ Bank::Bank(const std::filesystem::path& root)
                         for (const auto& token : event_tokens) score += tokens.contains(token);
                     }
                     if (score > best_score) {
-                        auto path = resolve(candidate);
-                        if (!path && candidate.ends_with(".wav")) {
-                            path = resolve(candidate.substr(0, candidate.size() - 4) + ".ogg");
+                        // ambience-resolve-cache-v1 (18 Dec 2026): each clip is looked up on disk once, not once per
+                        // emitter (~12k pairs; this loop took 40 s of engine start on an installed game).
+                        auto cached = resolved_clips.find(candidate);
+                        if (cached == resolved_clips.end()) {
+                            auto found = resolve(candidate);
+                            if (!found && candidate.ends_with(".wav")) {
+                                found = resolve(candidate.substr(0, candidate.size() - 4) + ".ogg");
+                            }
+                            cached = resolved_clips.emplace(candidate, std::move(found)).first;
                         }
+                        auto path = cached->second;
                         if (!path) continue;
                         best_score = score;
                         resolved = std::move(path);
