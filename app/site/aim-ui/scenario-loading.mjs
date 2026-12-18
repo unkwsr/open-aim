@@ -4,6 +4,17 @@ let preparationStatus = { state: 'idle', attempt: 0, label: null };
 // Also lets the isolated shell check wait for real readiness, not a DOM guess.
 export function getScenarioPreparationStatus() { return { ...preparationStatus }; }
 const labels = {'Loading scenario assets':'Preparing assets','Loading map, bots and effects':'Preparing map and bots','Preparing selected weapons':'Preparing loadout','Warming weapon shaders and textures':'Preparing visuals','Finishing GPU preparation':'Finishing up'};
+function failReason(msg) {
+  const plain = /did not start within/.test(msg) ? 'The game engine took too long to start.'
+    : /engine exit|engine error|not connected|pipe/.test(msg) ? 'The game engine closed unexpectedly.'
+    : /is missing from|engine is missing|not built/.test(msg) ? 'The game engine file is missing. Run the openVaim setup again.'
+    : /is not ported|unknown agent|unknown map/.test(msg) ? 'This drill uses something the game cannot play yet.'
+    : /drill not readable/.test(msg) ? 'This drill file could not be read.'
+    : /assets did not load|Map pack was not found/i.test(msg) ? 'Game files are missing or damaged. Run the openVaim setup again.'
+    : '';
+  const tech = msg.replace(/drill "[^"]*": /, '').slice(0, 160);
+  return plain ? plain + ' (' + tech + ')' : tech;
+}
 export function runScenarioLoading(prepare, workshop = null) {
   if (active) return active.promise;
   const controller = new AbortController();
@@ -67,6 +78,7 @@ export function runScenarioLoading(prepare, workshop = null) {
   const attempt = async () => {
     preparationStatus = { state: 'preparing', attempt: preparationStatus.attempt + 1, startedAt: new Date().toISOString(), label: null };
     retry.hidden = true;
+    panel.querySelector('.aim-loading-reason')?.remove();
     panel.classList.remove('is-failed');
     kicker.textContent = 'Loading drill';
     report('Loading scenario assets', 0);
@@ -92,6 +104,14 @@ export function runScenarioLoading(prepare, workshop = null) {
       panel.classList.add('is-failed');
       kicker.textContent = 'Loading failed';
       stage.textContent = 'Preparation failed. Retry or go back.';
+      // fail-reason-v1 (18 Dec 2026): players' screenshots only said "Preparation failed"; show why, in plain words
+      // plus the technical message (also saved in diagnostics/preparation-errors).
+      const why = document.createElement('small');
+      why.className = 'aim-loading-reason';
+      why.style.cssText = 'display:block;margin:-6px 0 10px;padding:0;font-size:12px;font-weight:400;line-height:1.35;letter-spacing:0;text-transform:none;opacity:.72;overflow-wrap:anywhere';
+      why.textContent = failReason(String(error?.message ?? error));
+      panel.querySelector('.aim-loading-reason')?.remove();
+      stage.after(why);
       workshop?.report('Preparation failed', 0);
       retry.hidden = false;
       retry.focus();
