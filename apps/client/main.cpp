@@ -478,6 +478,9 @@ Settings read_settings(const std::filesystem::path& data)
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
+    // Match Electron's Per-Monitor V2 DPI awareness so swapchain/crosshair pixels are 1:1 physical
+    // pixels on >100% Windows display scaling instead of DWM-upscaled 96-DPI virtual pixels.
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     std::filesystem::path root;
     try {
         root = av::executable_folder();
