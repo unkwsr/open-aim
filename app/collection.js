@@ -241,6 +241,19 @@
     transfer.percent = Math.floor(100*done/total);
     drawProgress();
   });
+  // skin-delete-inline-v1 (18 Dec 2026): Delete asks on the button itself (second click within 3 s), no Windows pop-up.
+  let armedDelete = null, armedTimer = 0;
+  function disarmDelete() { clearTimeout(armedTimer); armedDelete = null; }
+  function armDelete(w) {
+    const s = w.skins.find(x=>x.id === state.preview);
+    if (!s || !store || checking || transfer || pauseDialog) return;
+    const id = familyId(s);
+    if (armedDelete === id) { disarmDelete(); return changeSkin(w,"delete"); }
+    disarmDelete();
+    armedDelete = id;
+    armedTimer = setTimeout(() => { armedDelete = null; render(); }, 3000);
+    render();
+  }
   async function changeSkin(w,action) {
     if (!store || checking || transfer || pauseDialog) return;
     const s = (action === "download" ? offers : w.skins).find(x=>x.id === state.preview);
@@ -298,7 +311,7 @@
     }
     const pack = !pauseDialog && managed.find(s=>s.id === familyId(cur));
     return `<button type="button" class="es-col-equip${isOn ? " is-equipped" : ""}" ${isOn || (transfer?.action === "delete" && transfer.id === familyId(cur)) ? "disabled" : ""}>${isOn ? "Equipped" : "Equip"}</button>
-      ${pack ? `<button type="button" class="es-skin-delete" data-library="delete"${disabled}>Delete skin${pack.bytes ? " · "+size(pack.bytes) : ""}</button>` : ""}`;
+      ${pack ? `<button type="button" class="es-skin-delete${armedDelete === pack.id ? " is-armed" : ""}" data-library="delete"${disabled}>${armedDelete === pack.id ? "Click again to delete" : "Delete skin"+(pack.bytes ? " · "+size(pack.bytes) : "")}</button>` : ""}`;
   }
 
   // prelude-chromas-v1: es-vandal-skin stays "prelude-vandal" for the web game; the chroma
@@ -555,7 +568,9 @@
     const action = t.dataset.library;
     if (action === "cancel" && transfer) return store.cancel(transfer.id);
     if (action === "retry") return browse(true);
-    if (action === "download" || action === "delete") return changeSkin(w,action);
+    if (action === "delete") return armDelete(w);
+    if (armedDelete) disarmDelete();
+    if (action === "download") return changeSkin(w,action);
     if (t.dataset.skin) { state.preview = t.dataset.skin; render(); return; }
     if (t.classList.contains("es-col-equip") && !t.disabled && w.skins.some(s=>s.id===state.preview)) {
       if (pauseDialog) return applyInRound(w, state.preview);

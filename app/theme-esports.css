@@ -3436,6 +3436,7 @@ html.es-ml-on .es-col { bottom: 0; }
 .es-skin-status button { margin-left: 10px; }
 .es-skin-delete { width: 100%; margin-top: 8px; min-height: 34px; }
 .es-skin-delete:hover:not(:disabled), .es-skin-status button:hover { border-color: #ff6573; color: #ff8993; }
+.es-skin-delete.is-armed, .es-skin-delete.is-armed:hover { background: #ff4655; border-color: #ff4655; color: #fff; }
 .es-col .es-col-tile i.es-skin-badge { color: #b9dafa; background: #111923e0; padding: 3px 5px; }
 @media (max-height: 720px) {
   .es-col-info { max-height: 100%; overflow-y: auto; }

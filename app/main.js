@@ -360,12 +360,7 @@ function registerSkinLibrary() {
       if (action === "delete") {
         const skin = list.find(s=>s.id === id);
         if (!skin || !library.managed(id)) return {error:"Only downloaded skins can be deleted."};
-        const answer = await dialog.showMessageBox(mainWindow,{
-          type:"warning",title:"openVaim",message:"Delete " + skin.name + "?",
-          detail:"This removes the skin and all its variants from this PC. If equipped, the default weapon will replace it. You can download it again while it is listed.",
-          buttons:["Cancel","Delete"],defaultId:0,cancelId:0,noLink:true
-        });
-        if (answer.response !== 1) return {cancelled:true};
+        // skin-delete-inline-v1 (18 Dec 2026): Collection confirms with a second click on the button.
       }
       const progress = (id,done,total)=>{
         if (trusted(event)) event.sender.send("aim:skins:progress",{id,done,total});
