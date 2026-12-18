@@ -1,0 +1,164 @@
+{
+  "id": "champions-2023-vandal",
+  "version": 1,
+  "weapon": "vandal",
+  "name": "Champions 2023 Vandal",
+  "files": {
+    "audio/equip.wav": {
+      "bytes": 229564,
+      "sha256": "f59e2803d84630c776058de6bf566699b08aec9b4d14f12d20609d961372cea2"
+    },
+    "audio/inspect.wav": {
+      "bytes": 3565184,
+      "sha256": "7b60be0b45ddff38644fe1549eb8c353da498c925602aa97705f4415e3eaadd4"
+    },
+    "audio/intro.wav": {
+      "bytes": 222868,
+      "sha256": "37a0f4c0282b4dce33bc4c5e54a7e2a3c1709a7f58af5926e1c07c2011d499c1"
+    },
+    "audio/kill1.wav": {
+      "bytes": 543116,
+      "sha256": "07ebf1712b711384af16e483daedbc16b00be02e7951b705d95e222a780b6948"
+    },
+    "audio/kill2.wav": {
+      "bytes": 543116,
+      "sha256": "cd592a4279a4b081182e293626669ba695d2386b505d0b1bad01b2576896d24c"
+    },
+    "audio/kill3.wav": {
+      "bytes": 543116,
+      "sha256": "696dda99067244e2a2eb7b67648592d0942c9f7872f51a48de914479aec16054"
+    },
+    "audio/kill4.wav": {
+      "bytes": 543116,
+      "sha256": "ae90b488c94110f41c5f15abe44b0a9470ceae5c30d8d696452d554d11d479fc"
+    },
+    "audio/kill5.wav": {
+      "bytes": 1085320,
+      "sha256": "ef526dfaf11c6de8a081da78ce3c10bc97117ebe504d6bd23de9581878813107"
+    },
+    "audio/profile.json": {
+      "bytes": 215,
+      "sha256": "8c37c8468365fdbded9d3d2bcd02fc539b08d741cfe84bbec717665fa3a972cc"
+    },
+    "audio/reload.wav": {
+      "bytes": 515644,
+      "sha256": "fb511dd01ef532599f94c84e45595acfde4fd5040a64ae4c5384ef75942ebe9a"
+    },
+    "audio/Tail1.wav": {
+      "bytes": 543644,
+      "sha256": "915a9bbbffdf08e9907656bf792ff756baf10bb6e360f0fb55f197e17f93ff2a"
+    },
+    "audio/Tail2.wav": {
+      "bytes": 534692,
+      "sha256": "2630a80ec1a771b0d01a602c62bfe70663331589649d0a84393e3b2e2fef9732"
+    },
+    "audio/Tail3.wav": {
+      "bytes": 534692,
+      "sha256": "73d0a971f910e360d6149361d1d972a491a9b81d48781bea37b165e265642a91"
+    },
+    "audio/Tail4.wav": {
+      "bytes": 534692,
+      "sha256": "7d1fca826264d43e3c7d9ad5869773865912c1900855ee44301555c4a04a9e1b"
+    },
+    "audio/Tail5.wav": {
+      "bytes": 534692,
+      "sha256": "29c70ce7d194baee585a0764734f3530151d8aa946fbf44d3011f1e5c6940558"
+    },
+    "audio/Trn1.wav": {
+      "bytes": 99400,
+      "sha256": "ebaad61e7dc37bd71326189279fe52c3cb4477087719284a4d16ff30e3053e04"
+    },
+    "audio/Trn2.wav": {
+      "bytes": 80376,
+      "sha256": "ecfd3d5b90b1f50d8e7cda22e8c075a5cbf552cb85b8d5ea3d441e3464676bfb"
+    },
+    "audio/Trn3.wav": {
+      "bytes": 99804,
+      "sha256": "835dd7d92c02e597bdee8fb96cff630145b8164d55aab522154627332e0ea351"
+    },
+    "audio/Trn4.wav": {
+      "bytes": 99824,
+      "sha256": "a5865036e859292858f1fae9f7856d83c00b25a7f8137c05ff123030c5fec8cb"
+    },
+    "audio/Trn5.wav": {
+      "bytes": 99800,
+      "sha256": "1ee5a25d6fb2ff83d82d2cf4a703e83a9786f4cf58215a086c9bbad43fa36f2e"
+    },
+    "effects/controller.json": {
+      "bytes": 14690,
+      "sha256": "83ad62e2c981662298b37a214c90bd94f602c5bc4f93cdde509418c26009b6fa"
+    },
+    "effects/flash.hlsl": {
+      "bytes": 2756,
+      "sha256": "7c5059c4fec2bd40e5f43d8b474fa8813c118e7b1e8da90c1fb6297597075434"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 11750,
+      "sha256": "0a400922d6902a49db114e3c702d2976034ef622daf0f17df9738d24c951bc3b"
+    },
+    "effects/vertex.hlsl": {
+      "bytes": 1766,
+      "sha256": "1f9ccab8044a14109c39290938d9503eb9f6872182ea6705ead241585ca43464"
+    },
+    "sight/ao.png": {
+      "bytes": 20589,
+      "sha256": "6b1f2231c60ee30a30f142380c4156d77e2cb2ef3b3fd06b86d83cfefa6713ba"
+    },
+    "sight/color.png": {
+      "bytes": 115220,
+      "sha256": "43cfbb216d769a2d5fc67175c932c684e38d07dcff7979e9c5e6b4ded79c2838"
+    },
+    "sight/normal.png": {
+      "bytes": 184892,
+      "sha256": "91e98b57549bd55f8b4f3369183eb91fff1cb55a36baecebfb4b398c5b160244"
+    },
+    "sight/orm.png": {
+      "bytes": 80131,
+      "sha256": "fa1be09a3dcfced12494f75cd1674d937589cf881634e1851cc34e10d73528d7"
+    },
+    "sight/reticle.png": {
+      "bytes": 46571,
+      "sha256": "f7cbabca18b72db8d736874dc3f4744329a34a3cd0964dd79b99585d9fd834d5"
+    },
+    "sight/sight.bin": {
+      "bytes": 40158,
+      "sha256": "94ef28c3b63c093a64c479a3457f503347c194e87e56e70e6d0831b9b0f2569e"
+    },
+    "sight/sight.json": {
+      "bytes": 113698,
+      "sha256": "952fd9bb0b4f7d6b34a2751d5c4ca0d989124bcaf914adae5c3d44cb3dec5022"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 47841,
+      "sha256": "cc9c188e0800c690711b3dd4b61e305dd5fcedb5e961810d4145d1c48254ff23"
+    },
+    "viewmodel/c23-flash-crest.png": {
+      "bytes": 343278,
+      "sha256": "79eb72e26e6abc1b51b3911afebab7d2af88d722b6c608203d9587031a75ffac"
+    },
+    "viewmodel/c23-flash-led.png": {
+      "bytes": 52406,
+      "sha256": "020f33eec14f49c1dff3c6261903f77cbbfe15edce4a49c9158c4a72bbae0039"
+    },
+    "viewmodel/c23-flash-lut.png": {
+      "bytes": 142,
+      "sha256": "71fec3a91057e43ac8c33aff2d4b93bc25c429ecf2333439e03fef5aa0acd16b"
+    },
+    "viewmodel/c23-flash-rgb.png": {
+      "bytes": 4022,
+      "sha256": "e82472b81f81ed84d792df156a19c5bd29eaa60f08af7d51ebf76da4d3e3576f"
+    },
+    "viewmodel/champions-2023-vandal.pack": {
+      "bytes": 9209773,
+      "sha256": "e983f9c3042b7bf9211f50a0b048d02156a8ee6e06bd6929df61bd4ea9a21f80"
+    },
+    "viewmodel/solarstride-fx-muzzleflash1-fb-1x3-vfx.png": {
+      "bytes": 26695,
+      "sha256": "bcd77000d17d57bbdaecf92cf59f341e32882313d086fb9d96faceca08305bca"
+    },
+    "viewmodel/solarstride-fx-muzzleflash2-fb-1x4-vfx.png": {
+      "bytes": 8458,
+      "sha256": "526b721bfe6411f8beaff35f752fd204855f69e2b87ffac57146360954fb1762"
+    }
+  }
+}

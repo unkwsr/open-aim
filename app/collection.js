@@ -7,7 +7,16 @@
   if (window.__aimCollection) return;
   window.__aimCollection = true;
 
-  const IMG = (weapon, id) => `/aim-ui/collection/${weapon}--${id}.${(id === 'phaseguard-ghost' /* mystbloom-cards-v2: oni + mystbloom use fitted webp */ || id.startsWith('kuronami-sheriff-')) ? 'png' : 'webp'}`;
+  const folderImages = new Map();
+  const placeholder = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='540' height='200'%3E%3Ctext x='270' y='106' font-size='20' text-anchor='middle' fill='%239aa8bc'%3EPreview pending%3C/text%3E%3C/svg%3E";
+  function IMG(weapon, id) {
+    const key = weapon + "--" + id;
+    if (folderImages.has(key)) {
+      if (folderImages.get(key)) return "/aim-ui/collection/" + key + ".png";
+      return placeholder;
+    }
+    return `/aim-ui/collection/${weapon}--${id}.${(id === 'phaseguard-ghost' /* mystbloom-cards-v2: oni + mystbloom use fitted webp */ || id.startsWith('kuronami-sheriff-')) ? 'png' : 'webp'}`;
+  }
   // family: skins shown as one tile with a variant picker
   const WEAPONS = [
     { id: "ghost", label: "Ghost", key: "es-ghost-skin", global: "__aimGhostSkin", fallback: "default", skins: [
@@ -48,10 +57,6 @@
       /* evori-vandal-v1 */ { id: "evori-vandal-pink", name: "Evori Dreamwings Vandal", family: "evori-vandal", swatch: "#f0a6d8", variant: "Pink" },
       /* solarstride-vandal-v1 */ { id: "solarstride-vandal-blue", name: "Solarstride Vandal", family: "solarstride-vandal", swatch: "#4b55c8", variant: "Blue" },
       { id: "solarstride-vandal-purple", name: "Solarstride Vandal", family: "solarstride-vandal", swatch: "#d8338f", variant: "Purple" },
-      {"id":"legion-vandal","name":"Aemondir Vandal","family":"legion-vandal","swatch":"#dfad58","variant":"Standard"},
-      {"id":"legion-vandal-v1","name":"Aemondir Vandal","family":"legion-vandal","swatch":"#fff7e7","variant":"Silver"},
-      {"id":"legion-vandal-v2","name":"Aemondir Vandal","family":"legion-vandal","swatch":"#c69554","variant":"Bronze"},
-      {"id":"legion-vandal-v3","name":"Aemondir Vandal","family":"legion-vandal","swatch":"#ad98d7","variant":"Obsidian"},
       /* prelude-vandal-v1 prelude-chromas-v1: the web 3D shows one Prelude model; the native round
          plays each chroma (es-prelude-chroma). */
       { id: "prelude-vandal", name: "Prelude to Chaos Vandal", family: "prelude-vandal", swatch: "#fb2d1f", variant: "Standard" },
@@ -154,6 +159,148 @@
     ] },
   ];
 
+  const stock = new Map(WEAPONS.map(w=>[w.id,w.skins.slice()]));
+  const store = window.__aimDesktop?.skins;
+  let offers = [], managed = [], checking = false, transfer = null, warning = "", retry = false;
+  let observer;
+  const photos = new Map();
+  const familyId = s => s.family?.startsWith("custom:") ? s.family.slice(7) : s.id;
+  const size = bytes => (bytes < 1000000 ? Math.ceil(bytes / 1000) + " KB" : (bytes / 1000000).toFixed(1) + " MB");
+  function setInstalled(list) {
+    window.__aimFolderSkins = list;
+    folderImages.clear();
+    for (const w of WEAPONS) w.skins = stock.get(w.id).slice();
+    for (const skin of list) {
+      const w = WEAPONS.find(x => x.id === skin.weapon);
+      if (!w || w.skins.some(s => s.id === skin.id)) continue;
+      folderImages.set(skin.weapon + "--" + skin.id,skin.hasPreview);
+      const last = skin.family ? w.skins.findLastIndex(s => s.family === skin.family) : -1;
+      w.skins.splice(last >= 0 ? last + 1 : 1, 0, skin);
+    }
+  }
+  setInstalled(window.__aimFolderSkins || []);
+
+  async function browse(refresh=false,keepPreview=false) {
+    if (!store || checking || transfer || (pauseDialog && !keepPreview)) return;
+    checking = true;
+    retry = false;
+    warning = "";
+    if (!keepPreview) render();
+    try {
+      const result = await store.list(refresh);
+      managed = result.managed;
+      offers = result.available.map(s => ({...s,offer:true}));
+      retry = result.offline || result.incomplete;
+      if (retry) warning = result.offline ? "Offline. Installed skins still work." : "Some downloads are unavailable.";
+    } catch {
+      warning = "Could not load downloads.";
+      retry = true;
+    } finally {
+      checking = false;
+      render();
+    }
+  }
+  function imageAttrs(w,s) {
+    if (!s.offer) return 'src="' + IMG(w.id,s.id) + '"';
+    const photo = photos.get(s.tree);
+    return 'src="' + (photo?.url || placeholder) + '"' +
+      (s.hasPreview && !photo?.url ? ' data-photo="' + s.id + '"' : "");
+  }
+  // Request only visible thumbnails. Share the in-flight request between the rail and hero.
+  function watchPhotos() {
+    observer?.disconnect();
+    if (!page?.querySelector("[data-photo]")) return;
+    observer = new IntersectionObserver(entries => {
+      for (const {target,isIntersecting} of entries) {
+        if (!isIntersecting) continue;
+        observer.unobserve(target);
+        const s = offers.find(x => x.id === target.dataset.photo);
+        if (!s) continue;
+        if (!photos.has(s.tree)) {
+          const photo = {};
+          photos.set(s.tree,photo);
+          photo.ready = store.preview(s.id).then(bytes => {
+            if (bytes?.length) photo.url = URL.createObjectURL(new Blob([bytes],{type:"image/png"}));
+          }).catch(() => photos.delete(s.tree));
+        }
+        const photo = photos.get(s.tree);
+        photo.ready.then(() => { if (target.isConnected && photo.url) target.src = photo.url; });
+      }
+    });
+    page.querySelectorAll("[data-photo]").forEach(img => observer.observe(img));
+  }
+  function drawProgress() {
+    if (!transfer || !page) return;
+    const label = page.querySelector(".es-skin-percent");
+    if (label) label.textContent = transfer.percent + "%";
+    const bar = page.querySelector(".es-skin-transfer progress");
+    if (bar) bar.value = transfer.percent;
+  }
+  store?.onProgress(({id,done,total}) => {
+    if (transfer?.id !== id) return;
+    transfer.percent = Math.floor(100*done/total);
+    drawProgress();
+  });
+  async function changeSkin(w,action) {
+    if (!store || checking || transfer || pauseDialog) return;
+    const s = (action === "download" ? offers : w.skins).find(x=>x.id === state.preview);
+    if (!s) return;
+    const id = familyId(s);
+    transfer = {id,action,name:s.name,percent:0};
+    warning = "";
+    render();
+    let refresh = false;
+    try {
+      const result = await store[action](id);
+      if (result?.cancelled) return;
+      if (!result?.list) throw Error(result?.error || "Could not change this skin.");
+      if (action === "delete") {
+        const selected = w.skins.find(item=>item.id === equipped(w));
+        if (selected && familyId(selected) === id) equip(w,stock.get(w.id)[0].id);
+        try { localStorage.removeItem(variantKey("custom:"+id)); } catch {}
+      }
+      setInstalled(result.list);
+      offers = offers.filter(o=>o.id !== id);
+      if (action === "delete") managed = managed.filter(item=>item.id !== id);
+      if (state.weapon === w.id && (state.preview === id || state.preview?.startsWith(id+"--"))) state.preview = id;
+      refresh = true;
+    } catch (error) {
+      warning = error.message || "Skin change failed. Try again.";
+    } finally {
+      transfer = null;
+      if (refresh) {
+        await browse(false,true);
+        page?.querySelector(".es-col-tile.is-on")?.scrollIntoView({block:"nearest",inline:"nearest"});
+      } else render();
+    }
+  }
+  function libraryStatus() {
+    if (!store || pauseDialog) return "";
+    const bytes = managed.reduce((sum,x)=>sum+(x.bytes || 0),0);
+    const summary = [];
+    if (offers.length) summary.push(offers.length + " available to download");
+    if (managed.length) summary.push(managed.length + " downloaded" +
+      (managed.every(s=>s.bytes) ? " (" + size(bytes) + ")" : ""));
+    const status = transfer ? (transfer.action === "download" ? "Downloading " : "Removing ") + transfer.name :
+      checking ? "Checking available skins..." : warning || summary.join(" · ");
+    if (!status) return "";
+    return `<div class="es-skin-status" role="status">
+      <span class="es-skin-message">${status.replaceAll("&","&amp;").replaceAll("<","&lt;")}</span>
+      ${transfer?.action === "download" ? '<div class="es-skin-transfer"><progress max="100"></progress><span class="es-skin-percent"></span><button data-library="cancel">Cancel</button></div>' :
+        retry && !checking && !transfer ? '<button data-library="retry">Retry</button>' : ""}
+    </div>`;
+  }
+  function skinButtons(cur,isOn) {
+    const disabled = transfer || checking ? " disabled" : "";
+    if (cur.offer) {
+      return `<small>${cur.variants ? (cur.variants+1)+" variants included" : "Available to download"}</small>
+        <button type="button" class="es-skin-download" data-library="download"${disabled}>Download · ${size(cur.bytes)}</button>`;
+    }
+    const pack = !pauseDialog && managed.find(s=>s.id === familyId(cur));
+    return `<button type="button" class="es-col-equip${isOn ? " is-equipped" : ""}" ${isOn || (transfer?.action === "delete" && transfer.id === familyId(cur)) ? "disabled" : ""}>${isOn ? "Equipped" : "Equip"}</button>
+      ${pack ? `<button type="button" class="es-skin-delete" data-library="delete"${disabled}>Delete skin${pack.bytes ? " · "+size(pack.bytes) : ""}</button>` : ""}`;
+  }
+
   // prelude-chromas-v1: es-vandal-skin stays "prelude-vandal" for the web game; the chroma
   // lives in es-prelude-chroma, which host_settings.cpp reads for the native round.
   const PRELUDE_CHROMA = "es-prelude-chroma";
@@ -167,7 +314,19 @@
     }
     return w.skins.some((s) => s.id === v) ? v : w.fallback;
   };
+  const variantKey = family => "es-variant-" + family;
+  function remembered(group) {
+    if (!group[0].family?.startsWith("custom:")) return;
+    try {
+      const saved = localStorage.getItem(variantKey(group[0].family));
+      return group.find(s => s.id === saved);
+    } catch {}
+  }
   function equip(w, id) {
+    const family = w.skins.find(s => s.id === id)?.family;
+    if (family?.startsWith("custom:")) {
+      try { localStorage.setItem(variantKey(family), id); } catch {}
+    }
     if (w.id === "vandal" && /^prelude-vandal(-|$)/.test(id)) {
       try { localStorage.setItem(PRELUDE_CHROMA, id.slice("prelude-vandal-".length) || "standard"); } catch {}
       id = "prelude-vandal";
@@ -260,6 +419,10 @@
       if (!seen.has(s.family)) { const group = []; seen.set(s.family, group); out.push(group); }
       seen.get(s.family).push(s);
     }
+    if (!pauseDialog) {
+      const downloads = offers.filter(s=>s.weapon === w.id && !w.skins.some(x=>x.id === s.id));
+      out.splice(1,0,...downloads.map(s=>[s]));
+    }
     return out;
   }
 
@@ -321,32 +484,37 @@
     const previousRow = page.querySelector(".es-col-row");
     const scrollLeft = previousRow?.dataset.weapon === w.id ? previousRow.scrollLeft : 0;
     const on = equipped(w);
-    const cur = w.skins.find((s) => s.id === state.preview) || w.skins.find((s) => s.id === on);
+    const cur = w.skins.find((s) => s.id === state.preview) ||
+      (!pauseDialog && offers.find(s=>s.weapon === w.id && s.id === state.preview)) ||
+      w.skins.find((s) => s.id === on);
     state.preview = cur.id;
     const fam = cur.family ? w.skins.filter((s) => s.family === cur.family) : [];
     const isOn = cur.id === on;
     page.innerHTML = `
       ${pauseDialog ? '<button type="button" class="es-round-back">Back to pause <kbd>Esc</kbd></button>' : ""}<div class="es-col-head"><span class="es-col-kicker">Collection</span><h1>${w.label}</h1>
         <p>${w.skins.length} skin${w.skins.length === 1 ? "" : "s"} · ${pauseDialog ? "Equip now without restarting your round" : "applied the next time you start a round"}</p></div>
-      <div class="es-col-stage"><img class="es-col-hero" alt="" src="${IMG(w.id, cur.id)}" decoding="async"></div>
+      ${libraryStatus()}
+      <div class="es-col-stage"><img class="es-col-hero"${cur.offer || folderImages.has(w.id + "--" + cur.id) ? ' style="width:76%;height:69%;object-fit:contain"' : ""} alt="" ${imageAttrs(w,cur)} decoding="async"></div>
       <div class="es-col-info">
         <b>${cur.name}</b>
-        ${fam.length ? `<small>Variant · ${cur.variant}</small><div class="es-col-swatches" role="radiogroup" aria-label="Variant">${fam.map((s) => `<button type="button" role="radio" aria-checked="${s.id === cur.id}" class="${s.id === cur.id ? "is-on " : ""}${s.swatch ? "" : "es-col-variant-text"}" data-skin="${s.id}" title="${s.variant}"${s.swatch ? ` style="--sw:${s.swatch}"` : ""}>${s.swatchImage ? `<img alt="" src="/aim-ui/collection/${s.swatchImage}" width="14" height="14"> ` : ""}${s.swatch ? "" : s.variant}</button>`).join("")}</div>` : `<small>${isOn ? "Equipped" : "Not equipped"}</small>`}
-        <button type="button" class="es-col-equip${isOn ? " is-equipped" : ""}" ${isOn ? "disabled" : ""}>${isOn ? "Equipped" : "Equip"}</button>
+        ${cur.offer ? "" : fam.length ? `<small>Variant · ${cur.variant}</small><div class="es-col-swatches" role="radiogroup" aria-label="Variant">${fam.map((s) => `<button type="button" role="radio" aria-checked="${s.id === cur.id}" class="${s.id === cur.id ? "is-on " : ""}${s.swatch ? "" : "es-col-variant-text"}" data-skin="${s.id}" aria-label="${s.variant}" title="${s.variant}"${s.swatch ? ` style="--sw:${s.swatch}"` : ""}>${s.swatchImage ? `<img alt="" src="/aim-ui/collection/${s.swatchImage}" width="14" height="14"> ` : ""}${s.swatch ? "" : s.variant}</button>`).join("")}</div>` : `<small>${isOn ? "Equipped" : "Not equipped"}</small>`}
+        ${skinButtons(cur,isOn)}
       </div>
       <div class="es-col-strip">
         ${tabRow(w.id)}
         <div class="es-col-rail"><button type="button" class="es-col-arrow is-prev" aria-label="Previous skins">&#8249;</button><div class="es-col-row" data-weapon="${w.id}">${tiles(w).map((group) => {
-          const show = group.find((s) => s.id === cur.id) || group.find((s) => s.id === on) || group[0];
+          const show = group.find((s) => s.id === cur.id) || group.find((s) => s.id === on) || remembered(group) || group[0];
           const sel = group.some((s) => s.id === cur.id), eq = group.some((s) => s.id === on);
           const label = group[0].family ? group[0].name : show.name;
-          return `<button type="button" class="es-col-tile${sel ? " is-on" : ""}${eq ? " is-eq" : ""}" data-skin="${show.id}"><img alt="" draggable="false" loading="lazy" decoding="async" src="${IMG(w.id, show.id)}"><span>${label}</span>${group.length > 1 ? `<i>${group.length} variants</i>` : ""}</button>`;
+          return `<button type="button" class="es-col-tile${sel ? " is-on" : ""}${eq ? " is-eq" : ""}" data-skin="${show.id}"><img alt="" draggable="false" loading="lazy" decoding="async" ${imageAttrs(w,show)}><span>${label}</span>${show.offer ? `<i class="es-skin-badge">↓ ${size(show.bytes)}</i>` : group.length > 1 ? `<i>${group.length} variants</i>` : ""}</button>`;
         }).join("")}</div><button type="button" class="es-col-arrow is-next" aria-label="More skins">&#8250;</button></div>
       </div>`;
     const row = page.querySelector(".es-col-row");
     row.scrollLeft = scrollLeft;
     enableDragScroll(row);
     enableRailHints(row);
+    watchPhotos();
+    drawProgress();
   }
 
   // The tile row hides its scrollbar, so arrows and edge fades show when more skins sit past
@@ -384,8 +552,12 @@
     if (t.dataset.weapon) { state.weapon = t.dataset.weapon; state.preview = null; render(); return; }
     if (state.weapon === "buddies") { window.__aimBuddyPanel?.click(t, render); return; }
     const w = WEAPONS.find((x) => x.id === state.weapon);
+    const action = t.dataset.library;
+    if (action === "cancel" && transfer) return store.cancel(transfer.id);
+    if (action === "retry") return browse(true);
+    if (action === "download" || action === "delete") return changeSkin(w,action);
     if (t.dataset.skin) { state.preview = t.dataset.skin; render(); return; }
-    if (t.classList.contains("es-col-equip") && !t.disabled) {
+    if (t.classList.contains("es-col-equip") && !t.disabled && w.skins.some(s=>s.id===state.preview)) {
       if (pauseDialog) return applyInRound(w, state.preview);
       equip(w, state.preview); render();
     }
@@ -403,11 +575,19 @@
     deactivated = [...document.querySelectorAll(".hall-tabs .hall-tab.is-active")].filter((b) => b !== tabButton);
     for (const b of deactivated) b.classList.remove("is-active");
     tabButton?.classList.add("is-active");
-    render();
+    if (store && !retry && !checking && !transfer) browse();
+    else render();
   }
   function close() {
     if (!page) return;
     if (page.dataset.view === "buddies") window.__aimBuddyPanel?.dispose();
+    observer?.disconnect();
+    // Retain a few previews across tab changes, without pinning the entire catalog.
+    for (const [key,photo] of photos) {
+      if (photos.size <= 16) break;
+      photos.delete(key);
+      photo.ready.then(()=>{ if (photo.url) URL.revokeObjectURL(photo.url); });
+    }
     page.remove(); page = null;
     if (pauseDialog) {
       pauseDialog.close(); pauseDialog.remove(); pauseDialog = null;

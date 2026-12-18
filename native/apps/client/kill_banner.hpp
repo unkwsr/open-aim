@@ -66,7 +66,8 @@ private:
         std::array<float, 4> tint{};
         float opacity{1};
         float rotation{0};
-        std::array<float, 2> padding{};
+        int atlas_cell{-1};
+        float padding{};
     };
 
     [[nodiscard]] unsigned family_for(std::string_view skin);
@@ -78,10 +79,9 @@ private:
                    Sprite& sprite);
     void draw_sprite(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                      unsigned height, const Sprite&, std::array<float, 4> rect,
-                     std::array<float, 4> tint, float opacity, float rotation = 0.f);
+                     std::array<float, 4> tint, float opacity, float rotation = 0.f, int cell = -1);
 
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
-    std::filesystem::path root_;
     av::FileLayers layers_;
     std::string directory_{"ui/killbanner"};
     std::string default_family_{"default"};
@@ -90,6 +90,13 @@ private:
     std::vector<std::pair<std::string, std::string>> skin_families_;
     std::vector<Family> families_;
     std::vector<Entry> active_;
+    Sprite banner23_;
+    unsigned tier23_{};
+    double born23_{-1.}, previous23_{-1.};
+    std::string atlas_skin_;
+    std::array<double,2> atlas_seconds_{};
+    std::array<int,2> atlas_intro_{};
+    int atlas_fps_{}, atlas_fade_{};
     Microsoft::WRL::ComPtr<ID3D11VertexShader> vs_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> ps_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants_;

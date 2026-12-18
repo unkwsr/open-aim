@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "name": "V1",
+  "files": {
+    "effects/surface.hlsl": {
+      "bytes": 2770,
+      "sha256": "56b7f28f6ef23b1c8acd40379a1b2f413d17da668d93a6032fcaa3832bc8affa"
+    },
+    "sight/color.png": {
+      "bytes": 169828,
+      "sha256": "e8adb0021aa89e0e9b365a702c722d9c47d76cbd521e9be8bd75ab7e4078d908"
+    },
+    "sight/normal.png": {
+      "bytes": 284802,
+      "sha256": "039b25f07ee41172a1a14ae82fca3c3d9c0fd3d0e48d350e7dc1226092fca04f"
+    },
+    "sight/orm.png": {
+      "bytes": 145118,
+      "sha256": "adc9180109aed115ad1ec7fe78e1c8cc16999bce867d5568ac833f49620259b0"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 409757,
+      "sha256": "7369e0be85028db389002aa41d9c72d2db01e7bf1c0a0fb990b449d7b4dd9400"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 10924475,
+      "sha256": "7c6d07fc8fefd329a822ec8c82a4a7e0e61ab784fad5edb2e5e2e4df7a8e1de5"
+    }
+  },
+  "swatch": "#7040ff"
+}

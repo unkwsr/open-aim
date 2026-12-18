@@ -436,7 +436,33 @@ unsafe fn pack_from_ffi(ffi: &AvPack) -> Result<Pack, &'static str> {
 }
 
 /// # Safety
-/// `path` must be a valid NUL-terminated UTF-8 C string, and `out_pack` must be non-null and writable.
+/// data must be readable for len bytes. The output pointers must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn av_pack_read_bytes(
+    data: *const u8,
+    len: usize,
+    out_pack: *mut AvPack,
+    out_err: *mut AvError,
+) -> bool {
+    if data.is_null() || out_pack.is_null() || len > 512 * 1024 * 1024 {
+        set_error(out_err, "invalid memory pack");
+        return false;
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(data, len) };
+    match crate::pack::read_pack_bytes(bytes) {
+        Ok(pack) => {
+            unsafe { *out_pack = pack_into_ffi(pack) };
+            true
+        }
+        Err(err) => {
+            set_error(out_err, &err.to_string());
+            false
+        }
+    }
+}
+
+/// # Safety
+/// path must be a valid NUL-terminated UTF-8 C string, and out_pack must be writable.
 #[no_mangle]
 pub unsafe extern "C" fn av_pack_read(
     path: *const c_char,

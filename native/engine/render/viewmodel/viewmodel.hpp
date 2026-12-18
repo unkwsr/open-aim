@@ -37,6 +37,8 @@ struct ViewmodelInput {
     float reload_seconds{-1};
     float equip_seconds{-1};
     float inspect_seconds{-1};
+    unsigned eliminations{};
+    float elimination_seconds{-1};
     bool left_handed{};
     float fov_horizontal{70};
     float aim_yaw{};
@@ -101,6 +103,8 @@ struct ViewmodelInput {
     int bladestorm_knives{5};
     int bladestorm_throw_index{1};
     bool bladestorm_burst{false};
+    // Vertical projection scale used for the HUD this frame. Zero keeps mesh-only alignment.
+    float ads_hud_projection{};
 };
 
 class Viewmodel {

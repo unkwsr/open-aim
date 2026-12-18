@@ -1,3 +1,4 @@
+#include "av/core/custom_skins.hpp"
 #include "map_session.hpp"
 
 #include "av/core/file_layers.hpp"
@@ -157,9 +158,22 @@ av::MapSky map_sky(const fs::path& root, std::wstring_view map)
     return {};
 }
 
+// A variant shares the pack path but has its own renderer and audio cache key.
+std::string viewmodel_id(const fs::path& pack, const std::wstring& selection)
+{
+    const auto id = fs::path(selection).string();
+    if (const auto* skin = av::custom_skins::find(id); skin && skin->has('D') &&
+        pack == skin->folder / "viewmodel" / (skin->base_id + ".pack")) return id;
+    return pack.stem().string();
+}
+
 fs::path viewmodel_pack(const fs::path& root, const std::wstring& id)
 {
     validate_id(id);
+    if (const auto* skin = av::custom_skins::find(fs::path(id).string())) {
+        const auto file = skin->folder / "viewmodel" / (skin->base_id + ".pack");
+        if (fs::is_regular_file(file)) return file;
+    }
     const auto name = id == L"vandal" ? L"default-vandal" : id;
     if (const auto configured = _wgetenv(L"AIMVAL_CONTENT")) {
         const auto candidate = fs::path(configured) / "viewmodels" / (name + L".pack");

@@ -1,0 +1,85 @@
+{
+  "id": "l4-gunslinger2-vandal",
+  "name": "Neo Frontier Vandal",
+  "version": 1,
+  "weapon": "vandal",
+  "files": {
+    "sight/color.png": {
+      "bytes": 155360,
+      "sha256": "e9c2d4f05e3e2c485af7b5333a281d028ecad00b502c9b470b337c25862596e5"
+    },
+    "sight/normal.png": {
+      "bytes": 305367,
+      "sha256": "35c9c3643ab6780c79a064b3f3108ddf0fdb5134a3df2a6471bdaf830318496c"
+    },
+    "sight/orm.png": {
+      "bytes": 134446,
+      "sha256": "c656b0c0d7d6ce77e9382560129cc623cd1b3c477915bdf29fdf0403960fe3d6"
+    },
+    "sight/scope.png": {
+      "bytes": 68134,
+      "sha256": "f9cc73cd4e59792c2529c0c8ba40e0a1fc5c3593b4b786d7091bcc8251d1c2ef"
+    },
+    "sight/sight.bin": {
+      "bytes": 51927,
+      "sha256": "4b51ab1fc96502967b3fcd0b8b9c67d223f3c414055d64fcd2484254905e60d3"
+    },
+    "sight/sight.json": {
+      "bytes": 11910,
+      "sha256": "4fd99797ff118accfcba193b131417a1cd1f0c215ae2dd7e19aa482dca244137"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 382363,
+      "sha256": "8305d2bf3c686e0807dea27e42ff98c9f4dd1a392f68d6e70621f3cc9e0c2cf3"
+    },
+    "viewmodel/l4-gunslinger2-vandal.pack": {
+      "bytes": 16016023,
+      "sha256": "ea28f41c06d76838201ecdd48891255657c55ca11ec26fbad03d0ef40ac882de"
+    },
+    "audio/equip.wav": {
+      "bytes": 365000,
+      "sha256": "9106c5287499cba4b56557b5475527718e29e64449dd8e58e7c6c5a2013afde5"
+    },
+    "audio/inspect.wav": {
+      "bytes": 1241620,
+      "sha256": "9e3c45a42bffaf009db77ef56da0ea493103a7f5ae5b4a8a17da423006e4d4b8"
+    },
+    "audio/reload.wav": {
+      "bytes": 564792,
+      "sha256": "1209238a26bea5f9fd3af247d1262bf3f875f84508264c9a38aac969bbcc44fc"
+    },
+    "audio/fire.wav": {
+      "bytes": 585752,
+      "sha256": "d15b738bd348049ae9f26db9a4f11270f83a33a8e041cb2d64753ec06564df6a"
+    },
+    "audio/kill1.wav": {
+      "bytes": 543104,
+      "sha256": "600e0e289f31f15bcf2212d76d112196ff985bed9b7e2b958c8fcd03c88d8a4e"
+    },
+    "audio/kill2.wav": {
+      "bytes": 543104,
+      "sha256": "01fb12d2e8ed4c29d199e3dee74d6cc79ebf4278b832686a39cd550af89666d7"
+    },
+    "audio/kill3.wav": {
+      "bytes": 543104,
+      "sha256": "0aa878bff3533862964c0091fa085a5a4ffaa7b5cc6dfc219ba8b8020d0d99c5"
+    },
+    "audio/kill4.wav": {
+      "bytes": 543096,
+      "sha256": "e526f4ac6a7fd25de798f99f2867d151db127b4fb39eb05f6d619c45dad8a6c5"
+    },
+    "audio/kill5.wav": {
+      "bytes": 1067352,
+      "sha256": "3b3f3c4c4bb6e691c8c2b0870b8e1bacc05e29c5336b8f4265a22c87b5ccb0b2"
+    },
+    "effects/controller.json": {
+      "bytes": 73,
+      "sha256": "c0355e2a93c1d931845069f28c9ef313abec67ad1616af5c77e11fe6815333f7"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 2712,
+      "sha256": "8eda5ed102ad84ac015f3d9f96a56768870141916f32b0406c710fd2f99d5fa8"
+    }
+  },
+  "swatch": "#955133"
+}

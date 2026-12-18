@@ -28,7 +28,8 @@ public:
     bool preload(const std::filesystem::path& path);
     bool play(const std::filesystem::path& path, float gain = 1, float pitch = 1,
               std::optional<glm::vec3> position = {}, VoiceGroup group = VoiceGroup::general,
-              unsigned delay_ms = 0, bool looping = false, double offset_seconds = 0);
+              unsigned delay_ms = 0, bool looping = false, double offset_seconds = 0,
+              unsigned stop_after_ms = 0);
     void stop();
     void stop(VoiceGroup group);
     void fade(VoiceGroup group, unsigned milliseconds);
@@ -36,6 +37,7 @@ public:
     // flash-audio-follow-v1: the id of the voice the last successful play() started, and a move
     // of that one voice. move_voice returns false once the voice has ended or was reused.
     [[nodiscard]] std::uint64_t last_voice() const;
+    [[nodiscard]] bool voice_active(std::uint64_t id) const;
     bool move_voice(std::uint64_t voice, glm::vec3 position, float gain);
     bool render(std::span<float> samples);
     [[nodiscard]] bool playback_device_open() const;

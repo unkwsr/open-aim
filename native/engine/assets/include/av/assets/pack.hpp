@@ -37,6 +37,7 @@ struct Pack {
 
 // Existing packs are replaced only after the full new pack has been written.
 void write_pack(const std::filesystem::path& path, const Pack& pack);
+[[nodiscard]] Pack read_skin_pack(const std::filesystem::path& path);
 [[nodiscard]] Pack read_pack(const std::filesystem::path& path);
 [[nodiscard]] bool pack_is_current(const std::filesystem::path& path, std::uint64_t source_key);
 

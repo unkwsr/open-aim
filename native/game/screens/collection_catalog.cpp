@@ -1,6 +1,7 @@
 #include "collection_catalog.hpp"
 
 #include "av/core/file_layers.hpp"
+#include "av/core/custom_skins.hpp"
 #include "av/core/json.hpp"
 
 #include <algorithm>
@@ -240,6 +241,33 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
         }
     }
 
+    // The desktop has already validated these folder entries.
+    for (const auto& [id, skin] : av::custom_skins::catalog) {
+        auto wc = std::ranges::find(catalog.weapons, skin.weapon, &WeaponCollection::id);
+        if (wc == catalog.weapons.end() ||
+            std::ranges::find(wc->skins, id, &SkinItem::id) != wc->skins.end()) continue;
+        try {
+            const auto doc = av::read_json(skin.folder / "manifest.json");
+            SkinItem item;
+            item.id = id;
+            item.name = doc.at("name").get<std::string>();
+            item.has_pack = fs::is_regular_file(skin.folder / "viewmodel" / (skin.base_id + ".pack"));
+            item.local_vfx = skin.vfx;
+            if (!skin.overlay.empty()) {
+                const auto variant = av::read_json(skin.overlay / "variant.json");
+                item.family = "custom:" + skin.base_id;
+                item.variant = variant.value("name", "");
+                item.swatch = variant.value("swatch", "");
+            } else if (fs::is_directory(skin.folder / "variants")) {
+                item.family = "custom:" + skin.base_id;
+                item.variant = "Standard";
+                item.swatch = doc.value("swatch", "");
+            }
+            if (item.has_pack) wc->skins.push_back(std::move(item));
+        } catch (const std::exception&) {
+            // A deleted or unreadable optional folder cannot disable the stock catalog.
+        }
+    }
     catalog.agents = {
         {"jett", "Jett", "Duelist", "/local/loading/faces/jett.png", {
             {"ability3", "Tailwind"}, {"ability2", "Updraft"},

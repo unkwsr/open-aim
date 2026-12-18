@@ -1,0 +1,239 @@
+{
+  "version": 1,
+  "id": "l2-syndra-melee",
+  "name": "Cyrax Melee",
+  "swatch": "#4c494f",
+  "weapon": "melee",
+  "level": 2,
+  "modelLevel": 2,
+  "files": {
+    "audio/inspectloop.wav": {
+      "bytes": 1131788,
+      "sha256": "42fcd3ef48d48bf3502fd659d3ec5f343c7817f9c03d825d14bb5667414d6eea"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 299486,
+      "sha256": "a55d07bbb03a5e1fbecc27300c24fe628e13df41f09be1d665b0b0d527db26a0"
+    },
+    "viewmodel/l2-syndra-melee.pack": {
+      "bytes": 14198294,
+      "sha256": "7b4ae268cd9b62840745843ed2d383325740241b10ee4bdd6e2198e6516a48c3"
+    },
+    "audio/equip.wav": {
+      "bytes": 280712,
+      "sha256": "d75f86b011e2239af87a17735c513437efb6383802c3878a623af51056096b73"
+    },
+    "audio/inspect.wav": {
+      "bytes": 1121784,
+      "sha256": "37302d86e598de63a3165bfac386512d86b0e070e909291a08bb3df065dd37b9"
+    },
+    "audio/attack1.wav": {
+      "bytes": 432440,
+      "sha256": "0562b6feb1ff38f8030513419de2c984ef09da032e1bb0cc375c58c5500ff35f"
+    },
+    "audio/attack2.wav": {
+      "bytes": 364760,
+      "sha256": "290bd261da77a6fdee50e49003e9edc10efb55a284aac171073e740ad2583c9c"
+    },
+    "audio/attack3.wav": {
+      "bytes": 437528,
+      "sha256": "ba36cf306e8ec1830c58a381c5f5e46061b497dad8490169ba94bbd3763de754"
+    },
+    "audio/attack4.wav": {
+      "bytes": 453360,
+      "sha256": "50087c1b8379790e93e4a67b46b3db4821ac8038ea5d2d74a90d52f2e360f421"
+    },
+    "audio/heavy.wav": {
+      "bytes": 418812,
+      "sha256": "68cf371b32825d575934c39dd01f61cf299002a376f59c636eb406037695c6e9"
+    },
+    "audio/fire.wav": {
+      "bytes": 432440,
+      "sha256": "0562b6feb1ff38f8030513419de2c984ef09da032e1bb0cc375c58c5500ff35f"
+    },
+    "effects/vertex.hlsl": {
+      "bytes": 63,
+      "sha256": "3b9cf391e23d5adf6ce0dd9e4a5540b83bbb008cdf164d62a57649b4ac441983"
+    },
+    "effects/light1.json": {
+      "bytes": 152,
+      "sha256": "54e09defd26ecd8935e58fc9981a82b288e1001c8d4e40d008426ddcf485c9fb"
+    },
+    "effects/light1.bin": {
+      "bytes": 248,
+      "sha256": "c823e88b8b0a943eed2fb0f6017656860a61a13e147fd0c3ebb77905e581e194"
+    },
+    "effects/light1.hlsl": {
+      "bytes": 1433,
+      "sha256": "b551b06fcdd222ef04a24851c7c11c738ebc80adc5192880ceb6791705fd984e"
+    },
+    "effects/arc1.json": {
+      "bytes": 161,
+      "sha256": "5b63de9d435424860b25925cb9f47d5f4a570683679c45e3bb7a8aa239e4ceb2"
+    },
+    "effects/arc1.bin": {
+      "bytes": 2096,
+      "sha256": "8d2b2eaf43b49c216c8492c9e9b3f4e0a7bfdd0490999586db470d29a2ba4320"
+    },
+    "effects/arc1.hlsl": {
+      "bytes": 1449,
+      "sha256": "146a6a54df67295ef2eb1f3f3b1c2d249d859f5d3b3397eab16f5dda3e7c166e"
+    },
+    "effects/light2.json": {
+      "bytes": 152,
+      "sha256": "6595aa8bad62da6a8977b670bfec374bd9a2d78f33ff665ed6510dd4fbb1ca91"
+    },
+    "effects/light2.bin": {
+      "bytes": 248,
+      "sha256": "c823e88b8b0a943eed2fb0f6017656860a61a13e147fd0c3ebb77905e581e194"
+    },
+    "effects/light2.hlsl": {
+      "bytes": 1433,
+      "sha256": "b551b06fcdd222ef04a24851c7c11c738ebc80adc5192880ceb6791705fd984e"
+    },
+    "effects/arc2.json": {
+      "bytes": 161,
+      "sha256": "b4d67a37d19a6ff00fabf4e1f1cfa1b4389a56997c9da6860ced22ed8d2ff383"
+    },
+    "effects/arc2.bin": {
+      "bytes": 2096,
+      "sha256": "8d2b2eaf43b49c216c8492c9e9b3f4e0a7bfdd0490999586db470d29a2ba4320"
+    },
+    "effects/arc2.hlsl": {
+      "bytes": 1449,
+      "sha256": "146a6a54df67295ef2eb1f3f3b1c2d249d859f5d3b3397eab16f5dda3e7c166e"
+    },
+    "effects/light3.json": {
+      "bytes": 152,
+      "sha256": "1ce74155fc2f945c08f663129a6e88244e5182815ee6177bbb2adbf86fbba0fd"
+    },
+    "effects/light3.bin": {
+      "bytes": 248,
+      "sha256": "c823e88b8b0a943eed2fb0f6017656860a61a13e147fd0c3ebb77905e581e194"
+    },
+    "effects/light3.hlsl": {
+      "bytes": 1433,
+      "sha256": "b551b06fcdd222ef04a24851c7c11c738ebc80adc5192880ceb6791705fd984e"
+    },
+    "effects/arc3.json": {
+      "bytes": 161,
+      "sha256": "a957003b2ad19b767d07fa09d0b5a80607485d1f3a53cb770aebb43e82b363fc"
+    },
+    "effects/arc3.bin": {
+      "bytes": 2096,
+      "sha256": "8d2b2eaf43b49c216c8492c9e9b3f4e0a7bfdd0490999586db470d29a2ba4320"
+    },
+    "effects/arc3.hlsl": {
+      "bytes": 1449,
+      "sha256": "146a6a54df67295ef2eb1f3f3b1c2d249d859f5d3b3397eab16f5dda3e7c166e"
+    },
+    "effects/light4.json": {
+      "bytes": 152,
+      "sha256": "994ca2cc80fad44bf22c3d780d6f458855aeca4f7beda5c9ab302cd86c2e06f9"
+    },
+    "effects/light4.bin": {
+      "bytes": 248,
+      "sha256": "c823e88b8b0a943eed2fb0f6017656860a61a13e147fd0c3ebb77905e581e194"
+    },
+    "effects/light4.hlsl": {
+      "bytes": 1433,
+      "sha256": "b551b06fcdd222ef04a24851c7c11c738ebc80adc5192880ceb6791705fd984e"
+    },
+    "effects/arc4.json": {
+      "bytes": 161,
+      "sha256": "aacbeedcb8e1cd1ee5f0557a9d01881bb404605907224e9a52d89b337649fc89"
+    },
+    "effects/arc4.bin": {
+      "bytes": 2096,
+      "sha256": "8d2b2eaf43b49c216c8492c9e9b3f4e0a7bfdd0490999586db470d29a2ba4320"
+    },
+    "effects/arc4.hlsl": {
+      "bytes": 1449,
+      "sha256": "146a6a54df67295ef2eb1f3f3b1c2d249d859f5d3b3397eab16f5dda3e7c166e"
+    },
+    "effects/light5.json": {
+      "bytes": 152,
+      "sha256": "0ca6a219a9be441b2ba2da2c5b55cc3dae8f168a813c1625f6023ff4c4357b04"
+    },
+    "effects/light5.bin": {
+      "bytes": 248,
+      "sha256": "c823e88b8b0a943eed2fb0f6017656860a61a13e147fd0c3ebb77905e581e194"
+    },
+    "effects/light5.hlsl": {
+      "bytes": 1433,
+      "sha256": "b551b06fcdd222ef04a24851c7c11c738ebc80adc5192880ceb6791705fd984e"
+    },
+    "effects/arc5.json": {
+      "bytes": 161,
+      "sha256": "a8d78fc068f1671b54d0a31559df54c66f6c3c601334966bf74cf2ed94876d17"
+    },
+    "effects/arc5.bin": {
+      "bytes": 2096,
+      "sha256": "8d2b2eaf43b49c216c8492c9e9b3f4e0a7bfdd0490999586db470d29a2ba4320"
+    },
+    "effects/arc5.hlsl": {
+      "bytes": 1449,
+      "sha256": "146a6a54df67295ef2eb1f3f3b1c2d249d859f5d3b3397eab16f5dda3e7c166e"
+    },
+    "effects/meshes.json": {
+      "bytes": 152,
+      "sha256": "4068c171787051590acf516c37ac2c26eea547cebe19002fe639074465b7206f"
+    },
+    "effects/controller.json": {
+      "bytes": 78,
+      "sha256": "4b556fe9625b5d7dde0d7253fe506173da23469927d70458e12edd62601b27b7"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 1486,
+      "sha256": "a209a42d7692708a85184fc4e89ecd79e3cc48428c3b1c7e1d3405218acf1964"
+    },
+    "effects/link2.json": {
+      "bytes": 162,
+      "sha256": "3c3442d90322d88261556da9d5bead2131ad55a923e05cffec8946faf1cca0c5"
+    },
+    "effects/link2.bin": {
+      "bytes": 1480,
+      "sha256": "a4af9378f27fa88844309d04dc60dce31d16d4163417fe7f054cb4afa4540da6"
+    },
+    "effects/link2.hlsl": {
+      "bytes": 1448,
+      "sha256": "69467011ef6030a75f1596a9c849e9183f103d5e525e010cf723a686698bf2b6"
+    },
+    "effects/link3.json": {
+      "bytes": 162,
+      "sha256": "49b0c677580d4d6344b71699e8c972eb363115b1b4764f3a702fbd41c2dd4d4c"
+    },
+    "effects/link3.bin": {
+      "bytes": 1480,
+      "sha256": "a4af9378f27fa88844309d04dc60dce31d16d4163417fe7f054cb4afa4540da6"
+    },
+    "effects/link3.hlsl": {
+      "bytes": 1448,
+      "sha256": "69467011ef6030a75f1596a9c849e9183f103d5e525e010cf723a686698bf2b6"
+    },
+    "effects/link4.json": {
+      "bytes": 162,
+      "sha256": "9d03a7fda5787e16caa732b73692bccbf89acf38e49f1f5e2881522ec5ac0192"
+    },
+    "effects/link4.bin": {
+      "bytes": 1480,
+      "sha256": "a4af9378f27fa88844309d04dc60dce31d16d4163417fe7f054cb4afa4540da6"
+    },
+    "effects/link4.hlsl": {
+      "bytes": 1448,
+      "sha256": "69467011ef6030a75f1596a9c849e9183f103d5e525e010cf723a686698bf2b6"
+    },
+    "effects/link5.json": {
+      "bytes": 162,
+      "sha256": "42436e1865a8eba411d6f2eb35bdf9fd7753a19867b838e08d42f048d573c68a"
+    },
+    "effects/link5.bin": {
+      "bytes": 1480,
+      "sha256": "a4af9378f27fa88844309d04dc60dce31d16d4163417fe7f054cb4afa4540da6"
+    },
+    "effects/link5.hlsl": {
+      "bytes": 1448,
+      "sha256": "69467011ef6030a75f1596a9c849e9183f103d5e525e010cf723a686698bf2b6"
+    }
+  }
+}

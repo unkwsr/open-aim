@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "material": {
+    "event": "inspect",
+    "duration": 4.166667,
+    "layers": 7
+  },
+  "flash": {
+    "textures": [
+      "cyrax-grain.png",
+      "cyrax-grain.png",
+      "cyrax-grain.png",
+      "cyrax-grain.png",
+      "cyrax-grain.png",
+      "cyrax-grain.png"
+    ],
+    "life": [
+      0.085,
+      0.076
+    ],
+    "span": [
+      184,
+      126,
+      382,
+      97
+    ]
+  }
+}

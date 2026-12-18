@@ -45,7 +45,7 @@ public:
     void melee_inspect(av::melee::NaruForm form);
     // melee-hits-v1: knife on a surface (hit-feedback.mjs "knife" = Play_Wp_Melee_Knife_Hit).
     void melee_wall();
-    void gun_inspect(std::string_view weapon) { emit(av::audio::Cue::inspect, weapon); }
+    void gun_inspect(std::string_view weapon);
     void confirm_hit(std::string_view weapon, bool headshot);
     void confirm_kill(std::string_view weapon, std::string_view skin, unsigned stage);
     std::size_t start_ambience(std::string_view map);
@@ -141,6 +141,7 @@ private:
     std::uint64_t shots_{}, kills_{};
     std::int64_t reload_{};
     std::int64_t melee_tick_{-1};
+    std::uint64_t folder_inspect_voice_{};
     bool equipped_{}, gun_inspecting_{};
     std::uint32_t equip_count_{};
     bool airborne_{};

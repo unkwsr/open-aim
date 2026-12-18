@@ -32,6 +32,18 @@ try {
 
 const dialogLocale = () => document.documentElement.lang === "ru" ? "ru" : "en";
 contextBridge.exposeInMainWorld("__aimDesktop", {
+  skins: {
+    list: retry => ipcRenderer.invoke("aim:skins:list", retry),
+    preview: id => ipcRenderer.invoke("aim:skins:preview", id),
+    download: id => ipcRenderer.invoke("aim:skins:change","download",id),
+    delete: id => ipcRenderer.invoke("aim:skins:change","delete",id),
+    cancel: id => ipcRenderer.send("aim:skins:cancel",id),
+    onProgress: callback => {
+      const listener = (_event, data) => callback(data);
+      ipcRenderer.on("aim:skins:progress",listener);
+      return () => ipcRenderer.removeListener("aim:skins:progress",listener);
+    }
+  },
   // From release 1.3.0: in-app updater (release-updates.js) and VALORANT settings import (valorant-import-ipc.js).
   updates: {
     state: () => ipcRenderer.invoke("aim:updates:state"),

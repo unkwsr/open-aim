@@ -1,3 +1,4 @@
+#include "av/core/custom_skins.hpp"
 #include "av/audio/bank.hpp"
 #include "av/audio/ability_cues.hpp"
 #include "av/core/json.hpp"
@@ -296,6 +297,26 @@ float FalloffCurve::sample(float distance) const
 
 Bank::Bank(const std::filesystem::path& root)
 {
+    // Load optional cue profiles once, before the first voice is requested.
+    for (const auto& [id, entry] : av::custom_skins::catalog) {
+        if (!entry.audio || !entry.has('l')) continue;
+        try {
+            const auto cfg = av::read_json(entry.asset("audio/profile.json"));
+            const auto& shot = cfg.at("fire");
+            const auto& inspect = cfg.at("inspect");
+            LayeredAudio profile{
+                shot.at("variants").get<unsigned>(), inspect.at("introMs").get<unsigned>(),
+                inspect.at("loopMs").get<unsigned>(), inspect.at("stopMs").get<unsigned>(),
+                shot.at("tailGain").get<float>(), shot.at("shotGain").get<float>(),
+                inspect.at("gain").get<float>(), cfg.at("killGain").get<float>()};
+            if (cfg.at("version") == 1 && profile.variants && profile.variants <= 5 &&
+                profile.intro_ms <= profile.loop_ms && profile.loop_ms < profile.stop_ms &&
+                profile.stop_ms <= 300000)
+                layered_audio_.emplace(id, profile);
+        } catch (const std::exception&) {
+            // Keep ordinary single-file playback if the optional profile disappears.
+        }
+    }
     for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
         layers_.push_back(FileLayers::from_content(dir));
         layers_.emplace_back(std::vector{pack_root(dir) / "audio",
@@ -605,6 +626,19 @@ float Bank::trim(const std::map<std::string, float, std::less<>>& table, std::st
 
 std::optional<std::filesystem::path> Bank::resolve(const std::string& path) const
 {
+    if (path.starts_with("custom-audio/")) {
+        const auto start = std::string_view("custom-audio/").size();
+        const auto slash = path.find('/', start);
+        if (slash == path.npos) return std::nullopt;
+        const auto* entry = av::custom_skins::find(path.substr(start, slash-start));
+        const auto name = path.substr(slash+1);
+        if (entry && entry->audio && name.ends_with(".wav") &&
+            name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.") == name.npos) {
+            const auto file = entry->asset(std::filesystem::path("audio") / name);
+            if (std::filesystem::is_regular_file(file)) return file;
+        }
+        return std::nullopt;
+    }
     for (const auto& layer : layers_) {
         if (auto found = layer.resolve(path)) {
             return found;
@@ -716,6 +750,16 @@ void Bank::preload(Mixer& mixer, std::string_view weapon, std::string_view skin)
         }
     }
     if (weapon == "melee" || weapon == "knife") {
+        if (const auto* entry = av::custom_skins::find(skin); entry && entry->audio) {
+            const std::string dir = "custom-audio/" + std::string(skin) + "/";
+            const auto prime = [&](std::string key) {
+                const auto [it, first] = resolved_.try_emplace(dir + key + ".wav");
+                if (first) it->second = resolve(it->first);
+                if (it->second) (void)mixer.preload(*it->second);
+            };
+            for (unsigned i=1; i<=7; ++i) prime("attack"+std::to_string(i));
+            for (auto key : {"heavy","inspectintro","inspectloop","inspectend"}) prime(key);
+        }
         if (const auto pack = melee_pack(skin); !pack.empty()) {
             for (const auto& name : melee_clip_names(pack)) {
                 if (const auto path = resolve("media/" + pack + "/" + name + ".wav")) {
@@ -888,6 +932,40 @@ bool Bank::play_melee(Mixer& mixer, std::string_view skin, bool transform, bool 
                       bool heavy, unsigned combo, av::melee::NaruForm form,
                       bool preload, std::string* selected_clip)
 {
+    if (const auto* folder = av::custom_skins::find(skin);
+        folder && folder->weapon == "melee" && !transform) {
+        if (!preload) mixer.stop(VoiceGroup::action);
+        const std::string dir = "custom-audio/" + std::string(skin) + "/";
+        const auto play_file = [&](const std::string& cue, unsigned delay = 0) {
+            if (!folder->audio) return false;
+            const auto relative = dir + cue + ".wav";
+            const auto [it, first] = resolved_.try_emplace(relative);
+            if (first) it->second = resolve(relative);
+            if (!it->second) return false;
+            const bool ok = preload ? mixer.preload(*it->second) :
+                 mixer.play(*it->second, melee_ext_gain, 1.f, {}, VoiceGroup::action, delay);
+            if (ok && selected_clip && selected_clip->empty()) *selected_clip = relative;
+            return ok;
+        };
+        if (selected_clip) selected_clip->clear();
+        if (inspect) {
+            if (play_file("inspect")) return true;
+            const auto loop = folder->playback->loop_ms.load();
+            const auto end = folder->playback->end_ms.load();
+            bool played = play_file("inspectintro");
+            if (end > loop || !played) played = play_file("inspectloop", loop) || played;
+            if (end) played = play_file("inspectend", end) || played;
+            if (played) return true;
+        } else {
+            const unsigned count = folder->playback->attacks.load();
+            const unsigned index = combo % (count ? count : 7u);
+            if (heavy ? play_file("heavy") : play_file("attack"+std::to_string(index+1))) return true;
+            if (play_file("fire")) return true;
+            if (!heavy && index && play_file("attack1")) return true;
+        }
+        // No usable custom cue. Reuse the normal generic melee path.
+        skin = "melee";
+    }
     const auto pack = melee_pack(skin);
     if (pack.empty()) {
         return false;
@@ -1009,7 +1087,7 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         VoiceGroup::general;
     // audio-mix-v1 + loudness-trims-v1: only your own shots and your kill sequences.
     const bool own_fire = !position && (cue == Cue::fire || cue == Cue::alternate);
-    const auto emit = [&](const Clip& clip, float pitch = 1) {
+    const auto emit = [&](const Clip& clip, float pitch = 1, unsigned loop_until_ms = 0) {
         if (clip.path.empty() || mix.gain <= 0) return false;
         const float level = cue == Cue::kill ? kill_volume_ * trim(kill_trims_, clip.path)
                           : own_fire ? gun_volume_ * trim(fire_trims_, clip.path) : 1.f;
@@ -1018,7 +1096,8 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         if (inserted) entry->second = resolve(clip.path);
         const auto& path = entry->second;
         return path && (preload ? mixer.preload(*path) :
-            mixer.play(*path, clip.gain * mix.gain * level, pitch * mix.pitch, position, group, clip.delay_ms));
+            mixer.play(*path, clip.gain * mix.gain * level, pitch * mix.pitch, position, group, clip.delay_ms,
+                       loop_until_ms != 0, 0, loop_until_ms));
     };
     const auto& fallback = extra_clips_[static_cast<unsigned>(cue)];
     if (cue >= Cue::jump) return emit(fallback);
@@ -1037,6 +1116,39 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
     }
     if (cue == Cue::grid) {
         return emit({grid_hit});
+    }
+    if (const auto* entry = av::custom_skins::find(skin);
+        entry && entry->audio && entry->weapon == weapon) {
+        const std::string dir = "custom-audio/" + std::string(skin) + "/";
+        if (cue == Cue::alternate && emit({dir+"alternate.wav", .78f})) return true;
+        const auto profile = layered_audio_.find(skin);
+        if (profile != layered_audio_.end()) {
+            const auto& p = profile->second;
+            if (cue == Cue::fire || cue == Cue::alternate) {
+                const auto suffix = std::to_string(1 + rotation_++ % p.variants) + ".wav";
+                const bool tail = emit({dir + "Tail" + suffix, p.tail_gain});
+                if (emit({dir + "Trn" + suffix, p.shot_gain}) || tail) return true;
+            } else if (cue == Cue::inspect && !position) {
+                if (!preload) mixer.stop(VoiceGroup::action);
+                const bool intro = emit({dir+"intro.wav", p.inspect_gain, p.intro_ms});
+                return emit({dir+"inspect.wav", p.inspect_gain, p.loop_ms}, 1.f, p.stop_ms) || intro;
+            }
+        }
+        if ((cue == Cue::fire || cue == Cue::alternate) && emit({dir+"fire.wav", .78f})) return true;
+        if (cue == Cue::kill && emit({dir+"kill"+std::to_string(1u + (std::max(stage, 1u) - 1u) % 5u)+".wav",
+            profile == layered_audio_.end() ? .69f : profile->second.kill_gain})) return true;
+        if (!position && action) {
+            const char* file = cue == Cue::equip ? "equip.wav" : cue == Cue::reload ? "reload.wav" : "inspect.wav";
+            if (emit({dir+file, .8f})) return true;
+            if (cue == Cue::inspect) {
+                const auto loop = entry->playback->loop_ms.load();
+                const auto end = entry->playback->end_ms.load();
+                bool played = emit({dir+"inspectintro.wav", .8f});
+                if (end > loop || !played) played = emit({dir+"inspectloop.wav", .8f, loop}) || played;
+                if (end) played = emit({dir+"inspectend.wav", .8f, end}) || played;
+                if (played) return true;
+            }
+        }
     }
     auto selected = find_skin(local_skins_, weapon, skin);
     const auto* local = find_local(local_skins_, weapon, skin);
