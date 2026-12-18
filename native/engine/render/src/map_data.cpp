@@ -272,6 +272,13 @@ const assets::Texture* find_image(const assets::Pack& pack, const std::string& n
     return it == pack.images.end() ? nullptr : &it->texture;
 }
 
+// baked-map-ao-v1: the importer stores each atlas's AO bake beside its irradiance image.
+std::string ao_image_name(const std::string& irr_name)
+{
+    const auto dot = irr_name.find_last_of('.');
+    return dot == std::string::npos ? irr_name + ".ao.png" : irr_name.substr(0, dot) + ".ao.png";
+}
+
 std::vector<Atlas> read_atlases(const assets::Pack& pack, const json& metadata)
 {
     if (metadata.is_null() || !metadata.contains("atlases")) {
@@ -281,8 +288,10 @@ std::vector<Atlas> read_atlases(const assets::Pack& pack, const json& metadata)
     std::vector<Atlas> result(atlases.size());
     for (const auto& [id, atlas] : atlases.items()) {
         auto& dest = result.at(std::stoul(id));
-        dest = {find_image(pack, atlas.at("irr").get<std::string>()),
+        const auto irr_name = atlas.at("irr").get<std::string>();
+        dest = {find_image(pack, irr_name),
                 find_image(pack, atlas.at("sh").get<std::string>()),
+                find_image(pack, ao_image_name(irr_name)),
                 atlas.value("K", metadata.at("K").get<float>()),
                 metadata.at("shRange").get<float>(), metadata.at("shL0").get<float>(),
                 metadata.value("encoding", "") == "packed-exponent-alpha-v1"};
@@ -295,7 +304,7 @@ std::vector<Atlas> read_atlases(const assets::Pack& pack, const json& metadata)
 
 // sunset-blotch-v1 (16 Dec 2026): ported from xBambooz/aimval e5948cfd.
 assets::Texture prefilter_lightmap_charts(const assets::Texture& source, const json& metadata,
-                                          int atlas, bool srgb)
+                                          int atlas, bool srgb, int max_radius)
 {
     assets::Texture result = source;
     if (result.format != assets::TextureFormat::rgba8 || result.mips.empty()) {
@@ -331,7 +340,7 @@ assets::Texture prefilter_lightmap_charts(const assets::Texture& source, const j
             !seen.emplace(x, y, w, h).second) {
             continue;
         }
-        const int radius = std::clamp(std::min(w, h) / 4, 1, 3);
+        const int radius = std::clamp(std::min(w, h) / 4, 1, max_radius);
         const auto to_linear = [&](std::uint8_t value) {
             if (!srgb) {
                 return static_cast<float>(value);
@@ -726,7 +735,7 @@ Lighting read_lighting(const json& metadata)
     result.sun.intensity = 2.24f;
     result.sky.color = color({249, 252, 255});
     result.sky.intensity = .93f;
-    bool found_sun = false;
+    float sun_source_intensity = 0;
     bool found_sky = false;
     for (const auto& src : metadata.at("lights")) {
         if (!src.at("affectsWorld").get<bool>() || !src.at("visible").get<bool>()) {
@@ -743,10 +752,16 @@ Lighting read_lighting(const json& metadata)
                            std::cos(pitch) * std::cos(yaw)};
         light.color = color(src.at("color"));
         light.intensity = src.at("intensity").get<float>();
-        if (kind == "directional" && !found_sun && light.intensity > 0) {
+        // Some maps keep a dim editor directional beside the real sun (Ascent: intensity 1
+        // pointing up, listed before the intensity 7 sun), so the brightest one wins
+        // (xBambooz/aimval 376c06dc).
+        if (kind == "directional" && light.intensity > sun_source_intensity) {
+            sun_source_intensity = light.intensity;
             light.intensity *= .45f;
             result.sun = light;
-            found_sun = true;
+            result.sun_static = src.value("mobility", std::string{"EComponentMobility::Static"}) ==
+                "EComponentMobility::Static";
+            result.bake_sun_shadows = !result.sun_static && src.value("castShadows", true);
         } else if (kind == "sky" && !found_sky) {
             light.intensity *= .5f * .45f;
             result.sky = light;

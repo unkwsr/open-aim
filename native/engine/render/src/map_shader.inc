@@ -9,7 +9,7 @@ struct LocalLight {
 cbuffer Frame : register(b0) {
     row_major float4x4 viewProjection;
     float4 eye;
-    float4 sunDirection;
+    float4 sunDirection; // w is set for a Static sun (baked-sun-v1).
     float4 sunColor;
     float4 skyLight;
     float4 fog;
@@ -56,6 +56,8 @@ Texture2D bakedSH : register(t6);
 Texture2D layerColor : register(t7);
 Texture2D layerNormal : register(t8);
 Texture2D screenTexture : register(t9);
+// baked-map-ao-v1: AO in red, sun visibility in alpha; white when the pack has no bake.
+Texture2D bakedAo : register(t10);
 SamplerState colorSampler : register(s0);
 SamplerState normalSampler : register(s1);
 SamplerState propertySampler : register(s2);
@@ -205,6 +207,12 @@ float3 highlight_response(float3 rgb) {
     return rgb * (1 - .75 * excess / (excess + .25));
 }
 
+// baked-sun-v1 (xBambooz/aimval 640854ca): a Static sun and its shadows are already in the
+// lightmap irradiance, so lightmapped surfaces get no live sun on top.
+bool has_baked_sun() {
+    return sunDirection.w != 0 && lightmap.x > 0;
+}
+
 float3 wall_detail(Pixel input, float3 geometric, inout float3 albedoColor) {
     uint width, height;
     albedo.GetDimensions(width, height);
@@ -222,7 +230,7 @@ float3 wall_detail(Pixel input, float3 geometric, inout float3 albedoColor) {
 }
 
 float3 illuminate(Pixel input, float3 normal, float3 geometric) {
-    float3 direct = sunColor.rgb * saturate(dot(normal, sunDirection.xyz));
+    float3 direct = has_baked_sun() ? 0 : sunColor.rgb * saturate(dot(normal, sunDirection.xyz));
     [loop] for (uint i = 0; i < (uint)eye.w; ++i) {
         LocalLight light = lights[i];
         float3 toLight = light.positionRadius.xyz - input.world;
@@ -282,9 +290,22 @@ float3 valorant_light(Pixel input, float3 normal, float3 geometric, float3 color
     float ndv = saturate(dot(normal, view));
     float3 light = lightmap.x > 0 ? baked_diffuse(input.lightUV, normal) :
         hemisphere(normal) * arena_occlusion(input.world);
-    float3 rgb = diffuseColor * (light * ao / pi);
-    rgb += ggx_light(normal, view, sunDirection.xyz, ndv, roughness, f0, diffuseColor) *
-           sunColor.rgb;
+    // xBambooz/aimval 47b78b26: empirical correction for magenta bounce in packed atlases.
+    // Above diffuse white, trim blue on cool surfaces without darkening warm sunlit materials.
+    if (lightmap.x > 0 && lightmap.w != 0) {
+        float deficit = max(0, min(light.r, light.b) - light.g);
+        float bright = smoothstep(.75, 1.25, light.g / pi);
+        float3 reflected = diffuseColor * light;
+        float cool = smoothstep(.25, .75, reflected.b / max(reflected.r, .001));
+        light.g += (1 - bright) * min(deficit, light.g * .25);
+        light.b -= bright * cool * min(2 * deficit, light.b * .35);
+    }
+    float bakedOcclusion = lightmap.x > 0 ? bakedAo.Sample(linearClamp, input.lightUV).r : 1;
+    float3 rgb = diffuseColor * (light * ao * bakedOcclusion / pi);
+    if (!has_baked_sun()) {
+        rgb += ggx_light(normal, view, sunDirection.xyz, ndv, roughness, f0, diffuseColor) *
+               sunColor.rgb;
+    }
     [loop] for (uint i = 0; i < (uint)eye.w; ++i) {
         LocalLight local = lights[i];
         float3 toLight = local.positionRadius.xyz - input.world;
@@ -303,7 +324,8 @@ float3 valorant_light(Pixel input, float3 normal, float3 geometric, float3 color
     float3 reflection = reflect(-view, normal);
     float sky = lerp(.55, 1, saturate(reflection.y));
     float ground = lerp(.55, .24, saturate(-reflection.y));
-    float sun = pow(saturate(dot(reflection, sunDirection.xyz)), lerp(16, 2, roughness));
+    float sun = has_baked_sun() ? 0 :
+        pow(saturate(dot(reflection, sunDirection.xyz)), lerp(16, 2, roughness));
     float3 environment = skyLight.rgb * (reflection.y >= 0 ? sky : ground) +
                          sunColor.rgb * (.10 * sun);
     float bounce = clamp(dot(light / pi, luminance), .18, 1);
@@ -389,13 +411,15 @@ float4 shade(Pixel input, bool front, bool masked) {
             if (flags.z) {
                 diffuse *= (1 - rm.y);
                 float3 halfAngle = normalize(sunDirection.xyz + normalize(eye.xyz - input.world));
-                float spec = pow(saturate(dot(normal, halfAngle)), lerp(128, 2, saturate(rm.x)));
+                float spec = has_baked_sun() ? 0 :
+                    pow(saturate(dot(normal, halfAngle)), lerp(128, 2, saturate(rm.x)));
                 diffuse += lerp(.04, color.rgb, rm.y) * spec;
             }
         }
         float3 ambient = hemisphere(normal) * arena_occlusion(input.world);
         float3 light = lightmap.x > 0 ? baked_diffuse(input.lightUV, geometric) : ambient;
-        float3 lit = (light * ao + illuminate(input, normal, geometric)) / 3.14159265;
+        float bakedOcclusion = lightmap.x > 0 ? bakedAo.Sample(linearClamp, input.lightUV).r : 1;
+        float3 lit = (light * ao * bakedOcclusion + illuminate(input, normal, geometric)) / 3.14159265;
         rgb = diffuse * lit;
         if (lightmap.x > 0 && !texturedGlow) {
             glow = diffuse * emissive.rgb;
@@ -411,7 +435,18 @@ float4 shade(Pixel input, bool front, bool masked) {
     float visibility = sample_ssao(input.position.xy, input.depth, ssaoParams);
     float exposure = skyGround.w > 0 ? skyGround.w : 1;
     rgb *= visibility;
-    if (lightmap.x > 0) rgb = highlight_response(rgb); // map-highlights-v1
+    if (has_baked_sun()) {
+        // baked-sun-v1 (xBambooz/aimval 4a03c67a + 269e3e4d): protect dark rooms and leave the
+        // baked sun contrast to the ACES shoulder. Calibrated upstream against sunlit pavement,
+        // shaded timber and plaster in Corrode.
+        float y = dot(rgb, luminance);
+        float up = saturate(geometric.y);
+        float toe = .055 * y / (y + .035) * (1 - smoothstep(.055, .16, y));
+        float3 walls = rgb * lerp(1, .65, smoothstep(.085, .32, y)) + toe;
+        rgb = lerp(walls, rgb * 1.5, up);
+    } else if (lightmap.x > 0) {
+        rgb = highlight_response(rgb); // map-highlights-v1
+    }
     rgb = aces((rgb + glow) * exposure);
     if (valorant) {
         float gray = dot(rgb, luminance);
