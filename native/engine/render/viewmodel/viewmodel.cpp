@@ -3794,10 +3794,13 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     // odin-pins-v1: DXHU7cEs.js samples gunIdle at 0 over the pinned bones after gunFire, so the
     // Odin's feed cover (Reflex), mag rotator and muzzle stay put while the bolt cycles.
     const auto pin_gun_idle = [&](Pose& out) {
-        if (gun_idle_pins.empty()) return;
+        const bool pin_reflex = ads_fire_additive < 1.f && reflex_bone >= 0 &&
+            static_cast<std::size_t>(reflex_bone) < out.size();
+        if (gun_idle_pins.empty() && !pin_reflex) return;
         Pose rest = gun.bind;
         sample("gunIdle", 0, false, rest);
         for (const int bone : gun_idle_pins) out[static_cast<std::size_t>(bone)] = rest[static_cast<std::size_t>(bone)];
+        if (pin_reflex) out[static_cast<std::size_t>(reflex_bone)] = rest[static_cast<std::size_t>(reflex_bone)];
     };
     // equip-ads-cut-v1: ADS cuts the draw clip (any time, ads-during-draw-v1); the frozen draw pose eases
     // out over 0.15 s and the ADS weight eases in on the same clock (DXHU7cEs.js equipAdsWeight).
@@ -4037,8 +4040,13 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         // The graph's fire montage is additive and blends out, so bob and aim sway keep running
         // through a spray instead of switching off for every shot.
         if (input.fire_seconds >= 0) {
+            // ads-fire-scale-v1: skins with their own (canted) ADS pose turn the stock arm kick off
+            // while aimed; the ADS recoil below still moves the gun.
+            const auto unkicked = ads_fire_additive < 1.f ? a : Pose{};
             graph->apply_fire(a, arms, input.fire_seconds, tuning.fire_blend_in,
                               tuning.fire_blend_out);
+            const float drop = (1.f - ads_fire_additive) * std::clamp(input.ads, 0.f, 1.f);
+            if (drop > 0.f) blend_pose(a, unkicked, drop);
         }
         apply_layers(*graph);
         if (gun_firing) {
@@ -4080,9 +4088,8 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         blend_pose(a, equip_cut_arms, keep);
         blend_pose(g, equip_cut_gun, keep);
     }
-    // ads-fire-scale-v2: skins with their own (canted) ADS pose set adsFireAdditive 0 in their manifest; whatever
-    // fire path ran (graph additive or full armsFire swing), they keep that ADS pose while aimed. The ADS recoil on
-    // the mount still kicks the gun.
+    // ads-fire-scale-v2: whatever fire path ran (graph additive or full armsFire swing), skins that turn the
+    // arm kick off keep their own ADS pose while aimed; the ADS recoil on the mount still kicks the gun.
     if (ads_fire_additive < 1.f && !ads_pose.empty() && !equip && !reload && !inspect && ads > 0.f)
         blend_pose(a, ads_pose, (1.f - ads_fire_additive) * ads);
     const float slot_ads = equip || reload || (!native_frame && ads_pose.empty()) ? 0.f : ads;
