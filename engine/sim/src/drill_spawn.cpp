@@ -368,6 +368,7 @@ std::vector<Spawner> make_spawners(const SceneDoc& doc, Random random)
             gate.afterKill = node.afterKill;
             gate.firstKillDelay = node.afterKillFirst;
             gate.crosshair.config = node.crosshairTrigger;
+            gate.crosshair.owner = node.id; // bait-before-spawn-v1
             spawners.push_back({&node, &actor(doc, node.actorTemplateId), rng,
                                 std::move(gate), start});
         }
@@ -576,11 +577,18 @@ void spawn_bots(std::vector<Bot>& bots, std::vector<Spawner>& spawners,
 
 namespace {
 
-bool crosshair_hits_target(const CrosshairTrigger& cfg, std::span<const Bot> bots,
-                           const Frame& frame)
+// bait-before-spawn-v1: hit = the aim counts; killed = it counts because this dead target's kill was not
+// used by this Baiter yet (marked used when the Baiter swings).
+struct AimHit {
+    bool hit = false;
+    const Bot* killed = nullptr;
+};
+
+AimHit crosshair_hits_target(const CrosshairTrigger& cfg, std::span<const Bot> bots,
+                             const Frame& frame, std::string_view owner)
 {
     if (!frame.bodies) {
-        return false;
+        return {};
     }
     const double cosPitch = std::cos(frame.playerPitch);
     const Vec3 dir{-std::sin(frame.playerYaw) * cosPitch, std::sin(frame.playerPitch),
@@ -602,12 +610,14 @@ bool crosshair_hits_target(const CrosshairTrigger& cfg, std::span<const Bot> bot
             continue;
         }
         // bait-fast-kill-v1 (18 Dec 2026, player report): a bait killed on the tick the crosshair reached it was
-        // never "aimed at" (it is dead before the sensor looks), so the Baiter never swung. A kill of the bait
-        // this tick or the one before counts as aiming at it.
+        // never "aimed at" (it is dead before the sensor looks), so the Baiter never swung.
+        // bait-before-spawn-v1 (18 Dec 2026, Thom's E8E2EE): a kill made before the Baiter spawned was missed too
+        // (the Baiter came 1 s after the Holder). A kill of the bait counts as aiming at it until this Baiter
+        // swings off it, so it is used once per Baiter slot, also across Baiter respawns.
         if (!bot.view.alive) {
             if (bot.killedTick >= static_cast<std::int64_t>(bot.view.bornTick)
-                && bot.killedTick + 1 >= static_cast<std::int64_t>(frame.tick)) {
-                return true;
+                && std::ranges::find(bot.baitUsed, std::pair{owner, bot.killedTick}) == bot.baitUsed.end()) {
+                return {true, &bot};
             }
             continue;
         }
@@ -635,7 +645,7 @@ bool crosshair_hits_target(const CrosshairTrigger& cfg, std::span<const Bot> bot
                         continue;
                     }
                 }
-                return true;
+                return {true, nullptr};
             } else {
                 const Vec3 toShape = shape.center - frame.eye;
                 const double dist = glm::length(toShape);
@@ -652,11 +662,11 @@ bool crosshair_hits_target(const CrosshairTrigger& cfg, std::span<const Bot> bot
                         continue;
                     }
                 }
-                return true;
+                return {true, nullptr};
             }
         }
     }
-    return false;
+    return {};
 }
 
 } // namespace
@@ -682,12 +692,15 @@ bool step_crosshair_sensor(Bot::CrosshairSensor& state, Random& rng,
         state.fired = !(consume && cfg.repeatable);
         return true;
     }
-    if (crosshair_hits_target(cfg, bots, frame)) {
+    if (const auto aim = crosshair_hits_target(cfg, bots, frame, state.owner); aim.hit) {
         if (!state.dwellTarget) {
             state.dwellTarget = rng.range(cfg.dwell);
         }
         state.dwellAccum += tick_seconds;
         if (state.dwellAccum >= *state.dwellTarget) {
+            if (aim.killed) { // bait-before-spawn-v1: this kill is used now
+                aim.killed->baitUsed.emplace_back(state.owner, aim.killed->killedTick);
+            }
             const double delay = rng.range(cfg.delay);
             if (delay <= 0.0) {
                 state.dwellAccum = 0.0;
