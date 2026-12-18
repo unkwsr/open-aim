@@ -10,6 +10,31 @@
     ${AndIf} ${isUpdated}
       Banner::show /set 76 "Updating openVaim to ${VERSION}..." "openVaim reopens by itself in about a minute. Please wait."
     ${EndIf}
+    ; update-locked-files-v1 (18 Dec 2026): electron-builder only closes openVaim.exe; a game engine left running
+    ; keeps resources\native locked and the old uninstaller fails ("Failed to uninstall old application files: 2").
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM aimval-engine.exe'
+    Pop $0
+  !macroend
+
+  ; update-locked-files-v1: a player's update to 1.6.0 stopped with "Error launching installer" then "Failed to
+  ; uninstall old application files ...: 2" (old uninstaller failed 5 times). Instead of quitting, close what is
+  ; left of the old game and install over the old files; NSIS overwrites them.
+  !macro aimOldUninstallFailed
+    ${If} $R0 != 0
+      DetailPrint "Old uninstaller failed (code $R0); installing over the old files."
+      nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM aimval-engine.exe'
+      Pop $0
+      nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXECUTABLE_FILENAME}"'
+      Pop $0
+      Sleep 1500
+    ${EndIf}
+    ClearErrors
+  !macroend
+  !macro customUnInstallCheck
+    !insertmacro aimOldUninstallFailed
+  !macroend
+  !macro customUnInstallCheckCurrentUser
+    !insertmacro aimOldUninstallFailed
   !macroend
 
   ; install-check-v1 (17 Dec 2026): some installs ended without the game exe and players only saw Windows'
