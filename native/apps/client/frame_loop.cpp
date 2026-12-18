@@ -37,6 +37,7 @@
 
 #include "overlay.hpp"
 #include "wall_spray.hpp"
+#include <tlhelp32.h> // dwm-focus-v1
 #include "../../game/screens/collection_catalog.hpp"
 #include "../../game/services/video_settings.hpp"
 
@@ -491,6 +492,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // a click on another monitor) pauses like Escape, because an owned window always stays
     // above its owner and would cover the host's window otherwise.
     bool host_had_focus = false;
+    std::uint64_t dwm_since = 0; // dwm-focus-v1
+    std::pair<DWORD, bool> dwm_pid_cache{0, false}; // dwm-focus-v1: last foreground pid checked
     // focus-return-v1 (16 Dec 2026): when the shown round window was last asked for the foreground.
     // A round that never got it (Windows refused) ran without mouse or keyboard and never paused.
     std::uint64_t host_shown_at = 0;
@@ -3061,11 +3064,35 @@ nlohmann::json run(const Options& options, const Settings& settings,
             // display-mode-v2: entering Fullscreen (exclusive) briefly gives the foreground to Windows'
             // "ForegroundStaging" window. Pausing there left Fullscreen, and resuming entered it again.
             wchar_t front_class[32]{};
+            // dwm-focus-v1 (18 Dec 2026, player log): Windows' own dwm.exe also briefly takes the foreground with a
+            // "#32770" window (seen 2 s after an in-place restart) and the round paused with reason "focus".
+            // Treat any dwm.exe window like ForegroundStaging: wait, then take the foreground back.
+            // A normal user cannot open dwm.exe (it runs as DWM-1), so its name comes from the process list.
+            const auto dwm_front = [&] {
+                DWORD pid = 0;
+                GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+                if (!pid) return false;
+                if (pid == dwm_pid_cache.first) return dwm_pid_cache.second;
+                bool dwm = false;
+                const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+                if (snap != INVALID_HANDLE_VALUE) {
+                    PROCESSENTRY32W entry{};
+                    entry.dwSize = sizeof(entry);
+                    for (BOOL more = Process32FirstW(snap, &entry); more; more = Process32NextW(snap, &entry)) {
+                        if (entry.th32ProcessID == pid) { dwm = _wcsicmp(entry.szExeFile, L"dwm.exe") == 0; break; }
+                    }
+                    CloseHandle(snap);
+                }
+                dwm_pid_cache = {pid, dwm};
+                return dwm;
+            };
+            const bool dwm_staging = !window.focused() && dwm_front();
             const bool staging = !window.focused() &&
-                GetClassNameW(GetForegroundWindow(), front_class, 32) &&
-                std::wstring_view(front_class) == L"ForegroundStaging";
+                ((GetClassNameW(GetForegroundWindow(), front_class, 32) &&
+                  std::wstring_view(front_class) == L"ForegroundStaging") || dwm_staging);
             const bool settling = renderer.exclusive_settling();
             const std::uint64_t now_ms = GetTickCount64();
+            if (!dwm_staging) dwm_since = 0;
             if (window.focused()) {
                 host_had_focus = true;
             } else if (!host_had_focus && !staging && !settling && host_shown_at) {
@@ -3087,8 +3114,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     SetFocus(self);
                     if (attach) AttachThreadInput(me, front, FALSE);
                 }
-            } else if (host_had_focus && (staging || settling)) {
-                if (!staging) SetForegroundWindow(window.handle()); // take it back once Windows is done
+            } else if (host_had_focus && (staging || settling) &&
+                       !(dwm_staging && dwm_since && now_ms - dwm_since > 3000)) {
+                if (dwm_staging && !dwm_since) dwm_since = now_ms;
+                if (!staging || (dwm_staging && now_ms - dwm_since > 600)) SetForegroundWindow(window.handle()); // take it back once Windows is done
             } else if (host_had_focus) {
                 host_focus_lost = true;
                 host_pause_reason = "focus";
