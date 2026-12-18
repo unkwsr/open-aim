@@ -48,10 +48,6 @@
       /* evori-vandal-v1 */ { id: "evori-vandal-pink", name: "Evori Dreamwings Vandal", family: "evori-vandal", swatch: "#f0a6d8", variant: "Pink" },
       /* solarstride-vandal-v1 */ { id: "solarstride-vandal-blue", name: "Solarstride Vandal", family: "solarstride-vandal", swatch: "#4b55c8", variant: "Blue" },
       { id: "solarstride-vandal-purple", name: "Solarstride Vandal", family: "solarstride-vandal", swatch: "#d8338f", variant: "Purple" },
-      {"id":"legion-vandal","name":"Aemondir Vandal","family":"legion-vandal","swatch":"#dfad58","variant":"Standard"},
-      {"id":"legion-vandal-v1","name":"Aemondir Vandal","family":"legion-vandal","swatch":"#fff7e7","variant":"Silver"},
-      {"id":"legion-vandal-v2","name":"Aemondir Vandal","family":"legion-vandal","swatch":"#c69554","variant":"Bronze"},
-      {"id":"legion-vandal-v3","name":"Aemondir Vandal","family":"legion-vandal","swatch":"#ad98d7","variant":"Obsidian"},
       /* prelude-vandal-v1 prelude-chromas-v1: the web 3D shows one Prelude model; the native round
          plays each chroma (es-prelude-chroma). */
       { id: "prelude-vandal", name: "Prelude to Chaos Vandal", family: "prelude-vandal", swatch: "#fb2d1f", variant: "Standard" },

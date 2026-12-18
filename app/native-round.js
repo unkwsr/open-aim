@@ -12,7 +12,7 @@ const { spawn } = require("child_process");
 // installed-layout-v1 (17 Dec 2026): an installed game carries the engine in resources/native (exe, DLLs,
 // data/, assets-local/); the web files it reads are resources/site + resources/base (AIMVAL_UPSTREAM).
 const PACKAGED = require("electron").app.isPackaged;
-const NATIVE_ROOT = PACKAGED ? path.join(process.resourcesPath, "native") : path.resolve(__dirname, "../../native-push");
+const NATIVE_ROOT = PACKAGED ? path.join(process.resourcesPath, "native") : path.resolve(__dirname, process.env.AIM_NATIVE_ROOT || "../../native-push");
 const EXE = process.env.AIM_NATIVE_EXE || path.join(NATIVE_ROOT, PACKAGED ? "aimval-engine.exe" : "build/release/apps/client/aimval-engine.exe");
 const UPSTREAM = (PACKAGED ? process.resourcesPath : path.resolve(__dirname, "..")).replace(/\\/g, "/");
 const NL = "\n";

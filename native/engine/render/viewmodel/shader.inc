@@ -165,7 +165,7 @@ float sample_arm_mask(float2 uv) {
     int ch = (int)armMaskInfo.x;
     float value = ch == 1 ? m.g : (ch == 2 ? m.b : (ch == 3 ? m.a : m.r));
     return saturate(value * armMaskInfo.y);
-}
+)HLSL" R"HLSL(}
 
 float3 display_emission(float3 emitTint, float3 emitMask) {
     float3 energy = emissive.rgb * emitTint;
@@ -336,7 +336,7 @@ float4 ps_main(Pixel i) : SV_Target {
             float shimmer = iridescenceMask.Sample(materialSampler, frac(i.uv * midasParams.zw + midasParams.xy * midasScroll.y)).r;
             rgb = tint.rgb * base.rgb;
             alpha *= base.a * lineReveal * lerp(0.7, 1.0, shimmer);
-        }
+)HLSL" R"HLSL(        }
         return float4(srgb(rgb), saturate(alpha));
     }
     float4 color = colorMap.Sample(materialSampler, i.uv) * tint;
@@ -489,7 +489,7 @@ float4 ps_main(Pixel i) : SV_Target {
             if (glowMask.x > .5 && glowMask.x < 2.5) {
                 float m = glowMask.x < 1.5 ? glow.g : color.a;
                 emitMask = m.xxx;
-            }
+)HLSL" R"HLSL(            }
             float3 baseEmit = display_emission(emitTint, emitMask) * midasBodyScale;
         if (kuronami.x > 8.5) {
             float legionTip = smoothstep(61.0, 72.0, i.localPos.x);
