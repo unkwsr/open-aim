@@ -1097,6 +1097,12 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
         hud_keybind_label(binds, "equipSecondary", "2"),
         hud_keybind_label(binds, "equipMelee", "3"),
     };
+    ability_keys_ = {
+        hud_keybind_label(binds, "ability1", "C"),
+        hud_keybind_label(binds, "ability2", "Q"),
+        hud_keybind_label(binds, "ability3", "E"),
+        hud_keybind_label(binds, "ultimate", "X"),
+    };
     const auto bound = [&](const char* action, unsigned key) {
         return key && std::ranges::any_of(binds.at(action), [key](const auto& slot) {
             return slot == key;
@@ -2701,6 +2707,8 @@ SessionPresentation DrillSession::presentation() const
         h.cypher_cam_possessed = av.cypherCamPossessed;
         h.cypher_dart_cooldown = av.cypherCamDartCooldownSeconds;
     }
+    // ability-key-labels-v1 (18 Dec 2026): show the player's own keys (Settings > Controls agent tabs).
+    for (std::size_t i = 0; i < h.abilities.size(); ++i) h.abilities[i].key = ability_keys_[i];
     // iso-duel-no-abilities-v1: abilities do nothing in the Kill Contract duel, so the bar shows them off.
     if (r.iso_duel()) {
         for (auto& slot : h.abilities) {

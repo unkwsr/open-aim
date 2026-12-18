@@ -617,6 +617,8 @@ private:
     };
     mutable JettHands jett_hands_;
     std::array<std::string, 3> slot_keys_{"1", "2", "3"};
+    // ability-key-labels-v1: the keys bound to C / Q / E / X (the ability bar showed the default letters).
+    std::array<std::string, 4> ability_keys_{"C", "Q", "E", "X"};
     DrillShotEffects shot_effects_;
     std::array<std::string, 3> tracer_skins_;
     float viewmodel_fov_{70};
