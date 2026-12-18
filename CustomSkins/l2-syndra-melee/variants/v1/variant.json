@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "name": "V1",
+  "swatch": "#2b130f",
+  "files": {
+    "ui/thumbnail.png": {
+      "bytes": 273197,
+      "sha256": "869aaefce780a53b0e71e44c24dab5a47f8fd021f8890e38f4bbeaf825fe748d"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 279711,
+      "sha256": "822c643dae13c35ef835fc4ecea07d12542f58f2b1db4182c2c76a7ac0de633f"
+    },
+    "effects/vertex.hlsl": {
+      "bytes": 63,
+      "sha256": "7b62525c0de8170eac614c1ff9ec461cc75e686f6b44978fc3d813b475e3c15d"
+    },
+    "effects/light1.tint.json": {
+      "bytes": 31,
+      "sha256": "e4ae3e9a43a7024f1c4410e5a8e5e0feac27d2bc899568c5936460dc0dd04c96"
+    },
+    "effects/arc1.tint.json": {
+      "bytes": 31,
+      "sha256": "e4ae3e9a43a7024f1c4410e5a8e5e0feac27d2bc899568c5936460dc0dd04c96"
+    },
+    "effects/light2.tint.json": {
+      "bytes": 31,
+      "sha256": "e4ae3e9a43a7024f1c4410e5a8e5e0feac27d2bc899568c5936460dc0dd04c96"
+    },
+    "effects/arc2.tint.json": {
+      "bytes": 31,
+      "sha256": "e4ae3e9a43a7024f1c4410e5a8e5e0feac27d2bc899568c5936460dc0dd04c96"
+    },
+    "effects/light3.tint.json": {
+      "bytes": 31,
+      "sha256": "e4ae3e9a43a7024f1c4410e5a8e5e0feac27d2bc899568c5936460dc0dd04c96"
+    },
+    "effects/arc3.tint.json": {
+      "bytes": 31,
+      "sha256": "e4ae3e9a43a7024f1c4410e5a8e5e0feac27d2bc899568c5936460dc0dd04c96"
+    },
+    "effects/light4.tint.json": {
+      "bytes": 31,
+      "sha256": "e4ae3e9a43a7024f1c4410e5a8e5e0feac27d2bc899568c5936460dc0dd04c96"
+    },
+    "effects/arc4.tint.json": {
+      "bytes": 31,
+      "sha256": "e4ae3e9a43a7024f1c4410e5a8e5e0feac27d2bc899568c5936460dc0dd04c96"
+    },
+    "effects/light5.tint.json": {
+      "bytes": 31,
+      "sha256": "e4ae3e9a43a7024f1c4410e5a8e5e0feac27d2bc899568c5936460dc0dd04c96"
+    },
+    "effects/arc5.tint.json": {
+      "bytes": 31,
+      "sha256": "e4ae3e9a43a7024f1c4410e5a8e5e0feac27d2bc899568c5936460dc0dd04c96"
+    },
+    "effects/link2.tint.json": {
+      "bytes": 31,
+      "sha256": "e4ae3e9a43a7024f1c4410e5a8e5e0feac27d2bc899568c5936460dc0dd04c96"
+    },
+    "effects/link3.tint.json": {
+      "bytes": 31,
+      "sha256": "e4ae3e9a43a7024f1c4410e5a8e5e0feac27d2bc899568c5936460dc0dd04c96"
+    },
+    "effects/link4.tint.json": {
+      "bytes": 31,
+      "sha256": "e4ae3e9a43a7024f1c4410e5a8e5e0feac27d2bc899568c5936460dc0dd04c96"
+    },
+    "effects/link5.tint.json": {
+      "bytes": 31,
+      "sha256": "e4ae3e9a43a7024f1c4410e5a8e5e0feac27d2bc899568c5936460dc0dd04c96"
+    }
+  }
+}
