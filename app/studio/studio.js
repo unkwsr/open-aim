@@ -549,21 +549,24 @@ const workshopReason = (error, fallback) =>
 function publishBox(entry, user) {
   const author = user?.name || "Creator";
   return new Promise((resolve) => {
-    let cover = null, mode = "made", made = null, busy = true;
-    const target = h("select", { class: "text", "aria-label": "Publish as", onchange: () => show() },
+    let cover = null, mode = "made", made = null, busy = true, touched = false;
+    const target = h("select", { class: "pick", "aria-label": "Publish as", onchange: () => { if (target.value && mode === "made" && !touched) mode = "none"; show(); } },
       h("option", { value: "" }, "A new drill (sent for review)"));
+    const sub = h("p", { class: "sub" });
     const targetRow = h("div", { class: "field", hidden: true }, h("label", {}, "Publish as"), target,
-      h("p", { class: "pub-pic-what" }, "Updating keeps the drill's code, likes and picture and skips review. Its leaderboard starts over."));
+      h("p", { class: "pub-pic-what" }, "Updating keeps the drill's code and likes."));
     if ((user?.coach || user?.moderator) && workshop?.mine) workshop.mine().then((result) => {
       const list = Array.isArray(result?.data) ? result.data : [];
       for (const d of list) target.append(h("option", { value: d.shareCode }, "Update: " + d.name));
       if (list.length) targetRow.hidden = false;
       const same = list.find((d) => d.name === entry.name);
-      if (same) { target.value = same.shareCode; show(); }
+      if (same) { target.value = same.shareCode; if (!touched) mode = "none"; show(); }
     }).catch(() => {});
     const name = h("input", { class: "text", type: "text", maxlength: 80, value: entry.name, "aria-label": "Name", spellcheck: "false" });
     const about = h("textarea", { class: "text pub-about", maxlength: 500, rows: 3, placeholder: "What the drill trains and how to play it", "aria-label": "Description" });
     about.value = entry.item?.description || "";
+    // coach-tools-v1: when updating, an empty box keeps the published description
+    const aboutHint = () => { about.placeholder = target.value ? "Leave empty to keep the published description" : "What the drill trains and how to play it"; };
     const count = h("span", { class: "pub-count" });
     const bad = h("p", { class: "pub-bad", hidden: true });
     const img = h("img", { alt: "" }), note = h("span", { class: "pub-pic-note" }, "Making the card picture…");
@@ -575,16 +578,21 @@ function publishBox(entry, user) {
         try { const picked = await pickOwnPicture(); if (!picked) return; cover = picked; }
         catch (error) { toast(error.message, true); return; }
       } else cover = m === "made" ? made : null;
-      mode = m; show();
+      mode = m; touched = true; show();
     } }, label);
     const opts = h("div", { class: "pub-pic-opts" }, opt("made", "3D picture"), opt("own", "My own picture…"), opt("none", "No picture"));
     const show = () => {
       pic.classList.toggle("is-busy", mode === "made" && busy);
       pic.classList.toggle("is-none", mode === "none");
       for (const b of opts.children) b.classList.toggle("primary", b.dataset.m === mode);
-      what.textContent = mode === "own" ? "Your picture." : mode === "none" ? "No picture: the card shows the map picture." : "Made from your drill: the map at head height, bots and routes.";
+      const updating = !!target.value;
+      aboutHint();
+      what.textContent = mode === "own" ? "Your picture." : mode === "none" ? (updating ? "Keeps the drill's current picture." : "No picture: the card shows the map picture.") : "Made from your drill: the map at head height, bots and routes.";
+      opts.lastElementChild.textContent = updating ? "Keep picture" : "No picture";
+      sub.textContent = updating ? "Replaces the published drill right away, no review. Players get the new version; its leaderboard starts over."
+        : `A moderator checks it before anyone else can see it. Once approved, it is public with your Discord display name (${author}) as the author.`;
       if (cover) { img.src = cover.url; img.hidden = false; note.hidden = true; }
-      else { img.hidden = true; note.hidden = false; note.textContent = mode === "none" ? "Map picture" : busy ? "Making the card picture…" : "The picture could not be made. Pick your own or none."; }
+      else { img.hidden = true; note.hidden = false; note.textContent = mode === "none" ? (updating ? "Current picture" : "Map picture") : busy ? "Making the card picture…" : "The picture could not be made. Pick your own or none."; }
       go.disabled = mode === "made" && busy;
       go.textContent = target.value ? "Update drill" : "Submit for review";
       count.textContent = about.value.length + " / 500";
@@ -603,7 +611,7 @@ function publishBox(entry, user) {
     const scrim = h("div", { class: "scrim", onclick: (e) => e.target === scrim && close(null) },
       h("div", { class: "dialog medium pub-dialog", role: "dialog", "aria-modal": "true" },
         h("h2", {}, "Publish to Community Workshop"),
-        h("p", { class: "sub" }, `A moderator checks it before anyone else can see it. Once approved, it is public with your Discord display name (${author}) as the author.`),
+        sub,
         targetRow,
         h("div", { class: "field" }, h("label", {}, "Name"), name),
         h("div", { class: "field" }, h("label", {}, "Description ", h("em", { class: "pub-opt" }, "optional"), count), about),
@@ -641,7 +649,7 @@ async function publishDrill(entry) {
       return;
     }
     const result = ok.target // coach-tools-v1: replace a published drill in place
-      ? { ...(await workshop.update(entry.code, ok.target, { title: ok.title, description: ok.description })), shareCode: ok.target, message: "Updated. Players get the new version now; its leaderboard starts over." }
+      ? { ...(await workshop.update(entry.code, ok.target, { title: ok.title, description: ok.description || null })), shareCode: ok.target, message: "Updated. Players get the new version now; its leaderboard starts over." }
       : await workshop.publish(entry.code, { title: ok.title, description: ok.description }); // publish-form-v1
     let note = result.message || "Submitted for review.";
     // publish-cover-v1: the card picture goes up right after the drill (same upload as the creator's Change picture)
