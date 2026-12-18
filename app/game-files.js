@@ -133,7 +133,7 @@ p{margin:0;color:#aab3bc;line-height:1.45;font-size:13px}
 footer{margin-top:auto;display:flex;align-items:center;gap:10px}
 .trust{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#7d8995;line-height:1.3;margin-right:auto;max-width:300px}
 .trust svg{flex:none}
-button{border:0;padding:8px 18px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;border-radius:3px;color:#fff;background:#ff4655}
+button{border:0;padding:8px 18px;white-space:nowrap;flex:none;font:inherit;font-size:13px;font-weight:600;cursor:pointer;border-radius:3px;color:#fff;background:#ff4655}
 button:hover{filter:brightness(1.08)}button.alt{background:#24313d;color:#d6dbe0}button[hidden]{display:none}
 </style></head><body><main>
 <header>${icon ? `<img src="${icon}" alt="">` : ""}<b>openVaim</b><span>Version ${version}</span></header>
@@ -144,14 +144,14 @@ button:hover{filter:brightness(1.08)}button.alt{background:#24313d;color:#d6dbe0
 <div class="note" id="e" hidden><b id="et"></b><div id="ed"></div><small id="ex"></small></div>
 <footer><div class="trust"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7d8995" stroke-width="2"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
 <span>From the official openVaim release on GitHub. Every file is checked before it is saved.</span></div>
-<button id="r" hidden>Try again</button><button class="alt" id="q" title="Your progress is saved">Close</button></footer>
+<button id="a" hidden>Restart as admin</button><button id="r" hidden>Try again</button><button class="alt" id="q" title="Your progress is saved">Close</button></footer>
 </main><script>
 const $=id=>document.getElementById(id);
 const size=n=>n>=1073741824?(n/1073741824).toFixed(2)+" GB":(n/1048576).toFixed(0)+" MB";
 const left=s=>s<60?"less than a minute left":s<3600?"about "+Math.ceil(s/60)+" min left":"about "+(s/3600).toFixed(1)+" h left";
 let sT=0,sB=0,speed=0,since=0,lastP=0;
 function busy(text){$("bar").classList.remove("paused");$("bar").classList.add("busy");$("n").textContent=text;$("pc").textContent="";$("z").textContent="";$("s").textContent="";}
-function clearNote(){$("e").hidden=true;$("r").hidden=true;}
+function clearNote(){$("e").hidden=true;$("r").hidden=true;$("a").hidden=true;}
 window.gameFiles.onState(s=>{
  if(s.status==="checking"){clearNote();busy("Checking installed files…");}
  else if(s.status==="connecting"){clearNote();busy("Connecting to the download server…");}
@@ -166,8 +166,9 @@ window.gameFiles.onState(s=>{
  else if(s.status==="error"){
   $("bar").classList.remove("busy");$("bar").classList.add("paused");$("b").style.width=(lastP*100).toFixed(1)+"%";$("n").textContent="Download paused";$("s").textContent="";speed=0;sT=0;since=0;
   $("et").textContent=s.title;$("ed").textContent=s.body;$("ex").textContent=s.detail||"";$("ex").hidden=!s.detail;
-  $("e").hidden=false;$("r").hidden=false;}
+  $("e").hidden=false;$("a").hidden=!s.admin;$("a").disabled=false;$("r").hidden=!!s.admin;}
 });
+$("a").onclick=()=>{$("a").disabled=true;window.gameFiles.admin();};
 $("r").onclick=()=>window.gameFiles.retry();$("q").onclick=()=>window.gameFiles.quit();
 </script></body></html>`;
 }
@@ -178,7 +179,18 @@ function explain(err, version) {
   const code = err?.cause?.code || err?.code;
   if (err?.kind === "not-published") return { title: "Game files aren't available yet",
     body: `Version ${version} was just released and its files are still being uploaded. Please try again in a few minutes.`, detail: `v${version} manifest: HTTP ${err.status}` };
-  if (msg === "fetch failed" || code) return { title: "Can't reach the download server",
+  // write-retry-v1: disk errors (no write permission, locked file, full disk) used to show as "Can't reach the
+  // download server". Local file errors carry a path/syscall; network ones arrive as "fetch failed" + cause.
+  if (err?.kind === "no-write" || (!err?.cause && (err?.path || err?.syscall) && ["EPERM", "EACCES"].includes(code))) return {
+    title: "openVaim can't save files in its folder",
+    body: "Windows blocked writing to the install folder (often Program Files). Press Restart as admin to download the files once; after that openVaim starts normally.",
+    detail: [code, err?.path].filter(Boolean).join(" ") || msg, admin: true };
+  if (!err?.cause && (err?.path || err?.syscall) && ["EBUSY", "ENOSPC"].includes(code)) return {
+    title: code === "ENOSPC" ? "Your disk is full" : "A file is in use by another program",
+    body: code === "ENOSPC" ? "The game files need about 15 GB free. Free some space, then press Try again."
+      : "Often an antivirus scan. Wait a moment, then press Try again. Everything downloaded so far is kept.",
+    detail: [code, err?.path].filter(Boolean).join(" ") };
+  if (msg === "fetch failed" || (code && !err?.syscall)) return { title: "Can't reach the download server",
     body: "Check your internet connection, then press Try again. Everything downloaded so far is kept.", detail: code || msg };
   if (err?.name === "AbortError" || /stalled/.test(msg)) return { title: "The download stopped responding",
     body: "Press Try again to continue. Everything downloaded so far is kept." };
@@ -219,6 +231,7 @@ function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath
       send({ status: "checking" });
       missing = missingFiles(resources, list);
       try {
+        if (missing.length) canWrite(resources);
         if (missing.length) send({ status: "connecting" });
         if (missing.length) await download({ version, resources, missing, fetchImpl, signal: controller.signal,
           onProgress: ({ done, total }) => send({ status: "downloading", done, total }) });
@@ -233,16 +246,46 @@ function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath
     };
     const onRetry = (event) => { if (event.sender === win.webContents && !controller) run(); };
     const onQuit = (event) => { if (event.sender === win.webContents) win.close(); };
+    // admin-restart-v1 (18 Dec 2026): players fixed the EPERM download by running as admin; do it for them.
+    // The single-instance lock is released first so the elevated copy can start; if UAC is declined the window stays.
+    const onAdmin = (event) => {
+      if (event.sender !== win.webContents || controller) return;
+      const quote = (s) => "'" + String(s).replace(/'/g, "''") + "'";
+      const args = process.argv.slice(1).filter(a => a && !a.startsWith("--inspect"));
+      const ps = `Start-Process -FilePath ${quote(process.execPath)} -Verb RunAs` +
+        (args.length ? ` -ArgumentList @(${args.map(a => quote('"' + a + '"')).join(",")})` : "");
+      app.releaseSingleInstanceLock();
+      require("node:child_process").execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps],
+        { windowsHide: true }, (err) => {
+          if (!err) { win.destroy(); app.quit(); return; }
+          app.requestSingleInstanceLock();
+          send({ status: "error", title: "Admin restart was cancelled", admin: true,
+            body: "openVaim needs permission once to save its game files in this folder. Press Restart as admin and choose Yes." });
+        });
+    };
     ipcMain.on("game-files:retry", onRetry);
     ipcMain.on("game-files:quit", onQuit);
+    ipcMain.on("game-files:admin", onAdmin);
     win.on("closed", () => {
-      ipcMain.off("game-files:retry", onRetry); ipcMain.off("game-files:quit", onQuit);
+      ipcMain.off("game-files:retry", onRetry); ipcMain.off("game-files:quit", onQuit); ipcMain.off("game-files:admin", onAdmin);
       if (!finished) { controller?.abort(); app.quit(); }
     });
     win.once("ready-to-show", () => win.show());
     win.webContents.once("did-finish-load", run);
     win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(page({ version, icon: iconData() })));
   });
+}
+
+// write-retry-v1: fail fast with a clear notice when the install folder is read-only (e.g. installed under
+// Program Files), instead of after connecting.
+function canWrite(resources) {
+  const dir = path.join(resources, "site");
+  const probe = path.join(dir, `.write-test-${process.pid}.part`);
+  try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(probe, "ok"); fs.unlinkSync(probe); }
+  catch (err) {
+    if (["EPERM", "EACCES", "EROFS"].includes(err?.code)) throw Object.assign(new Error(err.message), { kind: "no-write", code: err.code, path: resources });
+    throw err;
+  }
 }
 
 function removeParts(dir) {

@@ -4,4 +4,5 @@ contextBridge.exposeInMainWorld("gameFiles", {
   onState: (cb) => ipcRenderer.on("game-files:state", (_e, state) => cb(state)),
   retry: () => ipcRenderer.send("game-files:retry"),
   quit: () => ipcRenderer.send("game-files:quit"),
+  admin: () => ipcRenderer.send("game-files:admin"),
 });

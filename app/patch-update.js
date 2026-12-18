@@ -33,7 +33,15 @@ async function unpackChecked(raw, f) {
 async function writeAtomic(target, data) {
   await fs.promises.mkdir(path.dirname(target), { recursive: true });
   await fs.promises.writeFile(target + ".part", data);
-  await fs.promises.rename(target + ".part", target);
+  // write-retry-v1 (18 Dec 2026, 1.6.0 EPERM report): antivirus scanners briefly lock a just-written file, so the
+  // rename fails with EPERM/EBUSY/EACCES. Wait and retry for ~10 s before giving up.
+  for (let i = 0; ; i++) {
+    try { await fs.promises.rename(target + ".part", target); return; }
+    catch (err) {
+      if (i >= 12 || !["EPERM", "EBUSY", "EACCES"].includes(err?.code)) throw err;
+      await new Promise(r => setTimeout(r, Math.min(2000, 150 * (i + 1))));
+    }
+  }
 }
 
 class FallbackError extends Error {} // patch not possible: use the full installer instead
