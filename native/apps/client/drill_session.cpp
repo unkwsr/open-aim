@@ -43,6 +43,13 @@ using namespace av::sim;
 constexpr double radians = std::numbers::pi / 180;
 std::atomic<std::uint64_t> next_effects_epoch{1};
 
+// utf8-paths-v1: JSON text must be UTF-8; path::string() is not on every PC.
+static std::string utf8_text(const fs::path& path)
+{
+    const auto text = path.generic_u8string();
+    return {text.begin(), text.end()};
+}
+
 fs::path scenario_path(const fs::path& root, const fs::path& name)
 {
     if (name.has_parent_path() || name.extension() != ".json") {
@@ -918,10 +925,10 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
     build_rank_ = rank;
     build_launch_ = launch;
     {
-        const char* dir = std::getenv("AIMVAL_RECORD_DIR");
+        const auto* dir = _wgetenv(L"AIMVAL_RECORD_DIR");
         const auto folder = dir && *dir ? fs::path(dir) : fs::temp_directory_path() / "aimval-runs";
-        run_record_ = {{"version", 1}, {"recordDir", folder.generic_string()}, {"shareCode", drill_.item.shareCode},
-            {"source", drill_.source}, {"collision", collision_path_.generic_string()},
+        run_record_ = {{"version", 1}, {"recordDir", utf8_text(folder)}, {"shareCode", drill_.item.shareCode},
+            {"source", drill_.source}, {"collision", utf8_text(collision_path_)},
             {"rank", launch.scene_rank ? nlohmann::json(nullptr)
                      : nlohmann::json((launch.rank_id && !launch.rank_id->empty())
                           ? *launch.rank_id : std::string(rank_ids.at(rank)))},
@@ -1348,7 +1355,8 @@ std::string DrillSession::save_run()
         {"rank", r.rank}};
     const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
-    const fs::path dir = run_record_["recordDir"].get<std::string>();
+    const auto dir_text = run_record_["recordDir"].get<std::string>();
+    const fs::path dir(std::u8string(dir_text.begin(), dir_text.end()));
     std::error_code ec;
     fs::create_directories(dir, ec);
     const auto code = run_record_.value("shareCode", "");
@@ -1356,7 +1364,7 @@ std::string DrillSession::save_run()
     std::ofstream out(path, std::ios::binary);
     out << run_record_.dump();
     if (!out) return {};
-    run_file_ = path.generic_string();
+    run_file_ = utf8_text(path);
     av::log(av::LogLevel::info, std::format("run-replay: saved {} ({} ticks)", run_file_, run_record_["inputs"].size()));
     return run_file_;
 }
@@ -2318,7 +2326,7 @@ bool DrillSession::advance_route_session(bool running)
         route_session_attempted_ = true;
         if (auto planner = cached_route_planner(
                 drill_.doc, collision_, projectiles_, bodies_, movement_, weapons_,
-                collision_path_.string())) {
+                utf8_text(collision_path_))) {
             route_session_.emplace(
                 std::move(planner), select_route_spawners(drill_.doc),
                 &collision_, &projectiles_);
