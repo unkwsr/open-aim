@@ -2102,7 +2102,7 @@ ipcMain.handle("aim:workshop:editInStudio", async (_event, code) => {
 });
 ipcMain.handle("aim:workshop:pending", () => workshopRequest("/v1/mod/pending", { authorized: true }));
 ipcMain.handle("aim:workshop:moderate", (_event, code, action) => {
-  if (!/^[a-f0-9]{16}$/i.test(code) || !["approve", "reject", "hide", "unhide", "pin", "unpin", "delete", "ban", "coach", "uncoach", "rank", "unrank"].includes(action)) {
+  if (!/^[a-f0-9]{16}$/i.test(code) || !["approve", "reject", "hide", "unhide", "pin", "unpin", "delete", "ban", "coach", "uncoach", "rank", "unrank", "resetboard"].includes(action)) {
     throw new Error("Invalid moderation request.");
   }
   return workshopRequest(`/v1/mod/${code}/${action}`, { method: "POST", authorized: true })

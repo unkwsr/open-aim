@@ -1531,6 +1531,32 @@
         return;
       }
       menu.append(Object.assign(document.createElement("hr"), { className: "es-edit-sep" }));
+      if (moderator) { // reset-board-v1 (19 Dec 2026, user): updates keep the leaderboard; only the moderator can start it over
+        const label = "Reset leaderboard", note = "Removes every score and replay on this drill";
+        const reset = item(label, note, null, " is-danger");
+        let sure = null;
+        reset.onclick = async () => {
+          if (!sure) {
+            reset.classList.add("is-armed");
+            reset.firstElementChild.textContent = "Click again to reset";
+            reset.lastElementChild.textContent = "This can't be undone";
+            sure = setTimeout(() => { sure = null; if (!reset.isConnected) return; reset.classList.remove("is-armed");
+              reset.firstElementChild.textContent = label; reset.lastElementChild.textContent = note; }, 5000);
+            return;
+          }
+          clearTimeout(sure);
+          reset.disabled = true;
+          try {
+            await api.moderate(code, "resetboard");
+            for (const key of Object.keys(boards)) if (key.startsWith(code)) delete boards[key];
+            const box = drawer.dataset.esCode === code && drawer.querySelector(".es-board");
+            if (box) paintBoard(box, { top: [], me: null, players: 0 });
+            shut();
+            scoreToast("Leaderboard reset", true);
+          } catch (error) { shut(); scoreToast(reason(error, "The leaderboard could not be changed."), false); }
+        };
+        menu.append(reset);
+      }
       const remove = item("Delete drill", "Erases it, its likes and its leaderboard", null, " is-danger");
       let armed = null;
       remove.onclick = async () => {

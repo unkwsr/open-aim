@@ -545,7 +545,7 @@ const workshopReason = (error, fallback) =>
 // publish-form-v1 (3 Dec 2026): it also asks for the drill's name (required) and a description (optional), and the
 // picture is optional ("No picture" = the card shows the map picture). Resolves { title, description, cover } or null.
 // coach-tools-v1 (18 Dec 2026): coaches (and the moderator) can instead replace one of their published drills in place
-// (same code, likes and picture; no review; its leaderboard starts over). Resolves { ..., target } then.
+// (same code, likes and picture; no review; its leaderboard stays). Resolves { ..., target } then.
 function publishBox(entry, user) {
   const author = user?.name || "Creator";
   return new Promise((resolve) => {
@@ -590,7 +590,7 @@ function publishBox(entry, user) {
       aboutHint();
       what.textContent = mode === "own" ? "Your picture." : mode === "none" ? (updating ? "Keeps the drill's current picture." : "No picture: the card shows the map picture.") : "Made from your drill: the map at head height, bots and routes.";
       opts.lastElementChild.textContent = updating ? "Keep picture" : "No picture";
-      sub.textContent = updating ? "Replaces the published drill right away, no review. Players get the new version; its leaderboard starts over."
+      sub.textContent = updating ? "Replaces the published drill right away, no review. Players get the new version; its leaderboard stays."
           + (entry.drill?.rebuilt ? " This copy was rebuilt from the published drill: play it once before you update." : "")
         : `A moderator checks it before anyone else can see it. Once approved, it is public with your Discord display name (${author}) as the author.`;
       if (cover) { img.src = cover.url; img.hidden = false; note.hidden = true; }
@@ -664,7 +664,7 @@ async function publishDrill(entry) {
       return;
     }
     const result = ok.target // coach-tools-v1: replace a published drill in place
-      ? { ...(await workshop.update(entry.code, ok.target, { title: ok.title, description: ok.description || null })), shareCode: ok.target, message: "Updated. Players get the new version now; its leaderboard starts over." }
+      ? { ...(await workshop.update(entry.code, ok.target, { title: ok.title, description: ok.description || null })), shareCode: ok.target, message: "Updated. Players get the new version now; its leaderboard stays." }
       : await workshop.publish(entry.code, { title: ok.title, description: ok.description }); // publish-form-v1
     let note = result.message || "Submitted for review.";
     // publish-cover-v1: the card picture goes up right after the drill (same upload as the creator's Change picture)
