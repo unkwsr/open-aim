@@ -71,6 +71,10 @@
       rerender?.();
     }).catch(() => {});
   }
+  // buddy-auto-unlock-v1 (19 Dec 2026, user): earned buddies arrive by themselves. Before, the list was only read when
+  // the player opened Collection > Buddies. Now also at start and, with the game left open, once an hour.
+  setTimeout(refreshStatus, 8000);
+  setInterval(refreshStatus, 3600000);
   // Saved pick if it is still earned; "none" stays none; nothing picked yet = the best earned buddy.
   const buddyOf = weapon => {
     let saved = null;
