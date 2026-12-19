@@ -1,4 +1,6 @@
 #include <future>
+
+#include "av/core/path_text.hpp"
 #include "av/sim/drill_round.hpp"
 #include "terrain_load.hpp"
 
@@ -56,7 +58,7 @@ ProjectileWorld drill_ground(const std::filesystem::path& collision,
     if (!collision.empty()) {
         const auto doc = av::read_json(collision);
         if (doc.at("space") != "studio-m") {
-            throw std::runtime_error("Unsupported bot collision space " + collision.string());
+            throw std::runtime_error("Unsupported bot collision space " + av::path_text(collision));
         }
         for (const auto& name : doc.value("walkSets", std::vector<std::string>{"pawn"})) {
             const auto& set = doc.at("sets").at(name);
@@ -150,7 +152,7 @@ DrillMapWorlds load_drill_map_worlds_uncached(
 {
     const auto doc = av::read_json(collisionPath);
     if (doc.at("space") != "studio-m") {
-        throw std::runtime_error("Unsupported map collision space in " + collisionPath.string());
+        throw std::runtime_error("Unsupported map collision space in " + av::path_text(collisionPath));
     }
     const auto art = load_terrain_art(collisionPath, doc);
     // load-parallel-v1: both only read doc/art, so build the bullet world alongside.

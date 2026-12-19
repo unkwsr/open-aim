@@ -1,4 +1,6 @@
 #include "terrain_load.hpp"
+
+#include "av/core/path_text.hpp"
 #include "av/core/glb.hpp"
 #include "av/core/json.hpp"
 #include "collision_math.hpp"
@@ -779,11 +781,11 @@ TerrainArt load_terrain_art(const fs::path& file, const json& doc)
     }
     fg::GltfFileStream input(glb);
     if (!input.isOpen()) {
-        throw std::runtime_error("Cannot open collision GLB " + glb.string());
+        throw std::runtime_error("Cannot open collision GLB " + av::path_text(glb));
     }
     const auto check = [&](fg::Error error) {
         if (error != fg::Error::None) {
-            throw std::runtime_error(glb.string() + ": " + std::string(fg::getErrorMessage(error)));
+            throw std::runtime_error(av::path_text(glb) + ": " + std::string(fg::getErrorMessage(error)));
         }
     };
     fg::Parser parser(fg::Extensions::EXT_meshopt_compression |

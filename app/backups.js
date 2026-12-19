@@ -109,10 +109,12 @@ function onStartup() {
   try {
     const pendingFile = path.join(root(), PENDING);
     if (fs.existsSync(pendingFile)) {
-      const { id } = JSON.parse(fs.readFileSync(pendingFile, "utf-8"));
+      // odd-pcs-v1: a damaged marker stayed here and stopped the launch backup at every start.
+      let id = null;
+      try { id = JSON.parse(fs.readFileSync(pendingFile, "utf-8")).id; } catch {}
       fs.rmSync(pendingFile, { force: true });
-      const from = path.join(root(), id);
-      if (fs.existsSync(path.join(from, "Local Storage"))) {
+      const from = typeof id === "string" && id ? path.join(root(), id) : null;
+      if (from && fs.existsSync(path.join(from, "Local Storage"))) {
         copyInto(userData(), "before restore");
         swapIn(from);
       }

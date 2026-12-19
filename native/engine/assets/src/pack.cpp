@@ -1,4 +1,6 @@
 #include "av/assets/pack.hpp"
+
+#include "av/core/path_text.hpp"
 #include "av_pack_ffi.h"
 
 #include <xxhash.h>
@@ -48,7 +50,7 @@ std::ifstream open_input(const std::filesystem::path& path)
 {
     std::ifstream input(path, std::ios::binary | std::ios::ate);
     if (!input) {
-        throw std::runtime_error(path.string() + ": cannot open file");
+        throw std::runtime_error(av::path_text(path) + ": cannot open file");
     }
     return input;
 }
@@ -410,7 +412,7 @@ void write_pack(const std::filesystem::path& path, const Pack& pack)
     AvError err{};
     const auto path_u8 = utf8_path(path);
     if (!av_pack_write(path_u8.c_str(), &ffi_pack, &err)) {
-        throw std::runtime_error(path.string() + ": " + take_error(err));
+        throw std::runtime_error(av::path_text(path) + ": " + take_error(err));
     }
 }
 
@@ -447,7 +449,7 @@ Pack read_skin_pack(const std::filesystem::path& path)
         if (ZSTD_decompress(bytes.get(), size, frame.data(), frame.size()) != size)
             throw std::runtime_error("skin decompression failed");
         if (!av_pack_read_bytes(bytes.get(), size, &guard.pack, &err))
-            throw std::runtime_error(path.string() + ": " + take_error(err));
+            throw std::runtime_error(av::path_text(path) + ": " + take_error(err));
     }
     return from_ffi_pack(guard.pack);
 }
@@ -458,7 +460,7 @@ Pack read_pack(const std::filesystem::path& path)
     AvError err{};
     const auto path_u8 = utf8_path(path);
     if (!av_pack_read(path_u8.c_str(), &guard.pack, &err)) {
-        throw std::runtime_error(path.string() + ": " + take_error(err));
+        throw std::runtime_error(av::path_text(path) + ": " + take_error(err));
     }
     return from_ffi_pack(guard.pack);
 }

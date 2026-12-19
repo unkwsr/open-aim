@@ -1,5 +1,7 @@
 #include "agent_world_fx.hpp"
 
+#include "av/core/path_text.hpp"
+
 // agent-world-fx-v1: Iso world effects (shield orb, pop, timeout, timer bar, shield on a bot) and
 // Raze world effects (satchel, LED, blast, rocket trail and blast, cast ring).
 // port: original/app/site/local/iso-display.mjs
@@ -510,7 +512,7 @@ XMFLOAT4X4 view_projection(const av::MapCamera& camera, unsigned width, unsigned
 std::vector<std::byte> read_file(const std::filesystem::path& file)
 {
     std::ifstream stream(file, std::ios::binary);
-    if (!stream) throw std::runtime_error("Cannot read " + file.string());
+    if (!stream) throw std::runtime_error("Cannot read " + av::path_text(file));
     std::vector<std::byte> bytes;
     stream.seekg(0, std::ios::end);
     bytes.resize(std::size_t(stream.tellg()));

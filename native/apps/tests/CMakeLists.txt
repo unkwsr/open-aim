@@ -43,7 +43,7 @@ if(NOT AIMVAL_HEADLESS)
         assets_image_tests.cpp
         assets_pack_tests.cpp
         assets_scene_tests.cpp
-        ../import/sources.cpp
+        ../import/sources.cpp ../import/map_ao.cpp
         ../import/skin_plan.cpp
         input_tests.cpp
         latency_tests.cpp
@@ -152,7 +152,7 @@ add_test(NAME aimval_rust_pack_tests
 set_tests_properties(aimval_rust_pack_tests PROPERTIES TIMEOUT 60)
 add_executable(aimval_import_test
     ../import/main.cpp
-    ../import/sources.cpp
+    ../import/sources.cpp ../import/map_ao.cpp
     ../import/agent_sources.cpp
     ../import/skin_plan.cpp
 )

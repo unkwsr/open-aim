@@ -10,6 +10,8 @@
 // drawing the text twice half a pixel apart.
 
 #include <imgui.h>
+
+#include "av/core/path_text.hpp"
 #ifdef IMGUI_ENABLE_FREETYPE
 #include <imgui_freetype.h>
 #endif
@@ -66,7 +68,7 @@ inline ImFont* add_font_sizes(ImFontAtlas& atlas, const std::filesystem::path& f
             config.OversampleH = 3;
             config.PixelSnapH = false;
 #endif
-            if (auto* font = atlas.AddFontFromFileTTF(file.string().c_str(), px, &config, ranges)) {
+            if (auto* font = atlas.AddFontFromFileTTF(av::path_text(file).c_str(), px, &config, ranges)) {
                 (bold ? family->bold : family->regular).push_back(font);
             }
         }

@@ -1,4 +1,6 @@
 #include "agent_renderer.hpp"
+
+#include "av/core/path_text.hpp"
 #include "av/render/scene_target.hpp"
 #include "agent_data.hpp"
 #include "kayo_face.hpp"
@@ -361,16 +363,16 @@ ComPtr<ID3D11ShaderResourceView> effect_image(ID3D11Device* device, const fs::pa
 {
     std::ifstream input(file, std::ios::binary | std::ios::ate);
     if (!input || input.tellg() <= 0) {
-        throw std::runtime_error("Cannot read agent effect image " + file.string());
+        throw std::runtime_error("Cannot read agent effect image " + av::path_text(file));
     }
     std::vector<std::byte> raw(static_cast<std::size_t>(input.tellg()));
     input.seekg(0);
     if (!input.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(raw.size()))) {
-        throw std::runtime_error("Cannot read agent effect image " + file.string());
+        throw std::runtime_error("Cannot read agent effect image " + av::path_text(file));
     }
     ComPtr<ID3D11DeviceContext> immediate;
     device->GetImmediateContext(&immediate);
-    return texture(device, immediate.Get(), assets::decode_image(raw, file.string(), usage));
+    return texture(device, immediate.Get(), assets::decode_image(raw, av::path_text(file), usage));
 }
 
 }
@@ -644,7 +646,7 @@ Renderer::Renderer(ID3D11Device* device, const fs::path& root)
                     data_->locomotion = Locomotion::load(file);
                     if (data_->locomotion) av::log(av::LogLevel::info, "Bot locomotion: " +
                         std::to_string(data_->locomotion->clip_count(Locomotion::Layer::legs)) + " leg / " +
-                        std::to_string(data_->locomotion->clip_count(Locomotion::Layer::upper)) + " upper clips from " + file.string());
+                        std::to_string(data_->locomotion->clip_count(Locomotion::Layer::upper)) + " upper clips from " + av::path_text(file));
                 } catch (const std::exception& e) {
                     av::log(av::LogLevel::warning, std::string("Bot locomotion: ") + e.what());
                 }
@@ -713,10 +715,10 @@ Renderer::Renderer(ID3D11Device* device, const fs::path& root)
     // Without the rig and default packs every humanoid bot falls back to hitbox shapes.
     if (folder.empty()) {
         av::log(av::LogLevel::warning, "Agent packs are missing from " +
-            (pack_root(root) / "agents").string() + "; run aimval_import --agents");
+            av::path_text(pack_root(root) / "agents") + "; run aimval_import --agents");
     } else {
         av::log(av::LogLevel::warning, "Agent default pack is missing: " +
-            (folder / "default.pack").string() + "; run aimval_import --agents");
+            av::path_text(folder / "default.pack") + "; run aimval_import --agents");
     }
 }
 

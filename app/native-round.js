@@ -22,6 +22,8 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
   // run-replay-v1 (16 Dec 2026): the engine writes each finished round's inputs here (runFile in "result");
   // main.js uploads a top-10 one. A "watch" load plays a downloaded run back instead of the player.
   const RUN_DIR = path.join(app.getPath("userData"), "runs");
+  // odd-pcs-v1 (19 Dec 2026): the install folder can be read-only, so the engine's log and error text go here.
+  const LOG_DIR = path.join(app.getPath("userData"), "engine-logs");
   const lastRuns = new Map(); // share code -> { file, at }
   let pendingWatch = null, watching = null; // { code, file, agent }
   function keepRun(file) {
@@ -62,7 +64,10 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
       log("handback re-check cancelled (new round)");
     }
     log(`-> ${message.type}${message.drill ? " " + (message.drill.item.shareCode || message.drill.item.name) : ""}`);
-    engine.sock.write(JSON.stringify(message) + NL);
+    // odd-pcs-v1: a drill name cut in the middle of an emoji leaves half a character, which the engine cannot read
+    // (the drill then never loaded). JSON.stringify writes such halves as \udxxx; send the "unknown" character instead.
+    const json = JSON.stringify(message).replace(/\\\\|\\ud[89a-f][0-9a-f]{2}/g, (m) => (m === "\\\\" ? m : "\ufffd"));
+    engine.sock.write(json + NL);
     return true;
   }
 
@@ -159,18 +164,20 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
             AIMVAL_UPSTREAM: UPSTREAM,
             AIMVAL_ASSETS: path.join(NATIVE_ROOT, "assets-local"),
             AIMVAL_RECORD_DIR: RUN_DIR,
+            AIMVAL_LOG_DIR: LOG_DIR,
+            APPDATA: process.env.APPDATA || app.getPath("appData"),
           },
         });
       } catch (err) { stop(`spawn failed: ${err.message}`); return; }
       e.child.on("error", (err) => stopThis(`engine error: ${err.message}`));
-      // engine-error-text-v1 (18 Dec 2026): on a startup error the engine writes the reason to client-error.txt next to
-      // the exe and exits 1. Players' logs only said "engine exit 1"; put that reason in the log and the failure screen.
+      // engine-error-text-v1 (18 Dec 2026): on a startup error the engine writes the reason to client-error.txt in
+      // LOG_DIR and exits 1. Players' logs only said "engine exit 1"; put that reason in the log and the failure screen.
       const spawnedAt = Date.now();
       e.child.on("exit", (code) => {
         let why = "";
         if (code !== 0) {
           try {
-            const file = path.join(path.dirname(EXE), "client-error.txt");
+            const file = path.join(LOG_DIR, "client-error.txt");
             if (fs.statSync(file).mtimeMs >= spawnedAt - 2000) why = fs.readFileSync(file, "utf8").trim().split(/\r?\n/)[0].slice(0, 300);
           } catch {}
         }

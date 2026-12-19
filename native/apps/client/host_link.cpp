@@ -128,6 +128,10 @@ void HostLink::read_loop()
             if (message.is_discarded() || !message.is_object() || !message.contains("type") ||
                 !message["type"].is_string()) {
                 av::log(av::LogLevel::warning, "Host pipe: ignored malformed message");
+                // odd-pcs-v1: an unreadable drill must fail, not leave the loading screen waiting forever.
+                if (line.find(R"("type":"load")") != line.npos) {
+                    send("error", {{"msg", "This drill contains text the game cannot read."}, {"for", "load"}});
+                }
                 continue;
             }
             std::scoped_lock lock(queue_mutex_);

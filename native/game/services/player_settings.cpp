@@ -5,6 +5,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <shlobj.h>
 
 #include <cmath>
 #include <algorithm>
@@ -93,7 +94,13 @@ fs::path player_settings_path()
 {
     const auto appdata = _wgetenv(L"APPDATA");
     if (!appdata || !*appdata) {
-        throw std::runtime_error("APPDATA is unavailable");
+        // odd-pcs-v1: some PCs start programs without APPDATA; Windows still knows the folder.
+        wchar_t* known = nullptr;
+        const auto found = SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &known);
+        const fs::path folder = SUCCEEDED(found) && known ? fs::path(known) : fs::path();
+        CoTaskMemFree(known);
+        if (folder.empty()) throw std::runtime_error("APPDATA is unavailable");
+        return folder / "AimVal" / "settings.json";
     }
     return fs::path(appdata) / "AimVal" / "settings.json";
 }

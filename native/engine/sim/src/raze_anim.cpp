@@ -1,5 +1,7 @@
 #include "av/sim/raze_anim.hpp"
 
+#include "av/core/path_text.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -89,7 +91,7 @@ std::shared_ptr<const RazeClips> RazeClips::find(const std::filesystem::path& ne
     namespace fs = std::filesystem;
     const fs::path relative = fs::path("app") / "site" / "local" / "raze-intercept" / "anim-clips.mjs";
     std::vector<fs::path> candidates;
-    if (const char* upstream = std::getenv("AIMVAL_UPSTREAM"); upstream && *upstream) {
+    if (const auto upstream = av::env_path("AIMVAL_UPSTREAM"); !upstream.empty()) {
         candidates.push_back(fs::path(upstream) / relative);
         // installed-layout-v1: an installed game has resources/site, not app/site.
         candidates.push_back(fs::path(upstream) / relative.lexically_relative("app"));

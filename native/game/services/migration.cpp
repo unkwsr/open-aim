@@ -1,5 +1,7 @@
 #include "migration.hpp"
 
+#include "av/core/path_text.hpp"
+
 #include "player_data.hpp"
 #include "player_settings.hpp"
 
@@ -45,7 +47,7 @@ struct Timed {
 std::string read_bytes(const fs::path& path)
 {
     std::ifstream input(path, std::ios::binary);
-    if (!input) throw std::runtime_error("Cannot open " + path.string());
+    if (!input) throw std::runtime_error("Cannot open " + av::path_text(path));
     input.seekg(0, std::ios::end);
     const auto size = input.tellg();
     if (size < 0 || static_cast<std::uint64_t>(size) > max_storage_file) {
@@ -54,7 +56,7 @@ std::string read_bytes(const fs::path& path)
     std::string data(static_cast<std::size_t>(size), '\0');
     input.seekg(0, std::ios::beg);
     input.read(data.data(), static_cast<std::streamsize>(data.size()));
-    if (!input && !data.empty()) throw std::runtime_error("Cannot read " + path.string());
+    if (!input && !data.empty()) throw std::runtime_error("Cannot read " + av::path_text(path));
     return data;
 }
 
@@ -487,7 +489,7 @@ std::vector<StorageEntry> read_chromium_local_storage(const std::filesystem::pat
 {
     std::error_code error;
     if (!fs::is_directory(directory, error)) {
-        throw std::runtime_error("No Local Storage folder at " + directory.string());
+        throw std::runtime_error("No Local Storage folder at " + av::path_text(directory));
     }
     std::vector<fs::path> logs;
     std::vector<fs::path> tables;
@@ -498,7 +500,7 @@ std::vector<StorageEntry> read_chromium_local_storage(const std::filesystem::pat
         if (extension == L".log") logs.push_back(it->path());
         else if (extension == L".ldb") tables.push_back(it->path());
     }
-    if (error) throw std::runtime_error("Cannot list " + directory.string());
+    if (error) throw std::runtime_error("Cannot list " + av::path_text(directory));
     std::ranges::sort(logs, compare_name);
     std::ranges::sort(tables, compare_name);
 
@@ -773,7 +775,7 @@ MigrationResult apply_migration(const std::filesystem::path& aimval_root,
         json marker{
             {"format", "aimval-migration"},
             {"formatVersion", 1},
-            {"source", preview.source.string()},
+            {"source", av::path_text(preview.source)},
             {"sourceHash", hex64(preview.source_hash)},
             {"sections", json::array()},
             {"skipped", preview.skipped},

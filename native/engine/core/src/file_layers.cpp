@@ -1,37 +1,11 @@
 #include "av/core/file_layers.hpp"
 
+#include "av/core/path_text.hpp"
+
 #include <algorithm>
-#include <cstdlib>
 #include <utility>
 
-#ifdef _WIN32
-#include <memory>
-#endif
-
 namespace av {
-namespace {
-
-std::filesystem::path env_path(const char* name)
-{
-#ifdef _WIN32
-    // Environment keys here are ASCII. Keep path values in their native Windows encoding.
-    const std::wstring wide_name(name, name + std::char_traits<char>::length(name));
-    wchar_t* value = nullptr;
-    std::size_t size = 0;
-    if (_wdupenv_s(&value, &size, wide_name.c_str()) != 0 || !value) {
-        return {};
-    }
-    const std::unique_ptr<wchar_t, decltype(&std::free)> owned(value, &std::free);
-    return owned.get();
-#else
-    if (const auto* value = std::getenv(name)) {
-        return value;
-    }
-    return {};
-#endif
-}
-
-}
 
 std::filesystem::path pack_root(const std::filesystem::path& data_root)
 {

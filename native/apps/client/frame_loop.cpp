@@ -1,4 +1,6 @@
 #include "client.hpp"
+
+#include "av/core/path_text.hpp"
 #include "av/render/scene_target.hpp"
 #include "av/sim/lobby_data.hpp"
 #include "av/sim/scene_doc.hpp"
@@ -605,7 +607,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // or a restart with a bought gun shows it at once.
     std::unordered_map<std::string, std::shared_ptr<av::Viewmodel>> buy_cache;
     const auto buy_cache_key = [](const DrillSkin& skin) {
-        return skin.pack.string() + "|" + skin.id;
+        return av::path_text(skin.pack) + "|" + skin.id;
     };
     // ability-weapon-view-v1: guns an ability hands you (Chamber Headhunter / Tour de Force, Jett Blade
     // Storm) are not in a loadout slot, so they need their own viewmodels. Keyed by weapon id; a failed
@@ -1354,7 +1356,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
                 av::log(av::LogLevel::warning,
                         std::format("Viewmodel pack {} failed to load for slot {}: {}",
-                                    skin.pack.string(), slot, error.what()));
+                                    av::path_text(skin.pack), slot, error.what()));
                 slot_load_status[slot] = {true, error.what()};
                 slot_skins[slot] = {};
                 slot_viewmodels[slot].reset();
@@ -1365,7 +1367,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     } catch (const std::exception& fallback_error) {
                         av::log(av::LogLevel::warning,
                                 std::format("Default viewmodel pack {} failed to load for slot {}: {}",
-                                            fallback.pack.string(), slot, fallback_error.what()));
+                                            av::path_text(fallback.pack), slot, fallback_error.what()));
                         slot_skins[slot] = {};
                         slot_viewmodels[slot].reset();
                     }
@@ -1383,7 +1385,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 loaded->prepare(stand_in_target().Get(), renderer.width(), renderer.height()); // display-mode-v2: never the live target off the drawing thread
             } catch (const std::exception& error) {
                 av::log(av::LogLevel::warning, std::format("Ability viewmodel {} failed to load: {}",
-                                                           skin.pack.string(), error.what()));
+                                                           av::path_text(skin.pack), error.what()));
                 loaded.reset();
             }
         } else {
@@ -1509,7 +1511,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     return {skin, build(skin)};
                 } catch (const std::exception& error) {
                     av::log(av::LogLevel::warning, std::format("Bought viewmodel {} failed: {}",
-                                                               skin.pack.string(), error.what()));
+                                                               av::path_text(skin.pack), error.what()));
                 }
                 if (!fallback.pack.empty() && fallback.pack != skin.pack) {
                     try {
@@ -1621,7 +1623,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         built->preload_agent(arms, kit);
                     } catch (const std::exception& error) {
                         av::log(av::LogLevel::warning, std::format("Shop gun preload {} failed: {}",
-                                                                   skin.pack.string(), error.what()));
+                                                                   av::path_text(skin.pack), error.what()));
                         built.reset();
                     }
                     std::scoped_lock guard(shared->lock);
@@ -2625,7 +2627,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                     }
                                     av::log(av::LogLevel::warning,
                                             std::format("Viewmodel pack {} failed to load: {}",
-                                                        drill_skin.pack.string(), error.what()));
+                                                        av::path_text(drill_skin.pack), error.what()));
                                     drill_skin_status = {true, error.what()};
                                     drill_skin = select_drill_skin(root,
                                         options.viewmodel.empty() ? weapon : selected, L"");
@@ -2637,7 +2639,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                         } catch (const std::exception& fallback_error) {
                                             av::log(av::LogLevel::warning,
                                                     std::format("Default viewmodel pack {} failed to load: {}",
-                                                                drill_skin.pack.string(), fallback_error.what()));
+                                                                av::path_text(drill_skin.pack), fallback_error.what()));
                                             drill_skin = {};
                                             viewmodel.reset();
                                         }
@@ -4167,7 +4169,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                            {"complete", result.complete}, {"record_saved", record_saved},
                            {"volume", menus->settings().volume}, {"scene_size", scene_size},
                            {"viewmodel_skin", drill_skin.id},
-                           {"viewmodel_pack", drill_skin.pack.generic_string()},
+                           {"viewmodel_pack", av::path_text(drill_skin.pack)},
                            {"slot_skins", {slot_skins[0].id, slot_skins[1].id, slot_skins[2].id}},
                            {"slot_status", slot_status_json()},
                            {"impact_decals", drill->shot_effects().decals().size()},

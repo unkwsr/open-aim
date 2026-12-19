@@ -3,6 +3,7 @@
 #include "map_offscreen.hpp"
 #include "scene_script.hpp"
 
+#include "av/core/path_text.hpp"
 #include "av/core/json.hpp"
 #include "av/core/custom_skins.hpp"
 #include "av/core/log.hpp"
@@ -488,10 +489,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     // pixels on >100% Windows display scaling instead of DWM-upscaled 96-DPI virtual pixels.
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     std::filesystem::path root;
+    std::filesystem::path logs; // where aimval.log and client-error.txt go
     try {
         root = av::executable_folder();
         av::custom_skins::mount();
-        av::set_log_file(root / "aimval.log");
+        // odd-pcs-v1: an install folder can be read-only (Program Files), and then the log and the reason of a
+        // failed start were lost. The host names a folder in the player's data. The log starts over past 5 MB.
+        logs = av::env_path("AIMVAL_LOG_DIR");
+        std::error_code log_error;
+        if (!logs.empty()) std::filesystem::create_directories(logs, log_error);
+        if (logs.empty() || log_error) logs = root;
+        const auto log_size = std::filesystem::file_size(logs / "aimval.log", log_error);
+        if (!log_error && log_size > 5'000'000) std::filesystem::remove(logs / "aimval.log", log_error);
+        av::set_log_file(logs / "aimval.log");
         int argc = 0;
         const std::unique_ptr<wchar_t*, decltype(&LocalFree)>
             argv(CommandLineToArgvW(GetCommandLineW(), &argc), &LocalFree);
@@ -555,7 +565,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                     av::log(av::LogLevel::warning,
                             std::string("Player data backup skipped: ") + error.what());
                 }
-                options.player = aimval::load_player_settings(options.settings_file, defaults);
+                // odd-pcs-v1: a damaged settings.json (power cut, full disk) closed the engine at every start.
+                // A host sends its own settings with each round, so defaults are fine here.
+                try {
+                    options.player = aimval::load_player_settings(options.settings_file, defaults);
+                } catch (const std::exception& error) {
+                    av::log(av::LogLevel::warning,
+                            std::string("Player settings unreadable, using defaults: ") + error.what());
+                    options.player = defaults;
+                }
                 const auto& player = *options.player;
                 const int count = GetSystemMetrics(SM_CMONITORS);
                 if (!options.host_pipe) {
@@ -597,7 +615,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             report.at("marker_order_ok") != true) ? 1 : 0;
     } catch (const std::exception& error) {
         if (!root.empty()) {
-            std::ofstream(root / "client-error.txt") << error.what() << '\n';
+            std::ofstream((logs.empty() ? root : logs) / "client-error.txt") << error.what() << '\n';
         }
         return 1;
     }

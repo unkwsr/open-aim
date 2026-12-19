@@ -1,4 +1,6 @@
 #include "av/sim/hitscan.hpp"
+
+#include "av/core/path_text.hpp"
 #include "av/core/json.hpp"
 #include "collision_math.hpp"
 #include "terrain_load.hpp"
@@ -266,7 +268,7 @@ ProjectileWorld ProjectileWorld::load_map(const std::filesystem::path& path,
 {
     const auto map = read_json(path);
     if (map.at("space") != "studio-m") {
-        throw std::runtime_error("Unsupported projectile collision space in " + path.string());
+        throw std::runtime_error("Unsupported projectile collision space in " + av::path_text(path));
     }
     constexpr std::string_view suffix = ".collision.json";
     const auto filename = path.filename().string();
@@ -287,7 +289,7 @@ ProjectileWorld ProjectileWorld::load_map(const std::filesystem::path& path, con
                                           std::span<const Triangle> blocks, const TerrainArt* art)
 {
     if (map.at("space") != "studio-m") {
-        throw std::runtime_error("Unsupported projectile collision space in " + path.string());
+        throw std::runtime_error("Unsupported projectile collision space in " + av::path_text(path));
     }
     constexpr std::string_view suffix = ".collision.json";
     const auto filename = path.filename().string();

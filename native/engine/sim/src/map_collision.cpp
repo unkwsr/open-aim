@@ -1,4 +1,6 @@
 #include "av/sim/collision.hpp"
+
+#include "av/core/path_text.hpp"
 #include "av/sim/studio.hpp"
 #include "av/core/json.hpp"
 #include "collision_math.hpp"
@@ -93,7 +95,7 @@ StudioLevels CollisionWorld::load_studio_levels(const std::filesystem::path& fil
 {
     const auto doc = read_json(file);
     if (doc.at("space") != "studio-m") {
-        throw std::runtime_error("Unsupported map collision space in " + file.string());
+        throw std::runtime_error("Unsupported map collision space in " + av::path_text(file));
     }
     std::vector<Triangle> walls, solids, volumes, nav;
     const auto append = [](auto& dest, const auto& tris) {
@@ -139,7 +141,7 @@ CollisionWorld CollisionWorld::load(const std::filesystem::path& file,
 {
     const auto doc = read_json(file);
     if (doc.at("space") != "studio-m") {
-        throw std::runtime_error("Unsupported map collision space in " + file.string());
+        throw std::runtime_error("Unsupported map collision space in " + av::path_text(file));
     }
     std::optional<TerrainArt> art;
     if (withArt) {
@@ -152,7 +154,7 @@ CollisionWorld CollisionWorld::load(const std::filesystem::path& file, const jso
                                     std::span<const Triangle> blocks, const TerrainArt* art)
 {
     if (doc.at("space") != "studio-m") {
-        throw std::runtime_error("Unsupported map collision space in " + file.string());
+        throw std::runtime_error("Unsupported map collision space in " + av::path_text(file));
     }
     CollisionWorld world(blocks);
     std::vector<Triangle> terrain;

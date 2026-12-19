@@ -1,4 +1,6 @@
 #include "av/core/custom_skins.hpp"
+
+#include "av/core/path_text.hpp"
 #include "map_session.hpp"
 
 #include "av/core/file_layers.hpp"
@@ -99,7 +101,7 @@ fs::path map_pack(const fs::path& root, const std::wstring& map)
         if (fs::is_regular_file(path)) {
             return path;
         }
-        throw std::runtime_error("Map pack missing from AIMVAL_CONTENT: " + path.string());
+        throw std::runtime_error("Map pack missing from AIMVAL_CONTENT: " + av::path_text(path));
     }
     for (auto path = root; ; path = path.parent_path()) {
         const auto candidate = av::pack_root(path) / file;
@@ -110,7 +112,7 @@ fs::path map_pack(const fs::path& root, const std::wstring& map)
             break;
         }
     }
-    throw std::runtime_error("Map pack was not found: " + file.string());
+    throw std::runtime_error("Map pack was not found: " + av::path_text(file));
 }
 
 fs::path map_collision_path(const fs::path& root, std::string_view map)
@@ -120,7 +122,7 @@ fs::path map_collision_path(const fs::path& root, std::string_view map)
         if (const auto file = av::FileLayers::from_content(dir).resolve(name)) return *file;
         if (dir == dir.root_path()) break;
     }
-    throw std::runtime_error("Missing map collision: " + name.string());
+    throw std::runtime_error("Missing map collision: " + av::path_text(name));
 }
 
 av::MapSky map_sky(const fs::path& root, std::wstring_view map)

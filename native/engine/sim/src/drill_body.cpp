@@ -1,5 +1,7 @@
 #include "av/sim/drill_body.hpp"
 
+#include "av/core/path_text.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -146,7 +148,7 @@ DrillBodies DrillBodies::load(const std::filesystem::path& file)
 {
     std::ifstream stream(file);
     if (!stream) {
-        throw std::runtime_error("Cannot open drill rules: " + file.string());
+        throw std::runtime_error("Cannot open drill rules: " + av::path_text(file));
     }
     const auto data = json::parse(stream).at("hitboxes");
     DrillBodies result;
@@ -279,7 +281,7 @@ void DrillBodies::load_copycat_clips(const std::filesystem::path& rules)
     namespace fs = std::filesystem;
     std::vector<fs::path> candidates;
     const fs::path relative = fs::path("app") / "site" / "local" / "copycat-anims" / "body-clips.mjs";
-    if (const char* upstream = std::getenv("AIMVAL_UPSTREAM"); upstream && *upstream) {
+    if (const auto upstream = av::env_path("AIMVAL_UPSTREAM"); !upstream.empty()) {
         candidates.push_back(fs::path(upstream) / relative);
         // installed-layout-v1: an installed game has resources/site, not app/site.
         candidates.push_back(fs::path(upstream) / relative.lexically_relative("app"));

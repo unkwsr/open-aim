@@ -1,5 +1,7 @@
 #include "av/core/glb.hpp"
 
+#include "av/core/path_text.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -33,14 +35,14 @@ std::vector<std::byte> read_bytes(const std::filesystem::path& path)
 {
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file) {
-        throw std::runtime_error("cannot read " + path.string());
+        throw std::runtime_error("cannot read " + av::path_text(path));
     }
     const auto size = static_cast<std::size_t>(file.tellg());
     std::vector<std::byte> bytes(size);
     file.seekg(0);
     file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size));
     if (!file) {
-        throw std::runtime_error("cannot read " + path.string());
+        throw std::runtime_error("cannot read " + av::path_text(path));
     }
     return bytes;
 }

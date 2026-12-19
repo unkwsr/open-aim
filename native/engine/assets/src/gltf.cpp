@@ -1,4 +1,6 @@
 #include "av/assets/scene.hpp"
+
+#include "av/core/path_text.hpp"
 #include "av/assets/image.hpp"
 #include "av/core/glb.hpp"
 
@@ -504,7 +506,7 @@ SceneCounts read_glb_counts(const std::filesystem::path& path)
         }
         return result;
     } catch (const std::exception& error) {
-        throw std::runtime_error(path.string() + ": " + error.what());
+        throw std::runtime_error(av::path_text(path) + ": " + error.what());
     }
 }
 
@@ -537,7 +539,7 @@ Scene load_glb(const std::filesystem::path& path)
         }
         return scene;
     } catch (const std::exception& error) {
-        throw std::runtime_error(path.string() + ": " + error.what());
+        throw std::runtime_error(av::path_text(path) + ": " + error.what());
     }
 }
 

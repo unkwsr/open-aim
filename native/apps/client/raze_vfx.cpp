@@ -7,6 +7,8 @@
 // The three.js draw order is kept: opaque meshes first, then transparent things by renderOrder.
 
 #include "av/assets/image.hpp"
+
+#include "av/core/path_text.hpp"
 #include "av/assets/pack.hpp"
 #include "av/core/log.hpp"
 
@@ -986,7 +988,7 @@ namespace {
 std::string read_text(const std::filesystem::path& path)
 {
     std::ifstream in(path, std::ios::binary);
-    if (!in) throw std::runtime_error("cannot read " + path.string());
+    if (!in) throw std::runtime_error("cannot read " + av::path_text(path));
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 

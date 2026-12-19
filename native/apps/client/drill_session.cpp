@@ -1,4 +1,6 @@
 #include "drill_session.hpp"
+
+#include "av/core/path_text.hpp"
 #include "av/core/custom_skins.hpp"
 #include "map_session.hpp"
 
@@ -76,7 +78,7 @@ fs::path scenario_path(const fs::path& root, const fs::path& name)
             break;
         }
     }
-    throw std::runtime_error("Missing scenario: " + name.string());
+    throw std::runtime_error("Missing scenario: " + av::path_text(name));
 }
 
 DrillFile load_client_drill(const fs::path& root, const Drill& drill)

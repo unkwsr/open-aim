@@ -1,4 +1,6 @@
 #include "map_offscreen.hpp"
+
+#include "av/core/path_text.hpp"
 #include "av/render/scene_target.hpp"
 
 #include "client.hpp"
@@ -220,7 +222,7 @@ void write_json(const fs::path& file, const json& report)
     output << report.dump(2) << '\n';
     output.close();
     if (!output) {
-        throw std::runtime_error("Cannot write " + file.string());
+        throw std::runtime_error("Cannot write " + av::path_text(file));
     }
 }
 

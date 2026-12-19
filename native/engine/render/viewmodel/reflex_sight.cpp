@@ -1,4 +1,6 @@
 #include "av/core/log.hpp"
+
+#include "av/core/path_text.hpp"
 #include "reflex_sight.hpp"
 #include "av/core/custom_skins.hpp"
 
@@ -149,7 +151,7 @@ std::vector<std::byte> read_bytes(const std::filesystem::path& path)
 {
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in) {
-        throw std::runtime_error("Cannot open " + path.string());
+        throw std::runtime_error("Cannot open " + av::path_text(path));
     }
     const auto size = static_cast<std::size_t>(in.tellg());
     std::vector<std::byte> out(size);

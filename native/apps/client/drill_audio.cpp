@@ -1,4 +1,6 @@
 #include "drill_audio.hpp"
+
+#include "av/core/path_text.hpp"
 #include "av/core/custom_skins.hpp"
 
 #include <random>
@@ -210,7 +212,7 @@ void DrillAudio::track_blip()
     if (!looked) {
         looked = true;
         std::vector<std::filesystem::path> starts;
-        if (const char* upstream = std::getenv("AIMVAL_UPSTREAM"); upstream && *upstream) {
+        if (const auto upstream = av::env_path("AIMVAL_UPSTREAM"); !upstream.empty()) {
             const auto p = std::filesystem::path(upstream) / "app" / "site" / "aim-audio" / "track-blip" / "blip.wav";
             std::error_code ec;
             if (std::filesystem::is_regular_file(p, ec)) file = p;
@@ -240,7 +242,13 @@ void DrillAudio::play_hit_kit()
         const std::string_view name = hit_kit_ == "thud" || hit_kit_ == "double" ||
             hit_kit_ == "chirp" ? std::string_view(hit_kit_) : "ding";
         const auto path = dir / std::format("{}.wav", name);
-        if (!std::filesystem::exists(path, ec)) av::audio::write_wave(path, render_hit_kit(hit_kit_));
+        if (!std::filesystem::exists(path, ec)) {
+            // odd-pcs-v1: no usable temp folder = no hit sound, not the end of the round.
+            try { av::audio::write_wave(path, render_hit_kit(hit_kit_)); }
+            catch (const std::exception& error) {
+                av::log(av::LogLevel::warning, std::string("Hit sound not written: ") + error.what());
+            }
+        }
         found = files.emplace(hit_kit_, path).first;
     }
     mixer.play(found->second, 1, 1, std::nullopt, av::audio::VoiceGroup::feedback);
