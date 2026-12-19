@@ -4588,5 +4588,7 @@
  "Spycam": "スパイカメラ",
  "Press to take out a Trapwire, then fire at a wall to stretch it to the opposite wall. Bots that walk into it are tethered and revealed. 2 charges.": "押してトラップワイヤーを取り出し、壁を撃つと反対側の壁まで張られます。触れたボットは拘束され位置が表示されます。2チャージ。",
  "Press to throw a cage. Look at it and press Use to turn it into a smoke that blocks sight both ways. 2 charges.": "押してケージを投げます。ケージを見て「使用」キーを押すと、双方の視界を遮るスモークになります。2チャージ。",
- "Press to take out the camera and fire to place it; press again to look through it and fire a tracking dart at bots.": "押してカメラを取り出し、撃って設置します。もう一度押すとカメラ視点になり、ボットに追跡ダートを撃てます。"
+ "Press to take out the camera and fire to place it; press again to look through it and fire a tracking dart at bots.": "押してカメラを取り出し、撃って設置します。もう一度押すとカメラ視点になり、ボットに追跡ダートを撃てます。",
+ "Skip death animation": "デス演出をスキップ",
+ "When you die, go straight to the results or the restart without the death camera": "倒されたらデスカメラなしで、すぐに結果画面かリスタートに進みます"
 }

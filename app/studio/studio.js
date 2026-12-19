@@ -12,7 +12,7 @@ import {
   MIRROR_DELAY, MIRROR_REACH, HUNTER_HOLD, HUNTER_JIGGLE, HUNTER_PEEK, hunterMarks, hunterStopOf, hunterPreviewTrack, hunter2PreviewTrack, isHunter2, hunter2Parts, toHunter2, H2_MOVES, H2_AFTER, H2_FIGHTS, H2_MAX_DOTS, H2_MAX_VIAS, HUNTER_PREVIEW_HZ, HUNTER_POSES, HUNTER_JIGGLE_PEEKS,
   PLAYBACKS, RECORD_SECONDS, copycatFrames, copycatAt, copycatSmokes, trackFromTake, compileRecording,
   cutTrack, trimRange, TRIM_MIN,
-  canRandomSpot, usesOwnDispatcher, FLASH_CHANCES, flashWays, hasZone, zoneCorners, ZONE_MOVES, zoneCenter, zoneTurn, zoneTurnHandle, zoneTurnToward, tradeTarget, stuckTradeRings, autoTradesOn, autoTradeBot,zoneOnWall, dotSpotFields,
+  canRandomSpot, usesOwnDispatcher, flashChance, flashWays, hasZone, zoneCorners, ZONE_MOVES, zoneCenter, zoneTurn, zoneTurnHandle, zoneTurnToward, tradeTarget, stuckTradeRings, autoTradesOn, autoTradeBot,zoneOnWall, dotSpotFields,
   wavePlans, waveList, waveName, wavePlays, inWaves, newId,
   botWallHits, strafeRoom, strafeAxis, fixedYaw,
   isDot, dotRadius, dotHeight, dotColor, DOT_HEIGHT, DOT_MAX_HEIGHT, TARGET_SIZES, newDot, dotWallSnap,
@@ -4036,8 +4036,9 @@ function flashGroup(b) {
       (dd, v) => mod((it) => { it.flash.on = v; if (v && it.move === "cross") it.flash.at = Math.min(it.flash.at || 1, it.route.length - 1); })(dd))));
   if (!f.on) return box;
   // flash-chance-v1: how often it throws it, rolled each time it comes out.
-  const chance = [25, 50, 75].includes(f.chance) ? f.chance : 100;
-  box.append(field("How often", seg(FLASH_CHANCES, chance, setF((fl, v) => { if (v === 100) delete fl.chance; else fl.chance = v; })),
+  // flash-chance-slider-v1: any 5-100 % (5 % steps) instead of four fixed picks.
+  const chance = flashChance(b);
+  box.append(field("How often", slider(5, 100, 5, chance, (v) => `${Math.round(v)}%`, (dd, v) => mod((it) => { const c = Math.min(100, Math.max(5, Math.round(v / 5) * 5)); if (c >= 100) delete it.flash.chance; else it.flash.chance = c; })(dd)),
     chance === 100 ? "Every time it comes out it flashes first, so you can learn the timing." : "Rolled each time it comes out: sometimes it flashes first, sometimes it just peeks, so you can't turn away on habit."));
   const agent = FLASH_AGENTS.find((a) => a[0] === f.agent) || FLASH_AGENTS[0];
   // Very high / Highest are only for Reyna and KAY/O; other agents drop back to High.

@@ -110,6 +110,8 @@ struct PlayerSettings {
     bool ads_toggle{true};
     bool scope_zoom_key_only{false};
     bool crouch_toggle{false};
+    // skip-death-anim-v1: no death camera / own body death clip; results right away.
+    bool skip_death_cam{false};
     // auto-equip-v1: VALORANT Equipment settings. After an ability gives the gun back: strongest slot
     // (else the one held last), and never the knife.
     bool auto_equip_strongest{false};

@@ -132,6 +132,7 @@ const NATIVE_VIDEO_SETTING_JS = fs.readFileSync(path.join(__dirname, "native-vid
 const AUTO_EQUIP_SETTING_JS = fs.readFileSync(path.join(__dirname, "auto-equip-setting.js"), "utf-8"); // auto-equip-v1
 const AUDIO_MIX_JS = fs.readFileSync(path.join(__dirname, "audio-mix.js"), "utf-8"); // audio-mix-v1
 const DISCORD_STATUS_SETTING_JS = fs.readFileSync(path.join(__dirname, "discord-status-setting.js"), "utf-8"); // discord-status-v1
+const SKIP_DEATH_SETTING_JS = fs.readFileSync(path.join(__dirname, "skip-death-setting.js"), "utf-8"); // skip-death-anim-v1
 // Detailed recording wraps every GPU draw and times every tick; enable only for diagnosis.
 const FRAME_LOG_ENABLED = process.env.AIM_FRAME_LOG === "1";
 const FRAME_LOG_JS = FRAME_LOG_ENABLED ? fs.readFileSync(path.join(__dirname, "frame-log.js"), "utf-8") : "";
@@ -304,6 +305,7 @@ const UI_SCRIPTS = [
   ["NATIVE VIDEO SETTING", NATIVE_VIDEO_SETTING_JS],
   ["AUTO EQUIP SETTING", AUTO_EQUIP_SETTING_JS],
   ["DISCORD STATUS SETTING", DISCORD_STATUS_SETTING_JS],
+  ["SKIP DEATH SETTING", SKIP_DEATH_SETTING_JS],
   ["STUDIO LAUNCH", STUDIO_LAUNCH_JS],
   ["COMMUNITY WORKSHOP", COMMUNITY_WORKSHOP_JS],
   ["WORKSHOP LAYOUT", WORKSHOP_LAYOUT_JS],
@@ -583,6 +585,19 @@ async function loadCommunityCards() {
       try { fs.writeFileSync(path.join(DOWNLOAD_DIR(), item.shareCode + ".json"), JSON.stringify({ item: kept.item, scene: kept.scene, at: kept.at })); } catch {}
     }
   }
+  // download-refresh-v1 (19 Dec 2026, user): a downloaded drill is played instead of the online one, so after its creator
+  // (or a moderator) updates it, the player kept the old version (Thom's ranked drills: no walls, no agent lock). A newer
+  // published version replaces the downloaded copy.
+  await Promise.all(uploads.map(async (item) => {
+    const kept = downloads().get(item.shareCode);
+    if (!kept || !item.updateTime || String(kept.scene?.updateTime || "") === String(item.updateTime)) return;
+    const scene = await workshopRead("/v1/scenes/" + item.shareCode);
+    if (!scene || String(scene.updateTime) !== String(item.updateTime)) return;
+    kept.scene = scene;
+    communitySceneCache.set(item.shareCode, scene); // score-gate-v2 compares with this one
+    kept.item = { ...kept.item, name: item.name, description: item.description || "", updateTime: item.updateTime };
+    try { fs.writeFileSync(path.join(DOWNLOAD_DIR(), item.shareCode + ".json"), JSON.stringify({ item: kept.item, scene: kept.scene, at: kept.at })); } catch {}
+  }));
   // workshop-idle-v1: a published drill's scene never changes, so it is read once per session (every refresh used to
   // re-read the scene of each drill without a summary: one D1 read per drill every 20 s).
   const entries = await Promise.all(uploads.map(async (item) => {

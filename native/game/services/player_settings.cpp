@@ -167,6 +167,7 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read(doc, "ads_toggle", value.ads_toggle);
     read(doc, "scope_zoom_key_only", value.scope_zoom_key_only);
     read(doc, "crouch_toggle", value.crouch_toggle);
+    read(doc, "skip_death_cam", value.skip_death_cam); // skip-death-anim-v1
     read_range(doc, "scroll_jump", value.scroll_jump, 0, 3);
     read(doc, "scroll_cycle", value.scroll_cycle);
     read(doc, "left_handed", value.left_handed);
@@ -372,6 +373,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"threaded", value.threaded}, {"ads_toggle", value.ads_toggle},
         {"scope_zoom_key_only", value.scope_zoom_key_only},
         {"crouch_toggle", value.crouch_toggle},
+        {"skip_death_cam", value.skip_death_cam},
         {"scroll_jump", value.scroll_jump}, {"scroll_cycle", value.scroll_cycle},
         {"left_handed", value.left_handed},
         {"viewmodel_fov", value.viewmodel_fov},

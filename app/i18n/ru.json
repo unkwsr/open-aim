@@ -5223,5 +5223,7 @@
  "Spycam": "Spycam",
  "Press to take out a Trapwire, then fire at a wall to stretch it to the opposite wall. Bots that walk into it are tethered and revealed. 2 charges.": "Нажмите, чтобы взять Trapwire, и выстрелите в стену — растяжка протянется до противоположной стены. Боты, задевшие её, привязываются и видны. 2 заряда.",
  "Press to throw a cage. Look at it and press Use to turn it into a smoke that blocks sight both ways. 2 charges.": "Нажмите, чтобы бросить клетку. Посмотрите на неё и нажмите «Использовать» — она станет дымом, закрывающим обзор в обе стороны. 2 заряда.",
- "Press to take out the camera and fire to place it; press again to look through it and fire a tracking dart at bots.": "Нажмите, чтобы взять камеру, и выстрелите, чтобы поставить её; нажмите снова, чтобы смотреть через неё и стрелять в ботов следящим дротиком."
+ "Press to take out the camera and fire to place it; press again to look through it and fire a tracking dart at bots.": "Нажмите, чтобы взять камеру, и выстрелите, чтобы поставить её; нажмите снова, чтобы смотреть через неё и стрелять в ботов следящим дротиком.",
+ "Skip death animation": "Пропускать анимацию смерти",
+ "When you die, go straight to the results or the restart without the death camera": "После смерти сразу открываются результаты или перезапуск, без камеры смерти"
 }

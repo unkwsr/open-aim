@@ -1094,6 +1094,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     shot_effects_.set_headshot_effect(player.headshot_effect);
     auto_strongest_ = player.auto_equip_strongest; // auto-equip-v1
     auto_skip_melee_ = player.auto_equip_skip_melee;
+    skip_death_cam_ = player.skip_death_cam; // skip-death-anim-v1
     shot_effects_.set_bullet_holes(player.bullet_holes, player.bullet_hole_tint,
                                   player.bullet_hole_scale, player.bullet_hole_seconds);
     shot_effects_.set_hit_bursts(player.hit_bursts);
@@ -1395,6 +1396,7 @@ void DrillSession::set_timer_paused(bool on)
 void DrillSession::advance(double elapsed, DrillAudio* audio)
 {
     if (death_age_) *death_age_ += elapsed;
+    if (skip_fade_age_) *skip_fade_age_ += elapsed; // skip-death-fade-v1
     previous_shots_ = result().shots;
     hit_feedback_ = std::max(0.0, hit_feedback_ - elapsed);
     aim_spring_.step(static_cast<float>(elapsed));
@@ -1706,7 +1708,13 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                 }
             }
         }
-        if (result().playerDied && !death_age_) {
+        // skip-death-anim-v1 (19 Dec 2026): Settings "Skip death animation" ends the round at once
+        // (no death_age_ -> frame_loop shows the results the same frame), like before player-death-cam-v2.
+        // skip-death-fade-v1 (19 Dec 2026, user: "weird hitch after respawning"): an auto-restart keeps the
+        // engine's last frame up while the next round loads (~.4 s). Without the death camera that frame was
+        // live gameplay, frozen, then a jump to spawn; a short fade to black hides the load like before.
+        if (result().playerDied && skip_death_cam_ && !skip_fade_age_) skip_fade_age_ = 0.0;
+        if (result().playerDied && !death_age_ && !skip_death_cam_) {
             // player-death-cam-v2: VALORANT's death camera instead of the web's instant end:
             // the view pulls back over the player's own body (its death clip) for ~2 s, then
             // the round ends (frame_loop waits for fade). d3f15a6 had turned this off.
@@ -2572,6 +2580,10 @@ SessionPresentation DrillSession::presentation() const
     // win-fade-v1: the death camera's fade (0 -> 1 over its last .4 s), here over the last
     // .3 s of the win moment, so the results come in from the same dark frame.
     if (win_age_) out.fade = std::clamp((*win_age_ - (win_coast_seconds - .3)) / .3, 0., 1.);
+    if (skip_fade_age_) { // skip-death-fade-v1: results wait for the fade (frame_loop gate on win_coast)
+        out.fade = std::clamp(*skip_fade_age_ / skip_fade_seconds, 0., 1.);
+        out.win_coast = *skip_fade_age_ < skip_fade_seconds;
+    }
     if (death_age_) {
         out.death_age = death_age_;
         out.fade = std::clamp((*death_age_ - .6) / .4, 0., 1.); // death-cam-fast-v1: 1 s total (was 2 s)

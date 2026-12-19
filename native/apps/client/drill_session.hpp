@@ -631,6 +631,9 @@ private:
     CombatReport combat_report_;
     std::uint32_t killer_id_{};
     std::optional<double> death_age_;
+    bool skip_death_cam_{}; // skip-death-anim-v1
+    std::optional<double> skip_fade_age_; // skip-death-fade-v1
+    static constexpr double skip_fade_seconds = .2;
     std::optional<double> win_age_; // win-coast-v1
     static constexpr double win_coast_seconds = .7;
     PlayerDeath player_death_;

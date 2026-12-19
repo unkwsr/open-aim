@@ -684,6 +684,9 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
     flag("aim-map-textures-v1", "flat", settings.flat_map_textures);
     flag("aim-map-lamps-v1", "few", settings.few_map_lamps);
     flag("aim-scope-zoom2-v1", "key", settings.scope_zoom_key_only);
+    // skip-death-anim-v1: Settings > General "Skip death animation" (skip-death-setting.js).
+    settings.skip_death_cam = false;
+    flag("aim-skip-death-v1", "on", settings.skip_death_cam);
     if (const auto* v = text(storage, "aim-sky-background-v1")) {
         settings.skybox = *v != "original";
         ok("aim-sky-background-v1");

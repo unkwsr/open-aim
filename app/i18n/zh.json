@@ -4657,5 +4657,7 @@
  "Spycam": "间谍摄像头",
  "Press to take out a Trapwire, then fire at a wall to stretch it to the opposite wall. Bots that walk into it are tethered and revealed. 2 charges.": "按下取出绊线，射击墙面即可拉到对面的墙。碰到的机器人会被束缚并暴露位置。2 次充能。",
  "Press to throw a cage. Look at it and press Use to turn it into a smoke that blocks sight both ways. 2 charges.": "按下投掷牢笼。看向它并按使用键，变成双向阻挡视线的烟雾。2 次充能。",
- "Press to take out the camera and fire to place it; press again to look through it and fire a tracking dart at bots.": "按下取出摄像头并射击放置；再次按下可通过摄像头观察，并向机器人发射追踪飞镖。"
+ "Press to take out the camera and fire to place it; press again to look through it and fire a tracking dart at bots.": "按下取出摄像头并射击放置；再次按下可通过摄像头观察，并向机器人发射追踪飞镖。",
+ "Skip death animation": "跳过死亡动画",
+ "When you die, go straight to the results or the restart without the death camera": "死亡后不显示死亡镜头，直接进入结果或重新开始"
 }
