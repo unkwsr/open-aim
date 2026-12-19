@@ -631,9 +631,22 @@ function publishBox(entry, user) {
       .finally(() => { busy = false; show(); });
   });
 }
+// copy-drills-v1: what plays in a drill, as a short number. Its name, description and bookkeeping don't count as a change.
+function copyPrint(drill) {
+  const { name, note, code, basedOn, rebuilt, compiled, ...plays } = drill;
+  const text = JSON.stringify(plays);
+  let a = 5381, b = 52711;
+  for (let i = 0; i < text.length; i++) { a = (a * 33) ^ text.charCodeAt(i); b = (b * 31) ^ text.charCodeAt(i); }
+  return `${text.length}-${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+}
 let publishing = false; // one Publish at a time: a second click must not open a second sign-in or upload
 async function publishDrill(entry) {
   if (!workshop || publishing) return;
+  const from = entry.drill?.basedOn;
+  if (from && (!from.print || from.print === copyPrint(entry.drill))) {
+    toast("Change something in this copy before you publish it.", true);
+    return;
+  }
   publishing = true;
   try {
     const status = await workshop.status();
@@ -816,6 +829,8 @@ async function openDrill(drill, fresh = false) {
   if (onMap()) await loadPlace();
   if (revision !== screenRevision || S.screen !== 'editor') return;
   if (S.drill.rebuilt && onMap() && S.map) landRebuilt();
+  // copy-drills-v1: what the copy of someone's drill looked like before any change (Publish needs a change)
+  if (S.drill.basedOn && !S.drill.basedOn.print) { S.drill.basedOn.print = copyPrint(S.drill); S.saved = JSON.stringify(S.drill); updateTop(); }
   fitView();
   // On a map, put the start on a real floor once the floors are known.
   if (onMap() && S.map && fresh) {
@@ -4942,7 +4957,8 @@ if (new URLSearchParams(location.search).has("probe")) window.__studioProbe = { 
     // recover-drills-v1: says where it came from (app/main.js editFromThisPc)
     const local = asked.get("local"), check = asked.get("same") ? "It matches the published drill." : "It may differ from the published drill, so check it first.";
     const then = " When done: Save, then Drills > Publish to update it.";
-    if (drill && local === "rebuilt") toast("No Studio copy was left, so this was rebuilt from the published drill. Bot timings and paths can be different: play it before you update." + then, false, 14000);
+    if (drill && local === "copy") toast("This is your own copy. Change anything: the original stays as it is. Bot timings and paths can be a little different.", false, 9000); // copy-drills-v1
+    else if (drill && local === "rebuilt") toast("No Studio copy was left, so this was rebuilt from the published drill. Bot timings and paths can be different: play it before you update." + then, false, 14000);
     else if (drill && local) toast((local === "backup" ? "Opened from a backup on this PC. " : "Opened from your Studio on this PC. ") + check + then, false, 9000);
     if (drill) return openDrill(drill);
   }

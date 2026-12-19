@@ -1277,7 +1277,8 @@
       paint();
       setCardLikes(code, state.likes);
       // coach-tools-v1: a coach gets the menu on every drill, with only Ranked on drills that are not theirs.
-      if (!identity?.moderator && (result?.own || identity?.coach)) editMenu(drawer, code, false, !result?.own);
+      // copy-drills-v1: everyone else gets it too, with only their own Studio copy in it.
+      if (!identity?.moderator) editMenu(drawer, code, false, !result?.own);
     }).catch(() => {});
     syncBoard(drawer, code);
   }
@@ -1426,7 +1427,7 @@
     const button = document.createElement("button");
     button.type = "button";
     button.className = "pw-gbtn es-act-edit";
-    button.title = moderator ? "Edit this drill (moderator)" : rankOnly ? "Ranked (coach)" : "Edit your drill";
+    button.title = moderator ? "Edit this drill (moderator)" : rankOnly ? "Edit your own copy" : "Edit your drill";
     button.setAttribute("aria-haspopup", "menu");
     button.setAttribute("aria-expanded", "false");
     button.innerHTML = EDIT_ICON;
@@ -1456,6 +1457,23 @@
         reloadShelves();
       } catch (error) { scoreToast(reason(error, "The picture could not be saved."), false); }
     };
+    const studioItem = (label, note, get) => {
+      const node = item(label, note, async () => {
+        if (node.disabled) return;
+        node.disabled = true;
+        node.firstElementChild.textContent = "Opening…";
+        try {
+          const result = await get(code);
+          if (!/^[a-f0-9]{16}$/i.test(String(result?.code || ""))) throw new Error("The drill could not be saved in Studio.");
+          shut();
+          location.assign("/studio/#edit=" + result.code + (result.local ? "&local=" + result.local + (result.same ? "&same=1" : "") : "")); // recover-drills-v1
+        } catch (error) {
+          shut();
+          scoreToast(reason(error, "The drill could not be opened in Studio."), false);
+        }
+      });
+      return node;
+    };
     const open = () => {
       if (menu) { shut(); return; }
       menu = document.createElement("div");
@@ -1463,25 +1481,12 @@
       menu.setAttribute("role", "menu");
       keepKeys(menu);
       menu.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); shut(); button.focus(); } });
-      menu.append(el2("h4", moderator ? "Moderator" : rankOnly ? "Coach" : "Your drill"));
+      menu.append(el2("h4", moderator ? "Moderator" : rankOnly ? (identity?.coach ? "Coach" : "Make it yours") : "Your drill"));
+      if (rankOnly && api.copyToStudio) menu.append(studioItem("Edit a copy in Studio", "Change anything you like. The original stays as it is", api.copyToStudio));
       if (!rankOnly) {
       // studio-source-v1 (18 Dec 2026, user): get the drill back into Studio (as a new copy) and open it there.
       if (api.editInStudio) {
-        const studioItem = item("Edit in Studio", "Opens a copy in Studio. Publish it to update this drill", async () => {
-          if (studioItem.disabled) return;
-          studioItem.disabled = true;
-          studioItem.firstElementChild.textContent = "Opening…";
-          try {
-            const result = await api.editInStudio(code);
-            if (!/^[a-f0-9]{16}$/i.test(String(result?.code || ""))) throw new Error("The drill could not be saved in Studio.");
-            shut();
-            location.assign("/studio/#edit=" + result.code + (result.local ? "&local=" + result.local + (result.same ? "&same=1" : "") : "")); // recover-drills-v1
-          } catch (error) {
-            shut();
-            scoreToast(reason(error, "The drill could not be opened in Studio."), false);
-          }
-        });
-        menu.append(studioItem);
+        menu.append(studioItem("Edit in Studio", "Opens a copy in Studio. Publish it to update this drill", api.editInStudio));
       }
       menu.append(item("Rename", null, () => { shut(); startRename(drawer, code, moderator); }));
       menu.append(item("Edit description", "Shown to players in the panel and in VALORANT Training", () => { shut(); startDescribe(drawer, code, moderator); }));

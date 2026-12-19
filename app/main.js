@@ -1884,11 +1884,19 @@ const withSource = (send, entry) => {
 ipcMain.handle("aim:workshop:publish", async (_event, code, form) => {
   const entry = studio.all().find((item) => item.item.shareCode === code);
   if (!entry) throw new Error("Save the drill in Studio before publishing.");
+  if (untouchedCopy(entry)) throw new Error("Change something in this copy before you publish it."); // copy-drills-v1
   const scene = typeof entry.scene.doc === "string" ? JSON.parse(entry.scene.doc) : entry.scene.doc;
+  let description = typeof form?.description === "string" ? form.description.trim().slice(0, 500) : entry.item.description || "";
+  // copy-drills-v1: a copy of someone's drill always names the original
+  const credit = entry.drill?.basedOn?.name && basedOnText(entry.drill.basedOn);
+  if (credit && !description.endsWith(credit)) {
+    const own = description.replace(credit, " ").replace(/\s+/g, " ").trim().slice(0, 498 - credit.length).replace(/[\s.]+$/, "");
+    description = own ? own + ". " + credit : credit;
+  }
   return withSource((source) => workshopRequest("/v1/workshop", { method: "POST", authorized: true, body: {
     // publish-form-v1: the name and description typed in the Publish dialog, else the drill's own
     title: typeof form?.title === "string" && form.title.trim() ? form.title.trim().slice(0, 80) : entry.item.name,
-    description: typeof form?.description === "string" ? form.description.trim().slice(0, 500) : entry.item.description || "", scene,
+    description, scene,
     ...(source ? { source } : {}),
   } }), entry);
 });
@@ -2024,6 +2032,50 @@ async function editFromThisPc(target) {
   copy.note = note.length <= 300 ? note : "";
   const type = pick?.entry.item.type || published.type;
   return { code: studio.save({ drill: copy, doc: scene, type }).code, local: pick?.local || "rebuilt", same: !!same };
+}
+// copy-drills-v1 (19 Dec 2026, user): any player gets their own Studio copy of any Workshop drill, read back from the
+// published drill. It never carries workshopCode, so Publish sends it as a new drill; only the creator (checked by the
+// service) updates the original. basedOn credits the original when the copy is published.
+// The service keeps this line when it ends the description (copy-credit-v1).
+const basedOnText = (from) => { const t = (v) => String(v).replace(/[<>"]/g, "").replace(/\s+/g, " ").trim(); return `Based on "${t(from.name)}" by ${t(from.by)}`; };
+// One copy at a time, the drill is asked for at most once in 5 minutes, and a copy that was not changed yet is opened
+// again: clicking a lot costs the service nothing and does not fill Studio.
+const COPY_CACHE_MS = 300000, copyReads = new Map();
+let copying = false;
+async function readForCopy(target) {
+  const kept = copyReads.get(target);
+  if (kept && Date.now() - kept.at < COPY_CACHE_MS) return kept.published;
+  const published = (await workshopRequest(`/v1/scenes/${target}`)).data;
+  copyReads.delete(target);
+  copyReads.set(target, { at: Date.now(), published });
+  if (copyReads.size > 20) copyReads.delete(copyReads.keys().next().value);
+  return published;
+}
+// Studio writes basedOn.print with the first save of a copy.
+const untouchedCopy = (entry) => !!entry.drill?.basedOn && !entry.drill.basedOn.print;
+ipcMain.handle("aim:workshop:copyToStudio", async (_event, code) => {
+  if (copying) throw new Error("A copy is already being opened.");
+  copying = true;
+  try { return await copyToStudio(code); } finally { copying = false; }
+});
+async function copyToStudio(code) {
+  if (!/^[a-f0-9]{16}$/i.test(String(code || ""))) throw new Error("Invalid drill.");
+  const target = String(code).toLowerCase();
+  const published = await readForCopy(target);
+  const doc = sceneDoc(published);
+  if (!doc || doc.schemaVersion !== 2 || !doc.meta) throw new Error("The published drill could not be read.");
+  const version = String(published.updateTime || "");
+  const before = studio.all().find((e) => untouchedCopy(e) && e.drill.basedOn.code === target && e.drill.basedOn.version === version);
+  if (before) return { code: before.item.shareCode, local: "copy" };
+  const copy = await rebuildStudioDrill(published, doc, target);
+  if (!copy) throw new Error("This drill can't be opened in Studio.");
+  const name = String(published.name || "").trim() || "My drill";
+  delete copy.workshopCode;
+  copy.rebuilt = true;
+  copy.basedOn = { code: target, version, name: name.slice(0, 80), by: String(published.authorNickname || "").trim().slice(0, 60) || "another player" };
+  copy.name = name.slice(0, 53).trim() + " (copy)";
+  copy.note = basedOnText(copy.basedOn);
+  return { code: studio.save({ drill: copy, doc: JSON.parse(JSON.stringify(doc)), type: published.type }).code, local: "copy" };
 }
 ipcMain.handle("aim:workshop:editInStudio", async (_event, code) => {
   if (!/^[a-f0-9]{16}$/i.test(String(code || ""))) throw new Error("Invalid drill.");
