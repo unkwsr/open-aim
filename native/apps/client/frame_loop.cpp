@@ -2251,6 +2251,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     }
                     if (render_thread) render_thread->flush(); // no draw reads settings mid-swap
                     menus->use_host_settings(std::move(player), std::move(prefs));
+                    // pause-timer-native-v1: the page's pause menu "Pause timer" switch
+                    // (native-game-bridge.mjs adds it to the snapshot; not a stored setting).
+                    if (drill) {
+                        const auto& st = message->at("storage");
+                        drill->set_timer_paused(st.is_object() && st.contains("__aimTimerPaused") &&
+                                                st["__aimTimerPaused"] == "1");
+                    }
                 host_launch.reset();
                 if (host && message->contains("storage") && message->contains("drill")) {
                     const auto& d = message->at("drill");
@@ -2697,6 +2704,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             // and rank; the viewer's own must not be applied on top of it.
                             session_launch.tweaks.reset();
                             session_launch.aim_rush.reset();
+                            session_launch.rules_version = host_watch.value("rules", 1); // replay-rules-v1
                             if (host_watch.contains("rank")) {
                                 const auto& r = host_watch["rank"];
                                 session_launch.scene_rank = !r.is_string();

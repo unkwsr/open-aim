@@ -358,6 +358,8 @@ struct DrillLaunchOptions {
     std::optional<av::sim::AimRushPick> aim_rush;
     // Play the scene's own enemy rank (host rounds: the host already applied it).
     bool scene_rank = false;
+    // replay-rules-v1: a watched run plays under the rules it was recorded with.
+    int rules_version = av::sim::round_rules_version;
 };
 
 class DrillSession {
@@ -434,6 +436,7 @@ public:
     [[nodiscard]] const std::string& id() const { return drill_.item.shareCode; }
     [[nodiscard]] const av::sim::DrillFile& drill_file() const { return drill_; }
     [[nodiscard]] const av::sim::DrillRound& round() const { return round_; }
+    void set_timer_paused(bool on); // pause-timer-native-v1
     void advance_angle_aids(const PlayerSettings&, bool running = false);
     void set_easy_aids(std::optional<bool> easy) { easy_aids_ = easy; }
     void apply_angle_aids(IngameHudData&, const av::MapCamera&, float aspect);

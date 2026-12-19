@@ -155,6 +155,8 @@ struct DrillRound::State {
     ShotRandom random;
     PlayerState player;
     DrillResult result;
+    bool timerPaused = false; // pause-timer-native-v1
+    double pausedSeconds = 0.0;
     std::vector<Spawner> spawners;
     std::vector<Dispatcher> dispatchers;
     std::optional<WaveState> waves;
@@ -164,6 +166,7 @@ struct DrillRound::State {
     std::vector<DrillSpawn> spawns;
     std::vector<DrillEnemyShot> enemyShots;
     std::vector<HeldShot> heldShots;
+    bool moveCrouch = false, moveWalk = false; // Held this tick, for the hit slow's stance.
     std::vector<DrillHit> hits;
     // melee-hits-v1: swings waiting for their hit tick, and this tick's knife hits.
     struct QueuedMelee { std::int64_t at; bool heavy; };
@@ -849,6 +852,8 @@ struct DrillRound::State {
         player.jumpHighY = player.position.y;
         player.landSlowElapsed = 0;
         player.landSlowIntensity = 0;
+        player.hitSlowType = -1;
+        player.hitSlowAirDrag = false;
     }
 
     // port: app/site/next/js/BiMsX6Xn.js (b5 fall respawn) @f74986c
@@ -1870,7 +1875,18 @@ struct DrillRound::State {
                 }
             }
             if (shot.hit) {
-                shot.damage = take_damage(shot.damage);
+                const double raw = shot.damage;
+                shot.damage = take_damage(raw);
+                // player-hit-slow-v1 (port: CnrSARj_.js hB -> sE): no slow when Iso's shield or
+                // Reyna's Dismiss ate the shot, nor for a killing shot held by lethal grace.
+                if (shot.damage > 0) {
+                    const bool wall = shot.trace && shot.trace->first
+                        && shot.trace->first->wallMultiplier < 1;
+                    const int type = wall ? 2
+                        : botWeapon.model->pellets > 1 && shot.distance > tuning.tagFarMeters ? 1 : 0;
+                    movement.hit_slow(player, type, ropeIndex >= 0 ? 4u : !player.grounded ? 2u
+                        : moveCrouch ? 3u : moveWalk ? 0u : 1u);
+                }
             }
             record_enemy_shot(std::move(shot));
         }
@@ -3480,6 +3496,8 @@ struct DrillRound::State {
         if (abilityStep.blockJump) {
             move.jump = false;
         }
+        moveCrouch = move.crouch;
+        moveWalk = move.walk;
         MovementModifiers modifiers{weapon->runSpeed, weapon_movement_ratio(gun, *weapon)};
         if (abilityStep.runSpeedOverride > 0) {
             modifiers.weaponRunSpeed = abilityStep.runSpeedOverride;
@@ -3724,6 +3742,10 @@ struct DrillRound::State {
         fire.movable = movable;
         fire.blocked = abilityStep.blockFire;
         fire.crouchHeld = move.crouch;
+        if (player.hitSlowType >= 0) { // player-hit-slow-v1: gun error while slowed.
+            fire.taggedStance = player.hitSlowStance;
+            fire.taggedSpeed = player.hitSlowSpeed;
+        }
         // bot-tracking-nogun-v1 (CnrSARj_.js GD = !trackNoFire && canFire): no gun at all, so no
         // shot, recoil, sound, tracer, reload or inspect. Holding fire still scores the tracking.
         if (noGun()) {
@@ -3889,7 +3911,8 @@ struct DrillRound::State {
             ? (waves->over && !waveAlive && (waves->config.value("endRound", false)
                 || targets_exhausted(actors, spawners, dispatchers, true)))
             : targets_exhausted(actors, spawners, dispatchers);
-        result.complete |= frame.elapsed >= scene.duration || cleared;
+        if (timerPaused) pausedSeconds += tick_seconds; // pause-timer-native-v1
+        result.complete |= frame.elapsed - pausedSeconds >= scene.duration || cleared;
         if (result.complete) {
             result.endReason = cleared ? "cleared" : result.playerDied ? "died" : "time";
             if (drill.doc.rules.moment) {
@@ -3954,6 +3977,9 @@ MovementPose DrillRound::pose() const
     return state_->movement.interpolate(state_->player, state_->player, 1);
 }
 const DrillResult& DrillRound::result() const { return state_->result; }
+void DrillRound::set_timer_paused(bool on) { state_->timerPaused = on; }
+bool DrillRound::timer_paused() const { return state_->timerPaused; }
+double DrillRound::paused_seconds() const { return state_->pausedSeconds; }
 const DrillRecord& DrillRound::record() const { return state_->recorder.out; }
 std::optional<DrillWaves> DrillRound::wave_state() const
 {

@@ -60,9 +60,41 @@ double MovementRules::speed_cap(const Mode& mode, double multiplier,
     return multiplier * std::min(base_.maxSpeed * mode.maxSpeed, terminal);
 }
 
+// player-hit-slow-v1 (port: BiMsX6Xn.js df, SM, Jg and A5). Upstream slows the player when
+// a bot's shot lands; the native engine had only the bot half.
+double MovementRules::hit_slow_scale(const PlayerState& player) const
+{
+    if (player.hitSlowType < 0 || player.hitSlowType >= static_cast<int>(hitSlow_.size())) {
+        return 1;
+    }
+    const auto& slow = hitSlow_[player.hitSlowType];
+    return curve(slow.curve, std::clamp(player.hitSlowTime / slow.duration, 0.0, 1.0));
+}
+
+void MovementRules::hit_slow(PlayerState& player, int type, unsigned stance) const
+{
+    if (type < 0 || type >= static_cast<int>(hitSlow_.size())) {
+        return;
+    }
+    const bool running = player.hitSlowType >= 0
+        && player.hitSlowTime < hitSlow_[player.hitSlowType].duration;
+    if (running) {
+        if (hit_slow_scale(player) <= curve(hitSlow_[type].curve, 0)) {
+            return;
+        }
+    } else {
+        player.hitSlowStance = stance;
+        player.hitSlowSpeed = length(player.velocity.x, player.velocity.z);
+    }
+    player.hitSlowType = type;
+    player.hitSlowTime = 0;
+    player.hitSlowAirDrag = false;
+}
+
 // port: app/site/next/js/BiMsX6Xn.js (beautified 6247-6269) @f74986c
 void MovementRules::ground_velocity(PlayerState& player, Vec3 wish, bool moving,
                                      const Mode& mode, double multiplier, bool crouch,
+                                     double hitScale, double hitBrake,
                                      const MovementModifiers& modifiers) const
 {
     double accel = mode.accel;
@@ -88,9 +120,10 @@ void MovementRules::ground_velocity(PlayerState& player, Vec3 wish, bool moving,
         z += wish.z * accel * tick_seconds;
     }
     const double nextSpeed = length(x, z);
-    const double excess = nextSpeed - speed_cap(mode, multiplier, modifiers);
+    // tag-cap-only-v1: a hit lowers the top speed, never the acceleration.
+    const double excess = nextSpeed - speed_cap(mode, multiplier * hitScale, modifiers);
     if (excess > 0) {
-        const double decay = modifiers.aboveMaxDecayOverride.value_or(aboveMaxDecay_);
+        const double decay = modifiers.aboveMaxDecayOverride.value_or(aboveMaxDecay_) * hitBrake;
         const double keep = modifiers.hardSpeedCap
             ? nextSpeed - excess
             : std::max(0.0, nextSpeed - std::min(decay * tick_seconds, excess));
@@ -169,8 +202,15 @@ void MovementRules::step(PlayerState& player, const MovementInput& input, const 
     const double crouchDelta = tick_seconds / crouchTransition_;
     player.crouchAmount = input.crouch ? std::min(1.0, player.crouchAmount + crouchDelta)
                                        : std::max(0.0, player.crouchAmount - crouchDelta);
+    if (player.hitSlowType >= static_cast<int>(hitSlow_.size())
+        || (player.hitSlowType >= 0
+            && player.hitSlowTime >= hitSlow_[player.hitSlowType].duration)) {
+        player.hitSlowType = -1;
+        player.hitSlowAirDrag = false;
+    }
     if (input.jump && player.grounded) {
         player.grounded = false;
+        player.hitSlowAirDrag = player.hitSlowType >= 0;
         player.velocity.y = launch_ * (1 + (crouchHop_ - 1) * player.crouchAmount);
         player.jumpStartY = player.position.y;
         player.jumpHighY = player.position.y;
@@ -181,6 +221,11 @@ void MovementRules::step(PlayerState& player, const MovementInput& input, const 
     const double lastVertical = player.velocity.y;
     if (airborne) {
         player.velocity.y -= gravity_ * modifiers.gravityScale * tick_seconds;
+    }
+    if (airborne && player.hitSlowAirDrag && player.hitSlowType >= 0 && !modifiers.forceVelocity) {
+        const double keep = std::max(0.0, 1 - hitSlow_[player.hitSlowType].airDrag * tick_seconds);
+        player.velocity.x *= keep;
+        player.velocity.z *= keep;
     }
     // Glide force runs after gravity and air acceleration is skipped while gliding.
     const bool gliding = airborne && modifiers.glide.gliding;
@@ -211,6 +256,8 @@ void MovementRules::step(PlayerState& player, const MovementInput& input, const 
         }
         ground_velocity(player, wish, magnitude > 0, mode,
                         gunRatio * (modifiers.zoomMoveRatio * landMultiplier), input.crouch,
+                        hit_slow_scale(player),
+                        player.hitSlowType >= 0 ? hitSlow_[player.hitSlowType].brake : 1,
                         modifiers);
     }
 
@@ -265,6 +312,7 @@ void MovementRules::step(PlayerState& player, const MovementInput& input, const 
         const double strength = climb > 0 ? std::clamp(fall / climb, 0.0, 1.0) : 1;
         player.landSlowIntensity = fall > minFallForSlow_ ? strength * curve(landIntensity_, fall) : 0;
         player.landSlowElapsed = 0;
+        player.hitSlowAirDrag = false;
     } else {
         player.landSlowElapsed += tick_seconds;
     }
@@ -273,10 +321,14 @@ void MovementRules::step(PlayerState& player, const MovementInput& input, const 
             player.jumpStartY = player.position.y;
             player.jumpHighY = player.position.y;
             player.landSlowIntensity = 0;
+            player.hitSlowAirDrag = player.hitSlowType >= 0;
         }
         player.jumpHighY = std::max(player.jumpHighY, player.position.y);
     } else {
         player.velocity.y = 0;
+        if (player.hitSlowType >= 0) {
+            player.hitSlowTime += tick_seconds;
+        }
     }
     if (player.landSlowElapsed >= landSlowDuration_) {
         player.landSlowIntensity = 0;

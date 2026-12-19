@@ -68,10 +68,16 @@ struct TriggerRule {
     return {};                                                                    // IsDown: automatic
 }
 
+// replay-rules-v1 (19 Dec 2026): a recorded run only plays back right under the rules it was played
+// with. Raise this whenever a change alters how a round plays, and keep the old way for lower numbers.
+// 1: up to 1.6.1 (recordings without a number). 2: player-hit-slow-v1 and exact-fire-v1.
+inline constexpr int round_rules_version = 2;
+
 class WeaponRules {
 public:
     [[nodiscard]] static WeaponRules load(const std::filesystem::path& weapons,
-                                          const std::filesystem::path& movement);
+                                          const std::filesystem::path& movement,
+                                          int rulesVersion = round_rules_version);
     [[nodiscard]] const WeaponDefinition& weapon(std::string_view id) const;
     [[nodiscard]] double penetration_budget(Penetration profile) const;
     [[nodiscard]] double penetration_cost(unsigned surface, double meters) const;
@@ -93,6 +99,7 @@ struct WeaponDefinition {
     double reloadSeconds = 0;
     double fireRate = 0;
     double zoomFireRate = 0;
+    bool exactFire = false; // exact-fire-v1
     double zoomMoveRatio = 1;
     double zoomInSeconds = 0;
     double zoomOutSeconds = 0;
@@ -180,6 +187,8 @@ struct NaruKamiState {
 struct WeaponState {
     std::int64_t tick = 0;
     std::int64_t lastFireTick = std::numeric_limits<std::int64_t>::lowest() / 2;
+    // exact-fire-v1: when the last shot was due, in ticks with the fraction (Vandal and Phantom).
+    double lastFireAt = -1e15;
     WeaponShotBurst viewmodel_burst;
     MeleeEvent melee;
     NaruKamiState naru;

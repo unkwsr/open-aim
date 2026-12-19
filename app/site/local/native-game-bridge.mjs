@@ -128,6 +128,9 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
   const sameRound = (a, b) => !!a && !!b && (a === b || (a.meta?.id === b.meta?.id && roundKey(a) === roundKey(b)));
   let lastReplay = null;
   const log = (...a) => console.info("[native engine]", ...a);
+  // pause-timer-native-v1: the pause menu "Pause timer" switch (OkAdunfX.js timerPaused, not in localStorage)
+  // rides along with each resume; the engine stops counting round time while it is on.
+  const resumeSnapshot = () => ({ ...storageSnapshot(), __aimTimerPaused: settings.timerPaused?.current ? "1" : "0" });
 
   const freezeImg = document.createElement("img");
   Object.assign(freezeImg.style, {
@@ -209,7 +212,7 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
       if (globalThis.__aimDrillLock?.agent) {
         window.__aimOpenAgentPicker?.();
         clearPauseFrame();
-        state = "playing"; phase("running"); api.resume(storageSnapshot());
+        state = "playing"; phase("running"); api.resume(resumeSnapshot());
         return;
       }
       // The picker only opens once the pause screen is in the page; retry while it renders.
@@ -224,7 +227,7 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
         setTimeout(() => {
           if (disposed || web || state !== "paused") return;
           clearPauseFrame();
-          state = "playing"; phase("running"); api.resume(storageSnapshot());
+          state = "playing"; phase("running"); api.resume(resumeSnapshot());
         }, 0);
       });
       watch.observe(root, { attributes: true, attributeFilter: ["hidden"] });
@@ -464,7 +467,7 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
       clearPauseFrame();
       window.__aimDesktop?.fullscreen?.();
       if (state === "ready") { state = "playing"; api.start(); }
-      else if (state === "paused") { state = "playing"; api.resume(storageSnapshot()); }
+      else if (state === "paused") { state = "playing"; api.resume(resumeSnapshot()); }
     },
     async restart() {
       if (web) return web.engine.restart();

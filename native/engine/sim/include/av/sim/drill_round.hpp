@@ -433,6 +433,11 @@ public:
     [[nodiscard]] std::uint32_t equip_count() const;
     [[nodiscard]] MovementPose pose() const;
     [[nodiscard]] const DrillResult& result() const;
+    // pause-timer-native-v1 (OkAdunfX.js timerPaused: G += ve each tick): while on, ticks do not
+    // count toward rules.duration, so the round never ends on time. paused_seconds() = ticks held.
+    void set_timer_paused(bool on);
+    [[nodiscard]] bool timer_paused() const;
+    [[nodiscard]] double paused_seconds() const;
     // Per-shot data for the results screen; lives are complete only after the round ends.
     [[nodiscard]] const DrillRecord& record() const;
     [[nodiscard]] std::optional<DrillWaves> wave_state() const;

@@ -381,7 +381,13 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
     const auto cadence = interval(burst ? model.burstRate : ads ? weapon.zoomFireRate : weapon.fireRate);
     const auto trigger = trigger_rule(weapon.id);
     const bool needsCadence = burst || input.holdFire || trigger.semiAuto;
-    const bool ready = !needsCadence || state.tick - state.lastFireTick >= cadence;
+    const bool exactFire = !burst && weapon.exactFire;
+    const double exactGap = tick_rate / (ads ? weapon.zoomFireRate : weapon.fireRate);
+    const double fireDue = state.lastFireAt + exactGap;
+    // A shot never leaves before it is due; the epsilon only absorbs floating-point error.
+    const bool ready = !needsCadence
+        || (exactFire ? static_cast<double>(state.tick) + 1e-6 >= fireDue
+                      : state.tick - state.lastFireTick >= cadence);
     const bool heldRefire = trigger.semiAuto && trigger.heldRefireSeconds > 0 && input.fire &&
         !input.alternate && state.tick - state.lastFireTick >=
             std::max(cadence, duration_ticks(trigger.heldRefireSeconds));
@@ -397,8 +403,19 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
             state.lastFireTick +=
                 std::llround(tick_rate * (1 / model.burstRate + model.burstRecovery)) - cadence;
         }
+        std::int64_t shotGap = cadence;
+        if (exactFire) {
+            // Less than one tick late means the trigger was held: keep the fraction. Otherwise restart.
+            const double late = static_cast<double>(state.tick) - fireDue;
+            state.lastFireAt = late > -1e-6 && late < 1 - 1e-6
+                ? fireDue : static_cast<double>(state.tick);
+            // The recoil step lasts until the next held shot, so it neither stops short nor starts
+            // recovering between two bullets.
+            shotGap = std::max<std::int64_t>(1, static_cast<std::int64_t>(
+                std::ceil(state.lastFireAt + exactGap - 1e-6)) - state.tick);
+        }
         if (state.reloadEndTick == 0 && (!finiteAmmo || state.magazine > 0)) {
-            result = make_shot(state, model, input, player.view, eye, cadence * tick_seconds, random);
+            result = make_shot(state, model, input, player.view, eye, shotGap * tick_seconds, random);
             // DXHU7cEs.js:114 and OkAdunfX.js:948 @91eb5be group the last 25 shot events.
             auto& shots = state.viewmodel_burst;
             const auto gap = state.tick - shots.last_tick;

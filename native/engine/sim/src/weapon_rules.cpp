@@ -233,7 +233,7 @@ WeaponDefinition read_weapon(const json& source, const json& shared, const json&
 }
 
 WeaponRules WeaponRules::load(const std::filesystem::path& weapons,
-                             const std::filesystem::path& movement)
+                             const std::filesystem::path& movement, int rulesVersion)
 {
     const auto doc = read_json(weapons);
     const auto move = read_json(movement);
@@ -246,6 +246,10 @@ WeaponRules WeaponRules::load(const std::filesystem::path& weapons,
     for (const auto& entry : doc.at("weapons")) {
         auto weapon = read_weapon(entry, shared, move);
         auto id = weapon.id;
+        // exact-fire-v1 (19 Dec 2026): VALORANT's listed rates (Vandal 9.75, Phantom 11, x0.9 aimed) are
+        // not whole 1/128 s ticks. These guns carry the leftover fraction to the next shot, so the average
+        // rate is exact. Every other gun still rounds its gap to whole ticks.
+        weapon.exactFire = rulesVersion >= 2 && (id == "vandal" || id == "phantom");
         if (!data->weapons.emplace(std::move(id), std::move(weapon)).second) {
             throw std::runtime_error("Duplicate weapon id");
         }

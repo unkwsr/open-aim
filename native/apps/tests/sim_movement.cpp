@@ -430,3 +430,41 @@ TEST_CASE("Named movement rulesets match upstream movement")
     CHECK_THROWS_AS(static_cast<void>(MovementRules::load_ruleset(rulesets, "bogus")),
                     std::invalid_argument);
 }
+
+TEST_CASE("A hit slows a running player and wears off")
+{
+    // player-hit-slow-v1: numbers from the web movement code (BiMsX6Xn.js LM and A5).
+    const auto rules = MovementRules::load(upstreamRules);
+    const auto world = flat_world();
+    const MovementModifiers modifiers{rules.weapon_run_speed("vandal")};
+    MovementInput input;
+    input.forward = 1;
+    auto player = run_from_rest(rules, 100, world);
+    const double run = ground_speed(player);
+    rules.hit_slow(player, 0, 1);
+    CHECK(rules.hit_slow_scale(player) == doctest::Approx(0.275));
+    double lowest = run;
+    for (int tick = 0; tick < 120; ++tick) {
+        rules.step(player, input, world, modifiers);
+        lowest = std::min(lowest, ground_speed(player));
+    }
+    CHECK(lowest / run > 0.64);
+    CHECK(lowest / run < 0.68);
+    CHECK(ground_speed(player) == doctest::Approx(run));
+    CHECK(player.hitSlowType == -1);
+
+    // A weaker hit does not replace a stronger slow; a stronger one restarts it.
+    rules.hit_slow(player, 0, 1);
+    rules.step(player, input, world, modifiers);
+    rules.hit_slow(player, 2, 1);
+    CHECK(player.hitSlowType == 0);
+    rules.hit_slow(player, 0, 1);
+    CHECK(player.hitSlowTime == 0);
+
+    // The timer waits while the player is in the air.
+    input.jump = true;
+    rules.step(player, input, world, modifiers);
+    CHECK_FALSE(player.grounded);
+    CHECK(player.hitSlowTime == 0);
+    CHECK(player.hitSlowAirDrag);
+}

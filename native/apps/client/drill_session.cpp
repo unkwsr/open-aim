@@ -832,7 +832,9 @@ DrillSession::InitState DrillSession::make_client_init_state(
     }
     auto bodies = DrillBodies::load(rules / "upstream-drills.json");
     auto movement = MovementRules::load_ruleset(rules, movement_ruleset);
-    auto weapons = WeaponRules::load(rules / "upstream-weapons.json", rules / "upstream.json");
+    auto weapons = WeaponRules::load(rules / "upstream-weapons.json", rules / "upstream.json",
+                                     launch.rules_version);
+    if (launch.rules_version < 2) movement.remove_hit_slow(); // replay-rules-v1
     auto collision_path = loaded.doc.environment.map
         ? map_collision_path(root, *loaded.doc.environment.map) : fs::path{};
     auto blocks = drill_blocks(loaded.doc, false);
@@ -863,7 +865,9 @@ DrillSession::InitState DrillSession::make_synthetic_init_state(
     auto loaded = apply_client_launch(std::move(drill), launch);
     auto bodies = DrillBodies::load(rules / "upstream-drills.json");
     auto movement = MovementRules::load_ruleset(rules, movement_ruleset);
-    auto weapons = WeaponRules::load(rules / "upstream-weapons.json", rules / "upstream.json");
+    auto weapons = WeaponRules::load(rules / "upstream-weapons.json", rules / "upstream.json",
+                                     launch.rules_version);
+    if (launch.rules_version < 2) movement.remove_hit_slow(); // replay-rules-v1
     auto collision_path = loaded.doc.environment.map
         ? fs::path("synthetic:" + *loaded.doc.environment.map) : fs::path{};
     auto blocks = drill_blocks(loaded.doc, false);
@@ -929,7 +933,7 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
     {
         const auto* dir = _wgetenv(L"AIMVAL_RECORD_DIR");
         const auto folder = dir && *dir ? fs::path(dir) : fs::temp_directory_path() / "aimval-runs";
-        run_record_ = {{"version", 1}, {"recordDir", utf8_text(folder)}, {"shareCode", drill_.item.shareCode},
+        run_record_ = {{"version", 1}, {"rules", launch.rules_version}, {"recordDir", utf8_text(folder)}, {"shareCode", drill_.item.shareCode},
             {"source", drill_.source}, {"collision", utf8_text(collision_path_)},
             {"rank", launch.scene_rank ? nlohmann::json(nullptr)
                      : nlohmann::json((launch.rank_id && !launch.rank_id->empty())
@@ -1379,6 +1383,15 @@ void DrillSession::record_run_event(std::string_view kind, nlohmann::json detail
     run_record_["events"].push_back(std::move(detail));
 }
 
+// pause-timer-native-v1. The switch goes into the recording, or a replay would end at the normal time.
+// A watched run follows its recording, not the viewer's switch.
+void DrillSession::set_timer_paused(bool on)
+{
+    if (playback_ || on == round_.timer_paused()) return;
+    record_run_event("timer", {{"paused", on}});
+    round_.set_timer_paused(on);
+}
+
 void DrillSession::advance(double elapsed, DrillAudio* audio)
 {
     if (death_age_) *death_age_ += elapsed;
@@ -1401,6 +1414,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                 const auto& e = playback_events_[playback_event_++];
                 const auto kind = e.value("kind", "");
                 if (kind == "armor") { round_.buy_armor(e.value("id", "")); continue; }
+                if (kind == "timer") { round_.set_timer_paused(e.value("paused", false)); continue; }
                 const auto name = e.value("weapon", "");
                 if (kind == "buy") { buy(name); continue; }
                 bool slotted = false;
@@ -2585,7 +2599,8 @@ SessionPresentation DrillSession::presentation() const
                                              : IngameHudData::ArmorType::none;
     }
     const double dur = df.doc.rules.duration;
-    h.timer_seconds = dur > 0.0 ? std::max(0.0, dur - r.result().time) : r.result().time;
+    // pause-timer-native-v1: held ticks do not count (web "Timer paused" chip keeps the time left).
+    h.timer_seconds = dur > 0.0 ? std::max(0.0, dur - (r.result().time - r.paused_seconds())) : r.result().time;
     h.waves = r.wave_state();
     if (const auto duel = r.iso_duel()) { // iso-duel-hud-native-v1 (iso-duel-hud.mjs update)
         const auto& rec = iso_session_;

@@ -68,6 +68,10 @@ The camera and mouse angles the player feels use `l5` (camera recoil) and the pe
 
 ## Ammo, cadence and reload
 
+exact-fire-v1 (19 Dec 2026): Vandal and Phantom carry the leftover fraction of a tick between held
+shots (`WeaponState::lastFireAt`), so they average exactly 9.75 and 11 rounds per second, and 0.9 of
+that while aimed. Other guns still round the gap to whole 1/128 s ticks.
+
 `fireRatePerSecond` is the primary stability rate because that is what CnrSARj_.js 1904-1906
 uses for the shot interval. `adsFireRatePerSecond` is derived (rate times
 `adsFireRateMultiplier`) and is cross-checked against the scoped table's own rate at extraction

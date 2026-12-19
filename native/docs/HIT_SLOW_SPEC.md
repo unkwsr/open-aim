@@ -2,6 +2,10 @@
 
 Ryan's request (8 Dec 2026): make sure we have the movement slow when a player is hit by a bullet, like openVaim.
 
+## Status (19 Dec 2026, player-hit-slow-v1)
+
+Drills: done. `MovementRules::hit_slow` and the `hitSlow` section of `upstream.json` port the web player slow (`BiMsX6Xn.js` A5, df, LM, CM), started from `drill_round.cpp` when a bot's bullet does damage. It also feeds `taggedStance` and `taggedSpeed`. As in the web engine a hit lowers top speed only, not acceleration. The VALORANT files name the value `CurrentSpeed` and do not say whether acceleration drops too, so that part is unproven. Copycat and Raze damage does not slow, as in the web engine. Duels: still to do.
+
 ## What exists
 
 - Upstream openVaim slows bots, not the player: `.upstream/open-aim/app/site/next/js/CnrSARj_.js` applies `ZI(z, bA.get(z.templateId)?.hitSlow===!0, ...)` on a non lethal hit and scales bot movement with `speedScale` from `qI`/`$I(h, Z.hitSlow===!0, U)`. The scene field is `hitSlow` on a bot template (validated in `D_iGclxB.js`). No player slow on hit was found in the bundles.

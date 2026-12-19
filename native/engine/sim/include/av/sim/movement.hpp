@@ -52,6 +52,12 @@ struct PlayerState {
     // Set by the last movement step for ability wall handling.
     bool hitWall = false;
     Vec3 wallNormal{};
+    // player-hit-slow-v1: the slow from being shot. -1 is none, else an index into "hitSlow".
+    int hitSlowType = -1;
+    double hitSlowTime = 0; // Runs only on the ground, as upstream.
+    bool hitSlowAirDrag = false; // Left the ground while slowed.
+    unsigned hitSlowStance = 0; // Stance and speed when the first hit landed, for gun error.
+    double hitSlowSpeed = 0;
 };
 
 struct MovementPose {
@@ -126,6 +132,11 @@ public:
               MovementModifiers modifiers) const;
     void step(PlayerState& player, const PlayerInput& input, const CollisionWorld& world,
               MovementModifiers modifiers) const;
+    // player-hit-slow-v1: 0 normal hit, 1 far shotgun pellet, 2 through a wall. A weaker
+    // hit than the slow already running is ignored.
+    void hit_slow(PlayerState& player, int type, unsigned stance) const;
+    [[nodiscard]] double hit_slow_scale(const PlayerState& player) const;
+    void remove_hit_slow() { hitSlow_.clear(); } // replay-rules-v1: runs recorded before it
     [[nodiscard]] MovementPose interpolate(const PlayerState& previous, const PlayerState& current,
                                             double alpha) const;
 
@@ -149,7 +160,8 @@ private:
     static double curve(std::span<const Key> keys, double time);
     double speed_cap(const Mode& mode, double multiplier, const MovementModifiers& modifiers) const;
     void ground_velocity(PlayerState& player, Vec3 wish, bool moving, const Mode& mode,
-                         double multiplier, bool crouch, const MovementModifiers& modifiers) const;
+                         double multiplier, bool crouch, double hitScale, double hitBrake,
+                         const MovementModifiers& modifiers) const;
     void air_velocity(PlayerState& player, Vec3 wish, bool moving, bool diagonal,
                       double multiplier, const MovementModifiers& modifiers) const;
 
@@ -158,6 +170,13 @@ private:
     std::shared_ptr<const nlohmann::json> document_;
     std::map<std::string, double, std::less<>> weaponSpeeds_;
     std::vector<Key> landIntensity_, landCurve_;
+    struct HitSlow {
+        double duration;
+        double airDrag;
+        double brake;
+        std::vector<Key> curve;
+    };
+    std::vector<HitSlow> hitSlow_; // Empty when the ruleset has none.
     // When false, the friction floor is skipped while movement input is held, so
     // it never opposes active acceleration. The default keeps the upstream curve.
     bool minFrictionWhileMoving_ = true;

@@ -65,6 +65,14 @@
       [1, 1, "Cubic", 2.1377, 0]
     ]
   },
+  "hitSlow": [
+    { "duration": 0.75, "airDrag": 0.85, "brake": 1,
+      "curve": [[0, 0.275, "Cubic", 0, 0], [1, 1, "Cubic", 1.439593, 1.439592]] },
+    { "duration": 0.5, "airDrag": 0.85, "brake": 2,
+      "curve": [[0, 0.7, "Cubic", 0.056950837, 0.05695083], [1, 1, "Cubic", 0.772504, 0.77250844]] },
+    { "duration": 0.35, "airDrag": 0.15, "brake": 1,
+      "curve": [[0, 0.75, "Cubic", 0, 0], [1, 1, "Cubic", 0.63453996, 0.63453925]] }
+  ],
   "crouch": { "transitionSeconds": 0.275, "minTransitionSeconds": 0.01 },
   "eye": { "stand": 1.75, "crouch": 1.35 },
   "capsule": { "radius": 0.42, "halfHeight": 0.98, "stepHeight": 0.45, "walkableSlopeDeg": 44.765 },

@@ -103,6 +103,16 @@ MovementRules MovementRules::from_json(const nlohmann::json& doc)
     rules.landIntensity_ = keys(jump.at("landSlowIntensity"));
     rules.landCurve_ = keys(jump.at("landSlowCurve"));
 
+    if (const auto slow = doc.find("hitSlow"); slow != doc.end()) {
+        for (const auto& row : *slow) {
+            rules.hitSlow_.push_back({number(row, "duration"), number(row, "airDrag"),
+                                      number(row, "brake"), keys(row.at("curve"))});
+            if (rules.hitSlow_.back().duration <= 0) {
+                throw std::runtime_error("Invalid hit slow duration");
+            }
+        }
+    }
+
     const auto& crouch = doc.at("crouch");
     rules.crouchTransition_ = std::max(number(crouch, "minTransitionSeconds"),
                                        number(crouch, "transitionSeconds"));

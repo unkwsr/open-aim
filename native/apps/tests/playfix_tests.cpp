@@ -1976,3 +1976,97 @@ TEST_CASE("Equip last used weapon follows VALORANT's auto-equip settings")
         CHECK(s->active_slot() == secondary);
     }
 }
+
+// replay-rules-v1: recorded runs (Watch) must end exactly as they did. AIMVAL_REPLAY_RUNS = a folder of run files;
+// APPDATA must be a scratch folder (the drill is read from there, like a host round). AIMVAL_REPLAY_RULES forces a version.
+TEST_CASE("Recorded runs play back to their recorded result")
+{
+    const auto* folder = _wgetenv(L"AIMVAL_REPLAY_RUNS");
+    if (!folder || !*folder) return;
+    const auto* forced = std::getenv("AIMVAL_REPLAY_RULES");
+    const auto creator = fs::path(_wgetenv(L"APPDATA")) / "AimVal" / "creator";
+    fs::create_directories(creator);
+    int same = 0, total = 0;
+    for (const auto& entry : fs::directory_iterator(folder)) {
+        const auto run = av::read_json(entry.path());
+        const auto name = entry.path().stem().string();
+        const auto code = run.value("shareCode", "");
+        const auto& doc = run.at("doc");
+        const auto map = doc.at("environment").contains("map") && doc["environment"]["map"].is_string()
+            ? doc["environment"]["map"].get<std::string>() : std::string();
+        const nlohmann::json file{
+            {"item", {{"name", "run"}, {"description", ""}, {"shareCode", code}, {"sceneKey", code},
+                {"mapId", map.empty() ? nlohmann::json(nullptr) : nlohmann::json(map)}, {"type", "basic"}, {"sort", 0},
+                {"status", 1}, {"featured", false}, {"playCount", 0}, {"createTime", ""}, {"updateTime", ""}}},
+            {"scene", {{"authorNickname", ""}, {"authorUid", ""}, {"blockCount", 1}, {"description", ""}, {"doc", doc}}}};
+        std::ofstream(creator / "replay-test.json", std::ios::binary) << file.dump();
+        DrillLaunchOptions launch;
+        if (run.contains("launch") && run["launch"].is_object()) {
+            launch.start_weapon = run["launch"].value("start", "");
+            launch.secondary_weapon = run["launch"].value("secondary", "");
+            launch.primary_weapon = run["launch"].value("primary", "");
+        }
+        launch.scene_rank = !run.at("rank").is_string();
+        if (!launch.scene_rank) launch.rank_id = run["rank"].get<std::string>();
+        launch.rules_version = forced ? std::atoi(forced) : run.value("rules", 1);
+        ++total;
+        try {
+            DrillSession session(source, Drill{.id = code, .map = map, .file = "replay-test.json"}, 1, run.at("agent").get<std::string>(),
+                                 run.value("ruleset", "upstream"), launch);
+            REQUIRE(session.set_playback(run));
+            for (int guard = 0; !session.result().complete && session.playback_pos() < session.playback_size() && guard < 200000; ++guard) {
+                session.advance(tick_seconds, nullptr);
+            }
+            const auto want = run.at("result").value("score", 0.0), got = static_cast<double>(session.result().score);
+            const bool ok = std::abs(want - got) < 0.5 && session.playback_pos() == session.playback_size();
+            same += ok;
+            std::printf("%s %s map=%s recorded %.0f got %.0f ticks %zu/%zu\n", ok ? "same" : "DIFF", name.c_str(), map.c_str(),
+                        want, got, session.playback_pos(), session.playback_size());
+        } catch (const std::exception& error) {
+            std::printf("FAIL %s map=%s %s\n", name.c_str(), map.c_str(), error.what());
+        }
+    }
+    std::printf("replays: %d of %d the same\n", same, total);
+    CHECK(same == total);
+}
+
+// pause-timer-native-v1: paused ticks do not use up round time, and the recording plays back with the same pause.
+TEST_CASE("Pause timer holds the round open and its recording plays back the same")
+{
+    const auto dir = fs::temp_directory_path() / "aimval-pause-timer-test";
+    fs::remove_all(dir);
+    _wputenv_s(L"AIMVAL_RECORD_DIR", dir.c_str());
+    const Drill drill{"aimval-arena", "", "", "", "vandal", "arena.json"};
+    DrillSession session(source, drill, 1, "jett");
+    _wputenv_s(L"AIMVAL_RECORD_DIR", L"");
+    const double duration = session.drill_file().doc.rules.duration;
+    REQUIRE(duration > 0);
+    const auto run_for = [&](double seconds) {
+        for (int i = 0, n = static_cast<int>(seconds / tick_seconds); i < n && !session.result().complete; ++i)
+            session.advance(tick_seconds, nullptr);
+    };
+    run_for(1);
+    session.set_timer_paused(true);
+    run_for(duration + 5); // a round with a running timer would be over
+    REQUIRE_FALSE(session.result().complete);
+    session.set_timer_paused(false);
+    run_for(duration + 5);
+    REQUIRE(session.result().complete);
+    CHECK(session.result().time - session.round().paused_seconds() == doctest::Approx(duration).epsilon(.001));
+
+    const auto file = session.save_run();
+    REQUIRE_FALSE(file.empty());
+    const auto run = av::read_json(fs::path(std::u8string(file.begin(), file.end())));
+    CHECK(run.at("rules") == round_rules_version);
+    DrillSession watched(source, drill, 1, "jett");
+    REQUIRE(watched.set_playback(run));
+    watched.set_timer_paused(true); // the viewer's switch must not touch a watched run
+    for (std::size_t i = 0; i < watched.playback_size() + 10 && !watched.result().complete; ++i)
+        watched.advance(tick_seconds, nullptr);
+    CHECK(watched.result().complete);
+    CHECK(watched.playback_pos() == watched.playback_size());
+    CHECK(watched.result().time == doctest::Approx(session.result().time));
+    CHECK(watched.round().paused_seconds() == doctest::Approx(session.round().paused_seconds()));
+    CHECK(watched.result().score == session.result().score);
+    fs::remove_all(dir);
+}

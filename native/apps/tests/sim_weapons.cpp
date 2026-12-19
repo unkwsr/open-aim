@@ -146,15 +146,16 @@ TEST_CASE("Weapon cadence, reload and burst use upstream tick intervals")
     REQUIRE(first);
     CHECK(first->spreadDegrees == 0.25);
     CHECK(state.magazine == 24);
-    for (int i = 0; i < 12; ++i) {
+    // exact-fire-v1: 128 / 9.75 = 13.13 ticks, so the second shot waits for tick 15.
+    for (int i = 0; i < 13; ++i) {
         CHECK_FALSE(step_weapon(state, vandal, input, player, {}, random));
     }
     const auto second = step_weapon(state, vandal, input, player, {}, random);
     REQUIRE(second);
     CHECK(second->spreadDegrees > first->spreadDegrees);
     CHECK(state.viewmodel_burst.first_tick == 1);
-    CHECK(state.viewmodel_burst.last_tick == 14);
-    CHECK(state.viewmodel_burst.interval_ticks == 13);
+    CHECK(state.viewmodel_burst.last_tick == 15);
+    CHECK(state.viewmodel_burst.interval_ticks == 14);
     CHECK(state.viewmodel_burst.index == 1);
     input.fire = false;
     input.reload = true;
@@ -185,6 +186,60 @@ TEST_CASE("Weapon cadence, reload and burst use upstream tick intervals")
     CHECK(burst.viewmodel_burst.last_tick == 21);
     CHECK(burst.viewmodel_burst.interval_ticks == 10);
     CHECK(burst.viewmodel_burst.index == 2);
+}
+
+TEST_CASE("Vandal and Phantom keep their exact fire rate")
+{
+    PlayerState player;
+    WeaponInput input;
+    input.holdFire = true;
+    input.limitedAmmo = false;
+    for (const auto* id : {"vandal", "phantom"}) {
+        for (const bool aimed : {false, true}) {
+            CAPTURE(id);
+            CAPTURE(aimed);
+            const auto& weapon = rules().weapon(id);
+            const double rate = aimed ? weapon.zoomFireRate : weapon.fireRate;
+            const double gap = tick_rate / rate;
+            auto state = equip_weapon(weapon);
+            ShotRandom random(1);
+            input.fire = true;
+            std::int64_t first = 0, last = 0;
+            int shots = 0;
+            double previousProgress = 0;
+            while (shots < 1001) {
+                if (aimed) update_weapon_zoom(state, weapon, 1);
+                REQUIRE(state.tick < 20000);
+                if (!step_weapon(state, weapon, input, player, {}, random)) continue;
+                if (shots == 0) first = state.tick;
+                else {
+                    CHECK(state.tick - last >= static_cast<std::int64_t>(std::floor(gap)));
+                    CHECK(state.tick - last <= static_cast<std::int64_t>(std::ceil(gap)));
+                    // Each held shot advances the recoil curve by exactly one step.
+                    if (shots < 25) {
+                        CHECK(state.hip.progress.target - previousProgress == doctest::Approx(1));
+                    }
+                }
+                // Never early, never a full tick late.
+                const double due = first + shots * gap;
+                CHECK(state.tick >= due - 1e-4);
+                CHECK(state.tick < due + 1);
+                previousProgress = state.hip.progress.target;
+                last = state.tick;
+                ++shots;
+            }
+            CHECK(1000 * tick_rate / static_cast<double>(last - first)
+                  == doctest::Approx(rate).epsilon(0.0002));
+            // After a pause the next shot starts a fresh count, with no saved-up bonus.
+            input.fire = false;
+            for (int i = 0; i < 100; ++i) step_weapon(state, weapon, input, player, {}, random);
+            input.fire = true;
+            REQUIRE(step_weapon(state, weapon, input, player, {}, random));
+            const auto start = state.tick;
+            while (!step_weapon(state, weapon, input, player, {}, random)) {}
+            CHECK(state.tick - start == static_cast<std::int64_t>(std::ceil(gap)));
+        }
+    }
 }
 
 TEST_CASE("Weapon movement error and alternate fire select the upstream channels")

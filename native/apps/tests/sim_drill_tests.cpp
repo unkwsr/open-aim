@@ -593,6 +593,45 @@ TEST_CASE("Lethal grace holds a killing shot for 0.15 seconds")
     CHECK(off.recorded == off.result.enemyShotsFaced);
 }
 
+TEST_CASE("A bot's bullet slows the player")
+{
+    // player-hit-slow-v1: starts with the first damaging shot, never before it. Upstream does not
+    // slow for a killing shot that lethal grace held back, and this bot kills with one headshot.
+    const test::DrillResources resources;
+    const auto slow_after_hit = [&](bool grace) {
+        auto file = base_drill(20);
+        file.doc.rules.playerDeath = "endRound";
+        if (!grace) file.doc.rules.extras["lethalGrace"] = false;
+        auto actor = sphere_actor("shooter");
+        actor.body.shape = BodyShape::humanoid;
+        ShooterBehavior shooter;
+        shooter.difficulty = "hard";
+        shooter.reaction = {0.1, 0.1};
+        shooter.aimErrorDeg = 0;
+        shooter.maxRangeM = 60;
+        actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(actor);
+        auto node = fixed_spawner("only", actor, {0, 0, -10});
+        node.faceTarget = true;
+        file.doc.spawners.push_back(node);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 3});
+        bool hurt = false;
+        while (!round.result().complete && !hurt) {
+            CHECK(round.player().hitSlowType == -1);
+            round.step({});
+            for (const auto& shot : round.enemy_shots()) {
+                hurt |= shot.hit && shot.damage > 0;
+            }
+        }
+        REQUIRE(hurt);
+        return round.player().hitSlowType;
+    };
+    CHECK(slow_after_hit(false) == 0);
+    CHECK(slow_after_hit(true) == -1);
+}
+
 TEST_CASE("Drill rounds accept every enemy rank and report it")
 {
     const test::DrillResources resources;
