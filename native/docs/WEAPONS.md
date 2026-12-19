@@ -414,3 +414,5 @@ and that no shot pair is closer than the fire interval. At f74986c:
 All four pass. The operator tape's second shot is a hip shot with 5 degrees of spread, the
 operator `hipFire` first-shot value; the check asserts the first shot only, which is the scoped
 one on that tape.
+
+tag-spread-v1 (19 Dec 2026): Vandal and Phantom `movementError.tag` is set by hand to VALORANT 13.11's `TaggingOverrideCurveRifles` (5 degrees from 25% speed, was 4.5 from 75%). `extract.mjs` still reads the old web value, so reapply this after regenerating the table.
