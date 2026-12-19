@@ -114,6 +114,30 @@ test("managed files removed in a revision disappear, omitted families are retain
   assert.deepEqual((await f.run({fetchImpl:()=>new Response("[]")})).skins,[]);
   assert.equal(f.list().length,1);
 });
+test("a folder locked for a moment by another program still installs and deletes",async t=>{
+  const f=fixture(t);
+  await f.run(); await f.browse();
+  const real=fs.renameSync;
+  t.after(()=>{fs.renameSync=real;});
+  let locks=3, tries=0;
+  fs.renameSync=(a,b)=>{
+    tries++;
+    if(locks-->0) throw Object.assign(Error("EPERM: operation not permitted, rename"),{code:"EPERM"});
+    return real(a,b);
+  };
+  assert.equal(await f.change("download"),"installed");
+  assert.equal(tries,4);
+  assert.equal(f.list().length,2);
+  locks=2;
+  assert.equal(await f.change("delete"),"deleted");
+  assert.equal(f.list().length,0);
+});
+test("unfinished download files do not block the next download",async t=>{
+  const f=fixture(t);
+  await f.run(); await f.browse();
+  fs.mkdirSync(path.join(f.root,".skin-updates/incoming/old"),{recursive:true});
+  assert.equal(await f.change("download"),"installed");
+});
 test("a manual install is never taken over, even if the ID matches",async t=>{
   const f=fixture(t);
   fs.mkdirSync(f.dir,{recursive:true});

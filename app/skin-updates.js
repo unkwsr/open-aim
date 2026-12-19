@@ -34,6 +34,25 @@ async function unchanged(dir, record) {
   try { return (await readTree(dir)).sha256 === record.sha256; }
   catch { return false; }
 }
+// skin-busy-v1 (19 Dec 2026): antivirus scanners briefly lock just-written files, so moving the finished folder fails with
+// EPERM/EBUSY/EACCES. Wait and retry for ~10 s, as patch-update.js does (write-retry-v1).
+const lockCodes = ["EPERM","EBUSY","EACCES"];
+async function moveDir(from, to, signal, before = () => {}) {
+  for (let i = 0; ; i++) {
+    signal?.throwIfAborted();
+    before();
+    try { return fs.renameSync(from,to); }
+    catch (error) {
+      if (i >= 12 || !lockCodes.includes(error.code) || stat(to)) throw error;
+      await new Promise(r => setTimeout(r,Math.min(1000,100*(i+1))));
+    }
+  }
+}
+// Leftovers in "incoming" are unfinished downloads. They never decide whether a change worked; the next one clears them.
+function clearIncoming(work, incoming) {
+  try { removeWorkDir(work,incoming); }
+  catch (error) { console.warn("Skin download cleanup:",error.message); }
+}
 function removeWorkDir(work, target) {
   check(path.dirname(target) === work && ["previous","incoming"].includes(path.basename(target)),
     "Invalid staging location");
@@ -153,9 +172,9 @@ async function install(ctx, row, signal, stats, request) {
     signal.throwIfAborted();
     request?.beforeCommit();
     check(!stat(previous), "Unresolved skin backup");
-    if (old) fs.renameSync(target,previous);
+    if (old) await moveDir(target,previous,signal);
     try {
-      fs.renameSync(staged,target);
+      await moveDir(staged,target,old ? undefined : signal,old ? undefined : request?.beforeCommit);
     } catch (error) {
       if (old && !stat(target)) fs.renameSync(previous,target);
       throw error;
@@ -163,7 +182,7 @@ async function install(ctx, row, signal, stats, request) {
     if (old) removeWorkDir(work,previous);
     return old ? "updated" : "installed";
   } finally {
-    removeWorkDir(work,incoming);
+    clearIncoming(work,incoming);
   }
 }
 async function startup({ home, packaged, appVersion, reserved = new Set(), progress = () => {},
@@ -235,7 +254,7 @@ async function removeInstalled(ctx,id,beforeCommit) {
   beforeCommit();
   check(!stat(ctx.previous) && owned(target,ctx.owner)?.sha256 === record.sha256, protectedMessage);
   // Recheck outside the live folder. A crash here uses the normal startup rollback.
-  fs.renameSync(target,ctx.previous);
+  await moveDir(target,ctx.previous,undefined,beforeCommit);
   try {
     check(await unchanged(ctx.previous,record), protectedMessage);
     checkProfile(ctx);
@@ -322,6 +341,7 @@ function createLibrary(options) {
     check(!task && !browsing,"Wait for the current skin operation to finish.");
     checkProfile(ctx);
     check(validID(id) && !ctx.reserved.has(id),"Invalid skin ID");
+    if (stat(ctx.incoming)) clearIncoming(ctx.work,ctx.incoming);
     check(!stat(ctx.previous) && !stat(ctx.incoming),"Restart openVaim to recover a pending skin change.");
     beforeCommit();
     const controller = new AbortController();

@@ -374,7 +374,11 @@ function registerSkinLibrary() {
       if (error.name === "AbortError") return {cancelled:true};
       console.warn("Collection skin change:",error.message);
       return {error:error.code === "ENOSPC" ? "Not enough disk space." :
-        error.code ? "Skin files are busy or unavailable. Try again." : error.message};
+        // skin-busy-v1: DOMException timeouts carry a numeric code, so they used to read as "busy".
+        error.name === "TimeoutError" ? "The download took too long. Check your connection and try again." :
+        error.message === "fetch failed" || error.message === "terminated" ? "The connection to GitHub was lost. Try again." :
+        ["EPERM","EBUSY","EACCES"].includes(error.code) ? "Another program is using the skin files (often antivirus). Wait a moment and try again." :
+        error.code ? "Skin files are unavailable (" + error.code + "). Try again." : error.message};
     } finally { pending = false; }
   });
 }
