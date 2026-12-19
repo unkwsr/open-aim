@@ -138,6 +138,98 @@ async function stagedOk(filesDir, f) {
     return await sha256Async(await fs.promises.readFile(file)) === f.sha256;
   } catch { return false; }
 }
+// parallel-download-v1 (18 Dec 2026, first-start download at "0.2 MB/s, about 3.4 h left"): GitHub's release CDN
+// caps each connection (~0.1-0.2 MB/s on some routes) while the line itself does 4+ MB/s, and both the first-start
+// download and this updater sent one request at a time, so a single 373 MB map pack was also one connection.
+// Ranges are now fetched as PIECE-sized requests, CONNECTIONS at once, with up to RANGES_AT_ONCE ranges in memory.
+// Each piece is retried on its own; a range is still unpacked, checked and written only once all its bytes are in,
+// and the first range that fails for good stops the others.
+const CONNECTIONS = 8;
+const PIECE = 4 * 1024 * 1024;
+const RANGES_AT_ONCE = 3;
+
+// Run at most n of the given async jobs at a time.
+function limiter(n) {
+  let active = 0; const queue = [];
+  const next = () => {
+    if (active >= n || !queue.length) return;
+    active++;
+    const { job, resolve, reject } = queue.shift();
+    Promise.resolve().then(job).then(resolve, reject).finally(() => { active--; next(); });
+  };
+  return (job) => new Promise((resolve, reject) => { queue.push({ job, resolve, reject }); next(); });
+}
+
+// Aborts when no bytes arrived for ms.
+function stallGuard(ms) {
+  const ctrl = new AbortController(); let timer = null;
+  const kick = () => { clearTimeout(timer); timer = setTimeout(() => ctrl.abort(new Error("stalled")), ms); timer.unref?.(); };
+  kick();
+  return { signal: ctrl.signal, kick, stop: () => clearTimeout(timer) };
+}
+
+// One ranged request; resolves with exactly end - start bytes.
+async function fetchPiece(url, start, end, { fetchImpl, signal, onBytes, stallMs, checkResponse, errors }) {
+  const guard = stallMs ? stallGuard(stallMs) : null;
+  try {
+    const want = end - start;
+    const response = await fetchImpl(url, { headers: { Range: `bytes=${start}-${end - 1}` },
+      signal: guard ? (signal ? AbortSignal.any([signal, guard.signal]) : guard.signal) : signal });
+    checkResponse(response, start, end);
+    const chunks = []; let size = 0;
+    for await (const chunk of response.body) {
+      guard?.kick(); signal?.throwIfAborted(); size += chunk.length;
+      if (size > want) throw new Error(errors.tooLarge);
+      chunks.push(chunk); onBytes(chunk.length);
+    }
+    if (size !== want) throw new Error(errors.cutOff);
+    return Buffer.concat(chunks, size);
+  } finally { guard?.stop(); }
+}
+
+// Fetch every range in parallel pieces and hand each finished range to write(range, body).
+// onBytes(n, range) gets bytes as they arrive, and minus the bytes of a piece try that failed.
+async function downloadRanges(ranges, { fetchImpl = globalThis.fetch, signal, urlFor, write, onBytes = () => {},
+  checkResponse, errors, stallMs = 0, tries = 4, retryDelay = 1500, canRetry = () => true }) {
+  const stop = new AbortController();
+  const inner = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
+  const slot = limiter(CONNECTIONS);
+  const piece = async (url, a, b, range) => {
+    for (let n = 1; ; n++) {
+      inner.throwIfAborted();
+      let got = 0;
+      try {
+        return await fetchPiece(url, a, b, { fetchImpl, signal: inner, stallMs, checkResponse, errors,
+          onBytes: (k) => { got += k; onBytes(k, range); } });
+      } catch (err) {
+        onBytes(-got, range);
+        if (inner.aborted || n >= tries || !canRetry(err)) throw err;
+        await new Promise(r => setTimeout(r, retryDelay * n));
+      }
+    }
+  };
+  const queue = ranges.slice();
+  let failure = null;
+  const worker = async () => {
+    while (queue.length && !failure) {
+      const range = queue.shift();
+      try {
+        let body = Buffer.alloc(0);
+        if (range.end > range.start) {
+          const url = urlFor(range), parts = [];
+          for (let a = range.start; a < range.end; a += PIECE) parts.push([a, Math.min(range.end, a + PIECE)]);
+          body = Buffer.concat(await Promise.all(parts.map(([a, b]) => slot(() => piece(url, a, b, range)))), range.end - range.start);
+        }
+        await write(range, body);
+      } catch (err) {
+        if (!failure) { failure = err; stop.abort(err); }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: RANGES_AT_ONCE }, worker));
+  if (failure) throw failure;
+}
+
 async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, signal, repository, onProgress = () => {}, retryDelay = 1500 } = {}) {
   const prefix = releaseSource(repository).assets;
   const total = entries.reduce((n, f) => n + f.length, 0) || 1;
@@ -145,52 +237,28 @@ async function downloadFiles(entries, filesDir, { fetchImpl = globalThis.fetch, 
   const todo = [];
   for (const f of entries) { if (await stagedOk(filesDir, f)) done += f.length; else todo.push(f); }
   if (done) onProgress(done / total);
-  for (const range of groupRanges(todo)) {
-    for (let tries = 1; ; tries++) {
-      const before = done;
-      try { await fetchRange(range, filesDir, { prefix, fetchImpl, signal, onBytes: (n) => { done += n; onProgress(done / total); } }); break; }
-      catch (err) {
-        done = before; onProgress(done / total);
-        if (err instanceof FallbackError || signal?.aborted || tries >= RANGE_TRIES) throw err;
-        await new Promise(r => setTimeout(r, retryDelay * tries));
-      }
-    }
-  }
-}
-
-async function fetchRange(range, filesDir, { prefix, fetchImpl, signal, onBytes }) {
-  let got = 0;
-  {
-    signal?.throwIfAborted();
-    const url = `${prefix}${range.tag}/openVaim-pack-${range.part}.bin`;
-    let body;
-    if (range.end === range.start) body = Buffer.alloc(0);
-    else {
-      const response = await fetchImpl(url, { headers: { Range: `bytes=${range.start}-${range.end - 1}` }, signal });
+  await downloadRanges(groupRanges(todo), {
+    fetchImpl, signal, retryDelay, tries: RANGE_TRIES,
+    urlFor: (range) => `${prefix}${range.tag}/openVaim-pack-${range.part}.bin`,
+    checkResponse: (response, start, end) => {
       if (response.status === 404) throw new FallbackError("An update pack is missing on GitHub.");
-      if (response.status !== 206 || !String(response.headers.get("content-range") || "").startsWith(`bytes ${range.start}-${range.end - 1}/`)) {
+      if (response.status !== 206 || !String(response.headers.get("content-range") || "").startsWith(`bytes ${start}-${end - 1}/`)) {
         throw new FallbackError("GitHub did not return a partial download.");
       }
-      const chunks = []; let size = 0, counted = 0;
-      for await (const chunk of response.body) {
-        signal?.throwIfAborted(); size += chunk.length;
-        if (size > range.end - range.start) throw new Error("The update download was larger than expected.");
-        chunks.push(chunk);
-        // progress by bytes of wanted files, approximated over the merged range
-        const share = Math.min(chunk.length, range.files.reduce((n, f) => n + f.length, 0) - counted);
-        counted += share; got += share; onBytes(share);
+    },
+    canRetry: (err) => !(err instanceof FallbackError),
+    errors: { tooLarge: "The update download was larger than expected.", cutOff: "The update download was cut off. Please try again." },
+    // progress by bytes of wanted files, approximated over the merged range (it can include small gaps)
+    onBytes: (n, range) => { done += n * range.files.reduce((s, f) => s + f.length, 0) / (range.end - range.start); onProgress(done / total); },
+    write: async (range, body) => {
+      for (const f of range.files) {
+        const raw = body.subarray(f.offset - range.start, f.offset - range.start + f.length);
+        const data = await unpackChecked(raw, f).catch(() => null);
+        if (!data) throw new Error("Update verification failed. Nothing was changed. Please try again.");
+        await writeAtomic(path.join(filesDir, ...f.path.split("/")), data);
       }
-      body = Buffer.concat(chunks);
-      if (body.length !== range.end - range.start) throw new Error("The update download was cut off. Please try again.");
-    }
-    for (const f of range.files) {
-      const raw = body.subarray(f.offset - range.start, f.offset - range.start + f.length);
-      const data = await unpackChecked(raw, f).catch(() => null);
-      if (!data) throw new Error("Update verification failed. Nothing was changed. Please try again.");
-      await writeAtomic(path.join(filesDir, ...f.path.split("/")), data);
-    }
-  }
-  return got;
+    },
+  });
 }
 
 // Remove a staging folder a crashed / abandoned update left behind (the helper deletes its own on success).
@@ -243,6 +311,6 @@ async function preparePatch({ manifest, installDir, electronVersion, userData, f
 }
 
 module.exports = {
-  FallbackError, parseManifest, planPatch, groupRanges, hashInstalled, downloadFiles, preparePatch,
+  FallbackError, parseManifest, planPatch, groupRanges, hashInstalled, downloadFiles, downloadRanges, preparePatch,
   cleanStaging, hasPendingPatch, recoverInterruptedPatch, safeRelative, STAGING, unpackChecked, writeAtomic, sha256Async,
 };

@@ -35,47 +35,14 @@ function missingFiles(resources, list) {
   return missing;
 }
 
-function stallGuard(ms) {
-  const ctrl = new AbortController(); let timer = null;
-  const kick = () => { clearTimeout(timer); timer = setTimeout(() => ctrl.abort(new Error("stalled")), ms); timer.unref?.(); };
-  kick();
-  return { signal: ctrl.signal, kick, stop: () => clearTimeout(timer) };
-}
-
 async function fetchManifest(version, fetchImpl, signal) {
   const response = await fetchImpl(`${RELEASE_PREFIX}v${version}/openVaim-manifest.json`, { signal });
   if (!response.ok) throw Object.assign(new Error(`The game files for ${version} are not on GitHub yet (${response.status}).`), { kind: "not-published", status: response.status });
   return patch.parseManifest(JSON.parse(Buffer.from(await response.arrayBuffer()).toString("utf8")), version);
 }
 
-// Download one grouped range and write its files. Retried by the caller.
-async function fetchRange(range, resources, { fetchImpl, signal, onBytes }) {
-  const url = `${RELEASE_PREFIX}${range.tag}/openVaim-pack-${range.part}.bin`;
-  const want = range.end - range.start;
-  const guard = stallGuard(STALL_MS);
-  try {
-    if (range.end === range.start) { for (const f of range.files) await patch.writeAtomic(path.join(resources, ...f.path.split("/")), Buffer.alloc(0)); return; }
-    const response = await fetchImpl(url, { headers: { Range: `bytes=${range.start}-${range.end - 1}` }, signal: signal ? AbortSignal.any([signal, guard.signal]) : guard.signal });
-    if (response.status !== 206) throw Object.assign(new Error(`GitHub answered ${response.status} for a game file.`), { kind: "server", status: response.status });
-    const chunks = []; let size = 0;
-    for await (const chunk of response.body) {
-      guard.kick(); size += chunk.length;
-      if (size > want) throw new Error("A game file download was too large.");
-      chunks.push(chunk); onBytes(chunk.length);
-    }
-    if (size !== want) throw new Error("A game file download was cut off.");
-    const body = Buffer.concat(chunks);
-    for (const f of range.files) {
-      const raw = body.subarray(f.offset - range.start, f.offset - range.start + f.length);
-      // download-no-freeze-v1: unzip, check and write without blocking the window (patch-update.js).
-      const data = await patch.unpackChecked(raw, f).catch(() => null);
-      if (!data) throw Object.assign(new Error("A downloaded game file did not pass its check."), { kind: "damaged" });
-      await patch.writeAtomic(path.join(resources, ...f.path.split("/")), data);
-    }
-  } finally { guard.stop(); }
-}
-
 // Download every missing file. onProgress({ done, total, file }) in bytes of the download.
+// parallel-download-v1: each range comes in pieces over several connections (patch-update.js downloadRanges).
 async function download({ version, resources, missing, fetchImpl = globalThis.fetch, signal, onProgress = () => {} }) {
   const manifest = await fetchManifest(version, fetchImpl, signal);
   const byPath = new Map(manifest.files.map(f => [f.path, f]));
@@ -89,22 +56,26 @@ async function download({ version, resources, missing, fetchImpl = globalThis.fe
   let done = 0, last = 0;
   const report = (force) => { const t = Date.now(); if (force || t - last > 200) { last = t; onProgress({ done, total }); } };
   report(true);
-  for (const range of patch.groupRanges(entries)) {
-    let tries = 0;
-    for (;;) {
-      signal?.throwIfAborted();
-      let got = 0;
-      try {
-        await fetchRange(range, resources, { fetchImpl, signal, onBytes: (n) => { got += n; done += n; report(); } });
-        break;
-      } catch (err) {
-        done -= got; report(true);
-        if (signal?.aborted || ++tries >= RETRIES) throw err;
-        await new Promise(r => setTimeout(r, 1500 * tries));
-      }
-    }
-  }
-  report(true);
+  try {
+    await patch.downloadRanges(patch.groupRanges(entries), {
+      fetchImpl, signal, tries: RETRIES, stallMs: STALL_MS,
+      urlFor: (range) => `${RELEASE_PREFIX}${range.tag}/openVaim-pack-${range.part}.bin`,
+      checkResponse: (response) => {
+        if (response.status !== 206) throw Object.assign(new Error(`GitHub answered ${response.status} for a game file.`), { kind: "server", status: response.status });
+      },
+      errors: { tooLarge: "A game file download was too large.", cutOff: "A game file download was cut off." },
+      onBytes: (n) => { done += n; report(n < 0); },
+      write: async (range, body) => {
+        for (const f of range.files) {
+          const raw = body.subarray(f.offset - range.start, f.offset - range.start + f.length);
+          // download-no-freeze-v1: unzip, check and write without blocking the window (patch-update.js).
+          const data = await patch.unpackChecked(raw, f).catch(() => null);
+          if (!data) throw Object.assign(new Error("A downloaded game file did not pass its check."), { kind: "damaged" });
+          await patch.writeAtomic(path.join(resources, ...f.path.split("/")), data);
+        }
+      },
+    });
+  } finally { report(true); }
 }
 
 // game-files-window-v2 (17 Dec 2026, user: "looks like a virus"): logo + version, sizes, speed and time left,

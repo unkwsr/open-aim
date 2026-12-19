@@ -1,7 +1,7 @@
 // game-files-v1: first-start download of the files the setup leaves out (app/game-files.js), against a fake
 // GitHub release built with the real build-update-pack.mjs. Checks: only missing / wrong-size files are fetched,
-// a download cut off mid-way is retried and still ends with correct files, finished files survive a failed run,
-// and a missing pack gives a clear error.
+// big ranges are fetched as parallel pieces, a download cut off mid-way is retried and still ends with correct
+// files, finished files survive a failed run, and a missing pack gives a clear error.
 // Run: node --test scripts/test-game-files.cjs
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -45,10 +45,13 @@ async function release(t) {
   return { dir, out, files, list, install };
 }
 
-function server(t, out, { cutFirst = 0, missingPack = false } = {}) {
+function server(t, out, { cutFirst = 0, missingPack = false, delay = 0 } = {}) {
   const requests = [];
-  let cuts = cutFirst;
-  const srv = http.createServer((req, res) => {
+  let cuts = cutFirst, open = 0;
+  const stats = { maxOpen: 0 };
+  const srv = http.createServer(async (req, res) => {
+    open++; stats.maxOpen = Math.max(stats.maxOpen, open); res.on("close", () => open--);
+    if (delay) await new Promise(r => setTimeout(r, delay));
     const m = /^\/unkwsr\/open-aim\/releases\/download\/(v[\d.]+)\/([\w.-]+)$/.exec(req.url);
     const file = m && path.join(out, m[2]);
     requests.push({ name: m?.[2], range: req.headers.range || null });
@@ -64,7 +67,7 @@ function server(t, out, { cutFirst = 0, missingPack = false } = {}) {
   t.after(() => srv.close());
   return new Promise(r => srv.listen(0, "127.0.0.1", () => {
     const base = `http://127.0.0.1:${srv.address().port}`;
-    r({ requests, fetchImpl: (url, init) => fetch(String(url).replace("https://github.com", base), init) });
+    r({ requests, stats, fetchImpl: (url, init) => fetch(String(url).replace("https://github.com", base), init) });
   }));
 }
 
@@ -85,6 +88,17 @@ test("fresh install downloads every left-out file, checked", async (t) => {
   same(r.install, r.files);
   assert.equal(gameFiles.missingFiles(r.install, r.list).length, 0);
   assert.equal(last.done, last.total);
+});
+
+test("big ranges are fetched as parallel pieces", async (t) => {
+  const r = await release(t);
+  const s = await server(t, r.out, { delay: 150 });
+  await gameFiles.download({ version: "2.0.0", resources: r.install, missing: gameFiles.missingFiles(r.install, r.list), fetchImpl: s.fetchImpl });
+  same(r.install, r.files);
+  const sizes = s.requests.filter(q => q.range).map(q => { const [a, b] = q.range.slice(6).split("-").map(Number); return b - a + 1; });
+  assert.ok(sizes.length >= 3, "split into pieces: " + JSON.stringify(s.requests));
+  assert.ok(sizes.every(n => n <= 4 * 1024 * 1024), "no piece over 4 MB: " + sizes);
+  assert.ok(s.stats.maxOpen >= 2, "pieces ran at the same time, max open: " + s.stats.maxOpen);
 });
 
 test("only missing or wrong-size files are fetched", async (t) => {
