@@ -18,6 +18,7 @@
 #include "contrail_vfx.hpp" // contrail-v1
 #include "iso_arena_vfx.hpp" // iso-arena-native-v1
 #include "agent_smoke.hpp"
+#include "capture_mirror.hpp"
 #include "host_link.hpp"
 #include "host_settings.hpp"
 #include "ingame_hud.hpp"
@@ -522,6 +523,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // display-mode-v1: Settings > Video > Display mode (aim-native-video-v1 "display").
     // 0 Fullscreen = exclusive on the menu's monitor, 1 Windowed fullscreen = monitor-sized borderless (as before),
     // 2 Windowed = the round covers the menu window's client area, which keeps its frame and taskbar.
+    std::optional<CaptureMirror> capture_mirror; // capture-mirror-v1
     const auto host_show = [&](int display) {
         const HWND self = window.handle();
         const bool owned = host_owner && IsWindow(host_owner);
@@ -559,10 +561,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (attach) AttachThreadInput(me, front, FALSE);
         // Carried out by the drawing thread at its next frame (the round may draw on a worker thread).
         renderer.request_exclusive(display == 0);
+        if (capture_mirror) capture_mirror->set_active(true);
     };
     // give_focus: hand the foreground to the host (Escape, round end). Not after a focus loss:
     // the player went somewhere else on purpose.
     const auto host_hide = [&](bool give_focus = true) {
+        if (capture_mirror) capture_mirror->set_active(false); // before the menu window comes back
         // handback-focus-v1: a hidden window must not keep the mouse (capture or clip), or the
         // host page gets no clicks after the round.
         if (GetCapture() == window.handle()) ReleaseCapture();
@@ -1165,6 +1169,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
                 if (host_last_frame) {
                     renderer.context()->CopyResource(host_last_frame.Get(), back_tex.Get());
+                }
+                if (capture_mirror && !frame.preview_shot) {
+                    capture_mirror->submit(renderer.context(), back_tex.Get());
                 }
             }
         }
@@ -2347,6 +2354,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
         // only after each hide (and only when exactly monitor-sized), so on Esc the taskbar
         // showed in the gap between this window hiding and Windows treating the menu as fullscreen.
         if (host_owner && IsWindow(host_owner)) (void)mark_host_fullscreen(host_owner, true);
+        // AIMVAL_NO_CAPTURE_MIRROR=1 turns it off (speed comparisons).
+        if (!std::getenv("AIMVAL_NO_CAPTURE_MIRROR")) capture_mirror.emplace(renderer.device(), host_owner);
     }
     // load-overlap-v1 (16 Dec 2026): pieces every round needs, built once. Host mode builds them right
     // after "hello" while the menu is idle (measured ~2.7 s of the first scenario's load).

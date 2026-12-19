@@ -4434,7 +4434,7 @@
   "Grid lines color": "Cor das linhas da grade",
   "Walls and blocks color": "Cor das paredes e blocos",
   "Loading the Creator · {}/{}": "Carregando o Criador · {}/{}",
-  "Streaming on Discord or recording? Share your whole screen (in OBS: Display Capture). Rounds play in their own window": "Transmitindo no Discord ou gravando? Compartilhe a tela inteira (no OBS: Captura de tela). As rodadas rodam em uma janela própria",
+  "Streaming on Discord? Share the openVaim window or your whole screen. Clipping in Medal: turn on screen recording. Recording in OBS: use Display Capture": "Transmitindo no Discord? Compartilhe a janela do openVaim ou a tela inteira. Para clipes no Medal, ative a gravação de tela. Para gravar no OBS, use Captura de tela",
   "Cypher": "Cypher",
   "Abilities while you play Cypher": "Habilidades ao jogar de Cypher",
   "Trapwire": "Trapwire",

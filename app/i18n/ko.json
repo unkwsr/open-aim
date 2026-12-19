@@ -4655,7 +4655,7 @@
  "Grid lines color": "격자선 색",
  "Walls and blocks color": "벽과 블록 색",
  "Loading the Creator · {}/{}": "제작기 불러오는 중 · {}/{}",
- "Streaming on Discord or recording? Share your whole screen (in OBS: Display Capture). Rounds play in their own window": "디스코드 방송이나 녹화를 하나요? 화면 전체를 공유하세요 (OBS: 디스플레이 캡처). 라운드는 별도 창에서 실행됩니다",
+ "Streaming on Discord? Share the openVaim window or your whole screen. Clipping in Medal: turn on screen recording. Recording in OBS: use Display Capture": "디스코드로 방송하나요? openVaim 창이나 화면 전체를 공유하세요. Medal로 클립을 만들 때는 화면 녹화를 켜고, OBS로 녹화할 때는 디스플레이 캡처를 사용하세요",
  "Cypher": "사이퍼",
  "Abilities while you play Cypher": "사이퍼로 플레이할 때 스킬",
  "Trapwire": "함정",

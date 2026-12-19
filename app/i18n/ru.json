@@ -5204,7 +5204,7 @@
  "Any: players use the agent they picked.": "Любой: игроки играют выбранным агентом.",
  "Everyone plays {}. Players can't switch agent in this drill.": "Все играют за {}. В этой тренировке агента сменить нельзя.",
  "Loading the Creator · {}/{}": "Загрузка редактора · {}/{}",
- "Streaming on Discord or recording? Share your whole screen (in OBS: Display Capture). Rounds play in their own window": "Стримите в Discord или записываете? Показывайте весь экран (в OBS: «Захват экрана»). Раунды идут в отдельном окне",
+ "Streaming on Discord? Share the openVaim window or your whole screen. Clipping in Medal: turn on screen recording. Recording in OBS: use Display Capture": "Стримите в Discord? Показывайте окно openVaim или весь экран. Для клипов в Medal включите запись экрана. Для записи в OBS используйте «Захват экрана»",
  "Abilities while you play Cypher": "Способности Cypher",
  "Trapwire": "Trapwire",
  "Cyber Cage": "Cyber Cage",

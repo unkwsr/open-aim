@@ -4637,7 +4637,7 @@
  "Grid lines color": "网格线颜色",
  "Walls and blocks color": "墙体和方块颜色",
  "Loading the Creator · {}/{}": "正在加载创作器 · {}/{}",
- "Streaming on Discord or recording? Share your whole screen (in OBS: Display Capture). Rounds play in their own window": "在 Discord 直播或录制？请共享整个屏幕（OBS 中用“显示器采集”）。回合在单独的窗口中运行",
+ "Streaming on Discord? Share the openVaim window or your whole screen. Clipping in Medal: turn on screen recording. Recording in OBS: use Display Capture": "在 Discord 直播？请共享 openVaim 窗口或整个屏幕。用 Medal 剪辑时请开启屏幕录制。用 OBS 录制时请用“显示器采集”",
  "Cypher": "零",
  "Abilities while you play Cypher": "使用零时的技能",
  "Trapwire": "绊线",

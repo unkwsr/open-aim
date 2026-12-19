@@ -2,7 +2,8 @@
 // Saved by the desktop shell in shell-settings.json (main.js "aim:discord:set"), applied at once by discord-status.js.
 // Same row look as scope-zoom-setting.js.
 // stream-window-v1 (18 Dec 2026, user): rounds play in the native engine's own window, so sharing only the menu
-// window on Discord showed the menu during rounds. The second line says to share the whole screen.
+// window on Discord showed the menu during rounds. Since capture-mirror-v1 (19 Dec 2026) the engine also shows the
+// round inside the menu window, so sharing only openVaim works (user confirmed on Discord).
 (() => {
   if (window.__aimDiscordStatusSetting) return;
   window.__aimDiscordStatusSetting = true;
@@ -18,7 +19,7 @@
         const scope = [...anchor.attributes].filter((a) => a.name.startsWith("data-v-")).map((a) => a.name);
         row = document.createElement("div");
         row.className = "hall-field hall-choice aim-discord-row"; row.dataset.setting = "discordStatus";
-        row.innerHTML = '<span class="hall-field-text"><b>Discord status</b><small>Shows "Aim training" on your Discord profile with Join and Download buttons. Needs the Discord desktop app</small><small class="aim-stream-tip">Streaming on Discord or recording? Share your whole screen (in OBS: Display Capture). Rounds play in their own window</small></span><div class="hall-choice-options" role="radiogroup" aria-label="Discord status"></div>';
+        row.innerHTML = '<span class="hall-field-text"><b>Discord status</b><small>Shows "Aim training" on your Discord profile with Join and Download buttons. Needs the Discord desktop app</small><small class="aim-stream-tip">Streaming on Discord? Share the openVaim window or your whole screen. Clipping in Medal: turn on screen recording. Recording in OBS: use Display Capture</small></span><div class="hall-choice-options" role="radiogroup" aria-label="Discord status"></div>';
         for (const [value, label] of [[true, "On"], [false, "Off"]]) {
           const b = document.createElement("button"); b.type = "button"; b.role = "radio"; b.dataset.discord = String(value); b.textContent = label;
           b.onclick = () => { on = value; try { api.set(value); } catch {} sync(); };
