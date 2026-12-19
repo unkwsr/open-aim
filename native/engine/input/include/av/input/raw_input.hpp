@@ -45,6 +45,16 @@ private:
 };
 }
 
+// physical-keys-v1 (19 Dec 2026, user: AZERTY keybinds did nothing): binds name a key by its position, as the web
+// does (KeyW -> 'W'), so typing keys are read by scan code. The key right of Tab is 'Q' on every layout, also where
+// Windows calls it 'A'. Everything in the client uses these position codes; only labels and key polling ask the layout.
+[[nodiscard]] unsigned physical_key(unsigned scan, bool extended, unsigned layout_key) noexcept;
+// Position code -> the Windows key code it has in the layout of the window in front (or the given one).
+[[nodiscard]] unsigned layout_key(unsigned physical, HKL layout = nullptr) noexcept;
+[[nodiscard]] bool physical_key_down(unsigned physical) noexcept; // GetAsyncKeyState by position
+// What is printed on the key (ASCII), or 0 when it is not a typing key or prints something else.
+[[nodiscard]] char key_print(unsigned physical) noexcept;
+
 class RawInput {
 public:
     explicit RawInput(const Window* window);

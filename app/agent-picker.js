@@ -79,7 +79,7 @@
     try { const saved = JSON.parse(localStorage.getItem("al-keybinds-v1") ?? "null"); if (saved) binds = Array.isArray(saved[action]) ? saved[action] : Array.isArray(saved[KEY_OLD[action]]) ? saved[KEY_OLD[action]] : null; } catch {}
     binds ??= window.__aimKeybinds?.[action] ?? [KEY_DEFAULTS[action], null];
     const code = binds.find((k) => typeof k === "string");
-    return code ? KEY_NAMES[code] ?? code.replace(/^Key|^Digit|^Numpad/, "") : "unbound";
+    return code ? window.__aimKeyNames?.[code] ?? KEY_NAMES[code] ?? code.replace(/^Key|^Digit|^Numpad/, "") : "unbound";
   }
 
   let root = null, focus = 0, toastTimer = 0;

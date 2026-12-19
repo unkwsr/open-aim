@@ -78,6 +78,31 @@ TEST_CASE("Buffered raw input preserves 64-bit counts and timestamped edges")
     run(input);
 }
 
+TEST_CASE("Keys are read by position, whatever the keyboard layout")
+{
+    // physical-keys-v1: what Windows reports on an AZERTY keyboard (scan code, key code) -> the position code binds use.
+    struct Key { USHORT scan, flags, vk; unsigned want; };
+    constexpr Key keys[]{{0x11, 0, 'Z', 'W'}, {0x1E, 0, 'Q', 'A'}, {0x10, 0, 'A', 'Q'}, {0x2C, 0, 'W', 'Z'},
+        {0x27, 0, 'M', VK_OEM_1}, {0x32, 0, VK_OEM_COMMA, 'M'}, {0x1F, 0, 'S', 'S'}, {0x02, 0, '1', '1'},
+        {0x56, 0, VK_OEM_102, VK_OEM_102}, {0x35, RI_KEY_E0, VK_DIVIDE, VK_DIVIDE}, {0x39, 0, VK_SPACE, VK_SPACE},
+        {0x2A, 0, VK_SHIFT, VK_LSHIFT}, {0x48, RI_KEY_E0, VK_UP, VK_UP}};
+    av::RawInput input(nullptr);
+    for (const auto& key : keys) {
+        for (const bool up : {false, true}) {
+            RAWINPUT record{};
+            record.header = {RIM_TYPEKEYBOARD, sizeof(RAWINPUT)};
+            record.data.keyboard.MakeCode = key.scan;
+            record.data.keyboard.VKey = key.vk;
+            record.data.keyboard.Flags = static_cast<USHORT>(key.flags | (up ? RI_KEY_BREAK : 0));
+            input.begin_sample();
+            input.consume(std::as_bytes(std::span{&record, 1}), 1, 1);
+            REQUIRE(input.sample().edges.size() == 1);
+            CHECK(input.sample().edges[0].key == key.want);
+            CHECK(input.sample().edges[0].down == !up);
+        }
+    }
+}
+
 TEST_CASE("Valorant yaw retains fractional counts across sample batches")
 {
     constexpr double sens = 0.15;

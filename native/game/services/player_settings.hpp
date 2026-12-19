@@ -298,6 +298,9 @@ PlayerSettings load_player_settings(const std::filesystem::path&, PlayerSettings
 void save_player_settings(const std::filesystem::path&, const PlayerSettings&);
 void save_player_json(const std::filesystem::path&, const nlohmann::json&);
 
+// physical-keys-v1: what is printed on the key in the player's layout (av::key_print, set by the client); 0 = use the name below.
+inline char (*hud_key_print)(unsigned) noexcept = nullptr;
+
 [[nodiscard]] inline std::string hud_keybind_label(
     const nlohmann::json& binds, std::string_view action, std::string_view fallback)
 {
@@ -312,6 +315,7 @@ void save_player_json(const std::filesystem::path&, const nlohmann::json&);
         if (vk != 0) break;
     }
     if (vk == 0) return std::string(fallback);
+    if (const char print = hud_key_print ? hud_key_print(vk) : char{0}) return std::string(1, print);
     if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) {
         return std::string(1, static_cast<char>(vk));
     }

@@ -170,6 +170,7 @@ unsigned host_key_code(std::string_view code)
         {"Backquote", 0xC0}, {"Minus", 0xBD}, {"Equal", 0xBB}, {"BracketLeft", 0xDB},
         {"BracketRight", 0xDD}, {"Backslash", 0xDC}, {"Semicolon", 0xBA}, {"Quote", 0xDE},
         {"Comma", 0xBC}, {"Period", 0xBE}, {"Slash", 0xBF},
+        {"IntlBackslash", 0xE2}, {"IntlRo", 0xC1}, {"IntlYen", 0xC2}, {"ContextMenu", 0x5D}, // physical-keys-v1
         {"NumpadAdd", 0x6B}, {"NumpadSubtract", 0x6D}, {"NumpadMultiply", 0x6A},
         {"NumpadDivide", 0x6F}, {"NumpadDecimal", 0x6E}, {"NumpadEnter", 0x0D},
     };

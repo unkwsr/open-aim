@@ -7,6 +7,7 @@
 #include <cstring>
 #include <stdexcept>
 #include <system_error>
+#include <utility>
 
 namespace av {
 namespace {
@@ -26,6 +27,24 @@ bool register_devices(HWND window)
     throw std::system_error(GetLastError(), std::system_category(), action);
 }
 
+// physical-keys-v1: scan code (set 1) -> the key code that position has on a US keyboard.
+constexpr std::pair<unsigned, unsigned> typing_keys[]{
+    {0x02, '1'}, {0x03, '2'}, {0x04, '3'}, {0x05, '4'}, {0x06, '5'}, {0x07, '6'}, {0x08, '7'}, {0x09, '8'},
+    {0x0A, '9'}, {0x0B, '0'}, {0x0C, VK_OEM_MINUS}, {0x0D, VK_OEM_PLUS},
+    {0x10, 'Q'}, {0x11, 'W'}, {0x12, 'E'}, {0x13, 'R'}, {0x14, 'T'}, {0x15, 'Y'}, {0x16, 'U'}, {0x17, 'I'},
+    {0x18, 'O'}, {0x19, 'P'}, {0x1A, VK_OEM_4}, {0x1B, VK_OEM_6},
+    {0x1E, 'A'}, {0x1F, 'S'}, {0x20, 'D'}, {0x21, 'F'}, {0x22, 'G'}, {0x23, 'H'}, {0x24, 'J'}, {0x25, 'K'},
+    {0x26, 'L'}, {0x27, VK_OEM_1}, {0x28, VK_OEM_7}, {0x29, VK_OEM_3}, {0x2B, VK_OEM_5},
+    {0x2C, 'Z'}, {0x2D, 'X'}, {0x2E, 'C'}, {0x2F, 'V'}, {0x30, 'B'}, {0x31, 'N'}, {0x32, 'M'},
+    {0x33, VK_OEM_COMMA}, {0x34, VK_OEM_PERIOD}, {0x35, VK_OEM_2},
+    {0x56, VK_OEM_102}, {0x73, 0xC1}, {0x7D, 0xC2}, // ISO key left of Z, IntlRo, IntlYen
+};
+
+HKL front_layout() noexcept
+{
+    return GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), nullptr));
+}
+
 void add_angle(double& angle, double& error, double delta)
 {
     const double corrected = delta - error;
@@ -34,6 +53,41 @@ void add_angle(double& angle, double& error, double delta)
     angle = next;
 }
 
+}
+
+unsigned physical_key(unsigned scan, bool extended, unsigned layout_key) noexcept
+{
+    if (!extended) {
+        for (const auto& [code, key] : typing_keys) {
+            if (code == scan) return key;
+        }
+    }
+    return layout_key; // not a typing key, or sent without a scan code
+}
+
+unsigned layout_key(unsigned physical, HKL layout) noexcept
+{
+    for (const auto& [code, key] : typing_keys) {
+        if (key != physical) continue;
+        const unsigned found = MapVirtualKeyExW(code, MAPVK_VSC_TO_VK, layout ? layout : front_layout());
+        return found ? found : physical;
+    }
+    return physical;
+}
+
+bool physical_key_down(unsigned physical) noexcept
+{
+    return (GetAsyncKeyState(static_cast<int>(layout_key(physical))) & 0x8000) != 0;
+}
+
+char key_print(unsigned physical) noexcept
+{
+    if (std::ranges::none_of(typing_keys, [&](const auto& key) { return key.second == physical; })) return 0;
+    const HKL layout = front_layout();
+    const unsigned key = layout_key(physical, layout);
+    if ((key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z')) return static_cast<char>(key);
+    const unsigned print = MapVirtualKeyExW(key, MAPVK_VK_TO_CHAR, layout) & 0x7FFF;
+    return print > ' ' && print < 0x7F ? static_cast<char>(print) : char{0};
 }
 
 void detail::MouseClip::on_window_message(UINT message, WPARAM state,
@@ -247,6 +301,7 @@ void RawInput::consume(std::span<const std::byte> bytes, unsigned count, std::in
             } else if (code == VK_MENU) {
                 code = extended ? VK_RMENU : VK_LMENU;
             }
+            if ((key.Flags & RI_KEY_E1) == 0) code = physical_key(key.MakeCode, extended, code);
             if (code != 0) {
                 edge(code, (key.Flags & RI_KEY_BREAK) == 0, qpc);
             }

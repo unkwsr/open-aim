@@ -1261,6 +1261,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     };
     // agent-key-v1 (16 Dec 2026): the agent picker key is Settings > Controls > Training "Change agent"
     // (agentPicker, N by default); players who use N for inspect in VALORANT can move it.
+    hud_key_print = av::key_print; // physical-keys-v1
     const auto agent_keys = [&]() -> std::vector<unsigned> {
         std::vector<unsigned> keys;
         if (menus && menus->settings().binds.contains("agentPicker")) {
@@ -1271,7 +1272,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         return {unsigned('N')};
     };
     const auto agent_key_held = [&] {
-        return std::ranges::any_of(agent_keys(), [](unsigned vk) { return (GetAsyncKeyState(int(vk)) & 0x8000) != 0; });
+        return std::ranges::any_of(agent_keys(), [](unsigned vk) { return av::physical_key_down(vk); });
     };
     const auto agent_key_pressed = [&](const auto& edges) {
         const auto keys = agent_keys();
@@ -2985,7 +2986,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (buy_open && !buy_allowed) {
             buy_open = false;
         } else if (buy_open) {
-            const auto down = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+            const auto down = [](int vk) { return av::physical_key_down(static_cast<unsigned>(vk)); };
             bool key_now = false;
             for (const auto& key : menus->settings().binds.at("buyMenu")) {
                 const auto vk = key.get<unsigned>();
@@ -3177,7 +3178,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             std::vector<unsigned> pressed;
             const bool focused = window.focused();
             const auto poll_key = [&](unsigned vk) {
-                const bool now = focused && (GetAsyncKeyState(static_cast<int>(vk)) & 0x8000) != 0;
+                const bool now = focused && av::physical_key_down(vk);
                 if (now && !replay_keys_held[vk]) pressed.push_back(vk);
                 replay_keys_held[vk] = now;
             };
@@ -3368,7 +3369,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (first_game_input && drill && !drill->playback() && window.focused()) {
             const auto& held = drill->held_keys();
             for (unsigned key = 1; key < 255; ++key) {
-                if (held[key] && !(GetAsyncKeyState(static_cast<int>(key)) & 0x8000)) {
+                if (held[key] && !av::physical_key_down(key)) {
                     resynced.edges.push_back({key, false, 0});
                 }
             }
