@@ -769,12 +769,20 @@ StudioDrill import_drill_impl(const DrillFile& file)
         if (is_arena_block(block)) {
             continue;
         }
+        // Floor paint and arrows (floor-marks-v1: no collision at all) are many thin pieces each. AimTrainer puts them
+        // together again (app/studio-rebuild.mjs); one invisible block per piece was neither paint nor editable.
+        if (!block.collidable && block.bulletCollidable.value_or(true) == false) {
+            continue;
+        }
         if (block.id.starts_with("wall-")) {
             json wall{{"id", studio_new_id("wall")}, {"kind", "wall"},
                 {"x", block.position.x}, {"y", block.position.y - block.size.y / 2.0},
                 {"z", block.position.z}, {"length", block.size.x},
                 {"height", block.size.y}, {"turn", deg(block.rotationY)},
                 {"color", block.color}};
+            if (std::abs(block.size.z - 0.3) > 1e-6) {
+                wall["depth"] = block.size.z;
+            }
             if (block.bulletCollidable.value_or(true) == false) {
                 wall["invisible"] = true;
             } else {
@@ -801,6 +809,11 @@ StudioDrill import_drill_impl(const DrillFile& file)
             {"z", block.position.z}, {"w", block.size.x}, {"d", block.size.z},
             {"h", block.size.y}, {"lift", 0}, {"turn", deg(block.rotationY)},
             {"color", block.color}, {"open", "front"}};
+        // recover-drills-v1 (19 Dec 2026): the Studio puts a block back on the floor; on the arena its height is "lift".
+        if (!file.doc.environment.map) {
+            item["lift"] = std::max(0.0, item["y"].get<double>());
+            item["y"] = 0.0;
+        }
         if (!block.openFaces.empty()) {
             const auto& face = block.openFaces.front();
             item["open"] = face == "pz" ? "front" : face == "nz" ? "back"
@@ -825,6 +838,11 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 {"z", number(prop["position"], "z", 0.0)}, {"agent", agent},
                 {"at", number(prop, "at", 0.0)}, {"height", 0},
                 {"life", number(prop, "life", 0.0)}};
+            smoke["agent"] = text(prop, "agent", "omen");
+            if (!file.doc.environment.map) {
+                smoke["height"] = std::max(0.0, smoke["y"].get<double>());
+                smoke["y"] = 0.0;
+            }
             drill["items"].push_back(smoke);
         }
     }
@@ -845,9 +863,30 @@ StudioDrill import_drill_impl(const DrillFile& file)
         }
         return nullptr;
     };
-    const auto make_bot = [&](const SceneActor& actor, const json& at) -> json {
-        const bool dot = actor.body.shape == BodyShape::sphere
-            && actor.name.starts_with("Dot");
+    // Which Studio type an actor was. A Baiter (baiter-v1) keeps the type it moves like, so that is read from what it does.
+    const auto move_of = [&](const SceneActor& actor) -> std::string {
+        const auto& name = actor.name;
+        if (name.starts_with("Baiter") || name.starts_with("Dot")) {
+            if (behavior_named(actor, "strafe")) {
+                return "strafe";
+            }
+            if (const auto* cross = behavior_named(actor, "cross")) {
+                const auto* data = cross->as<CrossBehavior>();
+                // Back to its cover at the end: a peeker.
+                return data && data->waypoints.size() > 2
+                        && std::hypot(data->waypoints.front().x - data->waypoints.back().x,
+                               data->waypoints.front().z - data->waypoints.back().z) < 0.02
+                    ? "peek" : "cross";
+            }
+            if (behavior_named(actor, "path")) {
+                return "patrol";
+            }
+            if (const auto* replay = behavior_named(actor, "replay")) {
+                const auto* data = replay->as<ReplayBehavior>();
+                return data && data->live == 1 ? "mirror" : data && data->live == 2 ? "hunter" : "copycat";
+            }
+            return "still";
+        }
         std::string move = "still";
         if (actor.name.starts_with("Strafer")) {
             move = "strafe";
@@ -872,9 +911,147 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 }
             }
         }
+        return move;
+    };
+    // recover-drills-v1 (19 Dec 2026): strafe width, speed and style, the time a peeker stays out and how wide it
+    // strafes there, jumps. Without these a drill opened with the Studio's defaults instead.
+    const auto peek_width = [&](const SceneActor& actor) -> std::optional<double> {
+        const auto* cross = behavior_named(actor, "cross");
+        const auto* path = behavior_named(actor, "path");
+        const auto* c = cross ? cross->as<CrossBehavior>() : nullptr;
+        const auto* p = path ? path->as<PathBehavior>() : nullptr;
+        if (!c && !p) {
+            return std::nullopt;
+        }
+        const auto& points = c ? c->waypoints : p->waypoints;
+        const std::size_t spot = c && !c->flashStops.empty() ? 2 : 1;
+        // cover, spot, steps... and (a cross) cover again
+        if (points.size() <= spot + (c ? 2u : 1u)) {
+            return std::nullopt;
+        }
+        // The first step is 0.7 m for the normal 1.4 m width (drill.js PEEK_JIGGLE / PEEK_WIDTH).
+        return round2(std::hypot(points[spot + 1].x - points[spot].x, points[spot + 1].z - points[spot].z) * 2.0);
+    };
+    // drill.js peekSteps adds steps until the time in the open is used up, so the steps say: longer than `first`,
+    // at most `second` seconds. Nothing for a peeker that only holds (its pause is the exact time).
+    const auto open_time = [&](const SceneActor& actor) -> std::optional<std::pair<double, double>> {
+        if (!peek_width(actor)) {
+            return std::nullopt;
+        }
+        const auto* cross = behavior_named(actor, "cross");
+        const auto* path = behavior_named(actor, "path");
+        const auto* c = cross ? cross->as<CrossBehavior>() : nullptr;
+        const auto* p = path ? path->as<PathBehavior>() : nullptr;
+        const auto& points = c ? c->waypoints : p->waypoints;
+        const std::size_t spot = c && !c->flashStops.empty() ? 2 : 1;
+        const std::size_t end = points.size() - (c ? 1u : 0u);
+        const double speed = std::max(0.1, c ? c->speed : p->speed);
+        double open = 0.1;
+        double before = 0.1;
+        for (std::size_t i = spot + 1; i < end; ++i) {
+            static constexpr double waits[] = {0.15, 0.25, 0.2};
+            before = open;
+            open += std::hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z) / speed + 0.23
+                + waits[(i - spot - 1) % 3];
+        }
+        return std::pair{before, open};
+    };
+    // A time like the Studio's slider gives (0.1 s steps); 1.2 s is its default.
+    const auto wait_between = [](double over, double up_to) {
+        if (over < 1.2 && 1.2 <= up_to) {
+            return 1.2;
+        }
+        const double tenth = std::floor((over + up_to) * 5.0 + 0.5) / 10.0;
+        return std::max(0.3, tenth > over && tenth <= up_to ? tenth : round2((over + up_to) / 2.0));
+    };
+    const auto keep_motion = [&](const SceneActor& actor, json& bot) {
+        const double fallback = text(bot, "weapon").empty() ? 1.25 : 1.0;
+        const auto keep_speed = [&](double speed) {
+            const double scale = std::clamp(speed / 5.4, 0.75, 3.0);
+            if (std::abs(scale - fallback) > 1e-9) {
+                bot["speedScale"] = scale;
+            }
+        };
+        if (const auto* strafe = behavior_named(actor, "strafe")) {
+            if (const auto* data = strafe->as<StrafeBehavior>()) {
+                bot["width"] = data->travel.max;
+                keep_speed(data->speed.max);
+                if (data->burst) {
+                    bot["unpredictable"] = "duel";
+                } else {
+                    bot["unpredictable"] = data->tap.has_value();
+                }
+            }
+        }
+        if (const auto* jump = behavior_named(actor, "jump")) {
+            if (const auto* data = jump->as<JumpBehavior>()) {
+                bot["jump"] = true;
+                bot["jumpMin"] = data->interval.min;
+                bot["jumpMax"] = data->interval.max;
+                bot["jumpHeight"] = data->height;
+            }
+        }
+        const auto* cross = behavior_named(actor, "cross");
+        const auto* path = behavior_named(actor, "path");
+        const auto* c = cross ? cross->as<CrossBehavior>() : nullptr;
+        const auto* p = path ? path->as<PathBehavior>() : nullptr;
+        if (!c && !p) {
+            return;
+        }
+        const auto& points = c ? c->waypoints : p->waypoints;
+        const auto& pauses = c ? c->pauses : p->pauses;
+        const auto pause_at = [&](std::size_t index) {
+            for (const auto& pause : pauses) {
+                if (static_cast<std::size_t>(pause.at) == index) {
+                    return pause.wait;
+                }
+            }
+            return 0.0;
+        };
+        if (text(bot, "move") != "peek") {
+            if (bot.contains("route") && bot["route"].is_array() && bot["route"].size() == points.size()) {
+                for (std::size_t i = 0; i < points.size(); ++i) {
+                    bot["route"][i]["wait"] = pause_at(i);
+                }
+            }
+            return;
+        }
+        const std::size_t spot = c && !c->flashStops.empty() ? 2 : 1;
+        if (points.size() <= spot) {
+            return;
+        }
+        if (!c) {
+            bot["coverWait"] = pause_at(0);
+        }
+        const auto width = peek_width(actor);
+        bot["peekStrafe"] = width.has_value();
+        if (!width) {
+            bot["wait"] = pause_at(spot);
+            return;
+        }
+        bot["peekWidth"] = *width;
+        const auto [over, up_to] = *open_time(actor);
+        bot["wait"] = wait_between(over, up_to);
+    };
+    const auto make_bot = [&](const SceneActor& actor, const json& at) -> json {
+        const bool dot = actor.body.shape == BodyShape::sphere
+            && actor.name.starts_with("Dot");
+        const std::string move = move_of(actor);
         json bot = dot ? new_dot(ScenePoint{at.value("x", 0.0), at.value("y", 0.0), at.value("z", 0.0)})
                        : new_bot(move, ScenePoint{at.value("x", 0.0), at.value("y", 0.0),
                                             at.value("z", 0.0)});
+        if (dot) {
+            bot["move"] = move;
+        }
+        // How it comes back; a route or a dispatcher below has the last word.
+        if (const auto* again = behavior_named(actor, "respawn")) {
+            if (const auto* respawn = again->as<RespawnBehavior>()) {
+                bot["back"] = respawn->respawns();
+                if (respawn->respawns()) {
+                    bot["backAfter"] = respawn->delay.min;
+                }
+            }
+        }
         bot["look"] = actor.body.look.value_or("phoenix");
         bot["weapon"] = actor.body.weapon.value_or("");
         bot["crouch"] = actor.body.motion == "crouch";
@@ -900,6 +1077,15 @@ StudioDrill import_drill_impl(const DrillFile& file)
         if (dot) {
             bot["dotSize"] = dot_size_from_radius(actor.body.radius.value_or(0.2));
             bot["dotHeight"] = std::max(0.2, at.value("y", 0.0) - at.value("floor", 0.0));
+            // On the arena a dot's height is its dotHeight above the floor, not the place it stands.
+            if (!file.doc.environment.map) {
+                bot["dotHeight"] = std::max(0.2, at.value("top", at.value("y", 0.0)));
+                bot["y"] = 0.0;
+            } else {
+                // A map: 1.6 m (the usual height) above some floor; the Studio finds that floor (landRebuilt).
+                bot["dotHeight"] = 1.6;
+                bot["y"] = at.value("top", at.value("y", 0.0)) - 1.6;
+            }
             const auto color = to_lower(actor.color);
             const bool hex = color.size() == 7 && color.front() == '#'
                 && std::all_of(color.begin() + 1, color.end(),
@@ -980,6 +1166,12 @@ StudioDrill import_drill_impl(const DrillFile& file)
                     bot["flash"]["on"] = true;
                     bot["flash"]["agent"] = stop.agent.value_or("phoenix");
                     bot["flash"]["curve"] = stop.curve.value_or("right");
+                    if (text(stop.extras, "throw") == "under") {
+                        bot["flash"]["throw"] = "under"; // KAY/O
+                    }
+                    if (stop.normal && stop.normal->y > 0.5) {
+                        bot["flash"]["bounce"] = "floor"; // Yoru
+                    }
                     bot["flash"]["wait"] = stop.wait;
                     bot["flash"]["target"] = json{{"x", stop.target.x}, {"z", stop.target.z}};
                     const auto index = static_cast<std::size_t>(stop.at);
@@ -1199,6 +1391,10 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 bot["randomStart"] = data->randomStart;
             }
         }
+        if (actor.name.starts_with("Baiter")) {
+            bot["bait"] = true;
+        }
+        keep_motion(actor, bot);
         return bot;
     };
 
@@ -1217,7 +1413,7 @@ StudioDrill import_drill_impl(const DrillFile& file)
                     // waypoint 2. Taking the farthest waypoint instead picks the
                     // end of the A-D strafe, half a peek width past the spot.
                     // (drill.js plan @f74986c)
-                    if (actor.name.starts_with("Peeker")) {
+                    if (move_of(actor) == "peek") {
                         const std::size_t index = data->flashStops.empty() ? 1 : 2;
                         if (data->waypoints.size() > index) {
                             found.spot = data->waypoints[index];
@@ -1311,6 +1507,28 @@ StudioDrill import_drill_impl(const DrillFile& file)
         return drill["items"].size() - 1;
     };
 
+    constexpr double pi = 3.14159265358979323846;
+    // People and dots (dot-bots-v1); target zones are read from their spawner.
+    const auto is_bot = [](const SceneActor& actor) {
+        return !actor.name.starts_with("Targets")
+            && (actor.body.shape == BodyShape::humanoid || actor.name.starts_with("Dot"));
+    };
+    const auto record_trigger = [&](std::size_t index, const CrosshairTrigger& ct, const char* mode) {
+        crosshair_waiting.push_back(json{{"index", index}, {"targets", ct.targets}, {"mode", mode},
+            {"zone", ct.zone == CrosshairZone::head ? "head" : ct.zone == CrosshairZone::body ? "body" : "any"},
+            {"coneDeg", ct.coneDeg}, {"requireSight", ct.requireSight}, {"dwell", ct.dwell.min},
+            {"delay", ct.delay.min}, {"resetOnLeave", ct.resetOnLeave}, {"repeatable", ct.repeatable},
+            {"holdShooter", ct.holdShooter}});
+    };
+    // A direction set in the Studio (the bot does not turn to the player); actors face the other way around.
+    const auto keep_facing = [pi](json& bot, double rotation) {
+        const auto move = text(bot, "move");
+        const char* field = move == "peek" ? "peekFacing" : move == "still" || move == "strafe" ? "facing" : nullptr;
+        if (field) {
+            bot[field] = std::round(std::remainder(rotation * 180.0 / pi - 180.0, 360.0));
+        }
+    };
+
     for (const auto& spawner : file.doc.spawners) {
         const SceneActor* actor = actor_by_id(spawner.actorTemplateId);
         if (!actor) {
@@ -1322,6 +1540,24 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 spawner.position.z});
             targets["x"] = spawner.position.x;
             targets["y"] = spawner.position.y - 1.6;
+            if (!file.doc.environment.map) {
+                targets["y"] = 0.0;
+                targets["lift"] = spawner.position.y;
+            }
+            targets["vanish"] = 0;
+            if (const auto* decay = behavior_named(*actor, "decay")) {
+                if (const auto* data = decay->as<DecayBehavior>()) {
+                    targets["vanish"] = data->lifetime;
+                }
+            }
+            if (const auto* sway = behavior_named(*actor, "sway")) {
+                if (const auto* data = sway->as<SwayBehavior>()) {
+                    targets["motion"] = data->amplitude.x > 0.8 ? "fast" : "drift";
+                }
+            }
+            if (actor->health.value_or(1.0) > 1.0) {
+                targets["dotHp"] = *actor->health;
+            }
             targets["z"] = spawner.position.z;
             targets["width"] = spawner.size.x;
             targets["height"] = spawner.size.y;
@@ -1338,8 +1574,11 @@ StudioDrill import_drill_impl(const DrillFile& file)
         const double feet = round2(spawner.position.y
             - (dot ? 0.2 : spawner.groundSnap.value_or(true) ? 0.3 : 0.0));
         const json at = json{{"x", spawner.position.x}, {"y", feet},
-            {"z", spawner.position.z}, {"floor", feet}};
+            {"z", spawner.position.z}, {"floor", feet}, {"top", spawner.position.y}};
         json bot = make_bot(*actor, at);
+        if (spawner.faceTarget == false && spawner.rotationY) {
+            keep_facing(bot, *spawner.rotationY);
+        }
         // The compiler clamps a spawner's delay to 0.05 s (drill.js 1358), so an
         // imported 0.05 is the Creator default 0; keep it 0 on both passes.
         const double delay = spawner.spawnDelay.min;
@@ -1351,6 +1590,12 @@ StudioDrill import_drill_impl(const DrillFile& file)
         if (spawner.size.x > 0 || spawner.size.z > 0) {
             bot["zone"] = json{{"on", true}, {"w", spawner.size.x}, {"d", spawner.size.z},
                 {"turn", 0}};
+            if (spawner.faceTarget.value_or(true) && spawner.rotationY) {
+                // The zone's own turn is what is left after facing the player (drill.js ZONE_TURN_SIGN).
+                const auto& you = file.doc.playerSpawn.position;
+                const double facing = std::atan2(spawner.position.x - you.x, spawner.position.z - you.z) + pi;
+                bot["zone"]["turn"] = std::round(std::remainder(facing - *spawner.rotationY, 2.0 * pi) * 180.0 / pi);
+            }
         }
         const auto index = add_bot(std::move(bot), {actor});
         if (!spawner.afterKill.empty()) {
@@ -1362,26 +1607,10 @@ StudioDrill import_drill_impl(const DrillFile& file)
             }
             trade_waiting.push_back(std::move(waiting));
         }
-        const auto record_ct = [&](const CrosshairTrigger& ct, const char* mode) {
-            const char* zoneStr = ct.zone == CrosshairZone::head ? "head"
-                : ct.zone == CrosshairZone::body ? "body" : "any";
-            crosshair_waiting.push_back(json{
-                {"index", index},
-                {"targets", ct.targets},
-                {"mode", mode},
-                {"zone", zoneStr},
-                {"coneDeg", ct.coneDeg},
-                {"requireSight", ct.requireSight},
-                {"dwell", ct.dwell.min},
-                {"delay", ct.delay.min},
-                {"resetOnLeave", ct.resetOnLeave},
-                {"repeatable", ct.repeatable},
-                {"holdShooter", ct.holdShooter}});
-        };
         if (spawner.crosshairTrigger) {
-            record_ct(*spawner.crosshairTrigger, "spawn");
+            record_trigger(index, *spawner.crosshairTrigger, "spawn");
         } else if (actor->crosshairTrigger) {
-            record_ct(*actor->crosshairTrigger, "hold");
+            record_trigger(index, *actor->crosshairTrigger, "hold");
         }
     }
 
@@ -1397,16 +1626,11 @@ StudioDrill import_drill_impl(const DrillFile& file)
             if (!dispatcher.contains("routes") || !dispatcher["routes"].is_array()) {
                 continue;
             }
-            if (flag(dispatcher, "wave", false) || has(dispatcher, "tradeD")) {
-                throw std::runtime_error(
-                    "Creator import: wave dispatchers are not represented yet");
-            }
             std::vector<const SceneActor*> actors;
             std::set<std::string> names;
             for (const auto& route : dispatcher["routes"]) {
                 const SceneActor* actor = actor_by_id(text(route, "templateId"));
-                if (!actor || actor->body.shape != BodyShape::humanoid
-                    || actor->name.starts_with("Targets")) {
+                if (!actor || !is_bot(*actor)) {
                     continue;
                 }
                 actors.push_back(actor);
@@ -1440,12 +1664,17 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 shared = &dispatcher;
                 for (const auto& route : dispatcher["routes"]) {
                     const SceneActor* actor = actor_by_id(text(route, "templateId"));
-                    if (!actor || actor->body.shape != BodyShape::humanoid
-                        || actor->name.starts_with("Targets")) {
+                    if (!actor || !is_bot(*actor)) {
                         continue;
                     }
                     json bot = make_bot(*actor, route_at(route, *actor));
-                    add_bot(std::move(bot), {actor});
+                    if (flag(route, "fixed", false)) {
+                        keep_facing(bot, number(route, "rotationY", 0.0));
+                    }
+                    const auto index = add_bot(std::move(bot), {actor});
+                    if (actor->crosshairTrigger) {
+                        record_trigger(index, *actor->crosshairTrigger, "hold");
+                    }
                 }
                 continue;
             }
@@ -1462,31 +1691,10 @@ StudioDrill import_drill_impl(const DrillFile& file)
                     break;
                 }
             }
-            std::string move = "still";
-            if (base->name.starts_with("Strafer")) {
-                move = "strafe";
-            } else if (base->name.starts_with("Peeker")) {
-                move = "peek";
-            } else if (base->name.starts_with("Runner")) {
-                move = "cross";
-            } else if (base->name.starts_with("Rusher")) {
-                move = "patrol";
-            } else if (base->name.starts_with("Copycat")) {
-                move = "copycat";
-            } else if (base->name.starts_with("Mirror")) {
-                move = "mirror";
-            } else if (base->name.starts_with("Hunter")) {
-                move = "hunter";
-            } else if (const auto* replay = behavior_named(*base, "replay")) {
-                if (const auto* data = replay->as<ReplayBehavior>(); data) {
-                    if (data->live == 1) {
-                        move = "mirror";
-                    } else if (data->live == 2) {
-                        move = "hunter";
-                    }
-                }
-            }
+            const std::string move = move_of(*base);
+            const bool dot = base->body.shape == BodyShape::sphere;
             json bot = make_bot(*base, route_at(dispatcher["routes"].front(), *base));
+            // keep_motion reads the width from this one first; the loop below takes the widest.
             // One spot per place the bot shows up. A peeker's two modes (strafe
             // and hold) share a cover and a peek spot: merge them back into
             // peekStrafe = "random".
@@ -1498,6 +1706,9 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 std::size_t no_flashes = 0;
             };
             std::vector<Spot> spots;
+            std::optional<double> held; // exact time out, from a version that only holds
+            double over = 0.0;
+            double up_to = 1e9;
             const auto spot_key = [](const json& point) {
                 std::string key;
                 for (const auto* field : {"x", "z", "y"}) {
@@ -1543,7 +1754,45 @@ StudioDrill import_drill_impl(const DrillFile& file)
                         point["z"] = run[0]["z"];
                     }
                 }
-                const auto key = spot_key(point);
+                if (dot) {
+                    point["dotHeight"] = file.doc.environment.map ? 1.6 : std::max(0.2, where.y);
+                    if (file.doc.environment.map) {
+                        point["y"] = where.y - 1.6;
+                    }
+                    if (!file.doc.environment.map) {
+                        point["y"] = 0.0;
+                    }
+                }
+                if (move == "peek") {
+                    if (const auto width = peek_width(*actor)) {
+                        // Its time out and its width, from a version that strafes.
+                        if (!bot["peekStrafe"].get<bool>()) {
+                            json strafing = bot;
+                            keep_motion(*actor, strafing);
+                            bot["peekWidth"] = strafing["peekWidth"];
+                            bot["peekStrafe"] = true;
+                        }
+                        if (std::abs(*width - bot["peekWidth"].get<double>()) > 0.021) {
+                            point["peekWidth"] = *width;
+                        }
+                        const auto [from, to] = *open_time(*actor);
+                        over = std::max(over, from);
+                        up_to = std::min(up_to, to);
+                    } else {
+                        json holding = make_bot(*actor, at);
+                        held = holding["wait"].get<double>();
+                    }
+                } else if (move == "strafe") {
+                    // A spot next to a wall strafes less wide; the bot keeps the widest one.
+                    json wide = bot;
+                    keep_motion(*actor, wide);
+                    if (wide["width"].get<double>() > bot["width"].get<double>()) {
+                        bot["width"] = wide["width"];
+                    }
+                }
+                // Versions of one spot share a route group. Two spots can be at the very same place, so the place only
+                // tells them apart when there are no groups.
+                const auto key = route.contains("group") ? "group " + route["group"].dump() : spot_key(point);
                 const bool strafe = move == "peek" && cross_strafes(*actor);
                 const auto* cross = behavior_named(*actor, "cross");
                 const auto* cross_data = cross ? cross->as<CrossBehavior>() : nullptr;
@@ -1566,6 +1815,11 @@ StudioDrill import_drill_impl(const DrillFile& file)
             if (spots.empty()) {
                 continue;
             }
+            if (move == "peek" && held) {
+                bot["wait"] = *held;
+            } else if (move == "peek" && up_to < 1e8 && over < up_to) {
+                bot["wait"] = wait_between(over, up_to);
+            }
             if (move == "still" || move == "strafe") {
                 bot["x"] = spots.front().point["x"];
                 bot["y"] = spots.front().point["y"];
@@ -1576,6 +1830,9 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 bot["y"] = spots.front().point["route"][0]["y"];
                 bot["z"] = spots.front().point["route"][0]["z"];
             }
+            if (flag(dispatcher, "faceTarget", true) == false) {
+                keep_facing(bot, number(dispatcher["routes"].front(), "rotationY", 0.0));
+            }
             for (std::size_t i = 1; i < spots.size(); ++i) {
                 bot["spots"].push_back(spots[i].point);
             }
@@ -1583,28 +1840,14 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 bool strafes = false;
                 bool holds = false;
                 for (const auto& spot : spots) {
-                    const auto modes = (spot.strafes > 0 ? 1u : 0u) + (spot.holds > 0 ? 1u : 0u);
-                    const auto variants = (spot.strafes + spot.holds) / modes;
-                    const auto& first = spots.front();
-                    if ((spot.strafes && spot.strafes != variants)
-                        || (spot.holds && spot.holds != variants)
-                        || (variants != 1 && variants != 2 && variants != 4)
-                        || (variants > 1 && (!spot.flashes || !spot.no_flashes))
-                        || spot.flashes * (first.flashes + first.no_flashes)
-                            != first.flashes * (spot.flashes + spot.no_flashes)) {
-                        throw std::runtime_error(
-                            "Creator import: a peeker repeats one mode at a spot, which the "
-                            "Creator cannot represent");
-                    }
                     strafes = strafes || spot.strafes > 0;
                     holds = holds || spot.holds > 0;
                 }
                 const auto& first = spots.front();
                 if (first.flashes && first.no_flashes) {
-                    const auto chance = 100 * first.flashes / (first.flashes + first.no_flashes);
-                    if (chance != 25 && chance != 50 && chance != 75) {
-                        throw std::runtime_error("Creator import: unsupported flash chance");
-                    }
+                    // Any 5 % step (flash-chance-slider-v1).
+                    const auto chance = std::lround(20.0 * static_cast<double>(first.flashes)
+                        / static_cast<double>(first.flashes + first.no_flashes)) * 5;
                     bot["flash"]["chance"] = chance;
                 }
                 if (strafes && holds) {
@@ -1658,7 +1901,16 @@ StudioDrill import_drill_impl(const DrillFile& file)
                     bot["delay"] = delay <= 0.05 + 1e-9 ? 0.0 : delay;
                 }
             }
+            if (flag(dispatcher, "wave", false)) {
+                // The wave plan says when it comes; AimTrainer turns doc.waves back into the Studio's waves with this id.
+                bot["importWave"] = text(dispatcher, "id");
+                bot["coverWait"] = 1.0;
+                bot["backAfter"] = 1.5;
+            }
             const auto index = add_bot(std::move(bot), actors);
+            if (base->crosshairTrigger) {
+                record_trigger(index, *base->crosshairTrigger, "hold");
+            }
             if (dispatcher.contains("afterKill") && dispatcher["afterKill"].is_array()
                 && !dispatcher["afterKill"].empty()) {
                 json waiting{{"index", index}, {"after", dispatcher["afterKill"]}};

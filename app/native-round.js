@@ -337,4 +337,4 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
   };
 }
 
-module.exports = { register };
+module.exports = { register, EXE };

@@ -173,4 +173,24 @@ function register(ipcMain, getWindow) {
   });
 }
 
-module.exports = { onStartup, register };
+// recover-drills-v1 (19 Dec 2026, user): a drill deleted from Studio is often still in a backup. Every saved copy of
+// one Studio file, newest backup first: [{ entry, created }].
+function studioDrills(code) {
+  if (!/^[a-f0-9]{16}$/.test(String(code))) return [];
+  let folders = [];
+  try { folders = fs.readdirSync(root(), { withFileTypes: true }).filter((e) => e.isDirectory()); } catch { return []; }
+  const found = [];
+  for (const { name } of folders) {
+    const dir = path.join(root(), name);
+    try {
+      const entry = JSON.parse(fs.readFileSync(path.join(dir, "studio-drills", `${code}.json`), "utf-8"));
+      if (!entry?.drill || !Array.isArray(entry.drill.items) || !entry.item || !entry.scene) continue;
+      let created = 0;
+      try { created = JSON.parse(fs.readFileSync(path.join(dir, "backup.json"), "utf-8")).created || 0; } catch {}
+      found.push({ entry, created: created || fs.statSync(dir).mtimeMs });
+    } catch {} // not in this backup, or damaged
+  }
+  return found.sort((a, b) => b.created - a.created);
+}
+
+module.exports = { onStartup, register, studioDrills };

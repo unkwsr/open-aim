@@ -1475,7 +1475,7 @@
             const result = await api.editInStudio(code);
             if (!/^[a-f0-9]{16}$/i.test(String(result?.code || ""))) throw new Error("The drill could not be saved in Studio.");
             shut();
-            location.assign("/studio/#edit=" + result.code);
+            location.assign("/studio/#edit=" + result.code + (result.local ? "&local=" + result.local + (result.same ? "&same=1" : "") : "")); // recover-drills-v1
           } catch (error) {
             shut();
             scoreToast(reason(error, "The drill could not be opened in Studio."), false);

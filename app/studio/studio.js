@@ -112,11 +112,11 @@ const ICON = {
 };
 const ic = (name, cls) => svg(ICON[name], cls);
 
-function toast(text, bad = false) {
+function toast(text, bad = false, ms = bad ? 5200 : 2600) {
   document.querySelector(".toast")?.remove();
   const t = h("div", { class: "toast" + (bad ? " bad" : ""), role: "status" }, text);
   document.body.append(t);
-  setTimeout(() => t.remove(), bad ? 5200 : 2600);
+  setTimeout(() => t.remove(), ms);
 }
 
 // wide: room for more than three buttons in one row.
@@ -591,6 +591,7 @@ function publishBox(entry, user) {
       what.textContent = mode === "own" ? "Your picture." : mode === "none" ? (updating ? "Keeps the drill's current picture." : "No picture: the card shows the map picture.") : "Made from your drill: the map at head height, bots and routes.";
       opts.lastElementChild.textContent = updating ? "Keep picture" : "No picture";
       sub.textContent = updating ? "Replaces the published drill right away, no review. Players get the new version; its leaderboard starts over."
+          + (entry.drill?.rebuilt ? " This copy was rebuilt from the published drill: play it once before you update." : "")
         : `A moderator checks it before anyone else can see it. Once approved, it is public with your Discord display name (${author}) as the author.`;
       if (cover) { img.src = cover.url; img.hidden = false; note.hidden = true; }
       else { img.hidden = true; note.hidden = false; note.textContent = mode === "none" ? (updating ? "Current picture" : "Map picture") : busy ? "Making the card picture…" : "The picture could not be made. Pick your own or none."; }
@@ -814,6 +815,7 @@ async function openDrill(drill, fresh = false) {
   buildEditor();
   if (onMap()) await loadPlace();
   if (revision !== screenRevision || S.screen !== 'editor') return;
+  if (S.drill.rebuilt && onMap() && S.map) landRebuilt();
   fitView();
   // On a map, put the start on a real floor once the floors are known.
   if (onMap() && S.map && fresh) {
@@ -823,6 +825,22 @@ async function openDrill(drill, fresh = false) {
   renderSide();
   draw();
   maybeCoach();
+}
+
+// recover-drills-v1: a drill rebuilt from the published one knows how high everything is, but not which floor that was
+// counted from. On the map's own floors: the same height, as floor + height above it.
+function landRebuilt() {
+  const land = (thing, key, down, skip) => {
+    const top = (thing.y || 0) + (thing[key] || 0), floor = floorAt(thing.x, thing.z, top - down, skip);
+    if (floor === null || floor > top + 0.02) return;
+    thing.y = floor; thing[key] = Math.max(0, Math.round((top - floor) * 1000) / 1000);
+  };
+  for (const it of S.drill.items) {
+    if (isDot(it)) for (const spot of [it, ...(it.spots || [])]) land(spot, "dotHeight", 1.6);
+    else if (it.kind === "targets") land(it, "lift", 1.6);
+    else if (it.kind === "smoke") land(it, "height", 0);
+    else if (it.kind === "block") land(it, it.wall || it.shape === "holddot" ? "wallHeight" : "lift", it.wall || it.shape === "holddot" ? 1.5 : 0, it.id);
+  }
 }
 
 async function loadPlace() {
@@ -4916,10 +4934,16 @@ if (new URLSearchParams(location.search).has("probe")) window.__studioProbe = { 
     app.append(h("p", { style: "padding:24px" }, "The Studio only works inside the AimTrainer app."));
     return;
   }
-  const wanted = new URLSearchParams(location.hash.slice(1)).get("edit");
+  const asked = new URLSearchParams(location.hash.slice(1)), wanted = asked.get("edit");
   if (wanted) {
     history.replaceState(null, "", location.pathname);
     const drill = await api.get(wanted).catch(() => null);
+    // edit-old-drills-v1: this came from the creator's own file, not from the published drill
+    // recover-drills-v1: says where it came from (app/main.js editFromThisPc)
+    const local = asked.get("local"), check = asked.get("same") ? "It matches the published drill." : "It may differ from the published drill, so check it first.";
+    const then = " When done: Save, then Drills > Publish to update it.";
+    if (drill && local === "rebuilt") toast("No Studio copy was left, so this was rebuilt from the published drill. Bot timings and paths can be different: play it before you update." + then, false, 14000);
+    else if (drill && local) toast((local === "backup" ? "Opened from a backup on this PC. " : "Opened from your Studio on this PC. ") + check + then, false, 9000);
     if (drill) return openDrill(drill);
   }
   let draft;

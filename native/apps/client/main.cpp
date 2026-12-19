@@ -8,6 +8,8 @@
 #include "av/core/custom_skins.hpp"
 #include "av/core/log.hpp"
 #include "player_data.hpp"
+#include "av/sim/scene_doc.hpp"
+#include "av/sim/studio.hpp"
 
 #include <shellapi.h>
 #include <shobjidl.h>
@@ -483,11 +485,40 @@ Settings read_settings(const std::filesystem::path& data)
 }
 }
 
+namespace {
+
+// recover-drills-v1 (19 Dec 2026): "--studio-import <scenario json> <out json>" turns a published drill back into a
+// Studio drill and exits, no window. AimTrainer uses it for Edit in Studio when no Studio copy is left. The out file
+// holds { "drill": ... } or { "error": "..." }.
+int studio_import(const std::filesystem::path& in, const std::filesystem::path& out)
+{
+    nlohmann::json result;
+    try {
+        result["drill"] = av::sim::import_drill(av::sim::load_drill(in));
+    } catch (const std::exception& error) {
+        result = nlohmann::json{{"error", error.what()}};
+    }
+    std::ofstream file(out, std::ios::binary | std::ios::trunc);
+    file << result.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+    file.close();
+    return file && result.contains("drill") ? 0 : 1;
+}
+
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
     // Match Electron's Per-Monitor V2 DPI awareness so swapchain/crosshair pixels are 1:1 physical
     // pixels on >100% Windows display scaling instead of DWM-upscaled 96-DPI virtual pixels.
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    {
+        int count = 0;
+        const std::unique_ptr<wchar_t*, decltype(&LocalFree)>
+            args(CommandLineToArgvW(GetCommandLineW(), &count), &LocalFree);
+        if (args && count == 4 && std::wstring_view(args.get()[1]) == L"--studio-import") {
+            return studio_import(args.get()[2], args.get()[3]);
+        }
+    }
     std::filesystem::path root;
     std::filesystem::path logs; // where aimval.log and client-error.txt go
     try {
