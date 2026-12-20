@@ -1,0 +1,251 @@
+{
+ "version": 1,
+ "id": "l4-neo-frontier-sheriff",
+ "name": "Neo Frontier Sheriff - Level 4",
+ "swatch": "#d3a672",
+ "weapon": "sheriff",
+ "level": 4,
+ "modelLevel": 3,
+ "files": {
+  "audio/equip.wav": {
+   "bytes": 173032,
+   "sha256": "658bdde4ec6ed91574793dd3416c8960a10c6e5bae54fa04cb5d690352571bd5"
+  },
+  "audio/inspect.wav": {
+   "bytes": 1708844,
+   "sha256": "ecfd4c76ed7de6b751c867d80c4f9fc66116d75495cd906e69fc4691dc108cf8"
+  },
+  "audio/intro.wav": {
+   "bytes": 67676,
+   "sha256": "f13e543410f6c97f2a2c32e4c9aac28eb2e11fa2e411b86b5d9b7a708b0452c3"
+  },
+  "audio/kill1.wav": {
+   "bytes": 543104,
+   "sha256": "a6a7d89652887d56e926ac6f18d8aacb8d109fa86b7242b4a4749e737e5035bd"
+  },
+  "audio/kill2.wav": {
+   "bytes": 543104,
+   "sha256": "fed1a1c03f2e328880bdb82d178a38efe327498b2ae42c4f11dd27f3807a6666"
+  },
+  "audio/kill3.wav": {
+   "bytes": 543104,
+   "sha256": "f501faad9508a96fc9056adbfa0d2e276321ba1664b62aeedccf2b5ebe7ed12b"
+  },
+  "audio/kill4.wav": {
+   "bytes": 543096,
+   "sha256": "3685f47f5619fdef938fe0963fd8c9a24462e55f1c311fe38b2d0e2a69330ef5"
+  },
+  "audio/kill5.wav": {
+   "bytes": 1067352,
+   "sha256": "5ec6b7748fcce71ca1eb46606ca80cbfb472c9f1d96c68f353502279a451fae0"
+  },
+  "audio/profile.json": {
+   "bytes": 143,
+   "sha256": "f25b8334dbad22da8b424c880ff209185beb7b1740a73813f8b149e3d5f738b0"
+  },
+  "audio/reload.wav": {
+   "bytes": 436072,
+   "sha256": "55eaa30fbf42dc588c27072290052abbe68fb517b6b276c7929f689b5b67c2dc"
+  },
+  "audio/Tail1.wav": {
+   "bytes": 435088,
+   "sha256": "fb205163f89ae498c5fc134bfe79f60f124d6f4d8d89ebed2ad1fce655dd3bb5"
+  },
+  "audio/Tail2.wav": {
+   "bytes": 646236,
+   "sha256": "020a02fc9df256352cef7ccbc232f97630f2499981e445c63d0719897e125b76"
+  },
+  "audio/Tail3.wav": {
+   "bytes": 652644,
+   "sha256": "10ae99a3b007823303067cde89cae15bc05fb98bc4b0ac5e93d40b9cd0fe39bf"
+  },
+  "audio/Tail4.wav": {
+   "bytes": 660492,
+   "sha256": "30efefd4c4f9f644057ec4616883040c60974586e596329cdd1dd4bcd4bb0d87"
+  },
+  "audio/Tail5.wav": {
+   "bytes": 705872,
+   "sha256": "0cb8626a97e1c2062d8234aee581ec83611d526314593855e5ae4d3fa0f1a0c8"
+  },
+  "audio/Trn1.wav": {
+   "bytes": 275532,
+   "sha256": "2b1cd5beeaa99854f115858fb1450dc67fea64909fdbb71722f73280d3f94420"
+  },
+  "audio/Trn2.wav": {
+   "bytes": 243052,
+   "sha256": "d71d182b9c781ba58ac97e40c0d008ead26dd881d7685af62d3a2aa8afe8cb3b"
+  },
+  "audio/Trn3.wav": {
+   "bytes": 243124,
+   "sha256": "1be6d6d1741d1181256b782cbf40ec9689bfce1740e878e322d897c9be057967"
+  },
+  "audio/Trn4.wav": {
+   "bytes": 243052,
+   "sha256": "80093ab74ec860ef364969f8d8f28ad07cbcbcd0c07b43b0b87013fe957797a0"
+  },
+  "audio/Trn5.wav": {
+   "bytes": 243052,
+   "sha256": "f541bc805d791b0c96fcf947149c1616f27747bb15e000da270966fb4550e82a"
+  },
+  "ui/thumbnail.png": {
+   "bytes": 577922,
+   "sha256": "4a22614053f4277e117a3258ea8d51c00fc4fb1db3afc7472fef884620d86578"
+  },
+  "viewmodel/l4-neo-frontier-sheriff.pack": {
+   "bytes": 12536897,
+   "sha256": "e53f84dfb6d922d91ffc5a9be847af00508f1079438b7c0d5da35df797c146e2"
+  },
+  "effects/arc0.bin": {
+   "bytes": 5000,
+   "sha256": "83d76e6bc4619b71a6eb043a7c5559724963484aa1c7e4c031332b5a7b462315"
+  },
+  "effects/arc0.hlsl": {
+   "bytes": 11645,
+   "sha256": "e0a519a619af499802082a9c9183c1bdbaf1f7e173d0828a9f88756f432d3e43"
+  },
+  "effects/arc0.json": {
+   "bytes": 177,
+   "sha256": "902824ad06b3665d9670e69d83dee8667e8e77c75b956d146b9dfe7b135fff69"
+  },
+  "effects/arc1.bin": {
+   "bytes": 5000,
+   "sha256": "83d76e6bc4619b71a6eb043a7c5559724963484aa1c7e4c031332b5a7b462315"
+  },
+  "effects/arc1.hlsl": {
+   "bytes": 3091,
+   "sha256": "daf9e7c75f1b95e77cf30fdc1e082e57691d88f2279b56549d0cbad2e1f819af"
+  },
+  "effects/arc1.json": {
+   "bytes": 175,
+   "sha256": "21873fa83004d6d99bdcccb48d23f8deb9940d69a1000f4125cc76aadb2ea621"
+  },
+  "effects/arc2.bin": {
+   "bytes": 5000,
+   "sha256": "83d76e6bc4619b71a6eb043a7c5559724963484aa1c7e4c031332b5a7b462315"
+  },
+  "effects/arc2.hlsl": {
+   "bytes": 5685,
+   "sha256": "7a714656262109e9c7873e3f8a43eb71c7eeac2c85c6b0149ed3793e5328cfd6"
+  },
+  "effects/arc2.json": {
+   "bytes": 176,
+   "sha256": "68748f68cd6a05569aab817bbe7e7eec14d89796ffeef1999f852e63f037d244"
+  },
+  "effects/case0.bin": {
+   "bytes": 13632,
+   "sha256": "69341ba0ef17ba7f341b913b62fa5a6f7dcfc2b90f614987489fa7ea8f7b729e"
+  },
+  "effects/case0.hlsl": {
+   "bytes": 643,
+   "sha256": "d500f712b5ba84d3d38e435122f484a554754d8ad0c14f8c0455ae3a253c44de"
+  },
+  "effects/case0.json": {
+   "bytes": 172,
+   "sha256": "75d1b7d4ecf8b18b913371b4533f728d6c4fa9c53b272553f448380ad55bb1cf"
+  },
+  "effects/case1.bin": {
+   "bytes": 13632,
+   "sha256": "69341ba0ef17ba7f341b913b62fa5a6f7dcfc2b90f614987489fa7ea8f7b729e"
+  },
+  "effects/case1.hlsl": {
+   "bytes": 643,
+   "sha256": "d500f712b5ba84d3d38e435122f484a554754d8ad0c14f8c0455ae3a253c44de"
+  },
+  "effects/case1.json": {
+   "bytes": 173,
+   "sha256": "7e2d2bb6ae42eca3cc67fb5ee991f0af95e1be735e952f3c1dcec34821ae726b"
+  },
+  "effects/case2.bin": {
+   "bytes": 13632,
+   "sha256": "69341ba0ef17ba7f341b913b62fa5a6f7dcfc2b90f614987489fa7ea8f7b729e"
+  },
+  "effects/case2.hlsl": {
+   "bytes": 643,
+   "sha256": "d500f712b5ba84d3d38e435122f484a554754d8ad0c14f8c0455ae3a253c44de"
+  },
+  "effects/case2.json": {
+   "bytes": 173,
+   "sha256": "130fd82c88f33c5f3b3733ce1f68ceea7b47642652bbf71ac937625669fe6429"
+  },
+  "effects/case3.bin": {
+   "bytes": 13632,
+   "sha256": "69341ba0ef17ba7f341b913b62fa5a6f7dcfc2b90f614987489fa7ea8f7b729e"
+  },
+  "effects/case3.hlsl": {
+   "bytes": 643,
+   "sha256": "d500f712b5ba84d3d38e435122f484a554754d8ad0c14f8c0455ae3a253c44de"
+  },
+  "effects/case3.json": {
+   "bytes": 173,
+   "sha256": "c65368cd9b920f47db1f74a594d6bfab506dc2789ecbe88fcff99b002165e07b"
+  },
+  "effects/case4.bin": {
+   "bytes": 13632,
+   "sha256": "69341ba0ef17ba7f341b913b62fa5a6f7dcfc2b90f614987489fa7ea8f7b729e"
+  },
+  "effects/case4.hlsl": {
+   "bytes": 643,
+   "sha256": "d500f712b5ba84d3d38e435122f484a554754d8ad0c14f8c0455ae3a253c44de"
+  },
+  "effects/case4.json": {
+   "bytes": 173,
+   "sha256": "38c27bbea63683b088041452c13dd806b14e27bccc12034c432baaaac22c10e1"
+  },
+  "effects/case5.bin": {
+   "bytes": 13632,
+   "sha256": "69341ba0ef17ba7f341b913b62fa5a6f7dcfc2b90f614987489fa7ea8f7b729e"
+  },
+  "effects/case5.hlsl": {
+   "bytes": 643,
+   "sha256": "d500f712b5ba84d3d38e435122f484a554754d8ad0c14f8c0455ae3a253c44de"
+  },
+  "effects/case5.json": {
+   "bytes": 173,
+   "sha256": "bd099742a9159e598ed47535b69470b38237a2c1829e501e5ec8a9ed8aabcd8b"
+  },
+  "effects/controller.json": {
+   "bytes": 317,
+   "sha256": "527f75c1e38889f093201ad39593e6f9ca7b9dfd79adcacdae620b310b47b8b3"
+  },
+  "effects/flash.hlsl": {
+   "bytes": 807,
+   "sha256": "0b6a207094a6eed94864c41e6746274f1c6fecdab96139b4daf05415a5b996ad"
+  },
+  "effects/meshes.json": {
+   "bytes": 165,
+   "sha256": "7e3228233e00846cb0602cab64ac16869dda4ae15c2a1f02af8edc5c8334c8c4"
+  },
+  "effects/surface.hlsl": {
+   "bytes": 2034,
+   "sha256": "9b88f128ea8283b1a08992844bf4be98dec56827dc8c940473348ec5ec621e86"
+  },
+  "effects/wheelinspect.bin": {
+   "bytes": 248,
+   "sha256": "fafb2f0d5833f6edc49330fbf3747eec7596186c09f0b6fde0d357e9eb8fd4e1"
+  },
+  "effects/wheelinspect.hlsl": {
+   "bytes": 553,
+   "sha256": "ecbbad0fa1433749995bc268e879946a6189d70bf5fe8f6918e17d7359b2bd08"
+  },
+  "effects/wheelinspect.json": {
+   "bytes": 183,
+   "sha256": "721bdbe4bfb82828faa709e6aafe5c3d26c808256eecfe3570eff826c4eba760"
+  },
+  "effects/wheelreload.bin": {
+   "bytes": 248,
+   "sha256": "fafb2f0d5833f6edc49330fbf3747eec7596186c09f0b6fde0d357e9eb8fd4e1"
+  },
+  "effects/wheelreload.hlsl": {
+   "bytes": 553,
+   "sha256": "ecbbad0fa1433749995bc268e879946a6189d70bf5fe8f6918e17d7359b2bd08"
+  },
+  "effects/wheelreload.json": {
+   "bytes": 183,
+   "sha256": "75383a0bb7834183dd9af45f0d7ad1ac424ed6b5cd0bd63146a79880a4ce58df"
+  },
+  "viewmodel/gs-ramp.png": {
+   "bytes": 125,
+   "sha256": "ab54ff8a71c425cd6170cb6bac960ab46bf0d99edbaf9ad770420fe2fb917308"
+  }
+ }
+}

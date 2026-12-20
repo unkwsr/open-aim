@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "id": "l2-unicorn-hammer",
+  "name": "Wonder Hammer",
+  "swatch": "#59acae",
+  "weapon": "melee",
+  "level": 2,
+  "modelLevel": 2,
+  "files": {
+    "audio/attack1.wav": {
+      "bytes": 90496,
+      "sha256": "3cc93cd32f0606142eee760e378463c459bb73feb8fb0a768f5cbee6ab300c57"
+    },
+    "audio/attack2.wav": {
+      "bytes": 90496,
+      "sha256": "d30f61e9708f6d2b3b812616267c137858f1d298376bd590ed207567f32e1560"
+    },
+    "audio/equip.wav": {
+      "bytes": 123904,
+      "sha256": "a2bf2d53d319994857338fcb03337c1763b388e7ee4962c1a8eb93c66c1361c7"
+    },
+    "audio/heavy.wav": {
+      "bytes": 90616,
+      "sha256": "cbc9d61cece8623587c3f675778c1158c30368730f8e19e2ee3c45a637604e68"
+    },
+    "audio/inspect.wav": {
+      "bytes": 786056,
+      "sha256": "7a0ef6a07bb84394a9c043b9d70b197837aa93204fc8cac38413d088f7051098"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 788254,
+      "sha256": "5d1589f20f462aa4ddcde64d39b791c4e83ea1986d34af674148a5c04f1763c2"
+    },
+    "viewmodel/l2-unicorn-hammer.pack": {
+      "bytes": 9601575,
+      "sha256": "53b1ca0f5a8449170d421bc99668ef892891e2f129fa82abd428bb2a0d8691cd"
+    },
+    "effects/controller.json": {
+      "bytes": 80,
+      "sha256": "665adbaa3a48e9e15dfa3f542c7805a88ddeaa1e78691e07fb9d45f4bfb4b8ee"
+    },
+    "effects/meshes.json": {
+      "bytes": 67,
+      "sha256": "bc44223459b2f9100c5654b033458aa7bea8bb0e5de7fff1045c148b6f4b3252"
+    },
+    "effects/plume.bin": {
+      "bytes": 3328,
+      "sha256": "cac9743e1872d5873a168c5351dd49feacfd9c665992785a8a1e1e9504463a57"
+    },
+    "effects/plume.hlsl": {
+      "bytes": 2554,
+      "sha256": "5a1f1005feef4c0635387dd56ab24b29a9dcc3064e20633802e490e3706aa264"
+    },
+    "effects/plume.json": {
+      "bytes": 139,
+      "sha256": "6c4f66223384663598c7a96cc54744345a12a6f886c1b00c50d2bac79e8b00b2"
+    },
+    "effects/rush.bin": {
+      "bytes": 4736,
+      "sha256": "e2470d121cf63181e5d212de5d7030068682b89ccd2f2173ddb1285907c52523"
+    },
+    "effects/rush.hlsl": {
+      "bytes": 2553,
+      "sha256": "824384c0676146f7c6d9d39f4f08e0aaa1e00443f9c169982306424a7f8107f4"
+    },
+    "effects/rush.json": {
+      "bytes": 143,
+      "sha256": "0ce80bacba5e11a8734d2931c0ab3c13c3fb9a7b292a274e79bfdd0bb035bc30"
+    },
+    "effects/sparkles.bin": {
+      "bytes": 2072,
+      "sha256": "76cab48d9f240f020ac50577294f7b8adc66d9c9f856e157a3e75fd93e849114"
+    },
+    "effects/sparkles.hlsl": {
+      "bytes": 2557,
+      "sha256": "2caf9ec6c109624ff6f67ab75b2807c1cead0d29ec2b5a0ed2e739932578ad07"
+    },
+    "effects/sparkles.json": {
+      "bytes": 137,
+      "sha256": "18c0b6675e5f3bbae66420e75a212acf97dde153642be2534c40f12442a7465e"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 766,
+      "sha256": "b24680f0780c8784eee38458c5e2c0dc4a8c495584584acd9134160526c6e542"
+    },
+    "effects/vertex.hlsl": {
+      "bytes": 773,
+      "sha256": "a3c17f9fb26a600742523c0d31db7856372bf1061d2f54ca7f366c101b2a2322"
+    },
+    "effects/stardust.bin": {
+      "bytes": 3136,
+      "sha256": "1a63e7feef15e4906b671d34c69f9876820eaf2ea45eacbe04c9a72e954bab0f"
+    },
+    "effects/stardust.hlsl": {
+      "bytes": 2557,
+      "sha256": "d3e56165b5e2bc0b65851ae95dc8de82b93bf616e5de7badee635c86516844e6"
+    },
+    "effects/stardust.json": {
+      "bytes": 141,
+      "sha256": "9962b7201822bc7c789b3af5fa13ffb0b42dd5a28267d4321e6c5986683408cf"
+    }
+  }
+}

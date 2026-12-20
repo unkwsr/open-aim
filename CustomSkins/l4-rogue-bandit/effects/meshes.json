@@ -1,0 +1,13 @@
+{
+ "version": 1,
+ "meshes": [
+  "beam0",
+  "beam1",
+  "beam2",
+  "beam3",
+  "beam4",
+  "beam5",
+  "beam6",
+  "post"
+ ]
+}

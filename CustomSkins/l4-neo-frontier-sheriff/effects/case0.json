@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "bone": "Bullet",
+ "event": "always",
+ "duration": 1,
+ "clip": 0,
+ "delay": 0,
+ "fade": 0,
+ "blend": "alpha",
+ "color": [
+  0.12,
+  1.0,
+  0.21,
+  1
+ ]
+}
