@@ -5,9 +5,57 @@
 (() => {
   if (window.__aimEnemyRankCards) return;
   window.__aimEnemyRankCards = true;
+  const combatKey = "aim-humanized-v1";
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(combatKey)); } catch {}
+  const mode = () => saved?.mode || (saved?.enabled === false ? "classic" : "auto");
+  function countFor(code) {
+    const slots = cards.get(code)?.slots;
+    if (!slots) return null;
+    const n = saved?.mapCounts?.[slots.map];
+    return Number.isSafeInteger(n) && n >= slots.min ? Math.min(n, slots.max) : slots.standard;
+  }
+  function openOptions(code, name, refresh) {
+    if (!cards.get(code)?.mapBots || !ranks) return;
+    window.__aimBotOptions.open(code, name, saved, mode(), (next) => {
+      localStorage.setItem(combatKey, JSON.stringify(next));
+      saved = next;
+      // Behavior is shared across map drills, including cards outside the current map.
+      for (const card of document.querySelectorAll(".al-wk-card[data-share-code]")) {
+        const code = card.dataset.shareCode;
+        if (cards.get(code)?.mapBots) paint(card, code, true);
+      }
+      refresh?.();
+    });
+  }
+
+  function openCombat(hero) {
+    const card = hero?.closest(".al-wk-card[data-share-code]");
+    if (card) openOptions(card.dataset.shareCode, card.querySelector("h3")?.textContent);
+  }
+
+  // The match lobby keeps the original cards mounted, including unselected drills.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "F8" || e.repeat || e.altKey || e.ctrlKey || e.metaKey ||
+        document.body.classList.contains("al-training-active") || document.pointerLockElement ||
+        document.querySelector("dialog[open], .al-wkr, .hall-dialog, [role=dialog], [aria-modal=true]")) return;
+    const button = document.querySelector(".es-ml-bot-options");
+    const target = button || document.activeElement?.closest(".es-rank-hero") ||
+      document.querySelector(".al-wk-card:hover .es-rank-hero") || document.querySelector(".es-rank-hero");
+    if (!target?.getClientRects().length || target.closest("[inert]")) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (button) button.click();
+    else openCombat(target);
+  }, true);
+
   const API = "/api/local/enemy-rank";
-  const ICON = (id) => `/studio/icons/ranks/${id}.png`;
+  // Custom is selectable only where native bot tuning applies.
+  const customBadge = { id: "custom", name: "Custom", color: "#ff5966" };
+  const choices = state => ranks && state?.mapBots ? [...ranks, customBadge] : ranks;
+  const ICON = (id) => id === "custom" ? "/studio/icons/ranks/custom.svg" : `/studio/icons/ranks/${id}.png`;
   let canRename = false;
+  let limits = null;
   let ranks = null; // [{ id, name, color, reaction, heads }]
   const cards = new Map(); // shareCode -> { eligible, made, rank }
   const asking = new Set();
@@ -73,23 +121,31 @@
     const n = parseInt(hex.slice(1), 16);
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},.55)`;
   };
-  const sub = (r) => (!r.reaction ? "Bots don't shoot back"
+  const sub = (r, mapBots) => {
+    const custom = r.id === "custom";
+    if (mapBots && (custom || (r.combat && mode() !== "classic")) && localStorage.getItem("aim-3d-engine-v1") === "native") {
+      const p = custom ? { ...rankById("gold").combat, ...saved } : r.combat;
+      return (custom ? "Custom / " : "") + p.reactionMs + " ms / " + p.accuracy + "% aim / " + p.headShare + "% head";
+    }
+    return classicSub(r);
+  };
+  const classicSub = (r) => (!r.reaction ? "Bots don't shoot back"
     : `Reacts ${((r.reaction[0] + r.reaction[1]) / 2).toFixed(2)} s · ${r.heads ? "goes for your head" : "aims at your body"}`);
-  const rankById = (id) => ranks && ranks.find((r) => r.id === id);
+  const rankById = (id) => id === "custom" ? customBadge : ranks && ranks.find((r) => r.id === id);
   const sourceText = node => window.__aimLang?.sourceText?.(node) ?? node?.textContent ?? "";
 
   // ---- Card text: "Bots don't shoot." / "Bots shoot back." follows the picked rank. ----
   const BOT_LINE = /Bots (?:don't shoot|shoot back)(?: \([A-Za-z' ]+\))?\./;
   // heal-text-v1: from the drill's healFrom rank up (Immortal; hold sites Diamond) the text says HP refills on a kill.
   const HEAL_TEXT = " HP refills on every kill.";
-  function paintText(card, r, state) {
+  function paintText(card, r, state, badge) {
     const heal = r.id !== "off" && state && state.healFrom && ranks.findIndex((x) => x.id === r.id) >= ranks.findIndex((x) => x.id === state.healFrom);
     const ps = [...card.querySelectorAll(".al-wk-body p")];
     const target = ps.find((p) => BOT_LINE.test(sourceText(p))) || (heal ? ps[0] : null);
     for (const p of ps) {
       const text = sourceText(p);
       let want = text.split(HEAL_TEXT).join("");
-      if (BOT_LINE.test(want)) want = want.replace(BOT_LINE, r.id === "off" ? "Bots don't shoot." : `Bots shoot back (${r.name}).`);
+      if (BOT_LINE.test(want)) want = want.replace(BOT_LINE, r.id === "off" ? "Bots don't shoot." : `Bots shoot back (${badge.name}).`);
       if (heal && p === target) want = want.trimEnd() + HEAL_TEXT;
       if (want !== text) p.textContent = want;
     }
@@ -161,7 +217,7 @@
     box.className = "es-rank-bests";
     box.dataset.key = key;
     box.title = "Your best at each enemy rank";
-    for (const r of ranks) if (best.has(r.id)) { const t = tag(r.id, value(best.get(r.id), timeBased)); if (r.id === state.rank) t.classList.add("is-now"); box.append(t); }
+    for (const r of choices(state)) if (best.has(r.id)) { const t = tag(r.id, value(best.get(r.id), timeBased)); if (r.id === state.rank) t.classList.add("is-now"); box.append(t); }
     after.after(box);
   }
   function paintBack(card, code) {
@@ -233,19 +289,20 @@
   let artTop = null, topTries = 0; // tab-hiccup-v1: one onScreen try per sync (see sync)
   const onScreen = (el) => (el.checkVisibility ? el.checkVisibility({ contentVisibilityAuto: true }) : true);
 
-  function paint(card, code) {
+  function paint(card, code, refresh = false) {
     const state = cards.get(code);
     if (!state || !state.eligible || !ranks) {
       if (card.classList.contains("es-rank")) { card.classList.remove("es-rank"); card.querySelector(".es-rank-hero")?.remove(); }
       return;
     }
-    const at = Math.max(0, ranks.findIndex((r) => r.id === state.rank));
-    const r = ranks[at];
+    const options = choices(state);
+    const at = Math.max(0, options.findIndex((r) => r.id === state.rank));
+    const r = options[at], badge = r;
     // Class and colours first: the game rewrites the card's class and style when it flips to Stats.
     if (!card.classList.contains("es-rank")) card.classList.add("es-rank");
-    if (card.style.getPropertyValue("--es-rank-color") !== r.color) {
-      card.style.setProperty("--es-rank-color", r.color);
-      card.style.setProperty("--es-rank-glow", r.id === "off" ? "transparent" : glow(r.color));
+    if (card.style.getPropertyValue("--es-rank-color") !== badge.color) {
+      card.style.setProperty("--es-rank-color", badge.color);
+      card.style.setProperty("--es-rank-glow", r.id === "off" ? "transparent" : glow(badge.color));
     }
     const art = card.querySelector(".al-wk-art");
     if (!art) return;
@@ -260,7 +317,7 @@
     const rankTop = `${Math.max(4, (artTop ?? 4) + 10)}px`;
     if (card.style.getPropertyValue("--es-rank-top") !== rankTop) card.style.setProperty("--es-rank-top", rankTop);
     let hero = card.querySelector(":scope > .es-rank-hero");
-    if (!hero || hero.dataset.rank !== r.id) {
+    if (refresh || !hero || hero.dataset.rank !== r.id) {
       hero?.remove();
       hero = document.createElement("div");
       hero.className = "es-rank-hero";
@@ -274,27 +331,34 @@
         b.textContent = text;
         b.dataset.dir = dir;
         b.setAttribute("aria-label", label);
-        b.disabled = dir < 0 ? at === 0 : at === ranks.length - 1;
+        b.disabled = dir < 0 ? at === 0 : at === options.length - 1;
         return b;
       };
       let face;
       if (r.id === "off") { face = document.createElement("div"); face.className = "es-rank-off"; face.textContent = "✕"; }
-      else { face = document.createElement("img"); face.className = "es-rank-badge"; face.src = ICON(r.id); face.alt = ""; face.draggable = false; }
+      else { face = document.createElement("img"); face.className = "es-rank-badge"; face.src = ICON(badge.id); face.alt = ""; face.draggable = false; }
       row.append(arrow(-1, "‹", "Lower enemy rank"), face, arrow(1, "›", "Higher enemy rank"));
       const pips = document.createElement("div");
       pips.className = "es-rank-pips";
       for (let i = 1; i < ranks.length; i++) { const p = document.createElement("i"); if (i <= at) p.className = "on"; pips.append(p); }
       const name = document.createElement("div");
       name.className = "es-rank-name";
-      name.textContent = r.name;
+      name.textContent = badge.name;
       const line = document.createElement("div");
       line.className = "es-rank-sub";
-      line.textContent = sub(r);
+      line.textContent = sub(r, state.mapBots);
+      const combat = document.createElement("button");
+      combat.type = "button";
+      combat.className = "es-combat";
+      combat.textContent = "Bot options  /  F8";
+      combat.style.cssText = "position:absolute;right:6px;top:34px;pointer-events:auto;cursor:pointer;color:#def5ff;background:#101923e6;border:1px solid #536278;padding:3px 8px;font:600 11px Arial;border-radius:4px";
       hero.append(row, pips, name, line);
-      hero.title = `Enemy rank: ${r.name}${state.made === r.id ? " (as the drill was made)" : ""}`;
+      if (state.mapBots) hero.append(combat);
+      hero.title = badge === customBadge ? "Custom bot settings"
+        : `Enemy rank: ${r.name}${state.made === r.id ? " (as the drill was made)" : ""}`;
       card.append(hero);
     }
-    paintText(card, r, state);
+    paintText(card, r, state, badge);
   }
 
   // new-drill-tag-v1: red NEW chip on the picture of the drills exported from the Creator (main.js sets isNew).
@@ -371,6 +435,7 @@
     try {
       const res = await fetch(`${API}?codes=${encodeURIComponent(codes.join(","))}`, { cache: "no-store" });
       const data = await res.json();
+      limits = data.limits;
       ranks = data.ranks;
       canRename = !!data.canRename;
       for (const c of codes) cards.set(c, data.cards[c] || { eligible: false });
@@ -397,15 +462,16 @@
   async function step(code, dir) {
     const state = cards.get(code);
     if (!state || !ranks) return;
-    const at = ranks.findIndex((r) => r.id === state.rank);
-    const next = ranks[Math.min(ranks.length - 1, Math.max(0, at + dir))];
+    const options = choices(state);
+    const at = options.findIndex((r) => r.id === state.rank);
+    const next = options[Math.min(options.length - 1, Math.max(0, at + dir))];
     if (next) return setRank(code, next.id);
   }
 
   // match-lobby-v1: the Match lobby (match-lobby.js) picks a rank directly and reads the same state.
   async function setRank(code, id) {
     const state = cards.get(code);
-    const next = state && ranks && ranks.find((r) => r.id === id);
+    const next = state && choices(state)?.find((r) => r.id === id);
     if (!next || next.id === state.rank) return;
     const before = state.rank;
     state.rank = next.id;
@@ -424,7 +490,8 @@
   }
 
   window.__aimEnemyRank = {
-    get ranks() { return ranks; }, cards, set: setRank,
+    get ranks() { return ranks; }, get limits() { return limits; }, cards, set: setRank, openOptions, sub, countFor,
+    choices, customBadge, iconFor: ICON,
     // Returns an error text, or "" when saved.
     async rename(code, name) {
       try {
@@ -439,7 +506,7 @@
   };
 
   // The arrows sit on the card, which opens the drill on click: keep their clicks to themselves.
-  const own = (e) => e.target.closest?.(".es-rank-arrow, .es-rename, .es-rename-box");
+  const own = (e) => e.target.closest?.(".es-rank-arrow, .es-rename, .es-rename-box, .es-combat");
   for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"]) {
     document.addEventListener(type, (e) => { if (own(e)) e.stopPropagation(); }, true);
   }
@@ -449,6 +516,7 @@
     if (b.classList.contains("es-rename-box")) { e.stopPropagation(); return; }
     e.preventDefault();
     e.stopPropagation();
+    if (b.classList.contains("es-combat")) { openCombat(b.closest(".es-rank-hero")); return; }
     if (b.classList.contains("es-rename")) { const c = b.closest(".al-wk-card[data-share-code]"); if (c) openRename(c); return; }
     const card = b.closest(".al-wk-card[data-share-code]");
     if (card && !b.disabled) step(card.dataset.shareCode, Number(b.dataset.dir));

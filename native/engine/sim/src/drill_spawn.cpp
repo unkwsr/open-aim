@@ -140,11 +140,70 @@ Vec3 spawn_position(Spawner& spawner, const Frame& frame)
     return position;
 }
 
+static std::optional<CombatProfile> combat_profile(const SceneActor& actor)
+{
+    if (actor.body.shape != BodyShape::humanoid) return {};
+    const ShooterBehavior* shooter = nullptr;
+    bool mobile = false, scripted = false;
+    for (const auto& entry : actor.behaviors) {
+        if (const auto* shot = entry.as<ShooterBehavior>()) shooter = shot;
+        if (entry.as<CrossBehavior>()) scripted = true;
+        if (const auto* replay = entry.as<ReplayBehavior>()) {
+            const int live = replay->live.value_or(0);
+            if ((live != 0 && live != 2) || (replay->extras.contains("copy") && replay->extras.at("copy") == 1)) return {};
+            if (live == 2) mobile = true;
+            else scripted = true;
+        }
+        if (entry.as<PathBehavior>() || entry.as<StrafeBehavior>()) mobile = true;
+    }
+    if (!shooter) return {};
+    const auto it = shooter->extras.find("humanized");
+    if (it == shooter->extras.end() || !it->is_object()) return {};
+    for (const auto* key : {"reactionMs", "stopMs", "accuracy", "headShare"}) {
+        if (!it->contains(key) || !it->at(key).is_number()) return {};
+        const double value = it->at(key).get<double>();
+        const double limit = std::string_view(key).ends_with("Ms") ? 2000 : 100;
+        if (!std::isfinite(value) || value < 0 || value > limit) return {};
+    }
+    CombatProfile profile{it->at("reactionMs").get<double>(), it->at("stopMs").get<double>(),
+        it->at("accuracy").get<double>() / 100, it->at("headShare").get<double>() / 100, mobile && !scripted, {}};
+    // Recorded peeks and flash routes own their clock, movement and fire windows.
+    profile.scripted = scripted;
+    profile.reactive = it->contains("reactive") && it->at("reactive") == true;
+    const auto number = [&](const char* key, double fallback, double lo, double hi) {
+        const auto field = it->find(key);
+        if (field == it->end() || !field->is_number()) return fallback;
+        const double value = field->get<double>();
+        return std::isfinite(value) ? std::clamp(value, lo, hi) : fallback;
+    };
+    if (profile.reactive) {
+        profile.shootFirst = !it->contains("shootFirst") || it->at("shootFirst") != false;
+        profile.strafeChance = number("strafeChance", 75, 0, 100) / 100;
+        profile.stepSpeed = number("stepSpeed", 90, 50, 100) / 100;
+        profile.counterStrength = number("counterStrafe", 50, 0, 100) / 100;
+        profile.crouchDelay = number("crouchDelayMs", -1000, 0, 1000) / 1000;
+        profile.crouchHold = number("crouchHoldMs", 400, 100, 1000) / 1000;
+        profile.stepMeters = number("strafeCm", 0, 30, 150) / 100;
+    }
+    if (it->contains("smoothMs")) {
+        profile.aiming = AimTuning{
+            number("smoothMs", 90, 0, 300), number("overshoot", 25, 0, 100) / 100,
+            number("correctionMs", 65, 0, 250), number("predictionMs", 60, 0, 200),
+            number("control", 60, 0, 100) / 100, number("pauseMs", 230, 0, 800),
+            static_cast<int>(std::lround(number("trackingMs", 100, 0, 250) / (1000 * tick_seconds))),
+            static_cast<int>(number("burst", 5, 1, 12))};
+    }
+    return profile;
+}
+
 Bot make_bot(const SceneActor& actor, std::string_view spawner, std::uint32_t id,
              Vec3 position, double yaw, Random rng, const Frame& frame)
 {
     Bot bot;
     bot.actor = &actor;
+    bot.combat = combat_profile(actor);
+    bot.lightTag = actor.extras.contains("aimLightTag") && actor.extras.at("aimLightTag") == true;
+    bot.crouchTaps = actor.extras.contains("aimCrouchTaps") && actor.extras.at("aimCrouchTaps") == true;
     bot.rng = rng;
     bot.fullHealth = actor.health.value_or(actor.body.shape == BodyShape::sphere
                                          ? 0 : frame.settings.botHealth);

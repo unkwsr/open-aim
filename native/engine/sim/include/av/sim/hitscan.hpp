@@ -50,7 +50,10 @@ public:
         double limit = std::numeric_limits<double>::infinity()) const;
     // Fast sight-line check matching upstream Fs(...) (OkAdunfX.js:39 at 91eb5be),
     // skipping projectile volume triangles (sightSkip).
-    [[nodiscard]] bool sight_clear(Vec3 from, Vec3 to, double margin = 0.03) const;
+    // Bot sight includes projectile volumes and ignores free/ignored surfaces.
+    enum class SightMode { standard, bot };
+    [[nodiscard]] bool sight_clear(Vec3 from, Vec3 to, double margin = 0.03,
+                                   SightMode mode = SightMode::standard) const;
     // preaim-native-v1: nearest non-volume triangle along the ray, either face; matches the
     // pre-aim tracker's Cr(...) (OkAdunfX.js, ls(e.projectile, ..., If=150, sightSkip)).
     [[nodiscard]] std::optional<SurfaceCrossing> first_sight_hit(Vec3 origin, Vec3 direction,

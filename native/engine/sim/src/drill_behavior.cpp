@@ -369,6 +369,8 @@ double duel_pause(Bot& bot, const StrafeBehavior& strafe)
 // port: app/site/next/js/BiMsX6Xn.js (beautified 47180-47286) @f74986c
 void strafe_plan(Bot& bot, const StrafeBehavior& strafe)
 {
+    if (bot.crouchTaps)
+        bot.strafeFrom = glm::dot(bot.view.position - bot.view.home, strafe_axis(bot));
     if (!strafe.counterStrafe) {
         bot.strafePoint = bot.strafeDirection * bot.rng.range(strafe.travel) / 2;
         bot.rng.range(strafe.speed);
@@ -434,6 +436,7 @@ void airhop_step(Bot& bot, const nlohmann::json& H, const Frame& frame)
     const double sp = std::hypot(s.vx, s.vz);
     s.since += dt;
     if (s.y <= 0.0 && s.vy <= 0.0) {
+        if (bot.combat && bot.combatHold) return;
         bool launched = false;
         if (const auto it = H.find("pads"); it != H.end() && it->is_array()) {
             for (const auto& p : *it) {
@@ -668,13 +671,28 @@ void stop_go_step(Bot& bot, const StrafeBehavior& strafe, const nlohmann::json& 
     follow(bot, bot.strafe, points, bot.strafeCap, false, points.size(), true, false, false, frame);
 }
 
+// Authored strafers can be unarmed. Drive the tap from actual progress
+// instead of a fire timer, and let an active sight reaction own its pose.
+void strafe_tap(Bot& bot, Vec3 axis, double speed)
+{
+    if (!bot.crouchTaps || bot.reaction.start >= 0 || bot.combatHold || speed <= 0
+        || bot.jumpStart >= 0 || bot.path.airborne || bot.cross.airborne
+        || bot.replayAir || bot.cypherDazed || !bot.view.visible) return;
+    const double current = glm::dot(bot.view.position - bot.view.home, axis);
+    crouch_tap(bot, std::abs(current - bot.strafeFrom) / speed,
+               std::abs(bot.strafePoint - bot.strafeFrom) / speed);
+}
+
 void strafe_step(Bot& bot, const StrafeBehavior& strafe, const Frame& frame)
 {
     if (!bot.view.alive) {
         bot.strafe.speed = 0;
         return;
     }
+    if (bot.combat && bot.combatHold && !strafe.counterStrafe) return;
     if (strafe.counterStrafe) {
+        if (bot.combat && bot.combatHold && (strafe.extras.contains("orbit")
+                || strafe.extras.contains("stopGo"))) return;
         if (const auto it = strafe.extras.find("airHop"); it != strafe.extras.end() && it->is_object()) {
             airhop_step(bot, *it, frame);
             return;
@@ -694,6 +712,7 @@ void strafe_step(Bot& bot, const StrafeBehavior& strafe, const Frame& frame)
             * bot.speedScale * tick_seconds;
         const double next = glm::dot(bot.view.position - bot.view.home, axis) + step;
         bot.view.position += axis * step;
+        strafe_tap(bot, axis, strafe.speed.max);
         if (bot.strafeDirection > 0 ? next >= bot.strafePoint : next <= bot.strafePoint) {
             bot.strafeDirection *= -1;
             strafe_plan(bot, strafe);
@@ -714,6 +733,7 @@ void strafe_step(Bot& bot, const StrafeBehavior& strafe, const Frame& frame)
         {target.x, bot.view.position.y, target.z}
     }};
     follow(bot, bot.strafe, points, bot.strafeCap, false, points.size(), true, false, false, frame);
+    if (!bot.strafe.finished) strafe_tap(bot, axis, bot.strafeCap);
     if (bot.strafe.finished) {
         bot.strafeWaiting = true;
         const double pause = strafe.burst && strafe.burst->size() >= 7
@@ -1118,6 +1138,14 @@ std::optional<double> ground(const Frame& frame, Vec3 position, double above, do
 // port: app/site/next/js/BiMsX6Xn.js (beautified 47324-47326) @f74986c
 void initialize(Bot& bot, const Frame& frame)
 {
+    if (bot.combat) {
+        bot.reaction = {};
+        bot.peeked = false;
+        bot.aim = {};
+        bot.stopTick = bot.readyTick = bot.seenTick = bot.resumeTick = -1;
+        bot.nextFireTick = 0;
+        bot.combatHold = false;
+    }
     bot.crosshairSensor = {};
     bot.crosshairSensor.config = bot.actor->crosshairTrigger;
     bot.crosshairSensor.armedBorn = bot.view.bornTick;
@@ -1153,8 +1181,16 @@ void initialize(Bot& bot, const Frame& frame)
 void update_bot(Bot& bot, const Frame& frame)
 {
     const auto old = bot.view.position + bot.view.offset;
+    if (bot.reaction.baseCrouch) {
+        bot.view.crouch = *bot.reaction.baseCrouch;
+        bot.reaction.baseCrouch.reset();
+    }
+    const ShooterBehavior* reactiveShooter = nullptr;
     studio_crouch(bot, frame, tick_seconds);
     bot.speedScale = tag_scale(bot, frame.settings);
+    // Keep the native recovery curves and hit priorities. New map defaults
+    // use a third of the penalty, while authored tags retain full strength.
+    if (bot.lightTag) bot.speedScale = 1 - (1 - bot.speedScale) / 3;
     if (bot.actor->studioCrouch) {
         bot.speedScale *= 1 - (1 - frame.settings.crouchSpeedRatio) * bot.view.crouch;
     }
@@ -1202,7 +1238,10 @@ void update_bot(Bot& bot, const Frame& frame)
         } else if (const auto* decay = behavior.as<DecayBehavior>()) {
             decay_step(bot, *decay, frame);
         } else if (const auto* shooter = behavior.as<ShooterBehavior>()) {
-            update_shooter(bot, *shooter, frame);
+            // Apply the reaction after the authored route, before walk animation and hitboxes.
+            if (bot.crouchTaps || (bot.combat && (bot.combat->reactive || bot.combat->scripted)))
+                reactiveShooter = shooter;
+            else update_shooter(bot, *shooter, frame);
         } else if (const auto* replay = behavior.as<ReplayBehavior>(); replay && bot.view.alive) {
             if (bot.replayBorn != bot.view.bornTick) {
                 restart_replay(bot, *replay);
@@ -1227,6 +1266,7 @@ void update_bot(Bot& bot, const Frame& frame)
             }
         }
     }
+    if (reactiveShooter) update_shooter(bot, *reactiveShooter, frame);
     const bool airborne = bot.path.airborne || bot.cross.airborne || bot.replayAir || bot.jumpStart >= 0;
     if (bot.airBorn != bot.view.bornTick) {
         bot.airBorn = bot.view.bornTick;
@@ -1373,10 +1413,17 @@ void update_facing(Bot& bot, const Frame& frame)
         bot.hasPitch = true;
         return;
     }
+    if (bot.combat && bot.combat->aiming && bot.aim.acquired >= 0 && bot.view.alive) {
+        bot.view.yaw = bot.aim.yaw;
+        bot.view.pitch = std::clamp(bot.aim.pitch, -1.04719755, 1.04719755);
+        bot.facing = bot.hasPitch = true;
+        return;
+    }
     if (!bot.face) {
         return;
     }
-    const Vec3 toward = frame.eye - bot.view.position;
+    const Vec3 target = bot.exposedBody.value_or(frame.eye);
+    const Vec3 toward = target - bot.view.position;
     const double want = std::atan2(toward.x, toward.z);
     if (!bot.facing) {
         bot.view.yaw = want;
@@ -1409,9 +1456,9 @@ void update_facing(Bot& bot, const Frame& frame)
     }
 
     constexpr double pitchMax = 1.0471975511965976; // pi / 3
-    const double dx = frame.eye.x - position.x;
-    const double dz = frame.eye.z - position.z;
-    const double dy = frame.eye.y - (position.y + (1.85 - 0.43 * bot.view.crouch) * bot.view.scale);
+    const double dx = target.x - position.x;
+    const double dz = target.z - position.z;
+    const double dy = target.y - (position.y + (1.85 - 0.43 * bot.view.crouch) * bot.view.scale);
     const double pitchGoal = std::clamp(std::atan2(dy, std::hypot(dx, dz)), -pitchMax, pitchMax);
     const bool holdPitch = bot.moving && !engaged;
     const bool snapPitch = !bot.view.visible || jumped;

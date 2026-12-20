@@ -1809,7 +1809,8 @@ struct DrillRound::State {
             
             // port: app/site/next/js/CnrSARj_.js (beautified 3163-3180, 12030-12311, openVaim 1.5.0)
             // Move-dodge check before wall collision (skipped for rush mimic bots).
-            if (shot.hit && moveDodgeRules.enabled && !mimic(bot)) {
+            // Delayed tracking already resolves the miss from the player's actual displacement.
+            if (shot.hit && moveDodgeRules.enabled && !mimic(bot) && !(bot.combat && bot.combat->aiming)) {
                 double aimErrorDeg = 2.8;
                 for (const auto& behavior : bot.actor->behaviors) {
                     if (const auto* shooter = behavior.as<ShooterBehavior>()) {
@@ -1832,13 +1833,16 @@ struct DrillRound::State {
             
             if (shot.hit) {
                 auto target = eye;
-                if (shot.zone != HitZone::head) {
+                if (shot.zone == HitZone::body && bot.exposedBody) {
+                    target = *bot.exposedBody;
+                } else if (shot.zone != HitZone::head) {
                     const auto& combat = rules.at("combat");
                     const double ratio = combat.at(
                         shot.zone == HitZone::body ? "bodyAimHeight" : "legAimHeight");
                     target.y = player.position.y + (eye.y - player.position.y) * ratio;
                 }
-                const auto origin = bot.view.position + bot.view.offset + Vec3{0, tuning.eyeStand, 0};
+                const auto origin = bot.exposedBody || (bot.combat && bot.combat->reactive) ? shot.origin
+                    : bot.view.position + bot.view.offset + Vec3{0, tuning.eyeStand, 0};
                 const auto delta = target - origin;
                 const double distance = glm::length(delta);
                 if (distance > 0) {
@@ -3584,6 +3588,11 @@ struct DrillRound::State {
         frame.faceAlways = noGun();
         frame.playerPitch = player.view.pitch;
         frame.bodies = &bodies;
+        const double height = eye.y - player.position.y;
+        frame.chest = eye;
+        frame.chest.y = player.position.y + height * rules.at("combat").at("bodyAimHeight").get<double>();
+        frame.waist = eye;
+        frame.waist.y = player.position.y + height * 0.54;
 
         spawns.clear();
         enemyShots.clear();
