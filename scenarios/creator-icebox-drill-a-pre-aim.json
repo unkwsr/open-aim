@@ -817,9 +817,9 @@
      "kind": "area",
      "actorTemplateId": "actor-24",
      "position": {
-      "x": 25,
+      "x": 25.03,
       "y": 2.3,
-      "z": 62.7
+      "z": 62.8
      },
      "size": {
       "x": 0,
@@ -962,7 +962,7 @@
      "actorTemplateId": "actor-30",
      "position": {
       "x": 43.41,
-      "y": 2.3,
+      "y": 2,
       "z": 67.61
      },
      "size": {
@@ -972,7 +972,7 @@
      },
      "rotationY": 4.396,
      "faceTarget": true,
-     "groundSnap": true,
+     "groundSnap": false,
      "maxAlive": 1,
      "spawnDelay": [
       0.05,

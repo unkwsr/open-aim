@@ -472,15 +472,27 @@ export function createView3D(container, { redraw = () => {} } = {}) {
         }
         labelList.push({ ownerId: it.id, text: h.label(it), pos: new THREE.Vector3(it.x, y + it.height + 0.4, it.z), strong: isSel });
       } else if (it.kind === "smoke") {
-        // The ball the game blocks sight with: its radius around the cloud's middle (floor + height + the agent's lift).
+        // The ball (or Cypher Cage cylinder) the game blocks sight with: floor + height + the agent's lift.
         const y = Y(it.x, it.z, it.y), spec = h.smokeSpec(it), lift = it.height || 0, cy = y + lift + spec.lift, n0 = things.children.length;
-        const s = pickable(new THREE.Mesh(sharedGeometry('smoke:' + spec.radius, () => new THREE.SphereGeometry(spec.radius, 24, 16)), glow(0xa974ff, isSel ? 0.3 : 0.18)), { type: "item", id: it.id });
-        s.position.set(it.x, cy, it.z);
+        const isCy = !!spec.cylinder;
+        const topY = isCy ? cy + (spec.height || 2.9) : cy + spec.radius;
+        const color = isCy ? 0x38e8ff : 0xa974ff;
+        const geo = isCy
+          ? sharedGeometry(`cage:${spec.radius}:${spec.height || 2.9}`, () => new THREE.CylinderGeometry(spec.radius, spec.radius, spec.height || 2.9, 32, 1, true))
+          : sharedGeometry('smoke:' + spec.radius, () => new THREE.SphereGeometry(spec.radius, 24, 16));
+        const s = pickable(new THREE.Mesh(geo, glow(color, isSel ? 0.32 : 0.2, true)), { type: "item", id: it.id });
+        s.position.set(it.x, isCy ? cy + (spec.height || 2.9) / 2 : cy, it.z);
         things.add(s);
-        if (lift > 0) polyline([{ x: it.x, y: y + 0.02, z: it.z }, { x: it.x, y: cy - spec.radius, z: it.z }], 0xa974ff, true);
+        if (isCy) {
+          const ring = new THREE.Mesh(sharedGeometry(`cage-ring:${spec.radius}`, () => new THREE.RingGeometry(spec.radius - 0.12, spec.radius, 32)), new THREE.MeshBasicMaterial({ color: 0x8ef5ff, side: THREE.DoubleSide }));
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.set(it.x, cy + 0.02, it.z);
+          things.add(ring);
+        }
+        if (lift > 0) polyline([{ x: it.x, y: y + 0.02, z: it.z }, { x: it.x, y: isCy ? cy : cy - spec.radius, z: it.z }], color, true);
         // Height: a white dot on top, dragged straight up or down.
-        if (isSel) arrowHandle(it.x, cy + spec.radius + 0.2, it.z, { x: 0, y: 1, z: 0 }, 0xffffff, { type: 'transform', id: it.id, action: 'resize', dimension: 'height', sign: 1, origin: { x: it.x, y: cy + spec.radius + 0.2, z: it.z }, axis: { x: 0, y: 1, z: 0 } }, 1.2);
-        labelList.push({ moveWith: it.id, text: h.label(it) + (lift ? ` · ${lift.toFixed(1)} m up` : ""), pos: new THREE.Vector3(it.x, cy + spec.radius + 0.7, it.z), strong: isSel });
+        if (isSel) arrowHandle(it.x, topY + 0.2, it.z, { x: 0, y: 1, z: 0 }, 0xffffff, { type: 'transform', id: it.id, action: 'resize', dimension: 'height', sign: 1, origin: { x: it.x, y: topY + 0.2, z: it.z }, axis: { x: 0, y: 1, z: 0 } }, 1.2);
+        labelList.push({ moveWith: it.id, text: h.label(it) + (lift ? ` · ${lift.toFixed(1)} m up` : ""), pos: new THREE.Vector3(it.x, topY + 0.7, it.z), strong: isSel });
         for (let i = n0; i < things.children.length; i++) things.children[i].userData.moveWith = it.id; // smoke-drag-v1: moved as one while dragging
       } else if (it.kind === "targets") {
         const y = Y(it.x, it.z, it.y) + (it.lift ?? 1.6);

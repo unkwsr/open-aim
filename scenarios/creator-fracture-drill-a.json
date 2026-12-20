@@ -333,7 +333,7 @@
      "actorTemplateId": "actor-1",
      "position": {
       "x": 26.5,
-      "y": 10.29,
+      "y": 10.006,
       "z": -54.69
      },
      "size": {
@@ -343,7 +343,7 @@
      },
      "rotationY": 5.331,
      "faceTarget": true,
-     "groundSnap": true,
+     "groundSnap": false,
      "maxAlive": 1,
      "spawnDelay": [
       0.05,
@@ -716,9 +716,9 @@
      "kind": "area",
      "actorTemplateId": "actor-17",
      "position": {
-      "x": 46.82,
+      "x": 46.56,
       "y": 7.83,
-      "z": -72.39
+      "z": -72.54
      },
      "size": {
       "x": 0,
@@ -788,9 +788,9 @@
      "kind": "area",
      "actorTemplateId": "actor-20",
      "position": {
-      "x": 46.73,
+      "x": 46.56,
       "y": 5.8,
-      "z": -79.28
+      "z": -79.38
      },
      "size": {
       "x": 0,
@@ -836,9 +836,9 @@
      "kind": "area",
      "actorTemplateId": "actor-22",
      "position": {
-      "x": 29.73,
+      "x": 29.56,
       "y": 5.83,
-      "z": -88.96
+      "z": -89.06
      },
      "size": {
       "x": 0,
@@ -956,9 +956,9 @@
      "kind": "area",
      "actorTemplateId": "actor-27",
      "position": {
-      "x": 11.98,
+      "x": 12.12,
       "y": 6.82,
-      "z": -81.27
+      "z": -81.41
      },
      "size": {
       "x": 0,

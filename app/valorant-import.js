@@ -61,8 +61,14 @@
   }
   const actions = { Forward: "moveForward", Backward: "moveBack", Left: "moveLeft", Right: "moveRight", Jump: "jump", Crouch: "crouch", Walk: "walk", Use: "use", Fire: "fire", AltFire: "ads", Reload: "reload", EquipPrimary: "equipPrimary", EquipMelee: "equipMelee", Inspect: "inspect", ShowMap: "bigMap", BuyMenu: "buyMenu" };
   const keyNames = { None: null, LeftMouseButton: "Mouse0", MiddleMouseButton: "Mouse1", RightMouseButton: "Mouse2", ThumbMouseButton: "Mouse3", ThumbMouseButton2: "Mouse4", MouseScrollUp: "WheelUp", MouseScrollDown: "WheelDown", SpaceBar: "Space", LeftControl: "ControlLeft", RightControl: "ControlRight", LeftShift: "ShiftLeft", RightShift: "ShiftRight", LeftAlt: "AltLeft", RightAlt: "AltRight", Up: "ArrowUp", Down: "ArrowDown", Left: "ArrowLeft", Right: "ArrowRight", Apostrophe: "Quote", Tilde: "Backquote", CapsLock: "CapsLock", Enter: "Enter", Tab: "Tab", BackSpace: "Backspace", Hyphen: "Minus", Equals: "Equal", LeftBracket: "BracketLeft", RightBracket: "BracketRight", Backslash: "Backslash", Semicolon: "Semicolon", Comma: "Comma", Period: "Period", Slash: "Slash", Zero: "Digit0", One: "Digit1", Two: "Digit2", Three: "Digit3", Four: "Digit4", Five: "Digit5", Six: "Digit6", Seven: "Digit7", Eight: "Digit8", Nine: "Digit9" };
-  function keyCode(k) { return own(keyNames, k) ? keyNames[k] : /^[A-Z]$/.test(k) ? "Key" + k : undefined; }
-  function parse(files) {
+  // key-layout-v1: VALORANT names a key by what is printed on it, the trainer by its position (AZERTY Z = KeyW).
+  const keyChars = { Apostrophe: "'", Tilde: "`", Hyphen: "-", Equals: "=", LeftBracket: "[", RightBracket: "]", Backslash: "\\", Semicolon: ";", Comma: ",", Period: ".", Slash: "/" };
+  function keyCode(k, codes) {
+    const char = own(keyChars, k) ? keyChars[k] : k;
+    if (codes && own(codes, char)) return codes[char];
+    return own(keyNames, k) ? keyNames[k] : /^[A-Z]$/.test(k) ? "Key" + k : undefined;
+  }
+  function parse(files, codes) {
     if (!Array.isArray(files) || files.length > 3) throw new Error("Select up to three settings files from one account.");
     const seen = new Set(), changes = [], warnings = [], profiles = [];
     let unhandled = 0;
@@ -79,7 +85,7 @@
         for (const b of data.actionMappings) {
           if (!b || typeof b !== "object") { unhandled++; continue; }
           const action = own(actions, b.name) ? actions[b.name] : null;
-          const value = typeof b.key === "string" ? keyCode(b.key) : undefined;
+          const value = typeof b.key === "string" ? keyCode(b.key, codes) : undefined;
           if (!action || value === undefined || (b.characterName && b.characterName !== "None") || b.shift || b.ctrl || b.alt || b.cmd || (b.tapHoldType && b.tapHoldType !== "None") || ![0, 1].includes(b.bindIndex)) { unhandled++; continue; }
           add("bindings", action + ":" + b.bindIndex, value, "Key: " + action + " (" + (b.bindIndex + 1) + ")");
         }

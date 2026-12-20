@@ -1,0 +1,1254 @@
+#include "agent_data.hpp"
+#include "av/core/file_layers.hpp"
+
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <cstdlib>
+#include <limits>
+#include <numbers>
+#include <stdexcept>
+
+namespace av::agents {
+
+std::filesystem::path find_packs(const std::filesystem::path& root)
+{
+    namespace fs = std::filesystem;
+    const auto with_rig = [](const fs::path& folder) {
+        return fs::is_regular_file(folder / "rig.pack") ? folder : fs::path{};
+    };
+    if (const auto configured = _wgetenv(L"AIMVAL_CONTENT")) {
+        if (auto folder = with_rig(fs::path(configured) / "agents"); !folder.empty()) {
+            return folder;
+        }
+    }
+    for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
+        if (auto folder = with_rig(pack_root(dir) / "agents"); !folder.empty()) {
+            return folder;
+        }
+        if (auto folder = with_rig(dir / "content/agents"); !folder.empty()) {
+            return folder;
+        }
+        // Same asset layer map skins use: AIMVAL_ASSETS, else the repo's assets-local.
+        if (const auto rig = FileLayers::from_content(dir).resolve("content/agents/rig.pack")) {
+            return rig->parent_path();
+        }
+        if (dir == dir.root_path()) {
+            break;
+        }
+    }
+    return {};
+}
+
+namespace {
+
+using nlohmann::json;
+using Bytes = std::span<const std::byte>;
+
+void require(bool condition, const char* message)
+{
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
+const assets::PackedBlob& blob(const assets::Pack& pack, std::string_view name)
+{
+    const auto entry = std::ranges::find(pack.blobs, name, &assets::PackedBlob::name);
+    require(entry != pack.blobs.end(), "Missing agent pack blob");
+    return *entry;
+}
+
+json parse(Bytes bytes)
+{
+    const auto* start = reinterpret_cast<const char*>(bytes.data());
+    return json::parse(start, start + bytes.size());
+}
+
+Bytes range(Bytes bytes, std::size_t offset, std::size_t length)
+{
+    require(offset <= bytes.size() && length <= bytes.size() - offset, "Invalid agent byte range");
+    return bytes.subspan(offset, length);
+}
+
+template<class T>
+T read(Bytes bytes, std::size_t index)
+{
+    T value;
+    const auto source = range(bytes, index * sizeof(T), sizeof(T));
+    std::memcpy(&value, source.data(), sizeof(T));
+    return value;
+}
+
+Bytes part(Bytes data, const json& desc)
+{
+    return range(data, desc.at(0).get<unsigned>(), desc.at(1).get<unsigned>());
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 3707-3725, 4529-4537) @f74986c
+std::vector<std::byte> base64(const std::string& encoded)
+{
+    constexpr std::string_view alphabet =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::vector<std::byte> bytes;
+    unsigned value = 0, available = 0;
+    for (const char c : encoded) {
+        if (c == '=') {
+            break;
+        }
+        const auto digit = alphabet.find(c);
+        require(digit != alphabet.npos, "Invalid agent base64");
+        value = value * 64 + static_cast<unsigned>(digit);
+        available += 6;
+        if (available >= 8) {
+            available -= 8;
+            bytes.push_back(std::byte((value >> available) & 0xff));
+        }
+    }
+    return bytes;
+}
+
+template<class T, unsigned N>
+glm::vec<N, float> vector(Bytes bytes, unsigned index, float divisor)
+{
+    glm::vec<N, float> result;
+    for (unsigned i = 0; i < N; ++i) {
+        result[i] = read<T>(bytes, index * N + i) / divisor;
+    }
+    return result;
+}
+
+std::vector<Joint> joints(Bytes pos, Bytes rot)
+{
+    require(pos.size() % 6 == 0 && rot.size() % 8 == 0 && pos.size() / 6 == rot.size() / 8,
+            "Invalid agent joint arrays");
+    std::vector<Joint> result;
+    for (unsigned i = 0; i < pos.size() / 6; ++i) {
+        const auto q = vector<std::int16_t, 4>(rot, i, 32767);
+        result.push_back({vector<std::int16_t, 3>(pos, i, 1), {q.w, q.x, q.y, q.z}});
+    }
+    return result;
+}
+
+glm::quat nlerp(glm::quat a, glm::quat b, float t)
+{
+    return glm::normalize(a + ((glm::dot(a, b) < 0 ? -b : b) - a) * t);
+}
+
+assets::Texture image(assets::Pack& pack, std::string_view name,
+                      std::array<unsigned, 3> fallback, bool srgb)
+{
+    const auto entry = std::ranges::find(pack.images, name, &assets::PackedImage::name);
+    if (entry != pack.images.end()) {
+        return entry->texture;
+    }
+    return {assets::TextureFormat::rgba8, srgb, {{1, 1, {
+        std::uint8_t(fallback[0]), std::uint8_t(fallback[1]), std::uint8_t(fallback[2]), 255}}}};
+}
+
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 4529-4549, 5463-5487) @f74986c
+Rig::Rig(const std::filesystem::path& file)
+{
+    auto pack = assets::read_pack(file);
+    const auto description = parse(blob(pack, "rig.json").bytes);
+    model_bytes_ = blob(pack, "models.bin").bytes;
+    const auto& bind = description.at("bind");
+    parents_ = bind.at("parents").get<std::vector<int>>();
+    animated_ = description.at("animated").get<std::vector<unsigned>>();
+    const auto names = description.at("names").get<std::vector<std::string>>();
+    const auto defaults = joints(base64(bind.at("t")), base64(bind.at("q")));
+    const auto head = std::ranges::find(names, "Head");
+    const auto weapon = std::ranges::find(names, "R_WeaponPoint");
+    require(parents_.size() == defaults.size() && parents_.size() == names.size() &&
+            head != names.end() && weapon != names.end() && parents_.size() <= max_bones,
+            "Invalid agent skeleton");
+    head_ = static_cast<unsigned>(head - names.begin());
+    weapon_bone_ = static_cast<unsigned>(weapon - names.begin());
+    for (std::size_t i = 0; i < parents_.size(); ++i) {
+        require(parents_[i] >= -1 && parents_[i] < static_cast<int>(i), "Invalid agent parent");
+    }
+    for (const auto bone : animated_) {
+        require(bone < parents_.size(), "Invalid animated agent bone");
+    }
+    const auto neck = parents_[head_];
+    require(neck >= 0 && parents_[neck] >= 0, "Invalid agent neck hierarchy");
+    const auto chest = parents_[neck];
+    for (unsigned i = 0; i < parents_.size(); ++i) {
+        head_correction_[i] = i == head_ ? 1.f : int(i) == neck ? 2.f / 3 : int(i) == chest
+            ? 1.f / 3 : parents_[i] >= 0 ? head_correction_[parents_[i]] : 0;
+    }
+    // port: app/site/next/js/CnrSARj_.js AIM_PITCH_BONES (the same list as the hitboxes'
+    // rig.pitchBones): each bone turns by its own share, so the head gets the full pitch and
+    // the clavicles carry the arms and gun with the chest.
+    constexpr std::pair<std::string_view, float> pitch_chain[] = {
+        {"Spine1", .12f}, {"Spine2", .14f}, {"Spine3", .17f}, {"Spine4", .17f},
+        {"Neck", .2f}, {"Head", .2f}, {"L_Clavicle", .4f}, {"R_Clavicle", .4f}
+    };
+    float weight_sum = 0;
+    for (const auto& [bone_name, weight] : pitch_chain) {
+        const auto found = std::ranges::find(names, bone_name);
+        if (found == names.end()) {
+            continue;
+        }
+        const auto root_idx = static_cast<unsigned>(found - names.begin());
+        PitchBone pb{root_idx, weight, {root_idx}};
+        for (unsigned j = root_idx + 1; j < parents_.size(); ++j) {
+            for (int p = parents_[j]; p >= static_cast<int>(root_idx); p = parents_[p]) {
+                if (p == static_cast<int>(root_idx)) {
+                    pb.descendants.push_back(j);
+                    break;
+                }
+            }
+        }
+        weight_sum += weight;
+        pitch_bones_.push_back(std::move(pb));
+    }
+    if (weight_sum > 0) {
+        std::ranges::sort(pitch_bones_, {}, &PitchBone::index);
+    }
+    std::ranges::copy(defaults, bind_.joints.begin());
+    inverse_bind_.resize(parents_.size());
+    matrices(bind_, inverse_bind_);
+    for (auto& matrix : inverse_bind_) {
+        matrix = glm::inverse(matrix);
+    }
+    for (const auto& [name, base] : description.at("bases").items()) {
+        // openVaim 1.5.0 stores base poses as [offset, length] parts of models.bin like tracks.
+        std::vector<std::byte> decoded_t, decoded_q;
+        const auto field = [&](const char* key, std::vector<std::byte>& decoded) -> Bytes {
+            const auto& value = base.at(key);
+            if (value.is_array()) return part(model_bytes_, value);
+            decoded = base64(value.get<std::string>());
+            return decoded;
+        };
+        auto pose = joints(field("t", decoded_t), field("q", decoded_q));
+        require(pose.size() == animated_.size(), "Invalid agent base pose size");
+        bases_.emplace(name, std::move(pose));
+    }
+    for (const auto& [name, track] : description.at("tracks").items()) {
+        auto moving = track.at("moving").get<std::vector<unsigned>>();
+        for (const auto bone : moving) {
+            require(bone < animated_.size(), "Invalid agent track bone");
+        }
+        auto samples = joints(part(model_bytes_, track.at("t")), part(model_bytes_, track.at("q")));
+        tracks_.emplace(name, Track{std::move(moving), std::move(samples)});
+    }
+    for (const auto& [name, clip] : description.at("clips").items()) {
+        const auto track_name = clip.value("track", std::string{});
+        const auto* track = track_name.empty() ? nullptr : &tracks_.at(track_name);
+        const auto frames = clip.at("frames").get<unsigned>();
+        require(!track || track->frames.size() == std::size_t(frames) * track->moving.size(),
+                "Invalid agent track size");
+        clips_.emplace(name, Clip{frames, clip.at("duration"), clip.at("ground"),
+                                  &bases_.at(clip.at("base").get<std::string>()), track});
+    }
+    fallback_ = {{"phoenix", description.at("phoenix")}, {"bot", description.at("bot")}};
+}
+
+// port: original/tools/patch-bot-ragdoll.cjs (register: MC[k]=c.base, go[k]={moving,t,q},
+// TQ[k]={source,frames,duration,ground:-.02,track:k,base:k})
+void Rig::add_clip(const std::string& name, const json& clip, float ground)
+{
+    if (clips_.contains(name)) {
+        return;
+    }
+    const auto& base = clip.at("base");
+    auto pose = joints(base64(base.at("t").get<std::string>()), base64(base.at("q").get<std::string>()));
+    require(pose.size() == animated_.size(), "Invalid agent death base pose size");
+    auto moving = clip.at("moving").get<std::vector<unsigned>>();
+    for (const auto bone : moving) {
+        require(bone < animated_.size(), "Invalid agent death track bone");
+    }
+    auto samples = joints(base64(clip.at("t").get<std::string>()), base64(clip.at("q").get<std::string>()));
+    const auto frames = clip.at("frames").get<unsigned>();
+    require(samples.size() == std::size_t(frames) * moving.size(), "Invalid agent death track size");
+    const auto& stored_base = bases_.insert_or_assign(name, std::move(pose)).first->second;
+    const auto& track = tracks_.insert_or_assign(name, Track{std::move(moving), std::move(samples)}).first->second;
+    clips_.emplace(name, Clip{frames, clip.at("duration").get<double>(), ground, &stored_base, &track});
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 4514-4528, 5210-5228, 5036-5050) @f74986c
+Mesh Rig::mesh(const std::filesystem::path& file) const
+{
+    auto pack = assets::read_pack(file);
+    const auto agent = parse(blob(pack, "mesh.json").bytes);
+    Mesh result;
+    Bytes pos, nrm, uv, joints, weights, indices;
+    bool phoenix = false;
+    if (agent.contains("layout")) {
+        const auto data = Bytes(blob(pack, "mesh.bin").bytes);
+        const auto at = agent.at("layout").get<std::array<unsigned, 7>>();
+        const auto count = agent.at("verts").get<unsigned>();
+        const auto tris = agent.at("tris").get<unsigned>();
+        require(count <= 65536 && tris <= data.size() / 6 &&
+                data.size() == at[6] + inverse_bind_.size() * 64, "Invalid agent mesh size");
+        pos = range(data, at[0], count * 6);
+        nrm = range(data, at[1], count * 3);
+        uv = range(data, at[2], count * 4);
+        joints = range(data, at[3], count * 4);
+        weights = range(data, at[4], count * 4);
+        indices = range(data, at[5], tris * 6);
+        for (unsigned i = 0; i < inverse_bind_.size(); ++i) {
+            result.inverse_bind.push_back(read<glm::mat4>(data.subspan(at[6]), i));
+        }
+    } else {
+        const auto id = agent.at("mesh").get<std::string>();
+        phoenix = id == "phoenix";
+        const auto& desc = fallback_.at(id);
+        pos = part(model_bytes_, desc.at("pos"));
+        nrm = part(model_bytes_, desc.at("nrm"));
+        uv = part(model_bytes_, desc.at("uv"));
+        joints = part(model_bytes_, desc.at("skinIndex"));
+        weights = part(model_bytes_, desc.at("skinWeight"));
+        indices = part(model_bytes_, desc.at("idx"));
+        result.inverse_bind = inverse_bind_;
+    }
+    const auto count = pos.size() / 6;
+    require(count > 0 && indices.size() % 6 == 0, "Invalid agent vertex or index count");
+    result.vertices.reserve(count);
+    for (unsigned i = 0; i < count; ++i) {
+        const auto bones = read<std::array<std::uint8_t, 4>>(joints, i);
+        for (const auto bone : bones) {
+            require(bone < inverse_bind_.size(), "Invalid agent skin joint");
+        }
+        result.vertices.push_back({vector<std::int16_t, 3>(pos, i, phoenix ? 1.f : 10.f),
+            phoenix ? vector<std::int16_t, 3>(nrm, i, 32767)
+                    : vector<std::int8_t, 3>(nrm, i, 127),
+            vector<std::uint16_t, 2>(uv, i, 65535), bones,
+            vector<std::uint8_t, 4>(weights, i, 255)});
+    }
+    result.indices.reserve(indices.size() / 2);
+    // port: app/site/next/js/CnrSARj_.js (beautified 5421-5427) @f74986c
+    for (unsigned i = 0; i < indices.size() / 2; i += 3) {
+        for (const unsigned corner : {0, 2, 1}) {
+            const auto index = read<std::uint16_t>(indices, i + corner);
+            require(index < count, "Invalid agent triangle index");
+            result.indices.push_back(index);
+        }
+    }
+    result.albedo = image(pack, "albedo", agent.value("mean", std::array{80u, 67u, 63u}), true);
+    result.orm = image(pack, "orm", {255, 204, 0}, false);
+    if (std::ranges::find(pack.images, "mask", &assets::PackedImage::name) != pack.images.end()) {
+        result.mask = image(pack, "mask", {0, 0, 0}, false);
+    }
+    if (agent.contains("headEffect")) {
+        const auto matrix = agent.at("headEffect").get<std::array<float, 16>>();
+        require(std::ranges::all_of(matrix, [](float value) { return std::isfinite(value); }),
+                "Invalid agent head effect transform");
+        result.head_effect = glm::make_mat4(matrix.data());
+    }
+    return result;
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 5272-5350, 5848-5881) @f74986c
+std::vector<Mesh> Rig::weapon(const std::filesystem::path& file) const
+{
+    auto pack = assets::read_pack(file);
+    const auto description = parse(blob(pack, "mesh.json").bytes);
+    const auto& attach = description.at("attach");
+    const auto q = attach.at("q").get<std::array<float, 4>>();
+    const auto t = attach.at("t").get<std::array<float, 3>>();
+    const glm::quat rotation{q[3], q[0], q[1], q[2]};
+    const glm::vec3 translation{t[0], t[1], t[2]};
+    const bool bundled = !description.contains("parts");
+    const auto parts = bundled ? json::array({description}) : description.at("parts");
+    const Bytes bytes = bundled ? Bytes(model_bytes_) : Bytes(blob(pack, "mesh.bin").bytes);
+    const auto pos_scale = description.value("posScale", 10.f);
+    const auto uv_max = description.value("uvMax", 1.f);
+    std::vector<Mesh> meshes;
+    for (const auto& desc : parts) {
+        const auto count = desc.at("verts").get<unsigned>();
+        const auto tris = desc.at("tris").get<unsigned>();
+        require(count <= 65536 && tris <= bytes.size() / 6 && count && tris,
+                "Invalid agent weapon mesh size");
+        const auto field = [&](const char* name, unsigned length) {
+            return bundled ? part(bytes, desc.at(name))
+                           : range(bytes, desc.at(name).get<unsigned>(), length);
+        };
+        const auto pos = field("pos", count * 6), nrm = field("nrm", count * 6);
+        const auto uv = field("uv", count * 4), idx = field("idx", tris * 6);
+        auto& mesh = meshes.emplace_back();
+        for (unsigned i = 0; i < count; ++i) {
+            const auto p = rotation * vector<std::int16_t, 3>(pos, i, pos_scale) + translation;
+            const auto n = rotation * vector<std::int16_t, 3>(nrm, i, 32767);
+            mesh.vertices.push_back({p, n, vector<std::uint16_t, 2>(uv, i, 65535) * uv_max,
+                                     {std::uint8_t(weapon_bone_), 0, 0, 0}, {1, 0, 0, 0}});
+        }
+        for (unsigned i = 0; i < tris * 3; i += 3) {
+            for (const unsigned corner : {0, 2, 1}) {
+                const auto index = read<std::uint16_t>(idx, i + corner);
+                require(index < count, "Invalid agent weapon index");
+                mesh.indices.push_back(index);
+            }
+        }
+        const auto name = bundled ? "albedo" :
+            desc.at("texture").is_string() ? desc.at("texture").get<std::string>() : "";
+        mesh.albedo = image(pack, name, name.empty() ? std::array{11u, 16u, 22u}
+                                                     : std::array{30u, 30u, 30u}, true);
+        mesh.orm = image(pack, "orm", {255, 255, 0}, false);
+        mesh.alpha_cutoff = desc.value("alphaCutoff", 0.f);
+        mesh.double_sided = desc.value("doubleSided", false);
+        mesh.mask = image(pack, "mask", {0, 0, 0}, false);
+    }
+    return meshes;
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 5272-5350, 5848-5881) @f74986c
+std::optional<glm::vec3> weapon_muzzle(std::span<const Mesh> parts)
+{
+    glm::vec3 low(std::numeric_limits<float>::max()), high(std::numeric_limits<float>::lowest());
+    for (const auto& part : parts) {
+        for (const auto& vertex : part.vertices) {
+            low = glm::min(low, vertex.position);
+            high = glm::max(high, vertex.position);
+        }
+    }
+    const auto size = high - low;
+    if (!(size.x >= 0) || std::max({size.x, size.y, size.z}) <= 0) {
+        return std::nullopt;
+    }
+    const int axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+    const bool far_high = std::abs(high[axis]) >= std::abs(low[axis]);
+    const float tip = far_high ? high[axis] : low[axis];
+    const float slab = size[axis] * .04f;
+    glm::vec3 sum{};
+    unsigned count = 0;
+    for (const auto& part : parts) {
+        for (const auto& vertex : part.vertices) {
+            if (std::abs(vertex.position[axis] - tip) <= slab) {
+                sum += vertex.position;
+                ++count;
+            }
+        }
+    }
+    if (!count) {
+        return std::nullopt;
+    }
+    auto muzzle = sum / float(count);
+    muzzle[axis] = tip;
+    return muzzle;
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 4539-4579) @f74986c
+Pose Rig::sample(const Clip& clip, double seconds) const
+{
+    auto pose = bind_;
+    pose.ground = clip.ground;
+    for (unsigned i = 0; i < animated_.size(); ++i) {
+        pose.joints[animated_[i]] = (*clip.base)[i];
+    }
+    if (clip.track && clip.frames > 1 && clip.duration > 0) {
+        const double frame = (seconds / clip.duration - std::floor(seconds / clip.duration))
+                             * clip.frames;
+        const auto index = static_cast<unsigned>(frame) % clip.frames;
+        const auto next = (index + 1) % clip.frames;
+        const auto fraction = static_cast<float>(frame - std::floor(frame));
+        const auto& [moving, samples] = *clip.track;
+        for (unsigned i = 0; i < moving.size(); ++i) {
+            const auto& a = samples[index * moving.size() + i];
+            const auto& b = samples[next * moving.size() + i];
+            pose.joints[animated_[moving[i]]] = {glm::mix(a.translation, b.translation, fraction),
+                                                nlerp(a.rotation, b.rotation, fraction)};
+        }
+    }
+    return pose;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 7372-7380) @f74986c
+std::string Rig::clip(std::string_view base, bool armed, bool ads) const
+{
+    std::string name(base);
+    if (!clips_.contains(name)) {
+        name = "stand";
+    }
+    if (armed && ads && clips_.contains(name + ":vandal:ads")) {
+        return name + ":vandal:ads";
+    }
+    if (armed && clips_.contains(name + ":vandal")) {
+        return name + ":vandal";
+    }
+    return name;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 48529-48543) @f74986c
+// port: app/site/next/js/CnrSARj_.js (beautified 9683-9716) @f74986c
+Pose Rig::pose(std::string_view name, double seconds, float crouch) const
+{
+    const auto found = clips_.find(name);
+    require(found != clips_.end(), "Unknown agent clip");
+    const auto& standing = found->second;
+    if (crouch <= 0) {
+        return sample(standing, seconds);
+    }
+    const auto end = name.find(':');
+    const auto motion = name.substr(0, end);
+    std::string crouching;
+    if (motion == "jump" || motion == "crouchJump") {
+        crouching = "crouchJump";
+    } else if (motion == "fall" || motion == "crouchFall") {
+        crouching = "crouchFall";
+    } else if (motion == "land") {
+        crouching = "land";
+    } else if (motion == "stand" || motion == "crouch") {
+        crouching = "crouch";
+    } else {
+        crouching = "crouchWalk";
+        if (motion.ends_with('E') || motion.ends_with('W') || motion.ends_with('S')) {
+            crouching += motion.back();
+        }
+    }
+    const auto key = clip(crouching, end != name.npos, name.ends_with(":ads"));
+    auto low = sample(clips_.at(key), seconds);
+    return crouch >= 1 ? low : blend(sample(standing, seconds), low, crouch);
+}
+
+Pose Rig::with_joints(std::span<const unsigned> bones, std::span<const glm::vec3> t,
+                      std::span<const glm::quat> q, float ground) const
+{
+    auto pose = bind_;
+    pose.ground = ground;
+    for (std::size_t i = 0; i < bones.size() && i < t.size() && i < q.size(); ++i) {
+        if (bones[i] < parents_.size()) pose.joints[bones[i]] = {t[i], q[i]};
+    }
+    return pose;
+}
+
+Pose Rig::blend(const Pose& from, Pose to, float amount) const
+{
+    for (const auto bone : animated_) {
+        const auto& a = from.joints[bone];
+        auto& b = to.joints[bone];
+        b = {glm::mix(a.translation, b.translation, amount), nlerp(a.rotation, b.rotation, amount)};
+    }
+    to.ground = std::lerp(from.ground, to.ground, amount);
+    return to;
+}
+
+void Rig::matrices(const Pose& pose, std::span<glm::mat4> out) const
+{
+    for (unsigned i = 0; i < parents_.size(); ++i) {
+        const auto& joint = pose.joints[i];
+        const auto transform = glm::translate(glm::mat4(1), joint.translation) *
+                               glm::mat4_cast(joint.rotation);
+        out[i] = parents_[i] >= 0 ? out[parents_[i]] * transform : transform;
+    }
+}
+
+void Rig::apply_pitch(std::span<glm::mat4> joints, float pitch) const
+{
+    const float clamped = std::clamp(pitch, -1.35f, 1.35f);
+    if (std::abs(clamped) < 1e-4f || pitch_bones_.empty()) {
+        return;
+    }
+    for (const auto& pb : pitch_bones_) {
+        if (pb.index >= joints.size()) {
+            continue;
+        }
+        const glm::vec3 pivot(joints[pb.index][3]);
+        const glm::mat4 rot = glm::rotate(glm::mat4(1), -clamped * pb.weight, glm::vec3(0, 1, 0));
+        const glm::mat4 delta = glm::translate(glm::mat4(1), pivot) * rot *
+                                glm::translate(glm::mat4(1), -pivot);
+        for (const auto j : pb.descendants) {
+            if (j < joints.size()) {
+                joints[j] = delta * joints[j];
+            }
+        }
+    }
+}
+
+void Rig::align_head(const glm::mat4& model, std::span<glm::mat4> joints,
+                     std::span<const HeadCapsule> volumes) const
+{
+    const auto head = glm::vec3(model * joints[head_][3]);
+    float nearest = std::numeric_limits<float>::infinity();
+    glm::vec3 correction{};
+    for (const auto& shape : volumes) {
+        if (shape.radius <= 0) {
+            continue;
+        }
+        const auto axial = std::clamp(glm::dot(head - shape.center, shape.axis),
+                                      -shape.half_length, shape.half_length);
+        const auto offset = head - (shape.center + axial * shape.axis);
+        const auto distance = glm::length(offset);
+        if (distance <= shape.radius) {
+            return;
+        }
+        const float separation = distance - shape.radius;
+        if (separation < nearest) {
+            nearest = separation;
+            correction = offset * (-separation / distance);
+        }
+    }
+    if (std::isfinite(nearest) && glm::determinant(glm::mat3(model)) != 0) {
+        // The sim's upper-body collision pose is stationary. Keep the authored
+        // gait unless the head leaves its hit volumes, then move the upper chain.
+        const glm::vec4 offset(glm::inverse(glm::mat3(model)) * correction, 0);
+        for (unsigned i = 0; i < parents_.size(); ++i) {
+            joints[i][3] += offset * head_correction_[i];
+        }
+    }
+}
+
+// port: app/site/next/js/CnrSARj_.js (beautified 5456-5460, 5817-5825, 6601-6636) @f74986c
+glm::mat4 stage(glm::vec3 position, float yaw, float scale, float ground, float roll)
+{
+    constexpr float half_pi = std::numbers::pi_v<float> / 2;
+    const float lift = .3f * scale * std::sin(std::abs(roll));
+    const auto origin =
+        glm::translate(glm::mat4(1), position + glm::vec3(0, -ground * scale + lift, 0));
+    auto rotate = glm::rotate(origin, yaw - half_pi, {0, 1, 0});
+    if (roll != 0) rotate = glm::rotate(rotate, roll, {1, 0, 0});
+    return glm::scale(glm::rotate(rotate, -half_pi, {1, 0, 0}), scale * glm::vec3(.01, -.01, .01));
+}
+
+// bot-locomotion-v1
+std::optional<Locomotion> Locomotion::load(const std::filesystem::path& file)
+{
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return std::nullopt;
+    const auto doc = nlohmann::json::parse(in);
+    const auto build = [](const nlohmann::json& j) {
+        Part part;
+        part.additive = j.value("additive", false);
+        part.slots = j.at("slots").get<std::vector<unsigned>>();
+        const float t_scale = j.value("tScale", 1.f);
+        std::map<std::string, unsigned, std::less<>> index;
+        for (const auto& [name, clip] : j.at("clips").items()) {
+            Clip c;
+            c.frames = clip.at("frames").get<unsigned>();
+            c.length = clip.at("length").get<double>();
+            if (c.frames > 0) {
+                const auto t = base64(clip.at("t").get<std::string>());
+                const auto q = base64(clip.at("q").get<std::string>());
+                c.keys = joints(t, q);
+                for (auto& key : c.keys) key.translation /= t_scale;
+                require(c.frames >= 2 && c.length > 0 && c.keys.size() == std::size_t(c.frames) * part.slots.size(),
+                        "Invalid bot locomotion clip");
+            }
+            index.emplace(name, static_cast<unsigned>(part.clips.size()));
+            part.clips.push_back(std::move(c));
+        }
+        const auto rings = [&](const nlohmann::json& set) {
+            Set out;
+            std::vector<std::pair<float, Sample>> samples;
+            for (const auto& s : set.at("samples")) {
+                const glm::vec2 at{s.at("x").get<float>(), s.at("y").get<float>()};
+                samples.push_back({glm::length(at), Sample{index.at(s.at("clip").get<std::string>()),
+                                                           std::atan2(at.x, at.y), s.value("rate", 1.f)}});
+            }
+            std::ranges::sort(samples, {}, &std::pair<float, Sample>::first);
+            // Samples within 12 % of a ring's first radius belong to it (cardinals and diagonals of one speed).
+            for (const auto& [radius, sample] : samples) {
+                if (out.empty() || radius > out.back().radius * 1.12f + 1.f) out.push_back({radius, {}});
+                out.back().samples.push_back(sample);
+            }
+            for (auto& ring : out) {
+                float sum = 0;
+                unsigned n = 0;
+                for (const auto& entry : samples) {
+                    if (entry.first >= ring.radius && entry.first <= ring.radius * 1.12f + 1.f) { sum += entry.first; ++n; }
+                }
+                if (n) ring.radius = sum / float(n);
+                std::ranges::sort(ring.samples, {}, &Sample::angle);
+            }
+            return out;
+        };
+        part.stand = rings(j.at("sets").at("stand"));
+        part.crouch = rings(j.at("sets").at("crouch"));
+        const auto smooth = [](const nlohmann::json& set) {
+            Smoothing out;
+            out.weight_speed = set.value("weightSpeed", 0.f);
+            if (set.contains("smoothing")) {
+                for (std::size_t a = 0; a < 2 && a < set.at("smoothing").size(); ++a) {
+                    const auto& axis = set.at("smoothing")[a];
+                    out.time[a] = axis.value("time", 0.f);
+                    const auto type = axis.value("type", std::string("BSIT_Linear"));
+                    out.type[a] = type == "BSIT_Average" ? 1 : type == "BSIT_Cubic" ? 2 : 0;
+                }
+            }
+            return out;
+        };
+        part.stand_smooth = smooth(j.at("sets").at("stand"));
+        part.crouch_smooth = smooth(j.at("sets").at("crouch"));
+        require(!part.stand.empty() && !part.crouch.empty(), "Empty bot locomotion blendspace");
+        return part;
+    };
+    Locomotion result;
+    result.legs_ = build(doc.at("legs"));
+    if (doc.contains("upper")) result.upper_ = build(doc.at("upper"));
+    if (doc.contains("blend")) {
+        const auto& b = doc.at("blend");
+        result.blend_.enter = b.at("enter").value("time", .2f);
+        result.blend_.exit = b.at("exit").value("time", .075f);
+        result.blend_.reset_on_enter = b.value("resetOnEnter", true);
+    }
+    if (doc.contains("ub")) {
+        // bot-locomotion-v4: still weapon poses (every rig slot) and the bones the upper body uses.
+        const auto& ub = doc.at("ub");
+        const float t_scale = ub.value("tScale", 1.f);
+        const auto still = [&](const nlohmann::json& j) {
+            auto keys = joints(base64(j.at("t").get<std::string>()), base64(j.at("q").get<std::string>()));
+            for (auto& key : keys) key.translation /= t_scale;
+            return keys;
+        };
+        auto& u = result.ub_;
+        u.stand = still(ub.at("poses").at("stand"));
+        u.crouch = still(ub.at("poses").at("crouch"));
+        require(u.stand.size() == u.crouch.size() && !u.stand.empty(), "Invalid bot upper-body poses");
+        const auto& b = ub.at("bones");
+        const auto slot = [&](const char* name) {
+            const auto v = b.at(name).get<unsigned>();
+            require(v < u.stand.size(), "Invalid bot upper-body bone");
+            return v;
+        };
+        u.spine1 = slot("Spine1");
+        u.aim = slot("MasterWeaponAim");
+        u.weapon = slot("MasterWeapon");
+        u.right = {slot("R_Shoulder"), slot("R_Elbow"), slot("R_Hand"), slot("R_Weapon_HandTarget"), slot("R_Hand_IKpv_IUE")};
+        u.left = {slot("L_Shoulder"), slot("L_Elbow"), slot("L_Hand"), slot("L_Weapon_HandOffset"), slot("L_Hand_IKpv_IUE")};
+        u.loaded = true;
+    }
+    return result;
+}
+
+void Locomotion::add(const Set& set, glm::vec2 local, float scale, std::vector<LocomotionWeight>& out)
+{
+    if (scale <= 0 || set.empty()) return;
+    const float radius = glm::length(local);
+    const float angle = std::atan2(local.x, local.y);
+    const auto ring_weights = [&](const Ring& ring, float w) {
+        if (w <= 0) return;
+        const auto& s = ring.samples;
+        if (s.size() == 1 || ring.radius < 1.f) {
+            for (const auto& sample : s) out.push_back({sample.clip, w / float(s.size()), sample.rate});
+            return;
+        }
+        constexpr float two_pi = 6.28318530718f;
+        // Neighbours on either side of the angle, wrapping around.
+        std::size_t hi = 0;
+        while (hi < s.size() && s[hi].angle < angle) ++hi;
+        const auto& b = s[hi % s.size()];
+        const auto& a = s[(hi + s.size() - 1) % s.size()];
+        float span = b.angle - a.angle;
+        if (span <= 0) span += two_pi;
+        float from = angle - a.angle;
+        if (from < 0) from += two_pi;
+        const float t = span > 1e-4f ? std::clamp(from / span, 0.f, 1.f) : 0.f;
+        out.push_back({a.clip, w * (1 - t), a.rate});
+        out.push_back({b.clip, w * t, b.rate});
+    };
+    std::size_t upper = 0;
+    while (upper < set.size() && set[upper].radius < radius) ++upper;
+    if (upper == 0) {
+        ring_weights(set.front(), scale);
+    } else if (upper == set.size()) {
+        ring_weights(set.back(), scale);
+    } else {
+        const auto& lo = set[upper - 1];
+        const auto& hi = set[upper];
+        const float t = std::clamp((radius - lo.radius) / std::max(1.f, hi.radius - lo.radius), 0.f, 1.f);
+        ring_weights(lo, scale * (1 - t));
+        ring_weights(hi, scale * t);
+    }
+}
+
+std::vector<LocomotionWeight> Locomotion::weights(Layer layer, glm::vec2 local, float crouch) const
+{
+    const auto& p = part(layer);
+    std::vector<LocomotionWeight> out;
+    const float c = std::clamp(crouch, 0.f, 1.f);
+    add(p.stand, local, 1 - c, out);
+    add(p.crouch, local, c, out);
+    std::erase_if(out, [](const LocomotionWeight& w) { return w.weight <= 1e-4f; });
+    return out;
+}
+
+std::vector<LocomotionWeight> Locomotion::set_weights(Layer layer, bool crouched, glm::vec2 local) const
+{
+    const auto& p = part(layer);
+    std::vector<LocomotionWeight> out;
+    add(crouched ? p.crouch : p.stand, local, 1, out);
+    std::erase_if(out, [](const LocomotionWeight& w) { return w.weight <= 1e-4f; });
+    return out;
+}
+
+glm::vec2 BlendFilter::update(double now, glm::vec2 raw, const Locomotion::Smoothing& smoothing)
+{
+    const float window = std::max(smoothing.time[0], smoothing.time[1]);
+    if (window <= 0) {
+        samples_.clear();
+        return raw;
+    }
+    samples_.push_back({now, raw});
+    std::erase_if(samples_, [&](const auto& s) { return now - s.first >= window || s.first > now; });
+    if (samples_.size() > 256) samples_.erase(samples_.begin(), samples_.end() - 256);
+    glm::vec2 out = raw;
+    for (int a = 0; a < 2; ++a) {
+        const float time = smoothing.time[a];
+        if (time <= 0) continue;
+        float sum = 0, total = 0;
+        for (const auto& [at, value] : samples_) {
+            const float step = 1 - float(now - at) / time;
+            if (step <= 0) continue;
+            const float c = smoothing.type[a] == 1 ? 1.f : smoothing.type[a] == 2 ? step * step * step : step;
+            sum += c * value[a];
+            total += c;
+        }
+        if (total > 0) out[a] = sum / total;
+    }
+    return out;
+}
+
+std::span<const LocomotionWeight> SampleWeights::update(std::span<const LocomotionWeight> target, float speed, double dt)
+{
+    if (speed <= 0 || current_.empty()) {
+        // Instant, or the first update after a reset (hidden under the Idle -> Movement crossfade).
+        current_.assign(target.begin(), target.end());
+        return current_;
+    }
+    const float step = speed > 0 ? speed * static_cast<float>(dt) : 1e9f;
+    std::vector<LocomotionWeight> next;
+    for (const auto& t : target) {
+        const auto old = std::ranges::find(current_, t.clip, &LocomotionWeight::clip);
+        const float from = old != current_.end() ? old->weight : 0.f;
+        next.push_back({t.clip, from + std::clamp(t.weight - from, -step, step), t.rate});
+    }
+    for (const auto& c : current_) {
+        if (std::ranges::find(target, c.clip, &LocomotionWeight::clip) != target.end()) continue;
+        if (c.weight - step > 1e-4f) next.push_back({c.clip, c.weight - step, c.rate});
+    }
+    float total = 0;
+    for (const auto& w : next) total += w.weight;
+    current_ = std::move(next);
+    if (total > 1e-6f) for (auto& w : current_) w.weight /= total;
+    return current_;
+}
+
+double Locomotion::cycle_rate(Layer layer, std::span<const LocomotionWeight> weights) const
+{
+    const auto& p = part(layer);
+    double rate = 0, total = 0;
+    for (const auto& w : weights) {
+        if (p.clips[w.clip].frames == 0) continue;
+        rate += w.weight * w.rate / p.clips[w.clip].length;
+        total += w.weight;
+    }
+    return total > 0 ? rate / total : 0;
+}
+
+bool Locomotion::mix(const Part& p, std::span<const LocomotionWeight> weights, double phase,
+                     std::vector<glm::vec3>& t, std::vector<glm::quat>& q) const
+{
+    if (weights.empty() || p.slots.empty()) return false;
+    const double u = phase - std::floor(phase);
+    const auto n = p.slots.size();
+    t.assign(n, glm::vec3(0));
+    q.assign(n, glm::quat(0, 0, 0, 0));
+    std::vector<glm::quat> ref(n, glm::quat(1, 0, 0, 0));
+    float total = 0;
+    bool first = true;
+    for (const auto& w : weights) {
+        const auto& clip = p.clips[w.clip];
+        total += w.weight;
+        if (clip.frames == 0) {
+            // Empty additive: no translation, identity rotation.
+            for (std::size_t s = 0; s < n; ++s) q[s] += w.weight * (glm::dot(ref[s], glm::quat(1, 0, 0, 0)) < 0
+                ? -glm::quat(1, 0, 0, 0) : glm::quat(1, 0, 0, 0));
+            continue;
+        }
+        // The last key repeats the first: frames - 1 intervals over one cycle.
+        const double frame = u * double(clip.frames - 1);
+        const auto i0 = std::min(static_cast<unsigned>(frame), clip.frames - 2);
+        const auto f = static_cast<float>(frame - i0);
+        for (std::size_t s = 0; s < n; ++s) {
+            const auto& a = clip.keys[i0 * n + s];
+            const auto& b = clip.keys[(i0 + 1) * n + s];
+            const auto rot = nlerp(a.rotation, b.rotation, f);
+            if (first && !p.additive) ref[s] = rot;
+            t[s] += w.weight * glm::mix(a.translation, b.translation, f);
+            q[s] += w.weight * (glm::dot(ref[s], rot) < 0 ? -rot : rot);
+        }
+        first = false;
+    }
+    if (total <= 0) return false;
+    for (std::size_t s = 0; s < n; ++s) {
+        t[s] /= total;
+        q[s] = glm::length(q[s]) > 1e-6f ? glm::normalize(q[s]) : glm::quat(1, 0, 0, 0);
+    }
+    return true;
+}
+
+void Locomotion::apply(Layer layer, Pose& pose, std::span<const unsigned> animated,
+                       std::span<const LocomotionWeight> weights, double phase, float amount) const
+{
+    const auto& p = part(layer);
+    if (amount <= 0) return;
+    std::vector<glm::vec3> t;
+    std::vector<glm::quat> q;
+    if (!mix(p, weights, phase, t, q)) return;
+    const float k = std::clamp(amount, 0.f, 1.f);
+    for (std::size_t s = 0; s < p.slots.size(); ++s) {
+        if (p.slots[s] >= animated.size()) continue;
+        auto& joint = pose.joints[animated[p.slots[s]]];
+        if (p.additive) {
+            // UE local-space additive: rotation delta * base, translation base + delta; faded from identity.
+            const auto delta = nlerp(glm::quat(1, 0, 0, 0), q[s], k);
+            joint = {joint.translation + t[s] * k, glm::normalize(delta * joint.rotation)};
+        } else {
+            joint = {glm::mix(joint.translation, t[s], k), nlerp(joint.rotation, q[s], k)};
+        }
+    }
+}
+
+namespace {
+
+// A component-space bone transform (the agent rigs carry no scale).
+struct Space {
+    glm::vec3 p{};
+    glm::quat r{1, 0, 0, 0};
+};
+
+Space compose(const Space& parent, const Joint& local)
+{
+    return {parent.p + parent.r * local.translation, glm::normalize(parent.r * local.rotation)};
+}
+
+// Shortest rotation taking unit vector a onto unit vector b.
+glm::quat between(glm::vec3 a, glm::vec3 b)
+{
+    const float d = glm::dot(a, b);
+    if (d < -.999999f) {
+        auto axis = glm::cross(glm::vec3(1, 0, 0), a);
+        if (glm::dot(axis, axis) < 1e-8f) axis = glm::cross(glm::vec3(0, 1, 0), a);
+        return glm::angleAxis(3.14159265f, glm::normalize(axis));
+    }
+    const auto c = glm::cross(a, b);
+    return glm::normalize(glm::quat(1 + d, c.x, c.y, c.z));
+}
+
+} // namespace
+
+void Locomotion::upper_body(Pose& pose, std::span<const int> parents, std::span<const unsigned> animated,
+                            std::span<const LocomotionWeight> sway, double phase, float crouch, float amount,
+                            bool hand_ik) const
+{
+    const auto& u = ub_;
+    const float k = std::clamp(amount, 0.f, 1.f);
+    const auto n = std::min<std::size_t>(parents.size(), max_bones);
+    if (!u.loaded || k <= 0 || animated.size() < u.stand.size()) return;
+    const auto bone = [&](unsigned slot) { return animated[slot]; };
+
+    // IdlePoseUB / CrouchPoseUB (TwoWayBlend_4 by crouch), local space.
+    Pose still = pose;
+    const float c = std::clamp(crouch, 0.f, 1.f);
+    for (std::size_t s = 0; s < u.stand.size(); ++s) {
+        const auto& a = u.stand[s];
+        const auto& b = u.crouch[s];
+        still.joints[animated[s]] = c <= 0 ? a : c >= 1 ? b
+            : Joint{glm::mix(a.translation, b.translation, c), nlerp(a.rotation, b.rotation, c)};
+    }
+    // ApplyAdditive_6: still pose + NavAdd sway (only Splitter and MasterWeaponAim survive the graph).
+    Pose added = still;
+    std::vector<glm::vec3> dt;
+    std::vector<glm::quat> dq;
+    if (mix(upper_, sway, phase, dt, dq)) {
+        for (std::size_t s = 0; s < upper_.slots.size(); ++s) {
+            if (upper_.slots[s] >= animated.size()) continue;
+            auto& j = added.joints[animated[upper_.slots[s]]];
+            j = {j.translation + dt[s], glm::normalize(dq[s] * j.rotation)};
+        }
+    }
+
+    // 1: still pose (Spine1 and MasterWeapon subtrees), 2: swaying MasterWeaponAim.
+    const auto spine1 = bone(u.spine1), aim = bone(u.aim), weapon = bone(u.weapon);
+    std::array<std::uint8_t, max_bones> kind{};
+    for (std::size_t i = 0; i < n; ++i) {
+        if (i == aim) { kind[i] = 2; continue; }
+        for (int b = static_cast<int>(i); b >= 0; b = parents[b]) {
+            if (static_cast<unsigned>(b) == spine1 || static_cast<unsigned>(b) == weapon) { kind[i] = 1; break; }
+        }
+    }
+    // LayeredBoneBlend_8/9/10 with mesh-space rotation: those bones keep the source pose's component-space
+    // rotation under the legs' Splitter, with the source's local translation.
+    std::array<Space, max_bones> cs_still, cs_added, cs{};
+    Pose out = pose;
+    for (std::size_t i = 0; i < n; ++i) {
+        const int parent = parents[i];
+        const Space base{};
+        cs_still[i] = compose(parent >= 0 ? cs_still[parent] : base, still.joints[i]);
+        cs_added[i] = compose(parent >= 0 ? cs_added[parent] : base, added.joints[i]);
+        const Space& up = parent >= 0 ? cs[parent] : base;
+        if (kind[i] == 1) {
+            out.joints[i] = {still.joints[i].translation, glm::normalize(glm::inverse(up.r) * cs_still[i].r)};
+        } else if (kind[i] == 2) {
+            out.joints[i] = {added.joints[i].translation, glm::normalize(glm::inverse(up.r) * cs_added[i].r)};
+        }
+        cs[i] = compose(up, out.joints[i]);
+    }
+
+    // TwoBoneIK_3 / _2: stretch from 98 % up to 110 %, joint toward the IKpv bone, hand rotation from the target.
+    // The game moves L_Weapon_HandOffset at runtime from the gun's grip data (13 cm and 76 degrees off the hand in
+    // the still pose), so each hand's target is where it sits on MasterWeapon in the still pose (bot-hold-v5).
+    const auto arm = [&](const UpperBody::Arm& a) {
+        const auto sh = bone(a.shoulder), el = bone(a.elbow), hand = bone(a.hand);
+        const auto pole = bone(a.pole);
+        const auto inv_still = glm::inverse(cs_still[weapon].r);
+        const Space grip{inv_still * (cs_still[hand].p - cs_still[weapon].p), glm::normalize(inv_still * cs_still[hand].r)};
+        const Space goal{cs[weapon].p + cs[weapon].r * grip.p, glm::normalize(cs[weapon].r * grip.r)};
+        if (parents[el] != static_cast<int>(sh) || parents[hand] != static_cast<int>(el)) return;
+        const auto root = cs[sh].p;
+        const auto joint = cs[el].p;
+        const auto end = cs[hand].p;
+        float upper = glm::length(joint - root), lower = glm::length(end - joint);
+        float max_len = upper + lower;
+        const auto to = goal.p - root;
+        const float desired = glm::length(to);
+        if (desired < 1e-4f || max_len < 1e-4f) return;
+        const auto dir = to / desired;
+        constexpr float start = .98f, max_scale = 1.1f;
+        const float stretch = (max_scale - 1) * std::clamp((desired / max_len - start) / (max_scale - start), 0.f, 1.f);
+        upper *= 1 + stretch;
+        lower *= 1 + stretch;
+        max_len *= 1 + stretch;
+        glm::vec3 new_joint, new_end;
+        if (desired >= max_len) {
+            new_joint = root + upper * dir;
+            new_end = root + max_len * dir;
+        } else {
+            auto bend = cs[pole].p - root;
+            bend -= glm::dot(bend, dir) * dir;
+            if (glm::dot(bend, bend) < 1e-8f) {
+                bend = (joint - root) - glm::dot(joint - root, dir) * dir;
+            }
+            if (glm::dot(bend, bend) < 1e-8f) return;
+            bend = glm::normalize(bend);
+            const float cos_angle = (upper * upper + desired * desired - lower * lower) / (2 * upper * desired);
+            const float angle = std::acos(std::clamp(cos_angle, -1.f, 1.f));
+            const float line = upper * std::sin(angle);
+            const float along = std::sqrt(std::max(0.f, upper * upper - line * line)) * (cos_angle < 0 ? -1.f : 1.f);
+            new_joint = root + along * dir + line * bend;
+            new_end = goal.p;
+        }
+        const Space shoulder{root, glm::normalize(between(glm::normalize(joint - root), glm::normalize(new_joint - root)) * cs[sh].r)};
+        const auto rotated_elbow = glm::normalize(between(glm::normalize(joint - root), glm::normalize(new_joint - root)) * cs[el].r);
+        const auto old_lower = glm::normalize(between(glm::normalize(joint - root), glm::normalize(new_joint - root)) * (end - joint));
+        const Space elbow{new_joint, glm::normalize(between(old_lower, glm::normalize(new_end - new_joint)) * rotated_elbow)};
+        const Space wrist{new_end, goal.r};
+        const int above = parents[sh];
+        const Space& up = above >= 0 ? cs[above] : Space{};
+        const auto local = [](const Space& parent, const Space& child) {
+            const auto inv = glm::inverse(parent.r);
+            return Joint{inv * (child.p - parent.p), glm::normalize(inv * child.r)};
+        };
+        out.joints[sh] = local(up, shoulder);
+        out.joints[el] = local(shoulder, elbow);
+        out.joints[hand] = local(elbow, wrist);
+    };
+    if (hand_ik) {
+        arm(u.right);
+        arm(u.left);
+    }
+
+    for (std::size_t i = 0; i < n; ++i) {
+        auto& j = pose.joints[i];
+        j = {glm::mix(j.translation, out.joints[i].translation, k), nlerp(j.rotation, out.joints[i].rotation, k)};
+    }
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 8172-8195) @f74986c
+std::string_view motion(std::string_view base, bool moving, bool running, std::string_view dir)
+{
+    constexpr std::string_view gaits[3][4] = {
+        {"walk", "walkE", "walkW", "walkS"},
+        {"run", "runE", "runW", "runS"},
+        {"crouchWalk", "crouchWalkE", "crouchWalkW", "crouchWalkS"},
+    };
+    if (moving) {
+        if (base == "stand") {
+            base = running ? "run" : "walk";
+        } else if (base == "crouch") {
+            base = "crouchWalk";
+        }
+        const unsigned index = dir == "right" ? 1 : dir == "left" ? 2 : dir == "back" ? 3 : 0;
+        for (const auto& gait : gaits) {
+            if (base == gait[0]) {
+                return gait[index];
+            }
+        }
+    }
+    return base;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 7033-7046) @f74986c
+std::string_view direction(glm::vec2 velocity, float yaw, std::string_view prior)
+{
+    const auto unit = glm::normalize(velocity);
+    const float fwd = glm::dot(unit, glm::vec2(std::sin(yaw), std::cos(yaw)));
+    const float right = glm::dot(unit, glm::vec2(-std::cos(yaw), std::sin(yaw)));
+    const std::pair<std::string_view, float> components[] = {
+        {"forward", fwd}, {"right", right}, {"left", -right}, {"back", -fwd}};
+    auto closest = components[0];
+    for (const auto& value : components) {
+        if (value.first == prior && value.second > .573576436351046f) {
+            return prior;
+        }
+        if (value.second > closest.second) {
+            closest = value;
+        }
+    }
+    return closest.first;
+}
+
+std::string advance_gait(GaitState& state, glm::vec3 position, glm::vec3 velocity,
+    bool has_velocity, bool grounded, float yaw, float crouch,
+    std::string_view base_motion, std::string_view weapon, bool ads,
+    bool snapshot_gait, std::uint64_t born, unsigned actor_id, double seconds,
+    const Rig& rig)
+{
+    const double dt = seconds - state.at;
+    const bool use_snapshot = snapshot_gait && has_velocity;
+    float speed = 0;
+    if (state.born != born || dt < 0 || dt > .25) {
+        state = GaitState{};
+        state.born = born;
+        state.clock = seconds + actor_id * .37;
+        state.was_grounded = grounded;
+        if (use_snapshot) {
+            const glm::vec2 horiz_vel(velocity.x, velocity.z);
+            speed = glm::length(horiz_vel);
+            if (speed < 20.f) state.velocity = horiz_vel;
+            if (speed < 20.f) {
+                state.moving = speed > .2f;
+                state.running = speed >= 4.4f;
+                state.move_direction = state.moving
+                    ? direction(horiz_vel, yaw, state.move_direction) : "forward";
+            }
+            state.last_vertical_velocity = velocity.y;
+        }
+    } else if (dt > 0) {
+        glm::vec2 horiz_vel{};
+        float vertical_vel = 0;
+        if (use_snapshot) {
+            horiz_vel = {velocity.x, velocity.z};
+            vertical_vel = velocity.y;
+        } else {
+            const auto delta = position - state.position;
+            horiz_vel = glm::vec2(delta.x, delta.z) / float(dt);
+            vertical_vel = delta.y / float(dt);
+        }
+        speed = glm::length(horiz_vel);
+        if (speed < 20.f) state.velocity = horiz_vel;
+        if (speed < 20.f) {
+            state.moving = speed > .2f;
+            state.running = speed >= (state.running ? 3.8f : 4.4f);
+            state.move_direction = state.moving
+                ? direction(horiz_vel, yaw, state.move_direction) : "forward";
+        }
+        if (use_snapshot) {
+            if (!grounded) {
+                state.land_until = -1;
+            } else if (!state.was_grounded && state.last_vertical_velocity < -1.5f) {
+                state.land_until = seconds + .18;
+            }
+            state.was_grounded = grounded;
+            state.last_vertical_velocity = vertical_vel;
+        }
+        const auto gait = motion(base_motion, state.moving, state.running, state.move_direction);
+        double natural_speed = 0;
+        if (!use_snapshot || grounded) {
+            if (crouch >= .5f && state.moving) {
+                natural_speed = 1.62;
+            } else {
+                natural_speed = gait.starts_with("crouchWalk") ? 1.62
+                    : gait.starts_with("walk") ? 2.97 : gait.starts_with("run") ? 5.4 : 0;
+            }
+        }
+        const double want = natural_speed > 0 && speed < 20.f
+            ? std::clamp(speed / natural_speed, .1, 1.5) : 1;
+        state.rate += (want - state.rate) * std::min(1., dt * 60);
+        state.clock += dt * state.rate;
+    }
+    state.position = position;
+    state.at = seconds;
+    std::string_view base;
+    if (use_snapshot && !grounded) {
+        base = velocity.y > .25f
+            ? (crouch >= .5f ? "crouchJump" : "jump")
+            : (crouch >= .5f ? "crouchFall" : "fall");
+    } else if (use_snapshot && seconds < state.land_until && speed < 3.5f) {
+        base = "land";
+    } else {
+        base = motion(base_motion, state.moving, state.running, state.move_direction);
+    }
+    return rig.clip(base, !weapon.empty() && weapon != "melee", ads);
+}
+
+namespace {
+
+std::string_view base_weapon(std::string_view id)
+{
+    constexpr std::string_view known[] = {
+        "vandal", "phantom", "operator", "warden", "guardian", "bulldog", "spectre", "stinger",
+        "sheriff", "bandit", "ghost", "classic", "marshal", "outlaw", "ares", "odin",
+        "bucky", "judge", "frenzy", "shorty"
+    };
+    for (const auto weapon : known) {
+        if (!id.empty() && id.find(weapon) != id.npos) {
+            return weapon;
+        }
+    }
+    return {};
+}
+
+} // namespace
+
+std::string_view resolve_weapon_pack(const std::set<std::string, std::less<>>& available,
+                                     std::string_view weapon,
+                                     std::string_view stock_weapon)
+{
+    if (available.empty()) {
+        return {};
+    }
+    if (weapon.empty() && stock_weapon.empty()) {
+        return {};
+    }
+    if (!weapon.empty() && available.contains(weapon)) {
+        return weapon;
+    }
+    if (!stock_weapon.empty() && available.contains(stock_weapon)) {
+        return stock_weapon;
+    }
+    if (const auto base = base_weapon(weapon); !base.empty() && available.contains(base)) {
+        return base;
+    }
+    if (available.contains("vandal")) {
+        return "vandal";
+    }
+    if (available.contains("classic")) {
+        return "classic";
+    }
+    return *available.begin();
+}
+
+std::string_view resolve_skin_pack(const std::set<std::string, std::less<>>& available,
+                                   std::string_view skin, std::string_view weapon,
+                                   std::string_view stock_weapon)
+{
+    if (!skin.empty() && available.contains(skin)) {
+        const auto skin_base = base_weapon(skin);
+        const auto slot = !stock_weapon.empty() ? stock_weapon : weapon;
+        const auto slot_base = base_weapon(slot);
+        if ((!skin_base.empty() && skin_base == slot_base) || (slot == "melee" && skin == weapon)) {
+            return skin;
+        }
+    }
+    return resolve_weapon_pack(available, weapon, stock_weapon);
+}
+
+}

@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "id": "l4-soulstealer-vandal",
+  "name": "Reaver Vandal",
+  "swatch": "#383348",
+  "weapon": "vandal",
+  "level": 4,
+  "files": {
+    "sight/color.png": {
+      "bytes": 200619,
+      "sha256": "473a0a8a1ec20f9f2c4a7ca453ac0de5cd49d6bc493b9a9e641f92f52613d790"
+    },
+    "sight/normal.png": {
+      "bytes": 389695,
+      "sha256": "ecf233eca63c43683c791cf6ce787ebb05db618b8f4990e22e5ef2a034868e09"
+    },
+    "sight/sight.bin": {
+      "bytes": 38964,
+      "sha256": "76dd0c6d9ae0d2da9813ab016e8f22bd196873bb1c000e68234b9ad0eb10f760"
+    },
+    "sight/sight.json": {
+      "bytes": 875,
+      "sha256": "92a550209092825eaf7af41c85def0318b2c2a11f05a9c8036b6a620800f47a1"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 464034,
+      "sha256": "e779ac9bde3a4f77b98fa9506c3de1e56e3cce5341de3a69afcdcc0a297adf54"
+    },
+    "viewmodel/l4-soulstealer-vandal.pack": {
+      "bytes": 12271475,
+      "sha256": "e43917bc12cc09cb5001111816fb8622d44ba1dce9dd801235a94989b926205b"
+    },
+    "effects/summon.bin": {
+      "bytes": 87648,
+      "sha256": "9316632c46c99bde66fbb94159195d0c6ba2041bf93e293785c94f1d0ab592c5"
+    },
+    "effects/summon.json": {
+      "bytes": 222,
+      "sha256": "9e5ec2c7f5bd0c46158954d0e2c5a6d5e7b5a81461eec42f46a2cf6dc7d3d385"
+    },
+    "effects/summon.hlsl": {
+      "bytes": 1425,
+      "sha256": "b98485a0957cbcfd7950043f0fdce240774e948e56c5c2d3dbcb01173f42af82"
+    },
+    "effects/meshes.json": {
+      "bytes": 92,
+      "sha256": "db90408c84ece49a7459e402effdaa4ffa9dec6426d3cb9a1ddf7108d477fd3b"
+    },
+    "effects/unbind.bin": {
+      "bytes": 58464,
+      "sha256": "9f04c8ea5898364d1812f56a99d4e666d981ef1c276fd429fd707c343b5d5e4b"
+    },
+    "effects/unbind.json": {
+      "bytes": 222,
+      "sha256": "7f8683569e01432aaf2f50aa04085816e84b2f838561ce15ff87632eae4b4275"
+    },
+    "effects/unbind.hlsl": {
+      "bytes": 1424,
+      "sha256": "0b3e643f73225d737820761000b47106490e5d628ae7faeb530d458ae18fc63f"
+    },
+    "effects/return.bin": {
+      "bytes": 116832,
+      "sha256": "d751e49a2842c74251b0919d040c7fbce38b3deaf6c4be37e0175a9a6a684ef6"
+    },
+    "effects/return.json": {
+      "bytes": 221,
+      "sha256": "1742e838feb1bee6fd468da906c0419b75a741edca4d1accb51dbe5533f0e684"
+    },
+    "effects/return.hlsl": {
+      "bytes": 1424,
+      "sha256": "8c2a07b27ceb4ef3954a965162b067fa8f55ecb4e9afc41bad49f5e0f68c2c9e"
+    },
+    "effects/sweep.bin": {
+      "bytes": 116832,
+      "sha256": "53bf4739bc0ab55eec3af6230140313d4c24540c75146cda2658925851d277f7"
+    },
+    "effects/sweep.json": {
+      "bytes": 221,
+      "sha256": "9b052e8eabdcbb30e7fb86ffe11401d8b4a7a6393dd7d2449e225031400f69f8"
+    },
+    "effects/sweep.hlsl": {
+      "bytes": 1424,
+      "sha256": "ffbd44a965a68bb511622e66e8a1a884fb28ea970cc056a58b65305c21cabe1c"
+    },
+    "effects/controller.json": {
+      "bytes": 397,
+      "sha256": "0a65142e7a71b7048014a99f27356111a3f5b016d69ff1bdd11687fcb3b70885"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 6245,
+      "sha256": "94027dcd3931daeeaaad2410a0fd832ae10e6e2ddd14f4624ffe93eb8d3fdd52"
+    },
+    "effects/flash.hlsl": {
+      "bytes": 1750,
+      "sha256": "a36f1366a3dfa8a5f1d18404a9eee299ad01fbf7af23900e04596dc781e99d11"
+    },
+    "viewmodel/soul-wisps.png": {
+      "bytes": 24708,
+      "sha256": "9c76bb1a47145b4209bf9046386ef68bb856fd1e5123da4b2c157d8b33e2c57e"
+    },
+    "sight/overlay.json": {
+      "bytes": 55,
+      "sha256": "93110fba6db9175351aa849dead697994e3ba0adaabc3bb0b50c26873e5beefb"
+    },
+    "sight/overlay.png": {
+      "bytes": 165019,
+      "sha256": "a9d0574c465c1d59ead290d70be5f69b49faa79c1956f664afc8b6e630f4ae68"
+    }
+  }
+}

@@ -12,6 +12,10 @@
   document.documentElement.classList.add("es-wl");
 
   const T = (s) => (window.__aimLang && typeof window.__aimLang.t === "function" ? window.__aimLang.t(s) : s);
+  const russian = window.__aimLang?.code === "ru";
+  // i18n-count-v1 (17 Dec 2026): look up the whole "25 bots" line; every pack has "{} bots" / "{} min", few have the bare word
+  const countText = (n, label) => T(`${n} ${label}`);
+  const sourceText = node => window.__aimLang?.sourceText?.(node) ?? node?.textContent ?? "";
   const api = window.__aimDesktop?.workshop;
   const ITEMS = "/prod-api/api/v1/public/val/aimlab/pw/items";
   const MAPS = { ascent: "Ascent", bonsai: "Split", triad: "Haven", plummet: "Summit", jam: "Lotus", infinity: "Abyss", rook: "Corrode",
@@ -43,13 +47,17 @@
   const mapName = (i) => (i.mapId ? MAPS[i.mapId] || i.mapId : T("Target scene"));
   const facts = (i) => {
     const f = i.facts || {}, out = [];
-    if (f.duration) out.push(f.duration >= 60 && f.duration % 60 === 0 ? `${f.duration / 60} min` : `${f.duration} s`);
+    if (f.duration) {
+      const minutes = f.duration >= 60 && f.duration % 60 === 0;
+      out.push(countText(minutes ? f.duration / 60 : f.duration, minutes ? "min" : "s"));
+    }
     if (f.weapon) out.push(WEAPONS[f.weapon] || f.weapon[0].toUpperCase() + f.weapon.slice(1));
-    if (f.bots) out.push(f.bots === 1 ? T("1 bot") : `${f.bots} ${T("bots")}`);
-    else if (f.balls) out.push(`${f.balls} ${T("targets")}`);
+    if (f.bots) out.push(f.bots === 1 ? T("1 bot") : countText(f.bots, "bots"));
+    else if (f.balls) out.push(countText(f.balls, "targets"));
     return out;
   };
   const picture = (i) => (i.coverCode ? `/prod-api/api/v1/public/val/aimlab/pw/covers/${i.coverCode}.jpg` : i.mapId && MAPS[i.mapId] ? `/aim-maps/${i.mapId}.cover.webp` : "");
+  window.__aimWorkshopPicture = picture; // lb-alive-v1: Leaderboards cards use the same pictures
 
   // Open a drill's panel the way the game does (its router watches ?pw=<code>), as community-workshop.js openDrill.
   function openDrill(code) {
@@ -59,10 +67,11 @@
     return router.push({ path: "/aim", query: { ...(router.currentRoute?.value?.query || {}), pw: code } })
       .finally(() => setTimeout(() => document.documentElement.classList.remove("es-quiet-nav"), 1200));
   }
+  window.__aimPlayWorkshopDrill = (code) => playDrill(code); // run-replay-v1: Watch starts the drill like Play
   async function playDrill(code) {
     await openDrill(code);
     for (let t = 0; t < 40; t++) { // the panel's own Start training button
-      const go = [...document.querySelectorAll(".pw-drawer .pw-dr-foot button, .pw-drawer button")].find((b) => /start training/i.test(b.textContent) && b.offsetParent);
+      const go = [...document.querySelectorAll(".pw-drawer .pw-dr-foot button, .pw-drawer button")].find((b) => /start training/i.test(sourceText(b)) && b.offsetParent);
       if (go) { go.click(); return; }
       await new Promise((r) => setTimeout(r, 100));
     }
@@ -98,7 +107,8 @@
     txt.append(h);
     if (i.description) { const p = el("p", "es-wl-desc", i.description); p.title = i.description; txt.append(p); }
     const fl = el("div", "es-wl-facts");
-    for (const f of [...facts(i), i.playersWeek ? `${i.playersWeek} ${T(i.playersWeek === 1 ? "player this week" : "players this week")}` : null].filter(Boolean)) fl.append(el("span", "", f));
+    for (const f of facts(i)) fl.append(el("span", "", f));
+    if (i.playersWeek) fl.append(el("span", "", countText(i.playersWeek, i.playersWeek === 1 ? "player this week" : "players this week")));
     txt.append(fl);
     const acts = el("div", "es-wl-acts");
     const play = el("button", "es-wl-btn is-red", T("Play"));
@@ -142,7 +152,7 @@
     Promise.all([api.scores(code), api.status ? api.status().catch(() => null) : null]).then(([data, status]) => {
       if (hero.code !== code) return;
       const signed = !!status?.user;
-      box.querySelector(".es-wl-bcount").textContent = data.players ? `${data.players} ${T(data.players === 1 ? "player" : "players")}` : "";
+      box.querySelector(".es-wl-bcount").textContent = data.players ? (data.players === 1 ? T("1 player") : countText(data.players, "players")) : "";
       const top = (data.top || []).slice(0, 3);
       for (let n = 0; n < 3; n++) {
         const r = top[n];
@@ -231,6 +241,10 @@
         if (!tag) { tag = el("span", "es-wl-map"); card.querySelector(":scope > .pw-card-cv")?.after(tag); }
         if (tag && tag.textContent !== mapText) tag.textContent = mapText;
       } else tag?.remove();
+      // ranked-strip-v1 (15 Dec 2026, user): gold band along the bottom of the picture for drills on the Leaderboards
+      let rk = card.querySelector(":scope > .es-wl-ranked");
+      if (i?.ranked && !rk) { rk = el("span", "es-wl-ranked", T("Ranked board")); card.querySelector(":scope > .pw-card-cv")?.after(rk); }
+      else if (!i?.ranked) rk?.remove();
       if (!i || !kd) continue;
       // coach-v1: gold check after a verified coach's name
       const mk = card.querySelector(".pw-card-mk");
@@ -331,7 +345,7 @@
       by.append(el("b", "", name), goldCheck());
       head.append(el("h3", "", T("Coach picks")), by);
       if (list.length > 7) {
-        const all = el("button", "es-wl-coach-more", `${T("See all")} (${list.length})`);
+        const all = el("button", "es-wl-coach-more", russian ? T(`See all (${list.length})`) : `${T("See all")} (${list.length})`);
         all.type = "button";
         all.onclick = () => { const input = document.querySelector(".pw-head .es-code-box input"); if (input) { input.value = name; input.dispatchEvent(new Event("input", { bubbles: true })); } };
         head.append(all);

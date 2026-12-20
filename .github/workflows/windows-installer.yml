@@ -1,0 +1,292 @@
+name: Windows installer
+
+# signed-release-v1: builds the engine and the app from this commit, has SignPath sign them, and drafts the release.
+# How to run it: docs/release-updates.md.
+on:
+  workflow_dispatch:
+    inputs:
+      signing:
+        description: SignPath policy (release-signing waits twice for an approval in SignPath)
+        type: choice
+        options: [none, test-signing, release-signing]
+        default: test-signing
+      draft:
+        description: Attach the result to a draft release (not with test-signing)
+        type: boolean
+        default: false
+
+concurrency:
+  group: windows-installer-draft
+  cancel-in-progress: false
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    permissions:
+      actions: read
+      contents: write
+    env:
+      SIGNPATH_ORGANIZATION: 63358243-5764-4c28-95a5-6d115cfff702
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Check the choices
+        working-directory: .
+        if: inputs.draft && inputs.signing == 'test-signing'
+        run: throw "Test signatures must not reach players. Use release-signing for a draft release."
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Read app version
+        id: version
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+            throw "Expected a stable version in app/package.json"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm test
+
+      # The big game files are not built here. Their list comes from openVaim-content.json on this version's
+      # draft (when game files changed) or else from the newest published release.
+      - name: Get the list of published game files
+        id: content
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $filter = '.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))) | select(any(.assets[]?; .name == "openVaim-manifest.json" and .state == "uploaded")) | .tag_name'
+          $releases = gh api --paginate "repos/$env:GH_REPO/releases?per_page=100" --jq $filter
+          if ($LASTEXITCODE) { throw "Could not list versioned update manifests" }
+          $previous = $releases | Where-Object { $_ -and [version]($_.Substring(1)) -le [version]$env:VERSION } |
+            Sort-Object { [version]($_.Substring(1)) } -Descending | Select-Object -First 1
+          if (!$previous) { throw "No published release has an openVaim-manifest.json" }
+          $baseline = Join-Path $env:RUNNER_TEMP 'openVaim-previous-manifest.json'
+          gh release download $previous --pattern 'openVaim-manifest.json' --output $baseline --clobber
+          if ($LASTEXITCODE) { throw "Could not download the update manifest for $previous" }
+
+          $content = $baseline
+          $filter = '.[] | select(.draft and .tag_name == "v{0}") | .assets[] | select(.name == "openVaim-content.json") | .id' -f $env:VERSION
+          $asset = gh api --paginate "repos/$env:GH_REPO/releases?per_page=100" --jq $filter
+          if ($LASTEXITCODE) { throw "Could not read the draft release" }
+          if ($asset) {
+            $content = Join-Path $env:RUNNER_TEMP 'openVaim-content.json'
+            $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/octet-stream' }
+            Invoke-WebRequest "https://api.github.com/repos/$env:GH_REPO/releases/assets/$asset" -Headers $headers -OutFile $content
+          }
+          "Game files: $(Split-Path $content -Leaf), compared with $previous"
+          "baseline=$baseline" >> $env:GITHUB_OUTPUT
+          "content=$content" >> $env:GITHUB_OUTPUT
+          node ../scripts/ci-content.mjs --manifest $content --previous $baseline
+          if ($LASTEXITCODE) { throw "The game files are not ready" }
+
+      - name: Restore engine libraries
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/aimval-tools/binary-cache
+          key: engine-libraries-static-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: engine-libraries-static-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-
+      # Static libraries: third-party code goes inside aimval-engine.exe. As separate DLLs it would stay unsigned
+      # (SignPath only signs our own files) and Smart App Control can block unsigned DLLs.
+      - name: Build the game engine
+        working-directory: native
+        env:
+          AIMVAL_TOOLS: ${{ runner.temp }}/aimval-tools
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ./tools/bootstrap.ps1
+          . ./tools/devshell.ps1
+          $icon = "$env:GITHUB_WORKSPACE/app/build/icon.ico"
+          cmake --preset release -DVCPKG_TARGET_TRIPLET=x64-windows-static-md -DAIMVAL_BRAND_NAME=openVaim "-DAIMVAL_BRAND_ICON=$icon" "-DAIMVAL_BRAND_VERSION=$env:VERSION"
+          if ($LASTEXITCODE) {
+            Get-ChildItem build/release -Filter 'vcpkg-manifest-install.log' -ErrorAction Ignore | Get-Content -Tail 80
+            throw "Engine configure failed"
+          }
+          cmake --build --preset release --target aimval
+          if ($LASTEXITCODE) { throw "Engine build failed" }
+
+          $client = 'build/release/apps/client'
+          $dlls = Get-ChildItem $client -Filter '*.dll'
+          if ($dlls) { throw "The engine should not need its own DLLs: $($dlls.Name -join ', ')" }
+          # app/package.json takes the engine from ../native-push (the maintainer's folder layout).
+          $target = Join-Path (Split-Path $env:GITHUB_WORKSPACE) 'native-push/build/release/apps/client'
+          New-Item -ItemType Directory -Force $target | Out-Null
+          Copy-Item "$client/aimval-engine.exe", "$client/data" $target -Recurse -Force
+
+      # Also after a failed build: the next run continues with the libraries that did build.
+      - name: Keep engine libraries
+        if: always() && hashFiles('native/vcpkg.json') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/aimval-tools/binary-cache
+          key: engine-libraries-static-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: node ../scripts/build-scenarios.mjs
+      - run: node ../scripts/copy-vc-runtime.mjs
+      - name: Build the app folder
+        run: |
+          npm exec -- electron-builder --win dir --x64 --publish never "--config.extraMetadata.openVaimReleaseRepository=$env:GITHUB_REPOSITORY"
+          if ($LASTEXITCODE) { throw "App build failed" }
+          foreach ($file in 'openVaim.exe', 'resources/native/aimval-engine.exe', 'resources/native/vcruntime140.dll', 'resources/native/data') {
+            if (!(Test-Path "dist/win-unpacked/$file")) { throw "The app folder lacks $file" }
+          }
+          New-Item -ItemType Directory -Force dist/unsigned | Out-Null
+          Copy-Item dist/win-unpacked/openVaim.exe, dist/win-unpacked/resources/native/aimval-engine.exe dist/unsigned
+
+      - name: Upload the app files for signing
+        id: unsigned-app
+        if: inputs.signing != 'none'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-app-files
+          path: app/dist/unsigned
+          if-no-files-found: error
+          retention-days: 7
+      - name: Sign the app files
+        if: inputs.signing != 'none'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORGANIZATION }}
+          project-slug: open-aim
+          signing-policy-slug: ${{ inputs.signing }}
+          artifact-configuration-slug: app-files
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: app/dist/signed-app
+          parameters: |
+            version: "${{ steps.version.outputs.version }}.0"
+      - name: Put the signed files in the app folder
+        if: inputs.signing != 'none'
+        run: |
+          ../scripts/check-signature.ps1 -Policy '${{ inputs.signing }}' -Path dist/signed-app/openVaim.exe, dist/signed-app/aimval-engine.exe
+          Copy-Item dist/signed-app/openVaim.exe dist/win-unpacked/openVaim.exe -Force
+          Copy-Item dist/signed-app/aimval-engine.exe dist/win-unpacked/resources/native/aimval-engine.exe -Force
+
+      - name: Build Windows x64 NSIS installer
+        run: |
+          npm exec -- electron-builder --win nsis --x64 --prepackaged dist/win-unpacked --publish never "--config.extraMetadata.openVaimReleaseRepository=$env:GITHUB_REPOSITORY"
+          if ($LASTEXITCODE) { throw "Installer build failed" }
+      - name: Upload the installer for signing
+        id: unsigned-installer
+        if: inputs.signing != 'none'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-installer
+          path: app/dist/openVaim-Setup.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Sign the installer
+        if: inputs.signing != 'none'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORGANIZATION }}
+          project-slug: open-aim
+          signing-policy-slug: ${{ inputs.signing }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: app/dist/signed-installer
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
+      - name: Use the signed installer
+        if: inputs.signing != 'none'
+        run: |
+          ../scripts/check-signature.ps1 -Policy '${{ inputs.signing }}' -Path dist/signed-installer/openVaim-Setup.exe
+          Copy-Item dist/signed-installer/openVaim-Setup.exe dist/openVaim-Setup.exe -Force
+
+      - name: Build quick update assets
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node ../scripts/build-update-pack.mjs --version $env:VERSION --prev '${{ steps.content.outputs.baseline }}' --content-manifest '${{ steps.content.outputs.content }}' --out dist/update-assets
+          if ($LASTEXITCODE) { throw "Could not build quick update assets" }
+      - name: Keep the result on this run
+        uses: actions/upload-artifact@v7
+        with:
+          name: openVaim-${{ steps.version.outputs.version }}-${{ inputs.signing }}
+          path: |
+            app/dist/openVaim-Setup.exe
+            app/dist/update-assets
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Attach installer and quick update to draft release
+        if: inputs.draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $tag = "v$env:VERSION"
+          $assets = @(
+            Get-Item -LiteralPath 'dist/openVaim-Setup.exe', 'dist/update-assets/openVaim-manifest.json'
+            Get-ChildItem -LiteralPath 'dist/update-assets' -Filter 'openVaim-pack-*.bin' -File
+          )
+          $digests = @{}
+          foreach ($asset in $assets) {
+            if ($asset.Length -eq 0 -or $asset.Length -ge 2GB) {
+              throw "Asset $($asset.Name) is outside GitHub's release asset limits"
+            }
+            $digests[$asset.Name] = 'sha256:' + (Get-FileHash -LiteralPath $asset.FullName).Hash.ToLowerInvariant()
+          }
+          $paths = @($assets.FullName)
+
+          function Get-TargetRelease {
+            $filter = '.[] | select(.tag_name == "{0}")' -f $tag
+            $json = gh api --paginate "repos/$env:GH_REPO/releases?per_page=100" --jq $filter
+            if ($LASTEXITCODE) { throw "Could not read repository releases" }
+            if ($json) { $json | ConvertFrom-Json }
+          }
+
+          $filter = '.[] | select(.ref == "refs/tags/{0}") | .ref' -f $tag
+          $tagRef = gh api "repos/$env:GH_REPO/git/matching-refs/tags/$tag" --jq $filter
+          if ($LASTEXITCODE) { throw "Could not check the release tag" }
+          if ($tagRef) {
+            $taggedSha = gh api "repos/$env:GH_REPO/commits/$tag" --jq .sha
+            if ($LASTEXITCODE -or $taggedSha -ne $env:GITHUB_SHA) {
+              throw "Tag $tag points to a different commit"
+            }
+          }
+
+          $release = Get-TargetRelease
+          if ($release) {
+            if (!$release.draft) { throw "Release $tag is already published. Update the app version for a new build." }
+            if ($release.target_commitish -ne $env:GITHUB_SHA) {
+              # A draft that only holds the uploaded game files was made before this commit was known.
+              if (!($release.assets.name -contains 'openVaim-content.json')) { throw "Draft $tag points to a different commit. Delete it or update the app version." }
+              gh release edit $tag --target $env:GITHUB_SHA
+              if ($LASTEXITCODE) { throw "Could not point draft $tag at this commit" }
+            }
+          } else {
+            gh release create $tag --draft --target $env:GITHUB_SHA --title "openVaim $env:VERSION" --notes "Windows x64 installer and quick update built from $env:GITHUB_SHA."
+            if ($LASTEXITCODE) { throw "Could not create draft $tag" }
+          }
+          gh release upload $tag @paths --clobber
+          if ($LASTEXITCODE) { throw "Could not attach the release assets to draft $tag" }
+
+          for ($attempt = 0; $attempt -lt 6; $attempt++) {
+            $release = Get-TargetRelease
+            $verified = @($release.assets | Where-Object {
+              $digests.ContainsKey($_.name) -and $_.state -eq 'uploaded' -and $_.digest -eq $digests[$_.name]
+            })
+            if ($release.draft -and $verified.Count -eq $assets.Count) {
+              "[Draft release $tag]($($release.html_url))" >> $env:GITHUB_STEP_SUMMARY
+              exit 0
+            }
+            Start-Sleep -Seconds 5
+          }
+          throw "Could not verify every draft release asset SHA-256 on GitHub"

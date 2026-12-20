@@ -205,8 +205,8 @@
      "kind": "fixed",
      "actorTemplateId": "actor-1",
      "position": {
-      "x": -55.2,
-      "y": 1.0010498762130737,
+      "x": -55,
+      "y": 1.001,
       "z": -57.2
      },
      "size": {
@@ -389,9 +389,9 @@
      "kind": "fixed",
      "actorTemplateId": "actor-1",
      "position": {
-      "x": -64.4,
-      "y": 1.0010498762130737,
-      "z": -56.3
+      "x": -64.45,
+      "y": 1.001,
+      "z": -56.49
      },
      "size": {
       "x": 0,

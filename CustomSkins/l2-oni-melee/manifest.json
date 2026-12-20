@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "id": "l2-oni-melee",
+  "name": "Oni Melee",
+  "swatch": "#cc322e",
+  "weapon": "melee",
+  "level": 2,
+  "modelLevel": 2,
+  "files": {
+    "ui/thumbnail.png": {
+      "bytes": 1243767,
+      "sha256": "a82ea44452e61031b6c2f6d2c779fb1cd1809703bb65e522b50ae48874defead"
+    },
+    "viewmodel/l2-oni-melee.pack": {
+      "bytes": 8683164,
+      "sha256": "294ad2829ccd7fd3f90876bad104e8b2ae690510c3a0e81c26cc740bcf088f9a"
+    },
+    "audio/equip.wav": {
+      "bytes": 319372,
+      "sha256": "c46ca227091d45442781198a1f2e5399cde9e57ba309e59da845bb436dd719ff"
+    },
+    "audio/attack1.wav": {
+      "bytes": 163180,
+      "sha256": "f26e0bdb2f9fca57bddd0c0c9ed1057e20cc15621af07d4c3307d8a15cc09bbb"
+    },
+    "audio/attack2.wav": {
+      "bytes": 154796,
+      "sha256": "ba00aa099940da65fb269e47a8a1e2a7f7249077220682e70e04baf812302606"
+    },
+    "audio/attack3.wav": {
+      "bytes": 165836,
+      "sha256": "98b6dab44579050db8d33ae0315f3b759fb0cf806f1ff602e13c2a8b5233f6ad"
+    },
+    "audio/heavy.wav": {
+      "bytes": 207564,
+      "sha256": "0951edd056ae0b37233e8adb025591b565eb43b2605af784c8ef0cc3ddbe797a"
+    },
+    "audio/fire.wav": {
+      "bytes": 163180,
+      "sha256": "f26e0bdb2f9fca57bddd0c0c9ed1057e20cc15621af07d4c3307d8a15cc09bbb"
+    },
+    "audio/inspect.wav": {
+      "bytes": 735008,
+      "sha256": "ddbd0dc2159f37fc61f0d9d49416739b667e652b93ada2e5f707126e2611ea85"
+    },
+    "effects/controller.json": {
+      "bytes": 80,
+      "sha256": "c08a32f00ae4582d34217ec7d62b3486d5aea3abdacdc2c549a4c86f3494effe"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 1631,
+      "sha256": "bbd3559043fbb967a05f84d19e351bf1ac68ff446561dc0e3b874fec11b0f9d8"
+    },
+    "effects/meshes.json": {
+      "bytes": 52,
+      "sha256": "76338b00464890a3f368e8ab3bdba6ad688619c77251cabdddf18fc525371486"
+    },
+    "effects/spirit.bin": {
+      "bytes": 17376,
+      "sha256": "907be4d94486371c6a0f8e1d2fab39520d70faed092ee77cb46b2f19633c3fc4"
+    },
+    "effects/spirit.json": {
+      "bytes": 137,
+      "sha256": "18c0b6675e5f3bbae66420e75a212acf97dde153642be2534c40f12442a7465e"
+    },
+    "effects/spirit.hlsl": {
+      "bytes": 1920,
+      "sha256": "defe329580cc4e57d166a2083f3ab5e2723fbff3bd7f15e8f5908686d4215478"
+    },
+    "effects/sweep.bin": {
+      "bytes": 5856,
+      "sha256": "0b39091b28bb53ab83a5ed7eea3e8840bf753a76619386c67f1378bfa055d5a3"
+    },
+    "effects/sweep.json": {
+      "bytes": 146,
+      "sha256": "e2c30b6c9c34ca7e46a4387bde604a880b7e871aec098a40e4b063f311fd169d"
+    },
+    "effects/sweep.hlsl": {
+      "bytes": 1936,
+      "sha256": "254371c2a3f200d54bd06eb303be971eb62d91dd10b031ac652adf1e2b14e68a"
+    },
+    "effects/rim.bin": {
+      "bytes": 19712,
+      "sha256": "2ad48aa23b7436b28209f4affd70c5f7b977aa588cad3da6d081311f4b1300a4"
+    },
+    "effects/rim.hlsl": {
+      "bytes": 663,
+      "sha256": "a403dc65252417b509f280dc3fa01a230c86b1ee3baaee43835017bc31c463ae"
+    },
+    "effects/rim.json": {
+      "bytes": 114,
+      "sha256": "a5e981c8558315c607a72eb34a76d95dec826e724a750398d07c97a7f61cdaad"
+    }
+  }
+}

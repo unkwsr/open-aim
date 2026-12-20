@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "name": "V3",
+  "swatch": "#535a86",
+  "files": {
+    "ui/thumbnail.png": {
+      "bytes": 312893,
+      "sha256": "f42f003240676a635e641941869f5166cd4289d7ff5bc62fd04a388f0a5173b4"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 2064765,
+      "sha256": "0aad3262899354893c511cef889307b5bfad049c151e39425db364ade51e2e90"
+    },
+    "effects/vertex.hlsl": {
+      "bytes": 63,
+      "sha256": "4595c83568c571a4c041242cbc0309439fa25d29a23efcdfb705834c4b2a3a30"
+    },
+    "effects/light1.tint.json": {
+      "bytes": 30,
+      "sha256": "56194f7540103d32dcf1dc018f6a9e4eeb9d390700941169d6455131b4c90000"
+    },
+    "effects/arc1.tint.json": {
+      "bytes": 30,
+      "sha256": "56194f7540103d32dcf1dc018f6a9e4eeb9d390700941169d6455131b4c90000"
+    },
+    "effects/light2.tint.json": {
+      "bytes": 30,
+      "sha256": "56194f7540103d32dcf1dc018f6a9e4eeb9d390700941169d6455131b4c90000"
+    },
+    "effects/arc2.tint.json": {
+      "bytes": 30,
+      "sha256": "56194f7540103d32dcf1dc018f6a9e4eeb9d390700941169d6455131b4c90000"
+    },
+    "effects/light3.tint.json": {
+      "bytes": 30,
+      "sha256": "56194f7540103d32dcf1dc018f6a9e4eeb9d390700941169d6455131b4c90000"
+    },
+    "effects/arc3.tint.json": {
+      "bytes": 30,
+      "sha256": "56194f7540103d32dcf1dc018f6a9e4eeb9d390700941169d6455131b4c90000"
+    },
+    "effects/light4.tint.json": {
+      "bytes": 30,
+      "sha256": "56194f7540103d32dcf1dc018f6a9e4eeb9d390700941169d6455131b4c90000"
+    },
+    "effects/arc4.tint.json": {
+      "bytes": 30,
+      "sha256": "56194f7540103d32dcf1dc018f6a9e4eeb9d390700941169d6455131b4c90000"
+    },
+    "effects/light5.tint.json": {
+      "bytes": 30,
+      "sha256": "56194f7540103d32dcf1dc018f6a9e4eeb9d390700941169d6455131b4c90000"
+    },
+    "effects/arc5.tint.json": {
+      "bytes": 30,
+      "sha256": "56194f7540103d32dcf1dc018f6a9e4eeb9d390700941169d6455131b4c90000"
+    },
+    "effects/link2.tint.json": {
+      "bytes": 30,
+      "sha256": "56194f7540103d32dcf1dc018f6a9e4eeb9d390700941169d6455131b4c90000"
+    },
+    "effects/link3.tint.json": {
+      "bytes": 30,
+      "sha256": "56194f7540103d32dcf1dc018f6a9e4eeb9d390700941169d6455131b4c90000"
+    },
+    "effects/link4.tint.json": {
+      "bytes": 30,
+      "sha256": "56194f7540103d32dcf1dc018f6a9e4eeb9d390700941169d6455131b4c90000"
+    },
+    "effects/link5.tint.json": {
+      "bytes": 30,
+      "sha256": "56194f7540103d32dcf1dc018f6a9e4eeb9d390700941169d6455131b4c90000"
+    }
+  }
+}

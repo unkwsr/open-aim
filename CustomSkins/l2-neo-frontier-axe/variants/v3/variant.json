@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Copper",
+  "swatch": "#7b7676",
+  "files": {
+    "viewmodel/override.pack": {
+      "bytes": 9805365,
+      "sha256": "26f494d87e58c96809fa8fc23416699688767f51f4eecbdcb1a43bbb28399ff3"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 77487,
+      "sha256": "e92c44aef8127b92d3fba42ae6a1b325ae71cb5f1723b4192be8b1aba71bca15"
+    }
+  }
+}

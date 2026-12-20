@@ -1,0 +1,102 @@
+{
+  "materials": [
+    {
+      "name": "Tile_M6_MoroccanDamagedA_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Tile_M6_MoroccanA_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Tile_M6_MoroccanB_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Tile_M6_MoroccanDamagedB_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Adobe_M3_BrickBlendMasks_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Sand_M3_SandPackedDirt_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Stone_M8_StoneRoundWallPlasterBlendOrange_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Stone_M8_StoneRoundWallPlasterBlend_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Tile_M5_StarShape_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Adobe_M3_BrickBlendMaskWhiteFlatOrangeC_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Adobe_M3_BrickBlendMaskBlue_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Sand_M1_SandWoodB_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Adobe_M4_BrickBlendMasksBlue_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Adobe_M3_BrickBlendWhite_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Adobe_M3_BrickBlendBlue_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Adobe_M3_BrickBlendMaskWhiteFlatOrangeB_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Adobe_M3_BrickBlendMaskWhiteFlatRedB_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Stone_M8_StoneRoundWallPlasterRed_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Adobe_M4_BrickBlendMasksRed_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Concrete_M2_LargeSquareTilesC_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Sand_M3_CobbleStoneSand_MI__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Adobe_M4_BrickBlendMasksBlue_MI_UBER__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Stone_M8_StoneRoundWallPlasterBlend_MI_UBER__VB",
+      "alphaMode": "BLEND"
+    },
+    {
+      "name": "Adobe_M3_BrickBlendRedMasks_MI__VB",
+      "alphaMode": "BLEND"
+    }
+  ],
+  "vfx": [],
+  "textureFixes": []
+}

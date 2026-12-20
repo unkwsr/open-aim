@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "id": "l4-phaseguard-vandal",
+  "name": "Phaseguard Vandal",
+  "swatch": "#332d2d",
+  "weapon": "vandal",
+  "level": 4,
+  "modelLevel": 3,
+  "files": {
+    "viewmodel/l4-phaseguard-vandal.pack": {
+      "bytes": 8964855,
+      "sha256": "906661c7bf8818c0da4b822ba16b403b07384a0614309bfab7f88eee6b0039c4"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 45065,
+      "sha256": "f5dc76e234b82cc78ade19da4baa80c2d7ec159cf3f506c955d5c90aff2a97bd"
+    },
+    "audio/equip.wav": {
+      "bytes": 232936,
+      "sha256": "0b034fae8aa63292181d3a2c1011114272f1fbacf30486fad926c518c8214740"
+    },
+    "audio/fire.wav": {
+      "bytes": 591716,
+      "sha256": "9fef20b5b2ea237cc62709f10488f52f56844b07581fae8c484a41c654f91a16"
+    },
+    "audio/inspect.wav": {
+      "bytes": 1505696,
+      "sha256": "1ed6fc06da169da165a9a4ed30291174f71219aa0bd8dc97e09e874bee8d0171"
+    },
+    "audio/reload.wav": {
+      "bytes": 519016,
+      "sha256": "b120b438dd9d2f9ea20b11604a5b61f7550180461ee37fc28c73832f409abfcb"
+    },
+    "audio/kill1.wav": {
+      "bytes": 431148,
+      "sha256": "41402bdd80a5edd70d7538bbb4025196055283016de040c912e33e823b7e7439"
+    },
+    "audio/kill2.wav": {
+      "bytes": 428372,
+      "sha256": "4b414651f5d564bfaad259a348e86b673d745187964e6d22b051e879de57feff"
+    },
+    "audio/kill3.wav": {
+      "bytes": 437108,
+      "sha256": "70511f9f53f1179c310aced13202cceecf75c9ec470077038177c717115376a6"
+    },
+    "audio/kill4.wav": {
+      "bytes": 429364,
+      "sha256": "40f9090e6aab439ecf9ab916ece1f9cc8297cae6490d39d268f2f343be6e54fe"
+    },
+    "audio/kill5.wav": {
+      "bytes": 1344500,
+      "sha256": "d1e5d578a5a0235a0a5ab7246f487b9607b3504ea90025f477e884921823b0a2"
+    },
+    "sight/sight.json": {
+      "bytes": 5859,
+      "sha256": "c29d9c39f903050f91d28b7d77bb7b11e5a19b9c75831c521960d8643c65ccfc"
+    },
+    "sight/sight.bin": {
+      "bytes": 24408,
+      "sha256": "b88ff5dc097be6822ff11c926a3be93343565dfe17c9cc567d3f855dfb758ba9"
+    },
+    "sight/color.png": {
+      "bytes": 94103,
+      "sha256": "a9b979ffb77983e54db6d190ebc9cc53296255f70fa259911b013bbf0877d915"
+    },
+    "sight/normal.png": {
+      "bytes": 314190,
+      "sha256": "fedf49469f2d65e27ccc08c1130ea71768bf22be3a01b8c9c1c9b074aee1eeda"
+    },
+    "sight/orm.png": {
+      "bytes": 129305,
+      "sha256": "2a4bb2fd993907b8a2bba17e1f79d1cf2e91118f6893089adb664efb87add879"
+    },
+    "sight/overlay.png": {
+      "bytes": 16245,
+      "sha256": "854b54dc3471d58bbe24ec2a365ea893edb3ae8208eca75c43008ebc6905231e"
+    },
+    "sight/overlay.json": {
+      "bytes": 41,
+      "sha256": "89e5ad5091966a56f210ad5d1e513702966ae940a435f24e3023fdf12b88561e"
+    }
+  }
+}

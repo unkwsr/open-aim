@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "id": "l2-neo-frontier-axe",
+  "name": "Neo Frontier Axe",
+  "swatch": "#3d5c3b",
+  "weapon": "melee",
+  "level": 2,
+  "modelLevel": 2,
+  "files": {
+    "viewmodel/l2-neo-frontier-axe.pack": {
+      "bytes": 9188725,
+      "sha256": "d780481fa197e92fef84f959a2743345737b62d7068159e1f75630bdfdd7df0e"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 73652,
+      "sha256": "1487b2d000763000a533e590c477f440736083384b2d91031b9f7e1d5fadb450"
+    },
+    "audio/equip.wav": {
+      "bytes": 324816,
+      "sha256": "081b8e8cea16a0714d684cf6b2c65c4e26fde1f67143fe496707e34452e569c3"
+    },
+    "audio/inspect.wav": {
+      "bytes": 498596,
+      "sha256": "fea79bc4dab90fb14a62c67c4b9a206fd0e72bd37fabf9bdcd1482b701ed14f2"
+    },
+    "audio/heavy.wav": {
+      "bytes": 268976,
+      "sha256": "fd75869d90d10499075b74a4eb59efc58148f8ce5d1652c0ac8fb9d76ddade48"
+    },
+    "audio/attack1.wav": {
+      "bytes": 146312,
+      "sha256": "2a8bec1481721f168f964550ab0310abfe037457225ff96fc2260ee76efc26a3"
+    },
+    "audio/attack2.wav": {
+      "bytes": 150608,
+      "sha256": "6a288157aad233de300713280ba4006e416314f0c70f0d068d5911935dd6aee4"
+    },
+    "audio/attack3.wav": {
+      "bytes": 153592,
+      "sha256": "a1891732ae4537130c4cbfaf8f6d83f5dd7477727efbfe4352a926d6a885ba75"
+    },
+    "audio/attack4.wav": {
+      "bytes": 195984,
+      "sha256": "5d23ac567165902d3c672e1460ced73b6da11aeef74c7069345b0e30e40f2ff0"
+    }
+  }
+}

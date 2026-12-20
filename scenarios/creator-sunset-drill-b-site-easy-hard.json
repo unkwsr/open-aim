@@ -405,9 +405,9 @@
      "kind": "area",
      "actorTemplateId": "actor-6",
      "position": {
-      "x": -57.5,
+      "x": -57.36,
       "y": 2.3,
-      "z": 5.2
+      "z": 5.06
      },
      "size": {
       "x": 0,

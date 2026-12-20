@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "id": "l4-cyrax-vandal",
+  "name": "Cyrax Vandal",
+  "swatch": "#2d2b2a",
+  "weapon": "vandal",
+  "level": 4,
+  "modelLevel": 3,
+  "files": {
+    "audio/equip.wav": {
+      "bytes": 351588,
+      "sha256": "c63871731126958cba2da1f67242cdc7443e1f4af68800b419823bb7dfcfa39c"
+    },
+    "audio/fire.wav": {
+      "bytes": 543644,
+      "sha256": "afd1a0c95a87c339cc9df7b2a7a793f1e97e7f261089f85f03e2e61ea33dfd3c"
+    },
+    "audio/inspect.wav": {
+      "bytes": 868820,
+      "sha256": "b917bc415572f1dc4b281214ec861c955467dd2532784279ef7e9b919dcfb1c4"
+    },
+    "audio/kill1.wav": {
+      "bytes": 529244,
+      "sha256": "e207276ee98ebf7e488651c0bf54edb5879ff54eda6fc3f1c161aa42f4860e8f"
+    },
+    "audio/kill2.wav": {
+      "bytes": 529244,
+      "sha256": "e82e7db3c297b1bc63e871173796fc0e93b789bd14c4143db240777ce5135b91"
+    },
+    "audio/kill3.wav": {
+      "bytes": 529244,
+      "sha256": "adb17cec8c0e3dabe513c6db2cff83ad304261ae80c511360bbf674ed1971129"
+    },
+    "audio/kill4.wav": {
+      "bytes": 529244,
+      "sha256": "d84e93e83d60a2917b577c3acffae9b4f0f03ecd67f3aecc16783123504c8230"
+    },
+    "audio/kill5.wav": {
+      "bytes": 846764,
+      "sha256": "c3534e2767b502296f019ca0ae6f6b34ad48042755314754cf533ff42c22fbd5"
+    },
+    "audio/reload.wav": {
+      "bytes": 621460,
+      "sha256": "e58cf2cf9abf0bd3fbb392cbe1da381ada9aac32a16e9172399fa494711fd902"
+    },
+    "sight/color.png": {
+      "bytes": 126375,
+      "sha256": "0579e2725f31ba2b548c8249a4772a7f596ca45b49a3574e8bff560aeaffa89a"
+    },
+    "sight/normal.png": {
+      "bytes": 307156,
+      "sha256": "603a1d2cae3980979e622e0dd85e0588b3f2b6313d6931453f3ac8ef5e5fde74"
+    },
+    "sight/sight.bin": {
+      "bytes": 19785,
+      "sha256": "0c6283fbd41d1ad9a7812fb0744716d31f43d5e1aac324bc5e6bd6c15685b592"
+    },
+    "sight/sight.json": {
+      "bytes": 21887,
+      "sha256": "388c7f45a44d8752c0e0a665d4e2e8968a77dcf4b690b5dc2958e792b3baf2ae"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 306580,
+      "sha256": "436bd615ffc8150cac9ddc317486b6b11991f0abe6100fb1ecb517dc8825ce51"
+    },
+    "viewmodel/l4-cyrax-vandal.pack": {
+      "bytes": 13051043,
+      "sha256": "36f45679eb535102b136ee7dea90b7ce1236fd8cc534ccbe04d8f8c93cd77e60"
+    },
+    "effects/controller.json": {
+      "bytes": 432,
+      "sha256": "e7ecdef98e9cfc5428e719f69abc000cff5b156246c06e1d95987c1b3378e564"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 5215,
+      "sha256": "44684e48ad7b6f2dbe65ae302ce299851f024b7aedcc7a30b9cec72b3da1228f"
+    },
+    "effects/vertex.hlsl": {
+      "bytes": 2407,
+      "sha256": "142a722142ec08786f37390c07ecad67acd93bca327ba55544b322d0ba87b00e"
+    },
+    "effects/halo.bin": {
+      "bytes": 56416,
+      "sha256": "fdf78c9c0c2d2bb98ac14cbe55e5a43c4ba4e507866e987349cf34bf799e56ee"
+    },
+    "effects/halo.json": {
+      "bytes": 231,
+      "sha256": "52941508ee5d438942a31ebfac2a2f504abd7944f962a9a6c0597f5ae1d8478d"
+    },
+    "effects/halo.hlsl": {
+      "bytes": 1137,
+      "sha256": "8736f636584f99ef5e35c18b734356cde8725e14377d7083c880dc09311bdd6c"
+    },
+    "effects/meshes.json": {
+      "bytes": 49,
+      "sha256": "d48dd2965ca5ed1ceba9ae84bc76c2d20e1ed6cf954dbec68c8ba8d6d6d5c82a"
+    },
+    "sight/overlay.json": {
+      "bytes": 58,
+      "sha256": "51b1f7d13daa6d18f8e2f3e96a62fd0b456eb539e18bc57cb38e7ab3375ad9f0"
+    },
+    "sight/overlay.png": {
+      "bytes": 67339,
+      "sha256": "a040386f6b2415de38ded6118f96075f6e53b0c9b01ef9700a6989592b1ce1ad"
+    },
+    "viewmodel/cyrax-grain.png": {
+      "bytes": 2526,
+      "sha256": "5ab3cbea2746880fb73fa69c07d125845dd4939b15ef009c5673c46589043969"
+    },
+    "effects/flash.hlsl": {
+      "bytes": 3642,
+      "sha256": "8bfe5323f524714ae05f169e89419b5275ade333e6bce484ccc46cae4a3c7b70"
+    }
+  }
+}

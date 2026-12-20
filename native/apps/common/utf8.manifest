@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- utf8-paths-v1 (19 Dec 2026): narrow text in this process is UTF-8 (Windows 10 1903+). Without it every
+     path::string()/getenv() is in the PC's old code page: folders with letters like ?? crashed JSON writing, and
+     letters outside that code page stopped the engine from starting. -->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>

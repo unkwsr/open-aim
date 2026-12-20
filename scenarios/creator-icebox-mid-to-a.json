@@ -338,7 +338,7 @@
      "actorTemplateId": "actor-6",
      "position": {
       "x": 20.17,
-      "y": 6.05,
+      "y": 5.752,
       "z": 24.97
      },
      "size": {
@@ -348,7 +348,7 @@
      },
      "rotationY": 5.109,
      "faceTarget": true,
-     "groundSnap": true,
+     "groundSnap": false,
      "maxAlive": 1,
      "spawnDelay": [
       0.05,
@@ -698,7 +698,7 @@
      "actorTemplateId": "actor-21",
      "position": {
       "x": 41.93,
-      "y": 2.3,
+      "y": 2,
       "z": 67.42
      },
      "size": {
@@ -708,7 +708,7 @@
      },
      "rotationY": 4.234,
      "faceTarget": true,
-     "groundSnap": true,
+     "groundSnap": false,
      "maxAlive": 1,
      "spawnDelay": [
       0.05,

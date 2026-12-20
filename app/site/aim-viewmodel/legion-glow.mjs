@@ -60,15 +60,17 @@ export function createLegionGlow(bone, rgb) {
   bone.add(mesh);
   return {
     update(frame,visible){
-      mesh.visible=visible&&!frame.hidden;
-      if(!mesh.visible)return;
+      // aemondir-inspect-glow-v1 (16 Dec 2026): the aura shows only while inspecting (was always on).
       const t=frame.seconds??0;
       const last=frame.melee?.at(-1);
-      const inspect=last?.inspect&&t>=last.at&&t-last.at<4.167;
-      const drawing=frame.equipAt!=null&&t>=frame.equipAt&&t-frame.equipAt<1.65;
+      const since=last?.inspect?t-last.at:-1;
+      const inspect=since>=0&&since<4.167;
+      mesh.visible=visible&&!frame.hidden&&inspect;
+      if(!mesh.visible)return;
+      const fade=Math.min(1,since/.25)*Math.min(1,(4.167-since)/.5);
       const pulse=.94+.115*Math.sin(t*3.1);
       uniforms.clock.value=t%50;
-      uniforms.energy.value=pulse*(inspect?1.42:drawing?1.22:1)*(1-.62*(frame.adsBlend||0));
+      uniforms.energy.value=pulse*1.42*fade*(1-.62*(frame.adsBlend||0));
     },
     dispose(){bone.remove(mesh);geometry.dispose();material.dispose();}
   };

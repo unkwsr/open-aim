@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "fire": {
+    "variants": 5,
+    "tailGain": 0.45,
+    "shotGain": 0.78
+  },
+  "inspect": {
+    "introMs": 65,
+    "loopMs": 1328,
+    "stopMs": 90000,
+    "gain": 0.22
+  },
+  "killGain": 0.69
+}

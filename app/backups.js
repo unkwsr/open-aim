@@ -12,7 +12,10 @@ const { app, dialog, session, shell } = require("electron");
 const fs = require("fs");
 const path = require("path");
 
-const DATA_DIRS = ["Local Storage", "IndexedDB", "WebStorage", "my-scenarios", "studio-drills"];
+const PROFILE_ENTRIES = [
+  "Local Storage", "IndexedDB", "WebStorage", "my-scenarios", "studio-drills",
+  "studio-runs", "studio-bots", "shell-settings.json",
+];
 const KEEP_LAUNCH = 10;
 const PENDING = "restore-pending.json";
 
@@ -40,7 +43,7 @@ function copyInto(from, reason) {
   for (let i = 2; fs.existsSync(path.join(root(), id)); i++) id = `${stamp()} ${reason} ${i}`;
   const dest = path.join(root(), id);
   fs.mkdirSync(dest);
-  for (const name of DATA_DIRS) {
+  for (const name of PROFILE_ENTRIES) {
     const src = path.join(from, name);
     if (fs.existsSync(src)) fs.cpSync(src, path.join(dest, name), { recursive: true });
   }
@@ -75,7 +78,7 @@ function pruneLaunchBackups() {
 function swapIn(from) {
   const ud = userData();
   const tag = `.restore-${Date.now()}`;
-  const names = DATA_DIRS.filter((name) => fs.existsSync(path.join(from, name)));
+  const names = PROFILE_ENTRIES.filter((name) => fs.existsSync(path.join(from, name)));
   for (const name of names) fs.cpSync(path.join(from, name), path.join(ud, name + tag + ".new"), { recursive: true });
   const done = [];
   try {
@@ -106,10 +109,12 @@ function onStartup() {
   try {
     const pendingFile = path.join(root(), PENDING);
     if (fs.existsSync(pendingFile)) {
-      const { id } = JSON.parse(fs.readFileSync(pendingFile, "utf-8"));
+      // odd-pcs-v1: a damaged marker stayed here and stopped the launch backup at every start.
+      let id = null;
+      try { id = JSON.parse(fs.readFileSync(pendingFile, "utf-8")).id; } catch {}
       fs.rmSync(pendingFile, { force: true });
-      const from = path.join(root(), id);
-      if (fs.existsSync(path.join(from, "Local Storage"))) {
+      const from = typeof id === "string" && id ? path.join(root(), id) : null;
+      if (from && fs.existsSync(path.join(from, "Local Storage"))) {
         copyInto(userData(), "before restore");
         swapIn(from);
       }
@@ -142,8 +147,11 @@ function register(ipcMain, getWindow) {
   ipcMain.handle("aim:backups:create", () => backUpLive("manual"));
   ipcMain.handle("aim:backups:restore", (_e, id) => scheduleRestore(String(id)));
   ipcMain.handle("aim:backups:open", () => { fs.mkdirSync(root(), { recursive: true }); shell.openPath(root()); });
-  ipcMain.handle("aim:backups:export", async (_e, id) => {
-    const res = await dialog.showOpenDialog(getWindow(), { title: "Choose where to save the backup", properties: ["openDirectory", "createDirectory"] });
+  ipcMain.handle("aim:backups:export", async (_e, id, locale) => {
+    const res = await dialog.showOpenDialog(getWindow(), {
+      title: locale === "ru" ? "Выберите папку для резервной копии" : "Choose where to save the backup",
+      properties: ["openDirectory", "createDirectory"],
+    });
     if (res.canceled || !res.filePaths[0]) return null;
     const source = id ? path.join(root(), String(id)) : path.join(root(), await backUpLive("export"));
     const dest = path.join(res.filePaths[0], `AimTrainer backup ${stamp()}`);
@@ -151,8 +159,11 @@ function register(ipcMain, getWindow) {
     shell.showItemInFolder(path.join(dest, "backup.json"));
     return dest;
   });
-  ipcMain.handle("aim:backups:import", async () => {
-    const res = await dialog.showOpenDialog(getWindow(), { title: "Choose an AimTrainer backup folder", properties: ["openDirectory"] });
+  ipcMain.handle("aim:backups:import", async (_e, locale) => {
+    const res = await dialog.showOpenDialog(getWindow(), {
+      title: locale === "ru" ? "Выберите папку с резервной копией AimTrainer" : "Choose an AimTrainer backup folder",
+      properties: ["openDirectory"],
+    });
     if (res.canceled || !res.filePaths[0]) return null;
     const from = res.filePaths[0];
     if (!fs.existsSync(path.join(from, "Local Storage"))) throw new Error("That folder isn't an AimTrainer backup (no \"Local Storage\" folder inside).");
@@ -162,4 +173,24 @@ function register(ipcMain, getWindow) {
   });
 }
 
-module.exports = { onStartup, register };
+// recover-drills-v1 (19 Dec 2026, user): a drill deleted from Studio is often still in a backup. Every saved copy of
+// one Studio file, newest backup first: [{ entry, created }].
+function studioDrills(code) {
+  if (!/^[a-f0-9]{16}$/.test(String(code))) return [];
+  let folders = [];
+  try { folders = fs.readdirSync(root(), { withFileTypes: true }).filter((e) => e.isDirectory()); } catch { return []; }
+  const found = [];
+  for (const { name } of folders) {
+    const dir = path.join(root(), name);
+    try {
+      const entry = JSON.parse(fs.readFileSync(path.join(dir, "studio-drills", `${code}.json`), "utf-8"));
+      if (!entry?.drill || !Array.isArray(entry.drill.items) || !entry.item || !entry.scene) continue;
+      let created = 0;
+      try { created = JSON.parse(fs.readFileSync(path.join(dir, "backup.json"), "utf-8")).created || 0; } catch {}
+      found.push({ entry, created: created || fs.statSync(dir).mtimeMs });
+    } catch {} // not in this backup, or damaged
+  }
+  return found.sort((a, b) => b.created - a.created);
+}
+
+module.exports = { onStartup, register, studioDrills };

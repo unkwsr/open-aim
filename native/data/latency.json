@@ -1,0 +1,12 @@
+{
+  "lag": 1,
+  "capFps": 0,
+  "smokeCapFps": 240,
+  "smokeFrames": 600,
+  "limiterSpinUs": 500,
+  "traceFrames": 128,
+  "yawDegreesPerCount": 0.07,
+  "sensitivity": 0.15,
+  "pitchLimit": 89.9,
+  "horizontalFov16x9": 103
+}

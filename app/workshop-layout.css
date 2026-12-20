@@ -171,3 +171,8 @@ html.es-wl body .pw.es-wl-narrow .es-wl-hero { display: none; }
    every shelf page (24 pages, ~120 cards; "New releases" alone ~3,800 elements) though only one page per shelf is
    visible. Pages out of view are now skipped until they scroll in; 312px = the poster card height (card-poster-v1). */
 html.es-wl[data-aim-local] .pw-shelf-page { content-visibility: auto; contain-intrinsic-block-size: auto 312px; }
+/* ranked-strip-v1 (15 Dec 2026, user picked design F): drills on the Leaderboards get a gold band along the bottom
+   of the picture instead of a corner block. The cover is 190 px tall and inset 1 px (theme-esports.css /
+   .pw-card-cv above), so the band is anchored to its bottom edge; it covers nothing else on the card. */
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card { position: relative; }
+html.es-wl[data-aim-local]:not(#es) body .pw .pw-card .es-wl-ranked { position: absolute; left: 1px; right: 1px; top: 167px; z-index: 3; display: flex; align-items: center; height: 24px; padding: 0 10px; background: linear-gradient(90deg, rgba(245,196,81,.94), rgba(245,196,81,.74)); color: #17120a; font: 800 10px var(--es-head, sans-serif); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }

@@ -1,0 +1,15 @@
+{
+  "size": [1280, 720],
+  "steps": [
+    { "at": 1.0, "look": { "yaw": 35.0, "pitch": -2.0 } },
+    { "at": 1.2, "hold": "ability1", "for": 1.2 },
+    { "at": 1.27, "shot": "smoke-a-intro" },
+    { "at": 1.5, "shot": "smoke-b-hold" },
+    { "at": 2.1, "shot": "smoke-c-hold" },
+    { "at": 2.55, "shot": "smoke-d-outro" },
+    { "at": 4.0, "press": "ability3" },
+    { "at": 5.6, "press": "ability3" },
+    { "at": 5.75, "shot": "dash" },
+    { "at": 6.5, "end": true }
+  ]
+}

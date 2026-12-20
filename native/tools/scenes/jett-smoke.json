@@ -1,0 +1,13 @@
+{
+  "size": [1280, 720],
+  "steps": [
+    { "at": 1.0, "look": { "yaw": 35.0, "pitch": 2.0 } },
+    { "at": 1.2, "hold": "ability1", "for": 0.1 },
+    { "at": 1.42, "shot": "a-flight" },
+    { "at": 1.55, "shot": "b-flight" },
+    { "at": 2.0, "shot": "c-expand" },
+    { "at": 2.8, "shot": "d-full" },
+    { "at": 3.85, "shot": "e-telegraph" },
+    { "at": 4.5, "end": true }
+  ]
+}

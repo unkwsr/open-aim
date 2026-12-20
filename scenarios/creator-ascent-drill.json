@@ -383,22 +383,6 @@
         0.9
        ],
        "mode": "never"
-      },
-      {
-       "kind": "shooter",
-       "difficulty": "hard",
-       "reaction": [
-        0.17,
-        0.23
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 1.1,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
       }
      ],
      "health": 150
@@ -700,22 +684,6 @@
          "agent": "reyna"
         }
        ]
-      },
-      {
-       "kind": "shooter",
-       "difficulty": "hard",
-       "reaction": [
-        0.17,
-        0.23
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 1.1,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
       }
      ],
      "health": 150
@@ -1007,22 +975,6 @@
          "curve": "left"
         }
        ]
-      },
-      {
-       "kind": "shooter",
-       "difficulty": "hard",
-       "reaction": [
-        0.17,
-        0.23
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 1.1,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
       }
      ],
      "health": 150
@@ -1088,22 +1040,6 @@
          "wait": 1,
          "curve": "left"
         }
-       ]
-      },
-      {
-       "kind": "shooter",
-       "difficulty": "hard",
-       "reaction": [
-        0.17,
-        0.23
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 1.1,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
        ]
       }
      ],
@@ -1424,22 +1360,6 @@
          "at": 31,
          "wait": 0.2
         }
-       ]
-      },
-      {
-       "kind": "shooter",
-       "difficulty": "hard",
-       "reaction": [
-        0.17,
-        0.23
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 1.1,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
        ]
       }
      ],

@@ -2,6 +2,68 @@
 !include "LogicLib.nsh"
 
 !ifndef BUILD_UNINSTALLER
+  ; update-banner-v1 (17 Dec 2026): an in-app update runs this setup silently (/S --updated), so for about a minute
+  ; the game was gone with nothing on screen, and players clicking the shortcut got "Problem with Shortcut".
+  ; Show a small window for the whole install; it closes when the files are in (customInstall) or setup ends.
+  !macro customInit
+    ${If} ${Silent}
+    ${AndIf} ${isUpdated}
+      Banner::show /set 76 "Updating openVaim to ${VERSION}..." "openVaim reopens by itself in about a minute. Please wait."
+    ${EndIf}
+    ; update-locked-files-v1 (18 Dec 2026): electron-builder only closes openVaim.exe; a game engine left running
+    ; keeps resources\native locked and the old uninstaller fails ("Failed to uninstall old application files: 2").
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM aimval-engine.exe'
+    Pop $0
+  !macroend
+
+  ; update-locked-files-v1: a player's update to 1.6.0 stopped with "Error launching installer" then "Failed to
+  ; uninstall old application files ...: 2" (old uninstaller failed 5 times). Instead of quitting, close what is
+  ; left of the old game and install over the old files; NSIS overwrites them.
+  !macro aimOldUninstallFailed
+    ${If} $R0 != 0
+      DetailPrint "Old uninstaller failed (code $R0); installing over the old files."
+      nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM aimval-engine.exe'
+      Pop $0
+      nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXECUTABLE_FILENAME}"'
+      Pop $0
+      Sleep 1500
+    ${EndIf}
+    ClearErrors
+  !macroend
+  !macro customUnInstallCheck
+    !insertmacro aimOldUninstallFailed
+  !macroend
+  !macro customUnInstallCheckCurrentUser
+    !insertmacro aimOldUninstallFailed
+  !macroend
+
+  ; install-check-v1 (17 Dec 2026): some installs ended without the game exe and players only saw Windows'
+  ; "Missing Shortcut" box (issues #40, #66; cause unknown, not antivirus). Check once the files are in and say
+  ; so plainly. Silent in-app updates skip the box.
+  !macro customInstall
+    ${If} ${Silent}
+    ${AndIf} ${isUpdated}
+      Banner::destroy
+    ${EndIf}
+    ${IfNot} ${Silent}
+      Sleep 2000
+      StrCpy $R9 ""
+      ${IfNot} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+        StrCpy $R9 "${APP_EXECUTABLE_FILENAME}"
+      ${EndIf}
+      ${IfNot} ${FileExists} "$INSTDIR\resources\native\aimval-engine.exe"
+        ${If} $R9 == ""
+          StrCpy $R9 "aimval-engine.exe"
+        ${Else}
+          StrCpy $R9 "$R9 and aimval-engine.exe"
+        ${EndIf}
+      ${EndIf}
+      ${If} $R9 != ""
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Setup could not finish: $R9 is missing from$\r$\n$INSTDIR$\r$\n$\r$\nPlease run this setup again. If it happens again, tell us on Discord or GitHub (open-aim issues)."
+      ${EndIf}
+    ${EndIf}
+  !macroend
+
   !macro customPageAfterChangeDir
     ; electron-builder's directory-page hook adds the app subfolder. Silent
     ; updates already received an exact, validated /D path from the running app.

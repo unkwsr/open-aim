@@ -1,0 +1,790 @@
+{
+  "directory": "ui/killbanner",
+  "defaultFamily": "default",
+  "heightFraction": 0.2,
+  "bottomFraction": 0.1,
+  "maxLive": 1,
+  "layerOrder": [
+    "frame",
+    "ring",
+    "pips",
+    "emblem",
+    "headshot"
+  ],
+  "layout": {
+    "frameFraction": 1,
+    "ringFraction": 0.703,
+    "emblemWidthFraction": 0.297,
+    "emblemHeightFraction": 0.391,
+    "pipFraction": 0.25,
+    "pipRadiusFraction": 0.539,
+    "pipCount": 5,
+    "headshotScale": 0.24,
+    "headshotOffsetX": 0,
+    "headshotOffsetY": 1.02,
+    "pixelScale": 0.586,
+    "bottomPx": 200
+  },
+  "timing": {
+    "introSeconds": 2.108,
+    "fadeStart": 1.9533,
+    "fadeSeconds": 0.1547,
+    "slideStart": 0.05,
+    "slideSeconds": 0.05,
+    "slideOffset": 30,
+    "wheelFadeStart": 0.05,
+    "wheelFadeSeconds": 0.1,
+    "wheelScaleFrom": 1.1,
+    "emblemSquashSeconds": 0.0175,
+    "emblemSquashMinAt": 0.0027,
+    "emblemSquashScale": 0.6,
+    "headshotFlickerSeconds": 0.55,
+    "headshotScaleSeconds": 0.25,
+    "headshotScaleFrom": 2,
+    "badgeBounce": [
+      1.155,
+      1,
+      1.106,
+      1,
+      1.076,
+      1,
+      1.049,
+      1
+    ],
+    "badgeBounceInterval": 0.05,
+    "flickerInterval": 0.05,
+    "flickerSeconds": 0.35
+  },
+  "families": {
+    "default": {
+      "primaryColor": [
+        0.2784,
+        1,
+        0.749
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.539
+    },
+    "demonstone": {
+      "primaryColor": [
+        1,
+        0.1059,
+        1
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.664,
+      "headshotOffsetX": 0,
+      "headshotOffsetY": 1.0122,
+      "hasRing": false
+    },
+    "demonstone-v1": {
+      "primaryColor": [
+        0.9529,
+        0.3647,
+        0.2706
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.664,
+      "headshotOffsetX": 0,
+      "headshotOffsetY": 1.0122,
+      "hasRing": false
+    },
+    "demonstone-v2": {
+      "primaryColor": [
+        0.0039,
+        0.7294,
+        0.0039
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.664,
+      "headshotOffsetX": 0,
+      "headshotOffsetY": 1.0122,
+      "hasRing": false
+    },
+    "demonstone-v3": {
+      "primaryColor": [
+        0.0509,
+        0.4902,
+        0.9608
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.664,
+      "headshotOffsetX": 0,
+      "headshotOffsetY": 1.0122,
+      "hasRing": false
+    },
+    "ninja": {
+      "primaryColor": [
+        0.3373,
+        0.7529,
+        1
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.703,
+      "hasRing": false
+    },
+    "ninja-v1": {
+      "primaryColor": [
+        0.4588,
+        0.3843,
+        0.9804
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.703,
+      "hasRing": false
+    },
+    "ninja-v2": {
+      "primaryColor": [
+        0.7922,
+        0.8078,
+        0.8118
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.703,
+      "hasRing": false
+    },
+    "ninja-v3": {
+      "primaryColor": [
+        0.6196,
+        0.1529,
+        0.2118
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.703,
+      "hasRing": false
+    },
+    "legion": {
+      "primaryColor": [
+        1,
+        0.4627,
+        0.1843
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.602,
+      "hasRing": false
+    },
+    "legion-v1": {
+      "primaryColor": [
+        0.0902,
+        0.098,
+        0.1059
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.602,
+      "hasRing": false
+    },
+    "legion-v2": {
+      "primaryColor": [
+        0.1647,
+        0.2941,
+        0.898
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.602,
+      "hasRing": false
+    },
+    "legion-v3": {
+      "primaryColor": [
+        0.4549,
+        0.0039,
+        1
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.602,
+      "hasRing": false
+    },
+    "yokai": {
+      "primaryColor": [
+        0.6963,
+        0.1223,
+        0.0773
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.664,
+      "headshotOffsetX": -0.0012,
+      "headshotOffsetY": 1.0141,
+      "hasRing": false,
+      "hasPip": false
+    },
+    "blastx": {
+      "primaryColor": [
+        1,
+        0,
+        0.7725
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.547,
+      "headshotOffsetX": 0,
+      "headshotOffsetY": 0.9419
+    },
+    "esports": {
+      "primaryColor": [
+        0.7725,
+        0.6941,
+        0.4549
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.523,
+      "headshotOffsetX": 0,
+      "headshotOffsetY": 0.9419
+    },
+    "starpower-v2": {
+      "primaryColor": [
+        0.8667,
+        0.1608,
+        0.549
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.637,
+      "headshotOffsetX": 0.0039,
+      "headshotOffsetY": 0.9235,
+      "hasRing": false
+    },
+    "spirit": {
+      "primaryColor": [
+        0.8033,
+        0.3181,
+        0.5325
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.547,
+      "headshotOffsetX": 0,
+      "headshotOffsetY": 1.0552
+    },
+    "spirit-v1": {
+      "primaryColor": [
+        0.274,
+        0.5724,
+        0.702
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.547,
+      "headshotOffsetX": 0,
+      "headshotOffsetY": 1.0552
+    },
+    "spirit-v2": {
+      "primaryColor": [
+        0.8446,
+        0.346,
+        0.2956
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.547,
+      "headshotOffsetX": 0,
+      "headshotOffsetY": 1.0552
+    },
+    "snake-v2": {
+      "primaryColor": [
+        0.4616,
+        0,
+        0.7
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.613,
+      "headshotOffsetX": 0.0039,
+      "headshotOffsetY": 1.0259,
+      "hasRing": false
+    },
+    "rose": {
+      "primaryColor": [
+        0.9765,
+        0,
+        0.102
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.547,
+      "hasRing": false
+    },
+    "rose-v1": {
+      "primaryColor": [
+        0.9961,
+        0.7373,
+        0.3569
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.547,
+      "hasRing": false
+    },
+    "rose-v2": {
+      "primaryColor": [
+        0.2157,
+        0.9961,
+        0.8196
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.547,
+      "hasRing": false
+    },
+    "rose-v3": {
+      "primaryColor": [
+        0.8078,
+        0.5098,
+        0.9922
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.547,
+      "hasRing": false
+    },
+    "oni": {
+      "primaryColor": [
+        0.4392,
+        0.9373,
+        0.3725
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.672
+    },
+    "commando": {
+      "primaryColor": [
+        0.9294,
+        0.4296,
+        0.234
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.637,
+      "headshotOffsetX": 0.002,
+      "headshotOffsetY": 0.9516,
+      "hasRing": false
+    },
+    "hypebeast": {
+      "primaryColor": [
+        1,
+        0.7354,
+        0
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.566,
+      "headshotOffsetX": 0,
+      "headshotOffsetY": 1.0083
+    },
+    "hellfire": {
+      "primaryColor": [
+        0.9961,
+        0.4275,
+        0.2549
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.594,
+      "hasRing": false
+    },
+    "hellfire-v1": {
+      "primaryColor": [
+        0.5176,
+        0.9176,
+        0.7137
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.594,
+      "hasRing": false
+    },
+    "cyberpunk": {
+      "primaryColor": [
+        0.4078,
+        0.9608,
+        1
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.672,
+      "headshotOffsetX": 0,
+      "headshotOffsetY": 0.9809
+    },
+    "rogue": {
+      "primaryColor": [
+        0.8272,
+        0.0474,
+        0
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.652,
+      "headshotOffsetX": 0,
+      "headshotOffsetY": 1.0083,
+      "hasRing": false
+    },
+    "rogue-v3": {
+      "primaryColor": [
+        0.1141,
+        0.4032,
+        0.9552
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.652,
+      "headshotOffsetX": 0,
+      "headshotOffsetY": 1.0083,
+      "hasRing": false
+    },
+    "edge": {
+      "primaryColor": [
+        0.3608,
+        0,
+        0.6471
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.547,
+      "headshotOffsetX": 0,
+      "headshotOffsetY": 0.9809,
+      "hasRing": false
+    },
+    "lny26-v1": {
+      "primaryColor": [
+        0.549,
+        0.1686,
+        0.9216
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.574
+    },
+    "lny26-v2": {
+      "primaryColor": [
+        0.1726,
+        0.3686,
+        1
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.574
+    },
+    "midas": {
+      "primaryColor": [
+        0.8118,
+        0.6902,
+        0.4157
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.703,
+      "headshotOffsetX": 0.0078,
+      "headshotOffsetY": 0.9341,
+      "hasRing": false,
+      "hasPip": false
+    },
+    "yokai-v1": {
+      "primaryColor": [
+        0.6353,
+        0.6078,
+        0.6784
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.664,
+      "headshotOffsetX": -0.0012,
+      "headshotOffsetY": 1.0141,
+      "hasRing": false,
+      "hasPip": false
+    },
+    "yokai-v2": {
+      "primaryColor": [
+        0.8275,
+        0.5569,
+        0.7216
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.664,
+      "headshotOffsetX": -0.0012,
+      "headshotOffsetY": 1.0141,
+      "hasRing": false,
+      "hasPip": false
+    },
+    "yokai-v3": {
+      "primaryColor": [
+        0.2549,
+        0.3686,
+        0.7608
+      ],
+      "layers": {
+        "frame": "primary",
+        "ring": "primary",
+        "pip": "texture",
+        "emblem": "texture"
+      },
+      "headshot": "default/headshot.png",
+      "pipRadiusFraction": 0.664,
+      "headshotOffsetX": -0.0012,
+      "headshotOffsetY": 1.0141,
+      "hasRing": false,
+      "hasPip": false
+    }
+  },
+  "skins": {
+    "ayakashi-phantom": "yokai",
+    "ayakashi-phantom-blue": "yokai-v3",
+    "ayakashi-phantom-pink": "yokai-v2",
+    "ayakashi-phantom-red": "yokai-v1",
+    "blastx-phantom": "blastx",
+    "champions-vandal": "esports",
+    "champions-vandal-mvp": "esports",
+    "evori-vandal-pink": "starpower-v2",
+    "gaia-vandal-white": "spirit",
+    "gaia-vandal-blue": "spirit-v1",
+    "gaia-vandal-orange": "spirit-v2",
+    "helix-phantom-purple": "snake-v2",
+    "kuronami-sheriff-white": "ninja-v2",
+    "kuronami-sheriff-black-red": "ninja-v3",
+    "kuronami-vandal-standard": "ninja",
+    "kuronami-vandal-purple": "ninja-v1",
+    "kuronami-vandal-white": "ninja-v2",
+    "kuronami-vandal-black-red": "ninja-v3",
+    "legion-vandal": "legion",
+    "legion-vandal-v1": "legion-v1",
+    "legion-vandal-v2": "legion-v2",
+    "legion-vandal-v3": "legion-v3",
+    "mystbloom-phantom": "rose",
+    "mystbloom-phantom-orange": "rose-v1",
+    "mystbloom-phantom-blue": "rose-v2",
+    "mystbloom-phantom-purple": "rose-v3",
+    "oni-phantom": "oni",
+    "phaseguard-ghost": "commando",
+    "prelude-chaos-vandal-standard": "demonstone",
+    "prelude-chaos-vandal-white": "demonstone-v1",
+    "prelude-chaos-vandal-green": "demonstone-v2",
+    "prelude-chaos-vandal-blue": "demonstone-v3",
+    "prelude-vandal": "demonstone",
+    "prime-guardian": "hypebeast",
+    "prime-vandal": "hypebeast",
+    "prime-vandal-blue": "hypebeast",
+    "prime-vandal-orange": "hypebeast",
+    "prime-vandal-yellow": "hypebeast",
+    "primordium-vandal": "hellfire",
+    "primordium-vandal-cobalt": "hellfire-v1",
+    "rgx-vandal-blue": "cyberpunk",
+    "rgx-vandal-yellow": "cyberpunk",
+    "rogue-operator": "rogue",
+    "rogue-vandal": "rogue",
+    "rogue-vandal-white": "rogue-v3",
+    "singularity-sheriff": "edge",
+    "singularity-vandal": "edge",
+    "solarstride-vandal-purple": "lny26-v1",
+    "solarstride-vandal-blue": "lny26-v2",
+    "vct-2025-vandal": "midas"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "headshot": {
+    "directory": "aim-impact/headshots",
+    "variants": ["classic", "warm-shards", "orange", "redgold"],
+    "frames": 18,
+    "columns": 6,
+    "rows": 3,
+    "lifeSeconds": 0.18,
+    "sizeMeters": 1.656,
+    "contactY": 0.84375,
+    "liftMeters": 0.025,
+    "maxLive": 24
+  },
+  "killBanner": {
+    "multikillSeconds": 3
+  }
+}

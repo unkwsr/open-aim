@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "material": {
+    "event": "inspect",
+    "layers": 1,
+    "duration": 4.167
+  },
+  "flash": {
+    "textures": [
+      "soul-wisps.png",
+      "soul-wisps.png",
+      "soul-wisps.png",
+      "soul-wisps.png",
+      "soul-wisps.png",
+      "soul-wisps.png"
+    ],
+    "life": [
+      0.088,
+      0.081
+    ],
+    "span": [
+      257,
+      133,
+      280,
+      132
+    ]
+  }
+}

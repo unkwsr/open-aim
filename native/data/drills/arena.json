@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 2,
+  "meta": { "id": "aimval-arena", "name": "Arena targets", "seed": 17 },
+  "environment": {
+    "skyColor": "#303c48",
+    "fogNear": 14,
+    "fogFar": 33,
+    "ambientIntensity": 1,
+    "keyLightIntensity": 1
+  },
+  "blocks": [
+    {
+      "id": "floor",
+      "shape": "box",
+      "position": { "x": 0, "y": -0.5, "z": 0 },
+      "size": { "x": 30, "y": 1, "z": 30 },
+      "rotationY": 0,
+      "color": "#526170",
+      "collidable": true
+    },
+    {
+      "id": "backstop",
+      "shape": "box",
+      "position": { "x": 0, "y": 2, "z": -11 },
+      "size": { "x": 16, "y": 4, "z": 0.5 },
+      "rotationY": 0,
+      "color": "#526170",
+      "collidable": true
+    }
+  ],
+  "playerSpawn": { "position": { "x": 0, "y": 0, "z": 2 }, "yaw": 0 },
+  "actors": [
+    {
+      "id": "target",
+      "name": "Target",
+      "body": { "shape": "sphere", "headSize": 1 },
+      "color": "#ff7848",
+      "health": 1,
+      "behaviors": []
+    }
+  ],
+  "spawners": [
+    {
+      "id": "left",
+      "kind": "fixed",
+      "actorTemplateId": "target",
+      "position": { "x": -2.5, "y": 1.5, "z": -7 },
+      "size": { "x": 0, "y": 0, "z": 0 },
+      "maxAlive": 1,
+      "spawnDelay": [0, 0]
+    },
+    {
+      "id": "center",
+      "kind": "fixed",
+      "actorTemplateId": "target",
+      "position": { "x": 0, "y": 1.7, "z": -8 },
+      "size": { "x": 0, "y": 0, "z": 0 },
+      "maxAlive": 1,
+      "spawnDelay": [0, 0]
+    },
+    {
+      "id": "right",
+      "kind": "fixed",
+      "actorTemplateId": "target",
+      "position": { "x": 2.5, "y": 2, "z": -7 },
+      "size": { "x": 0, "y": 0, "z": 0 },
+      "maxAlive": 1,
+      "spawnDelay": [0, 0]
+    }
+  ],
+  "rules": {
+    "duration": 30,
+    "scoring": "clicking",
+    "weapon": "vandal",
+    "playerMovable": true,
+    "fireMode": "single"
+  }
+}

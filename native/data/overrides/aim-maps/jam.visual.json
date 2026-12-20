@@ -1,0 +1,1315 @@
+{
+  "textureFixes": [
+    {
+      "name": "Grass_M0_Cards_MI__minlight",
+      "baseColor": "jam-hd-Grass_M0_Cards_DF.ktx2",
+      "normal": "jam-hd-Grass_M0_Cards_NM.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_BeachCabbage_MI",
+      "baseColor": "jam-hd-Plant_0_M0_BeachCabbage_DF.ktx2",
+      "normal": "jam-hd-Plant_0_M0_BeachCabbage_NM.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_Shrub_MI",
+      "baseColor": "jam-hd-Plant_0_M0_Shrub_DF.ktx2",
+      "normal": "jam-hd-Plant_0_M0_Shrub_NM.ktx2"
+    },
+    {
+      "name": "Plant_3_M0_Fern_MI",
+      "baseColor": "jam-hd-Plant_3_M0_Fern_DF.ktx2",
+      "normal": "jam-hd-Plant_3_M0_Fern_NM.ktx2"
+    },
+    {
+      "name": "Plant_3_M0_Philodendron_MI",
+      "baseColor": "jam-hd-Plant_3_M0_Philodendron_DF.ktx2",
+      "normal": "jam-hd-Plant_3_M0_Philodendron_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_TempleReliefB_B_MI",
+      "baseColor": "jam-hd-Prop_0_M0_TempleReliefB_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_TempleReliefB_NM.ktx2"
+    },
+    {
+      "name": "Grass_M0_CardsBrown_MI__minlight",
+      "baseColor": "jam-hd-Grass_M0_Cards_DF.ktx2",
+      "normal": "jam-hd-Grass_M0_Cards_NM.ktx2"
+    },
+    {
+      "name": "Gravel_0_M0_PebblesRocks_MI__vc865c40",
+      "baseColor": "jam-hd-Gravel_0_M0_PebblesRocks_DF.ktx2",
+      "normal": "jam-hd-Gravel_0_M0_PebblesRocks_NM.ktx2"
+    },
+    {
+      "name": "Gravel_0_M0_PebblesRocks_MI__vc734e34",
+      "baseColor": "jam-hd-Gravel_0_M0_PebblesRocks_DF.ktx2",
+      "normal": "jam-hd-Gravel_0_M0_PebblesRocks_NM.ktx2"
+    },
+    {
+      "name": "LotusProps_0_M0_LotusFlowerDecorLargeAGlow_MI",
+      "baseColor": "jam-hd-LotusProps_0_M0_LotusFlowerDecorLargeA_DF.ktx2",
+      "normal": "jam-hd-LotusProps_0_M0_LotusFlowerDecorLargeA_NM.ktx2"
+    },
+    {
+      "name": "LotusProps_0_M0_LotusFlowerDecorLargeA_MI",
+      "baseColor": "jam-hd-LotusProps_0_M0_LotusFlowerDecorLargeA_DF.ktx2",
+      "normal": "jam-hd-LotusProps_0_M0_LotusFlowerDecorLargeA_NM.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_Creeper_MI",
+      "baseColor": "jam-hd-Plant_0_M0_Creeper_DF.ktx2",
+      "normal": "jam-hd-Plant_0_M0_Creeper_NM.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_DeadFlowers_MI__vcff464b",
+      "normal": "jam-hd-Plant_0_M0_corner_NM.ktx2"
+    },
+    {
+      "name": "Grass_4_Small_MI",
+      "normal": "jam-hd-Blank_M0_NM.ktx2"
+    },
+    {
+      "name": "Plant_1_M1_MossOvergrowth_MI",
+      "baseColor": "jam-hd-Plant_1_M1_MossOvergrowth_DF.ktx2",
+      "normal": "jam-hd-Plant_1_M1_MossOvergrowth_NM.ktx2"
+    },
+    {
+      "name": "Plant_1_M1_MossOvergrowthLight_MI",
+      "baseColor": "jam-hd-Plant_1_M1_MossOvergrowthLight_DF.ktx2",
+      "normal": "jam-hd-Plant_1_M1_MossOvergrowth_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_Pots_MI",
+      "baseColor": "jam-hd-Prop_0_M0_Pots_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_Pots_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_TempleWallSconceA_MI",
+      "normal": "jam-hd-Prop_0_M0_TempleWallSconceA_NM.ktx2"
+    },
+    {
+      "name": "Tile_M11_TempleFloorMudBlend_MI",
+      "normal": "jam-hd-Mud_M0_NM.ktx2"
+    },
+    {
+      "name": "Tile_M11_TempleDarker_MI",
+      "normal": "jam-hd-Sand_M8_SandJamWavy_NM.ktx2"
+    },
+    {
+      "name": "Tile_M11_Temple_MI",
+      "normal": "jam-hd-Sand_M8_SandJamWavy_NM.ktx2"
+    },
+    {
+      "name": "VinesTech_0_M0_CablesLeafs_MI",
+      "normal": "jam-hd-Flowers_0_M0_Orchid_NM.ktx2"
+    },
+    {
+      "name": "Rock_5_M0_BeachSmChunkB_MI",
+      "baseColor": "jam-hd-Rock_5_M0_BeachSmChunkA_DF.ktx2",
+      "normal": "jam-hd-Rock_5_M0_BeachSmChunkA_NM.ktx2"
+    },
+    {
+      "name": "Rock_6_M0_CoverBlockALight_MI",
+      "baseColor": "jam-hd-Rock_6_M0_CoverBlockA_DF.ktx2",
+      "normal": "jam-hd-Rock_6_M0_CoverBlockA_NM.ktx2"
+    },
+    {
+      "name": "Rock_6_M0_CoverBlockBLight_MI",
+      "baseColor": "jam-hd-Rock_6_M0_CoverBlockB_DF.ktx2",
+      "normal": "jam-hd-Rock_6_M0_CoverBlockB_NM.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_ShrubFallen_MI",
+      "baseColor": "jam-hd-Plant_0_M0_Shrub_DF.ktx2",
+      "normal": "jam-hd-Plant_0_M0_Shrub_NM.ktx2"
+    },
+    {
+      "name": "Vines_0_M0_BigVinesShadowPlungers_MI",
+      "baseColor": "jam-hd-Vines_M0_DF.ktx2",
+      "normal": "jam-hd-Vines_M0_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamPillarWarmA_MI",
+      "normal": "jam-hd-Stone_M1_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Plaster_M6_TempleWallB_MI",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Stone_M1_WallExteriorAWarm_MI",
+      "normal": "jam-hd-Stone_M1_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamBrickA_MI",
+      "baseColor": "jam-hd-Stone_M0_StoneBricks_DF.ktx2",
+      "normal": "jam-hd-Stone_M0_StoneBricks_NM.ktx2"
+    },
+    {
+      "name": "Stone_M2_PatternTrimA_MI",
+      "normal": "jam-hd-Stone_M2_PatternTrim_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc3d2a1b",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc211b18",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Foliage_8_M1_MI",
+      "baseColor": "jam-hd-Foliage_8_M0_DF.ktx2",
+      "normal": "jam-hd-Blank_M0_NM.ktx2"
+    },
+    {
+      "name": "Grass_M0_A_MI__minlight",
+      "baseColor": "jam-hd-Grass_M0_A_DF.ktx2",
+      "normal": "jam-hd-Grass_M0_A_NM.ktx2"
+    },
+    {
+      "name": "Grass_M0_CardsDarkB_MI__minlight",
+      "baseColor": "jam-hd-Grass_M0_Cards_DF.ktx2",
+      "normal": "jam-hd-Grass_M0_Cards_NM.ktx2"
+    },
+    {
+      "name": "Sewer_0_M0_GrateC_MI",
+      "baseColor": "jam-hd-Sewer_0_M0_GrateADeSat_DF.ktx2",
+      "normal": "jam-hd-Sewer_0_M0_GrateA_NM.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_DeadFlowers_MI__vcff3d14",
+      "normal": "jam-hd-Plant_0_M0_corner_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_AnchientStatueA_MI",
+      "baseColor": "jam-hd-Prop_0_M0_AnchientStatueA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_AnchientStatueA_NM.ktx2"
+    },
+    {
+      "name": "TempleCrateA_MI",
+      "baseColor": "jam-hd-Prop_0_M0_TempleCrateA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_TempleCrateA2_NM.ktx2"
+    },
+    {
+      "name": "Puddle_2_M0_MI",
+      "baseColor": "jam-hd-Puddle_0_M0_DF.ktx2",
+      "normal": "jam-hd-Blank_M0_Flat_00_black_white_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamPillarGreen_MI",
+      "normal": "jam-hd-Stone_M1_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Rock_8_M1_RockWallAMoss_Blue_MI",
+      "normal": "jam-hd-Moss_M0_MossOvergrown_NM.ktx2"
+    },
+    {
+      "name": "Plaster_M6_TempleWall_OrangeBlendMoss_Dark_MI",
+      "normal": "jam-hd-Moss_M0_MossOvergrown_NM.ktx2"
+    },
+    {
+      "name": "Rock_8_M1_RockWallA_BrightOrangeB_MI",
+      "normal": "jam-hd-Rock_8_M0_RockWallA_NM.ktx2"
+    },
+    {
+      "name": "Mud_M0_MI",
+      "normal": "jam-hd-Mud_M0_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_WallExteriorCInvert_MI",
+      "normal": "jam-hd-Stone_M0_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M2_PatternTrim_Flipped_MI",
+      "normal": "jam-hd-Stone_M2_PatternTrim_NM.ktx2"
+    },
+    {
+      "name": "Petals_M0_PetalsWall_Emissive_MI",
+      "normal": "jam-hd-Petals_M0_Wall_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamWallExteriorAMossBlend_MI",
+      "normal": "jam-hd-Moss_M0_MossOvergrown_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_StoneBricks_MI",
+      "baseColor": "jam-hd-Stone_M0_StoneBricks_DF.ktx2",
+      "normal": "jam-hd-Stone_M0_StoneBricks_NM.ktx2"
+    },
+    {
+      "name": "Stone_M2_RockBlendTrimGreyB_MI",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamWallExteriorAMossBlend_MI_DU",
+      "normal": "jam-hd-Moss_M0_MossOvergrown_NM.ktx2"
+    },
+    {
+      "name": "Stone_M1_RockBlendTrim_Dark_MI",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamBrickMossA_MI",
+      "baseColor": "jam-hd-Stone_M0_StoneBricks_DF.ktx2",
+      "normal": "jam-hd-Stone_M0_StoneBricks_NM.ktx2"
+    },
+    {
+      "name": "Vines_0_M0_BigVinesShadow_MI",
+      "baseColor": "jam-hd-Vines_M0_DF.ktx2",
+      "normal": "jam-hd-Vines_M0_NM.ktx2"
+    },
+    {
+      "name": "Blendable_M3_GravelGrass_MI",
+      "normal": "jam-hd-Gravel_M1_PebblesDirt_NM.ktx2"
+    },
+    {
+      "name": "Stone_M1_WallExteriorA_MI",
+      "normal": "jam-hd-Stone_M1_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_StoneBricksWarm_MI",
+      "baseColor": "jam-hd-Stone_M0_StoneBricks_DF.ktx2",
+      "normal": "jam-hd-Stone_M0_StoneBricks_NM.ktx2"
+    },
+    {
+      "name": "Stone_M1_RooftopsA_MI",
+      "normal": "jam-hd-Stone_M1_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Vines_0_M0_BigVinesMoss_MI",
+      "normal": "jam-hd-Vines_M0_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_WallExteriorC_MI",
+      "normal": "jam-hd-Stone_M0_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamPillarA_MI",
+      "normal": "jam-hd-Stone_M1_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Vines_0_M0_BigVinesMoss_AtkPathA_MI",
+      "normal": "jam-hd-Vines_M0_NM.ktx2"
+    },
+    {
+      "name": "Vines_0_M0_BigVinesMossSmall_MI",
+      "normal": "jam-hd-Vines_M0_NM.ktx2"
+    },
+    {
+      "name": "Vines_0_M0_BigVines_MI",
+      "baseColor": "jam-hd-Vines_M0_DF.ktx2",
+      "normal": "jam-hd-Vines_M0_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_FloorPlatformA_MI1",
+      "baseColor": "jam-hd-Prop_0_M0_FloorPlatformA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_FloorPlatformA_NM.ktx2"
+    },
+    {
+      "name": "Metal_M0_JamMetalTrimA_MI",
+      "normal": "jam-hd-Metal_M0_JamMetalTrimA_NM.ktx2"
+    },
+    {
+      "name": "Metal_M0_JamMetalPanelA_MI",
+      "normal": "jam-hd-Metal_M0_JamMetalPanelA_NM.ktx2"
+    },
+    {
+      "name": "Atlas_1_M0_SignGlobeA_MI",
+      "baseColor": "jam-hd-Atlas_1_M0_SignGlobeA_DF.ktx2",
+      "normal": "jam-hd-NormalSwatch.ktx2"
+    },
+    {
+      "name": "Mat_BendingRope_Inst",
+      "normal": "jam-hd-Ascender_0_M0_CableA_NM.ktx2"
+    },
+    {
+      "name": "Foliage_6_M0_FlowersDaisyA_MI",
+      "normal": "jam-hd-Foliage_6_M0_FlowersDaisyA_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_TempleReliefA_MI",
+      "baseColor": "jam-hd-Prop_0_M0_TempleReliefA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_TempleReliefA_NM.ktx2"
+    },
+    {
+      "name": "VinesTech_0_M0_CablesLeafsLightB_MI",
+      "normal": "jam-hd-Flowers_0_M0_Orchid_NM.ktx2"
+    },
+    {
+      "name": "Rock_8_M1_RockWallA_BrightOrange_MI",
+      "normal": "jam-hd-Rock_8_M0_RockWallA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamBigPillar_MI",
+      "normal": "jam-hd-Stone_M1_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Jam_M0_GravelGrass_MI",
+      "normal": "jam-hd-Gravel_M1_PebblesDirt_NM.ktx2"
+    },
+    {
+      "name": "Tile_M11_TempleFloorGrassBlendB_MI",
+      "normal": "jam-hd-Tile_M11_Temple_NM.ktx2"
+    },
+    {
+      "name": "Tile_M11_TempleFloorMossBlend_MI",
+      "normal": "jam-hd-Tile_M11_Temple_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc5a3b2e",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc654233",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Petals_M0_PetalsWall_MI",
+      "normal": "jam-hd-Petals_M0_Wall_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_DoorSwitchA_MI",
+      "baseColor": "jam-hd-Prop_0_M0_DoorSwitchA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_DoorSwitchA_NM.ktx2"
+    },
+    {
+      "name": "VinesTech_0_M0_CablesSwitch",
+      "baseColor": "jam-hd-Vines_M0_DF.ktx2",
+      "normal": "jam-hd-Vines_M0_NM.ktx2"
+    },
+    {
+      "name": "Guardian_M0_LotusReliefA_MI",
+      "baseColor": "jam-hd-Guardian_M0_Lotus_DF.ktx2",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_WallExteriorA_MI",
+      "normal": "jam-hd-Stone_M0_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Tile_M11_TempleFloorGrassBlend_MI",
+      "normal": "jam-hd-Tile_M11_Temple_NM.ktx2"
+    },
+    {
+      "name": "VinesTech_0_M0_CablesMoss_MI",
+      "normal": "jam-hd-VinesTech_0_M0_Cables_NM.ktx2"
+    },
+    {
+      "name": "Rock_5_M0_BeachSmChunkA_MI",
+      "baseColor": "jam-hd-Rock_5_M0_BeachSmChunkA_DF.ktx2",
+      "normal": "jam-hd-Rock_5_M0_BeachSmChunkA_NM.ktx2"
+    },
+    {
+      "name": "Vines_0_M0_BigVinesMoss_AtkPathAb_MI",
+      "normal": "jam-hd-Vines_M0_NM.ktx2"
+    },
+    {
+      "name": "Plant_1_M1_MossOvergrowthVines_MI",
+      "baseColor": "jam-hd-Plant_1_M1_MossOvergrowth_DF.ktx2",
+      "normal": "jam-hd-Plant_1_M1_MossOvergrowth_NM.ktx2"
+    },
+    {
+      "name": "Plaster_M6_TempleWall_MI",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_WallExteriorAMossBlendA_MI",
+      "normal": "jam-hd-Stone_M1_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Rock_8_M1_RockWallA_Blue_MI",
+      "normal": "jam-hd-Rock_8_M0_RockWallB_NM.ktx2"
+    },
+    {
+      "name": "Grass_M0_A_MI",
+      "baseColor": "jam-hd-Grass_M0_A_DF.ktx2",
+      "normal": "jam-hd-Grass_M0_A_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamStoneTrimA_MI",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamPatternTrim_Flipped_MI",
+      "normal": "jam-hd-Stone_M2_PatternTrim_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_WallExteriorB_MI",
+      "normal": "jam-hd-Stone_M0_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M1_RockBlendTrimMoss_MI",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "Stone_M2_RockBlendTrimDark_MI",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "Dirt_M1_PackedDirtBlend_MI",
+      "baseColor": "jam-hd-Dirt_M2_PackedDirt_DF.ktx2",
+      "normal": "jam-hd-Dirt_M2_PackedDirt_NM.ktx2"
+    },
+    {
+      "name": "Vines_0_M0_BigVinesMossC_MI",
+      "normal": "jam-hd-Vines_M0_NM.ktx2"
+    },
+    {
+      "name": "Tree_0_M0_VistaTreeCanopy_MI",
+      "baseColor": "jam-hd-Tree_0_M0_VistaTreeCanopy_DF.ktx2",
+      "normal": "jam-hd-Tree_0_M0_VistaTreeCanopy_NM.ktx2"
+    },
+    {
+      "name": "Tree_0_M0_TreeLeaf_MI",
+      "baseColor": "jam-hd-Tree_0_M0_TreeLeaf_DF.ktx2",
+      "normal": "jam-hd-Tree_0_M0_TreeLeaf_NM.ktx2"
+    },
+    {
+      "name": "Water_M0_FloorStoneA_MI",
+      "baseColor": "jam-hd-Brick_M7_SandstoneLargeBrown_DF.ktx2"
+    },
+    {
+      "name": "Guardian_M0_ReliefA_MI",
+      "baseColor": "jam-hd-Shell_0_M0_CSiteMuralA_DF.ktx2",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Tile_M11_TempleDarkerB_MI",
+      "normal": "jam-hd-Tile_M11_Temple_NM.ktx2"
+    },
+    {
+      "name": "Stone_M2_RockBlendTrim_MI",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "DefSpawn_0_M0_DoorsLgRed_MI",
+      "baseColor": "jam-hd-DefSpawn_0_M0_DoorsLgRed_DF.ktx2",
+      "normal": "jam-hd-DefSpawn_0_M0_DoorsLgRed_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc412d20",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Mural_CobraA_MI",
+      "baseColor": "jam-hd-Mural_M0_CobraA_DF.ktx2",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Guardian_M0_AstralReliefA_MI",
+      "baseColor": "jam-hd-Guardian_M0_AstralReliefB_DF.ktx2",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Rocks_1_M0_MediumChunk_MI",
+      "baseColor": "jam-hd-Rocks_1_M0_MediumChunk_DF.ktx2",
+      "normal": "jam-hd-Blank_M0_NM.ktx2"
+    },
+    {
+      "name": "Vines_0_M0_BigVinesMossB_MI",
+      "normal": "jam-hd-Vines_M0_NM.ktx2"
+    },
+    {
+      "name": "Tile_M11_TempleStoneBrickSandBlend_MI",
+      "normal": "jam-hd-Sand_M8_SandJamWavy_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_StatueA_MI",
+      "baseColor": "jam-hd-Prop_0_M0_StatueA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_StatueA_NM.ktx2"
+    },
+    {
+      "name": "PlasterRockBlend_M6_TempleWall_MI",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Water_M0_SewerStoneA_MI",
+      "baseColor": "jam-hd-Tile_M10_TinyChipped_DF.ktx2"
+    },
+    {
+      "name": "Plaster_M6_TempleWall_Orange_MI",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "ColorPalette_M0_DualityBWallBrownLight_MI1",
+      "normal": "jam-hd-Blank_M0_NM.ktx2"
+    },
+    {
+      "name": "ColorPalette_M0_DualityATileWhite_MI",
+      "normal": "jam-hd-Blank_M0_Flat_00_black_white_NM.ktx2"
+    },
+    {
+      "name": "Stone_M1_RockBlendTrim_MI",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc3f2b20",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Foliage_6_M0_FlowersDaisyA_MI__vc8b2b04",
+      "normal": "jam-hd-Foliage_6_M0_FlowersDaisyA_NM.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_PichakamJasmine_MI",
+      "normal": "jam-hd-Plant_0_M0_PichakamJasmine_NM.ktx2"
+    },
+    {
+      "name": "Rock_9_M1_RockACliff_Blend_MI",
+      "normal": "jam-hd-Moss_M0_MossOvergrown_NM.ktx2"
+    },
+    {
+      "name": "Gravel_0_M0_PebblesRocks_MI__vc857466",
+      "baseColor": "jam-hd-Gravel_0_M0_PebblesRocks_DF.ktx2",
+      "normal": "jam-hd-Gravel_0_M0_PebblesRocks_NM.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_JamFlowerA_MI",
+      "normal": "jam-hd-Plant_0_M0_JamFlowerA_NM.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_LargeAgave_MI",
+      "baseColor": "jam-hd-Plant_0_M0_LargeAgave_DF.ktx2",
+      "normal": "jam-hd-Plant_0_M0_LargeAgave_NM.ktx2"
+    },
+    {
+      "name": "Plushie_0_M0_TacticalBear_MI",
+      "normal": "jam-hd-Plushie_0_M0_TacticalBear_NM.ktx2"
+    },
+    {
+      "name": "Plushie_6_M0_Tactiphant_MI",
+      "baseColor": "jam-hd-Plushie_6_M0_Tactiphant_DF.ktx2",
+      "normal": "jam-hd-Plushie_6_M0_Tactiphant_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_ElephantStatueA_MI",
+      "baseColor": "jam-hd-Prop_0_M0_ElephantStatueA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_ElephantStatueA_NM.ktx2"
+    },
+    {
+      "name": "Guardian_M0_ElephantC_MI",
+      "baseColor": "jam-hd-Guardian_M0_ElephantC_DF.ktx2",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_WoodCrateB_MI",
+      "baseColor": "jam-hd-Prop_0_M0_WoodCrateB_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_WoodCrateB_NM.ktx2"
+    },
+    {
+      "name": "Rock_8_M1_RockWallA_Orange_MI",
+      "normal": "jam-hd-Rock_8_M0_RockWallA_NM.ktx2"
+    },
+    {
+      "name": "Rock_7_M1_CanyonMedChunkCSandBlend_MI",
+      "normal": "jam-hd-Rock_7_M1_CanyonMedChunkC_NM.ktx2"
+    },
+    {
+      "name": "Rock_7_M1_CanyonMedChunkCBW_MI",
+      "baseColor": "jam-hd-Rock_7_M1_CanyonMedChunkCBW_DF.ktx2",
+      "normal": "jam-hd-Rock_7_M1_CanyonMedChunkC_NM.ktx2"
+    },
+    {
+      "name": "Rock_7_M1_CanyonBigChunkABW_MI",
+      "baseColor": "jam-hd-Rock_7_M1_CanyonBigChunkABW_DF.ktx2",
+      "normal": "jam-hd-Rock_7_M1_CanyonBigChunkA_NM.ktx2"
+    },
+    {
+      "name": "Sand_M8_SandJamWavy_MI",
+      "baseColor": "jam-hd-Sand_M8_SandJamWavy_DF.ktx2",
+      "normal": "jam-hd-Sand_M8_SandJamWavy_NM.ktx2"
+    },
+    {
+      "name": "PlasterRockBlend_M6_TempleWallDark_MI",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Rock_8_M1_RockWallA_Trim_MI",
+      "normal": "jam-hd-Rock_8_M0_RockWallA_NM.ktx2"
+    },
+    {
+      "name": "PlasterRockBlend_M6_TempleWallDarkB_MI",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Plant_1_M1_MossOvergrowthVinesB_MI",
+      "baseColor": "jam-hd-Plant_1_M1_MossOvergrowth_DF.ktx2",
+      "normal": "jam-hd-Plant_1_M1_MossOvergrowth_NM.ktx2"
+    },
+    {
+      "name": "Stairs_0_M0_StoneDirt_MI",
+      "baseColor": "jam-hd-Stairs_0_M0_StoneDirt_DF.ktx2",
+      "normal": "jam-hd-Stairs_0_M0_Stone_NM.ktx2"
+    },
+    {
+      "name": "Rock_9_M2_RockACliff_Blend_MI",
+      "normal": "jam-hd-Moss_M0_MossOvergrown_NM.ktx2"
+    },
+    {
+      "name": "Stone_M1_WallExteriorB_MI",
+      "normal": "jam-hd-Stone_M1_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc412c20",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc4d3727",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc493326",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1_DarkerA_Inst",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_TowerLotusGlowB_MI",
+      "baseColor": "jam-hd-Prop_0_M0_TowerLotusA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_TowerLotusA_NM.ktx2"
+    },
+    {
+      "name": "Plushie_1_M0_TacticalBunny_MI",
+      "normal": "jam-hd-Plushie_1_M0_TacticalBunny_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_StatueA_Brigther_MI",
+      "baseColor": "jam-hd-Prop_0_M0_StatueA_Brighter_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_StatueA_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_FloorPlatformB_MI1",
+      "baseColor": "jam-hd-Prop_0_M0_FloorPlatformB_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_FloorPlatformA_NM.ktx2"
+    },
+    {
+      "name": "ColorPalette_M0_DualityGreen_MI2",
+      "normal": "jam-hd-Blank_M0_NM.ktx2"
+    },
+    {
+      "name": "Rock_8_M1_RockWallA_Base_MI",
+      "normal": "jam-hd-Rock_8_M0_RockWallA_NM.ktx2"
+    },
+    {
+      "name": "VinesTech_0_M0_CablesLeafsLight_MI",
+      "normal": "jam-hd-Flowers_0_M0_Orchid_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_WoodCrateBLight_MI",
+      "baseColor": "jam-hd-Prop_0_M0_WoodCrateB_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_WoodCrateB_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_InteriorWallBlueBlendA_MI",
+      "normal": "jam-hd-Stone_M0_InteriorWallBlueA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamPillarB_MI",
+      "normal": "jam-hd-Stone_M1_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_FloorGreyB_MI",
+      "baseColor": "jam-hd-Stone_M0_Floor_DF.ktx2",
+      "normal": "jam-hd-Stone_M0_Floor_NM.ktx2"
+    },
+    {
+      "name": "Metal_TrimA_MI",
+      "baseColor": "jam-hd-Metal_M10_GroundTrimVents_DF.ktx2",
+      "normal": "jam-hd-Metal_M10_GroundTrimVents_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_FloorGrey_MI",
+      "baseColor": "jam-hd-Stone_M0_Floor_DF.ktx2",
+      "normal": "jam-hd-Stone_M0_Floor_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_InteriorWallBlueBlendB_MI",
+      "normal": "jam-hd-Stone_M0_InteriorWallBlueA_NM.ktx2"
+    },
+    {
+      "name": "ReliefTrim_M0_AncientRelief_MI",
+      "baseColor": "jam-hd-ReliefTrim_M0_AncientRelief_DF.ktx2",
+      "normal": "jam-hd-ReliefTrim_M0_AncientRelief_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_CutBlueBlendA_MI",
+      "normal": "jam-hd-Stone_M0_CutBlueA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_StoneBricksBlue_MI",
+      "baseColor": "jam-hd-Stone_M0_StoneBricksGrayscale_DF.ktx2",
+      "normal": "jam-hd-Stone_M0_StoneBricks_NM.ktx2"
+    },
+    {
+      "name": "Vines_0_M0_BigVinesShadowInterior_MI",
+      "baseColor": "jam-hd-Vines_M0_DF.ktx2",
+      "normal": "jam-hd-Vines_M0_NM.ktx2"
+    },
+    {
+      "name": "Stone_M1_WallInteriorA_MI",
+      "normal": "jam-hd-Stone_M1_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_StoneBricksBlueB_MI",
+      "baseColor": "jam-hd-Stone_M0_StoneBricks_DF.ktx2",
+      "normal": "jam-hd-Stone_M0_StoneBricks_NM.ktx2"
+    },
+    {
+      "name": "Petals_M0_PetalsWall_EmissiveRed_MI",
+      "normal": "jam-hd-Petals_M0_Wall_NM.ktx2"
+    },
+    {
+      "name": "Stone_M1_RockBlendTrim_Blue_MI",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "Plaster_M6_TempleWall_OrangeBlendMoss_Basic_MI1",
+      "normal": "jam-hd-Moss_M0_MossOvergrown_NM.ktx2"
+    },
+    {
+      "name": "Stone_M1_RockBlendTrim_BlueLight_MI",
+      "normal": "jam-hd-Stone_M1_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_WallExteriorLightA_MI",
+      "baseColor": "jam-hd-Stone_M0_ExteriorWallA_DF.ktx2",
+      "normal": "jam-hd-Stone_M0_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_BSiteCenterA_MI",
+      "baseColor": "jam-hd-Prop_0_M0_BSiteCenterA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_BSiteCenterA_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc393939",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Guardian_M0_PatternA_MI",
+      "baseColor": "jam-hd-Guardian_M0_PatternA_DF.ktx2",
+      "normal": "jam-hd-Guardian_M0_PatternA_NM.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_DeadFlowers_MI",
+      "normal": "jam-hd-Plant_0_M0_corner_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_GrandStatueBustA_MI",
+      "baseColor": "jam-hd-Prop_0_M0_GrandStatueBustA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_GrandStatueBustA_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_GuardianActivationPanel_MI",
+      "baseColor": "jam-hd-Prop_0_M0_GuardianActivationPanel_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_GuardianActivationPanel_NM.ktx2"
+    },
+    {
+      "name": "Stone_M2_PatternTrim_FlippedA_MI",
+      "normal": "jam-hd-Stone_M2_PatternTrim_NM.ktx2"
+    },
+    {
+      "name": "TempleCrateALight_MI",
+      "baseColor": "jam-hd-Prop_0_M0_TempleCrateA2_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_TempleCrateA2_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_TempleReliefB_MI",
+      "baseColor": "jam-hd-Prop_0_M0_TempleReliefB_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_TempleReliefB_NM.ktx2"
+    },
+    {
+      "name": "M_Jam_TowerLotus",
+      "normal": "jam-hd-Prop_0_M0_TowerLotusA_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_StoneColumnA_MI",
+      "baseColor": "jam-hd-Prop_0_M0_StoneColumnA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_StoneColumnA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_CutBlueRockBlendB_MI",
+      "normal": "jam-hd-Stone_M0_CutBlueA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_CutBlueRockBlendA_MI",
+      "normal": "jam-hd-Stone_M0_CutBlueA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamPillarC_MI",
+      "normal": "jam-hd-Stone_M1_ExteriorWallA_NM.ktx2"
+    },
+    {
+      "name": "Foliage_6_M0_FlowersDaisyA_MI__vca34402",
+      "normal": "jam-hd-Foliage_6_M0_FlowersDaisyA_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc432e20",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc493628",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc24211f",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Mural_PeacockA_MI",
+      "baseColor": "jam-hd-Mural_M0_Peacock_DF.ktx2",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_StoneColumnB_MI",
+      "baseColor": "jam-hd-Prop_0_M0_StoneColumnA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_StoneColumnA_NM.ktx2"
+    },
+    {
+      "name": "Rock_7_M1_CanyonSmChunkABW_MI",
+      "baseColor": "jam-hd-Rock_7_M1_CanyonSmChunkABW_DF.ktx2",
+      "normal": "jam-hd-Rock_7_M1_CanyonSmChunkA_NM.ktx2"
+    },
+    {
+      "name": "Rocks_1_M0_MediumChunkIce_MI",
+      "baseColor": "jam-hd-Rocks_1_M0_MediumChunk_DF.ktx2",
+      "normal": "jam-hd-Blank_M0_NM.ktx2"
+    },
+    {
+      "name": "Stone_M2_RockBlendTrimGrey_MI",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_FloorBlend_MI",
+      "normal": "jam-hd-Stone_M0_FloorLayered_NM.ktx2"
+    },
+    {
+      "name": "M_Jam_Water_CSite_FloorStone",
+      "normal": "jam-hd-Stone_M0_Floor_NM.ktx2"
+    },
+    {
+      "name": "Stairs_0_M0_StoneDirtGrassBlend_MI",
+      "normal": "jam-hd-Stairs_0_M0_Stone_NM.ktx2"
+    },
+    {
+      "name": "Stairs_0_M0_JamStoneDirt_MI",
+      "baseColor": "jam-hd-Stairs_0_M0_StoneDirt_DF.ktx2",
+      "normal": "jam-hd-Stairs_0_M0_Stone_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc573728",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Foliage_6_M0_FlowersDaisyA_MI__vcdd3b14",
+      "normal": "jam-hd-Foliage_6_M0_FlowersDaisyA_NM.ktx2"
+    },
+    {
+      "name": "Foliage_6_M0_FlowersDaisyA_MI__vcfffa2b",
+      "normal": "jam-hd-Foliage_6_M0_FlowersDaisyA_NM.ktx2"
+    },
+    {
+      "name": "Gravel_0_M0_PebblesRocks_MI__vc754f3a",
+      "baseColor": "jam-hd-Gravel_0_M0_PebblesRocks_DF.ktx2",
+      "normal": "jam-hd-Gravel_0_M0_PebblesRocks_NM.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_MorningGlory_MI",
+      "baseColor": "jam-hd-Plant_0_M0_MorningGlory_DF.ktx2",
+      "normal": "jam-hd-Plant_0_M0_MorningGlory_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_LillyPad_MI",
+      "baseColor": "jam-hd-Prop_0_M0_LillyPad_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_LillyPad_NM.ktx2"
+    },
+    {
+      "name": "Tree_3_M2_Conifer_MI",
+      "baseColor": "jam-hd-Tree_3_M1_DF.ktx2",
+      "normal": "jam-hd-Blank_M0_NM.ktx2"
+    },
+    {
+      "name": "Tree_3_M0_Conifer_MI",
+      "baseColor": "jam-hd-Tree_3_M0_DF.ktx2",
+      "normal": "jam-hd-Blank_M0_Flat_00_black_white_NM.ktx2"
+    },
+    {
+      "name": "Tree_3_M1_Conifer_MI",
+      "baseColor": "jam-hd-Tree_3_M1_DF.ktx2",
+      "normal": "jam-hd-Blank_M0_Flat_00_black_white_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc36251a",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc3d2a19",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc321b0c",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc3b281d",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc29160a",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Gravel_0_M0_PebblesRocks_MI__vc75543e",
+      "baseColor": "jam-hd-Gravel_0_M0_PebblesRocks_DF.ktx2",
+      "normal": "jam-hd-Gravel_0_M0_PebblesRocks_NM.ktx2"
+    },
+    {
+      "name": "Gravel_0_M0_PebblesRocks_MI__vca57658",
+      "baseColor": "jam-hd-Gravel_0_M0_PebblesRocks_DF.ktx2",
+      "normal": "jam-hd-Gravel_0_M0_PebblesRocks_NM.ktx2"
+    },
+    {
+      "name": "Mural_PantherA_MI",
+      "baseColor": "jam-hd-Mural_M0_PantherA_DF.ktx2",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Puddle_2Jam_M0_MI",
+      "baseColor": "jam-hd-Puddle_0_M0_DF.ktx2",
+      "normal": "jam-hd-Puddle_0_M0_NM.ktx2"
+    },
+    {
+      "name": "Puddle_0_MudBrownJam_M0_MI",
+      "normal": "jam-hd-Mud_M0_NM.ktx2"
+    },
+    {
+      "name": "Stone_M2_RockBlendTrimMossLight_MI",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "Plaster_M6_TempleWall_OrangeBlend_Dark_MI",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Plaster_M0_JamTempleWall_OrangeC_MI",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamRockBlendTrimC_MI",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamRockBlendTrimGreyD_MI",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamPatternTrim_FlippedC_MI",
+      "normal": "jam-hd-Stone_M2_PatternTrim_NM.ktx2"
+    },
+    {
+      "name": "Wood_M15_OldSplinteredPlanksAJam_MI",
+      "baseColor": "jam-hd-Wood_M15_OldSplinteredPlanks_DF.ktx2",
+      "normal": "jam-hd-Wood_M15_OldSplinteredPlanks_NM.ktx2"
+    },
+    {
+      "name": "Stone_M2_RockBlendTrimMoss_MI",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_CSiteRuinedWall01DU_MI",
+      "baseColor": "jam-hd-Prop_0_M0_CSiteRuinedWall01DU_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_CSiteRuinedWall01DU_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_JamRockBlendTrimGreyC_MI",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    },
+    {
+      "name": "Plaster_M0_JamTempleWall_BrownC_MI1",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Plaster_M6_TempleWallINV_MI",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_WallExteriorAMossBlend_MI",
+      "normal": "jam-hd-Moss_M0_MossOvergrown_NM.ktx2"
+    },
+    {
+      "name": "PlasterRockBlend_M0_JamTempleWallDark_MI",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_FloorBlendMoss_MI",
+      "normal": "jam-hd-Moss_M0_MossOvergrown_NM.ktx2"
+    },
+    {
+      "name": "Jam_Water_CSite_FloorBlendMoss_MI",
+      "normal": "jam-hd-Moss_M0_MossOvergrown_NM.ktx2"
+    },
+    {
+      "name": "Rock_8_M1_JamRockWallA_Blue_MI",
+      "normal": "jam-hd-Rock_8_M0_RockWallB_NM.ktx2"
+    },
+    {
+      "name": "Plaster_M6_JamTempleWall_OrangeBlend_DarkSaturated_MI",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "PlasterRockBlend_M0_JamTempleWallDarkSaturated_MI",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc31231b",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc291c16",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc392b1f",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc3d2d1f",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Plushie_0_M0_BrunoTheOctopus_MI",
+      "baseColor": "jam-hd-Plushie_0_M0_BrunoTheOctopus_DF.ktx2",
+      "normal": "jam-hd-Plushie_0_M0_BrunoTheOctopus_NM.ktx2"
+    },
+    {
+      "name": "Plushie_2_M0_GentleManWorm_MI",
+      "normal": "jam-hd-Plushie_2_M0_GentleManWorm_NM.ktx2"
+    },
+    {
+      "name": "Plushie_3_M0_TacticalSquirrel_MI",
+      "baseColor": "jam-hd-Plushie_3_M0_TacticalSquirrel_DF.ktx2",
+      "normal": "jam-hd-Plushie_3_M0_TacticalSquirrel_NM.ktx2"
+    },
+    {
+      "name": "Plushie_4_M0_DanThePenguin_MI",
+      "baseColor": "jam-hd-Plushie_4_M0_DanThePenguin_DF.ktx2",
+      "normal": "jam-hd-Plushie_4_M0_DanThePenguin_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_ElephantFountainA_MI",
+      "baseColor": "jam-hd-Prop_0_M0_ElephantFountainA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_ElephantFountainA_NM.ktx2"
+    },
+    {
+      "name": "Wood_M15_OldSplinteredRed_MI",
+      "baseColor": "jam-hd-Wood_M15_OldSplintered_DF.ktx2",
+      "normal": "jam-hd-Wood_M15_OldSplintered_NM.ktx2"
+    },
+    {
+      "name": "Tile_M11_TempleClean_MI",
+      "normal": "jam-hd-Tile_M11_TempleClean_NM.ktx2"
+    },
+    {
+      "name": "Guardian_M0_ReliefA_MI1",
+      "baseColor": "jam-hd-Shell_0_M0_LotusMuralA_DF.ktx2",
+      "normal": "jam-hd-Shell_0_M0_CSiteMuralA_NM.ktx2"
+    },
+    {
+      "name": "Grass_M0_CardsDarker_MI__minlight",
+      "baseColor": "jam-hd-Grass_M0_Cards_DF.ktx2",
+      "normal": "jam-hd-Grass_M0_Cards_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_StoneColumnDarkA_MI",
+      "baseColor": "jam-hd-Prop_0_M0_StoneColumnA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_StoneColumnA_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_TempleReliefGreyA_MI",
+      "baseColor": "jam-hd-Prop_0_M0_TempleReliefGreyA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_TempleReliefA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_CutBlueBlendDarkA_MI",
+      "normal": "jam-hd-Stone_M0_CutBlueA_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc453024",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_TowerLotusA_MI",
+      "baseColor": "jam-hd-Prop_0_M0_TowerLotusA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_TowerLotusA_NM.ktx2"
+    },
+    {
+      "name": "Blendable_M3_GravelGrassSoftJAM_MI",
+      "normal": "jam-hd-Gravel_M1_PebblesDirt_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_InteriorWallDarkBlendA_MI",
+      "normal": "jam-hd-Stone_M0_InteriorWallBlueA_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_StoneBricksBlueC_MI",
+      "baseColor": "jam-hd-Stone_M0_StoneBricks_DF.ktx2",
+      "normal": "jam-hd-Stone_M0_StoneBricks_NM.ktx2"
+    },
+    {
+      "name": "Vines_0_M0_BigVinesShadowImpen_MI",
+      "normal": "jam-hd-Vines_M0_NM.ktx2"
+    },
+    {
+      "name": "ColorPalette_M0_VegetationGreen_MI",
+      "normal": "jam-hd-Blank_M0_NM.ktx2"
+    },
+    {
+      "name": "Wires_2_M0_RebelWiresMaskC_MI",
+      "normal": "jam-hd-Wires_2_M0_RebelWiresCabels_NM.ktx2"
+    },
+    {
+      "name": "Light_0_M0_Worklight_MI",
+      "baseColor": "jam-hd-Light_0_M0_Worklight_DF.ktx2",
+      "normal": "jam-hd-Light_0_M0_Worklight_NM.ktx2"
+    },
+    {
+      "name": "Light_0_M0_WorklightA_MI",
+      "baseColor": "jam-hd-Light_0_M0_WorklightA_DF.ktx2",
+      "normal": "jam-hd-Light_0_M0_WorklightA_NM.ktx2"
+    },
+    {
+      "name": "Light_0_M0_WorklightB_MI",
+      "normal": "jam-hd-Light_0_M0_WorklightB_NM.ktx2"
+    },
+    {
+      "name": "GlassShardGlow_0_MI",
+      "baseColor": "jam-hd-GlassShard_0_M0_DF.ktx2",
+      "normal": "jam-hd-GlassShard_0_M0_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_PaperCup_MI",
+      "normal": "jam-hd-Prop_0_M0_PaperCup_NM.ktx2"
+    },
+    {
+      "name": "ColorPalette_M0_DualityDirt_MI",
+      "normal": "jam-hd-Blank_M0_NM.ktx2"
+    },
+    {
+      "name": "ColorPalette_M0_DualityMatteGreyLighter_MI",
+      "normal": "jam-hd-Blank_M0_NM.ktx2"
+    },
+    {
+      "name": "Stone_M0_StoneBrickGrassBlend_MI",
+      "baseColor": "jam-hd-Stone_M0_StoneBricks_DF.ktx2",
+      "normal": "jam-hd-Stone_M0_StoneBricks_NM.ktx2"
+    },
+    {
+      "name": "Tech_0_M5_GeneratorA_MI",
+      "baseColor": "jam-hd-Tech_0_M5_GeneratorA_DF.ktx2",
+      "normal": "jam-hd-Tech_0_M5_GeneratorA_NM.ktx2"
+    },
+    {
+      "name": "Tech_0_M2_Radio_MI",
+      "baseColor": "jam-hd-Tech_0_M2_Radio_DF.ktx2",
+      "normal": "jam-hd-Tech_0_M2_Radio_NM.ktx2"
+    },
+    {
+      "name": "Atlas_1_M0_JamCrateA_MI",
+      "baseColor": "jam-hd-Atlas_1_M0_JamCrateA_DF.ktx2",
+      "normal": "jam-hd-Atlas_1_M0_JamCrateA_NM.ktx2"
+    },
+    {
+      "name": "Computer_1_M0_LaptopA_MI",
+      "normal": "jam-hd-Computer_1_M0_LaptopA_NM.ktx2"
+    },
+    {
+      "name": "Mural_M0_BanyanTreeA_MI",
+      "baseColor": "jam-hd-Mural_M0_BanyanTreeA_DF.ktx2",
+      "normal": "jam-hd-Plaster_M6_TempleWall_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc2a1d13",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc32261a",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Gravel_0_M0_PebblesRocks_MI__vc6d6763",
+      "baseColor": "jam-hd-Gravel_0_M0_PebblesRocks_DF.ktx2",
+      "normal": "jam-hd-Gravel_0_M0_PebblesRocks_NM.ktx2"
+    },
+    {
+      "name": "Gravel_0_M0_PebblesRocks_MI__vc707171",
+      "baseColor": "jam-hd-Gravel_0_M0_PebblesRocks_DF.ktx2",
+      "normal": "jam-hd-Gravel_0_M0_PebblesRocks_NM.ktx2"
+    },
+    {
+      "name": "Atlas_1_M0_ComputerScreenAtlas_MI",
+      "normal": "jam-hd-Blank_M0_Flat_00_black_white_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_AnchientStatueB_MI",
+      "baseColor": "jam-hd-Prop_0_M0_AnchientStatueA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_AnchientStatueA_NM.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_DamagedBellA_MI",
+      "baseColor": "jam-hd-Prop_0_M0_DamagedBellA_DF.ktx2",
+      "normal": "jam-hd-Prop_0_M0_DamagedBellA_NM.ktx2"
+    },
+    {
+      "name": "Blendable_M3_GravelGrassSoftdark_MI",
+      "normal": "jam-hd-Gravel_M1_PebblesDirt_NM.ktx2"
+    },
+    {
+      "name": "Damage_M0_StoneTileBrown_MI",
+      "baseColor": "jam-hd-Damage_M0_StoneTile_DF.ktx2",
+      "normal": "jam-hd-Damage_M0_StoneTile_NM.ktx2"
+    },
+    {
+      "name": "TarpCrate_0_M0_MI",
+      "baseColor": "jam-hd-TarpCrate_0_M0_DF.ktx2",
+      "normal": "jam-hd-TarpCrate_0_M0_NM.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_RockWallDamage_MI1__vc39291c",
+      "baseColor": "jam-hd-FloaterRockDamage_M0_DF.ktx2",
+      "normal": "jam-hd-FloaterRockDamage_M0_NM.ktx2"
+    },
+    {
+      "name": "Stone_M1_RockBlendTrim_Dark_MI1",
+      "normal": "jam-hd-Stone_M2_RockBlendTrim_NM.ktx2"
+    }
+  ]
+}

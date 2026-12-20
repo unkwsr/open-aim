@@ -58,7 +58,7 @@
           batch.add(name); combined.set(name, file);
         }
         files = [...combined.values()];
-        result = converter.parse(files);
+        result = converter.parse(files, window.__aimKeyCodes);
         pendingFiles = files;
         shade.querySelector("details").open = false;
         const selected = result.profiles.findIndex(p => p.selected);

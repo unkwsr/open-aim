@@ -5,6 +5,7 @@
   window.__aimCommunityControls = true;
   const api = window.__aimDesktop?.workshop;
   if (!api) return;
+  const sourceText = node => window.__aimLang?.sourceText?.(node) ?? node?.textContent ?? "";
   let identity = null, checking = false, queued = false, sortOutsideBound = false;
   // Errors from the desktop side arrive wrapped ("Error invoking remote method '…': Error: …");
   // show only the part written for the player.
@@ -100,19 +101,19 @@
   }
   function active() {
     return [...document.querySelectorAll(".hall-tab")].some((tab) =>
-      tab.classList.contains("is-active") && /community workshop/i.test(tab.textContent));
+      tab.classList.contains("is-active") && /community workshop/i.test(sourceText(tab)));
   }
 
   function heading() {
     return [...document.querySelectorAll("h1,h2")].find((node) =>
-      node.textContent.trim().toUpperCase() === "COMMUNITY WORKSHOP");
+      sourceText(node).trim().toUpperCase() === "COMMUNITY WORKSHOP");
   }
 
   function syncSortMenu() {
     const filters = document.querySelector(".pw .pw-filters");
     if (!filters || !active()) return;
     const select = [...filters.querySelectorAll(".pw-drop select")].find((node) =>
-      [...node.options].some((option) => /popular this week/i.test(option.textContent)));
+      [...node.options].some((option) => /popular this week/i.test(sourceText(option))));
     if (!select) return;
     const wrap = select.closest(".pw-drop");
     if (wrap.querySelector(".es-sort-trigger")) return;
@@ -256,7 +257,7 @@
       ["Every upload is played first", "A moderator plays your drill before it goes public. Most are checked the same day."],
       ["Approved: it goes live", "It appears in Community Workshop for every player, with your Discord name as the creator."],
       ["Not approved: players never see it", "You can change the drill in the Creator and publish it again."],
-      ["Limits", "Up to 10 uploads a day. Your Discord account must be at least 7 days old. A drill can be at most 100 KB (long recordings and many objects make it bigger)."],
+      ["Limits", "Up to 10 uploads a day. Your Discord account must be at least 7 days old. A drill can be at most 300 KB (long recordings and many objects make it bigger)."],
       ["Taken down later", "A moderator can still hide or remove a published drill."],
     ]) {
       const item = document.createElement("li");
@@ -336,6 +337,8 @@
     const done = () => { openDrill.timer = setTimeout(() => root.classList.remove("es-quiet-nav"), 1200); };
     router.push({ path: "/aim", query }).then(done, () => { done(); location.assign(link); });
   }
+  window.__aimOpenWorkshopDrill = openDrill;
+  const rankedNow = new Set(), rankedOff = new Set(); // ranked-v1: changes made this session, before the list reloads // leaderboards-page-v1: Train this
   // The clipboard API refuses when the window is not focused; the older copy command still works then.
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return true; } catch {}
@@ -1043,11 +1046,11 @@
     delete badge.dataset.busy;
   }
   function drawerCode(drawer) {
-    return (/Share code ([0-9a-f]{16})/i.exec(drawer.textContent || "") || [])[1]?.toLowerCase() || null;
+    return (/Share code ([0-9a-f]{16})/i.exec(sourceText(drawer)) || [])[1]?.toLowerCase() || null;
   }
   function likeCountNode(drawer) {
     return [...drawer.querySelectorAll("span")].find((node) => node.children.length === 1 &&
-      node.firstElementChild.tagName === "B" && /^\s*\S+\s+likes\s*$/.test(node.textContent) && !/Last 7 days/.test(node.textContent));
+      node.firstElementChild.tagName === "B" && /^\s*\S+\s+likes\s*$/.test(sourceText(node)) && !/Last 7 days/.test(sourceText(node)));
   }
   const el2 = (tag, text) => { const node = document.createElement(tag); node.textContent = text; return node; };
   function syncShare(drawer, code) {
@@ -1058,7 +1061,7 @@
       button._esTimer = setTimeout(() => { button.querySelector(".es-share-word").textContent = label; button.classList.remove("is-flash"); }, 1800);
     };
     // Header line "NO.5BDF31 · Share code 5bdf…" stays hidden (the Share button copies the code).
-    const line = [...drawer.querySelectorAll("*")].find((node) => node.children.length === 0 && /Share code/i.test(node.textContent));
+    const line = [...drawer.querySelectorAll("*")].find((node) => node.children.length === 0 && /Share code/i.test(sourceText(node)));
     if (line) line.classList.add("es-code-line");
     // Bottom row: "Copy link" (an address that only works on this computer) becomes Share (copies the code).
     const copy = [...drawer.querySelectorAll(".pw-gbtn")].find((node) => !node.hasAttribute("aria-pressed") && !node.classList.contains("es-like"));
@@ -1165,7 +1168,7 @@
     const title = drawer.querySelector(".pw-dr-title");
     if (maker && title) {
       const name = maker.querySelector(":scope > b")?.textContent.trim() || "";
-      const works = Number((/(\d+)\s+creations?/i.exec(maker.querySelector(":scope > small")?.textContent || "") || [])[1]) || 0;
+      const works = Number((/(\d+)\s+creations?/i.exec(sourceText(maker.querySelector(":scope > small"))) || [])[1]) || 0;
       const byline = document.createElement("div");
       byline.className = "es-byline";
       const pic = document.createElement("img");
@@ -1182,7 +1185,7 @@
     const facts = grid?.querySelector(".pw-facts");
     if (grid && facts) {
       const value = (label) => {
-        const dt = [...facts.querySelectorAll("dt")].find((node) => node.textContent.trim().toLowerCase() === label);
+        const dt = [...facts.querySelectorAll("dt")].find((node) => sourceText(node).trim().toLowerCase() === label);
         return dt?.nextElementSibling?.textContent.trim() || "";
       };
       const split = document.createElement("div");
@@ -1273,7 +1276,9 @@
       state = { likes: Number(result?.likes) || 0, liked: !!result?.liked }; likedByCode[code] = state.liked;
       paint();
       setCardLikes(code, state.likes);
-      if (result?.own && !identity?.moderator) editMenu(drawer, code, false);
+      // coach-tools-v1: a coach gets the menu on every drill, with only Ranked on drills that are not theirs.
+      // copy-drills-v1: everyone else gets it too, with only their own Studio copy in it.
+      if (!identity?.moderator) editMenu(drawer, code, false, !result?.own);
     }).catch(() => {});
     syncBoard(drawer, code);
   }
@@ -1416,13 +1421,13 @@
     drawer.classList.add("es-describing");
     input.focus();
   }
-  function editMenu(drawer, code, moderator) {
+  function editMenu(drawer, code, moderator, rankOnly = false) {
     const acts = drawer.querySelector(".es-acts");
     if (!acts || acts.querySelector(".es-act-edit")) return;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "pw-gbtn es-act-edit";
-    button.title = moderator ? "Edit this drill (moderator)" : "Edit your drill";
+    button.title = moderator ? "Edit this drill (moderator)" : rankOnly ? "Edit your own copy" : "Edit your drill";
     button.setAttribute("aria-haspopup", "menu");
     button.setAttribute("aria-expanded", "false");
     button.innerHTML = EDIT_ICON;
@@ -1452,6 +1457,23 @@
         reloadShelves();
       } catch (error) { scoreToast(reason(error, "The picture could not be saved."), false); }
     };
+    const studioItem = (label, note, get) => {
+      const node = item(label, note, async () => {
+        if (node.disabled) return;
+        node.disabled = true;
+        node.firstElementChild.textContent = "Opening…";
+        try {
+          const result = await get(code);
+          if (!/^[a-f0-9]{16}$/i.test(String(result?.code || ""))) throw new Error("The drill could not be saved in Studio.");
+          shut();
+          location.assign("/studio/#edit=" + result.code + (result.local ? "&local=" + result.local + (result.same ? "&same=1" : "") : "")); // recover-drills-v1
+        } catch (error) {
+          shut();
+          scoreToast(reason(error, "The drill could not be opened in Studio."), false);
+        }
+      });
+      return node;
+    };
     const open = () => {
       if (menu) { shut(); return; }
       menu = document.createElement("div");
@@ -1459,7 +1481,13 @@
       menu.setAttribute("role", "menu");
       keepKeys(menu);
       menu.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); shut(); button.focus(); } });
-      menu.append(el2("h4", moderator ? "Moderator" : "Your drill"));
+      menu.append(el2("h4", moderator ? "Moderator" : rankOnly ? (identity?.coach ? "Coach" : "Make it yours") : "Your drill"));
+      if (rankOnly && api.copyToStudio) menu.append(studioItem("Edit a copy in Studio", "Change anything you like. The original stays as it is", api.copyToStudio));
+      if (!rankOnly) {
+      // studio-source-v1 (18 Dec 2026, user): get the drill back into Studio (as a new copy) and open it there.
+      if (api.editInStudio) {
+        menu.append(studioItem("Edit in Studio", "Opens a copy in Studio. Publish it to update this drill", api.editInStudio));
+      }
       menu.append(item("Rename", null, () => { shut(); startRename(drawer, code, moderator); }));
       menu.append(item("Edit description", "Shown to players in the panel and in VALORANT Training", () => { shut(); startDescribe(drawer, code, moderator); }));
       menu.append(item("Change picture", "JPEG, PNG or WebP", () => {
@@ -1467,14 +1495,68 @@
         chooseCover(savePicture, (error) => scoreToast(reason(error, "That file could not be read as a picture."), false));
       }));
       menu.append(item("Use the map picture", null, () => { shut(); savePicture(null); }));
-      if (moderator) {
-        menu.append(item("Hide", "Show it again from Review uploads > Published", async () => {
+      }
+      if (moderator || identity?.coach) { // coach-tools-v1: coaches change Ranked too
+        // ranked-v1: put this drill on the main Leaderboards (or take it off). Scores stay either way.
+        // unrank-fix-v1: the card list only holds the newest 100 drills, so the whole catalog is asked as well.
+        let ranked = !!(window.__aimWorkshopItems || []).find((i) => i.code === code)?.ranked || rankedNow.has(code);
+        const rankItem = item(ranked && !rankedOff.has(code) ? "Remove from Ranked" : "Add to Ranked", "Ranked drills get the big board and a RANKED tag", async () => {
+          shut();
+          const on = !(ranked && !rankedOff.has(code));
+          try {
+            if (moderator) await api.moderate(code, on ? "rank" : "unrank");
+            else await api.coachRank(code, on);
+            if (on) { rankedNow.add(code); rankedOff.delete(code); } else { rankedOff.add(code); rankedNow.delete(code); }
+            scoreToast(on ? "Added to Ranked" : "Removed from Ranked", true);
+          } catch (error) { scoreToast(reason(error, "The leaderboard could not be changed."), false); }
+        });
+        menu.append(rankItem);
+        if (!ranked && api.rankedCodes) api.rankedCodes().then((codes) => {
+          if (!Array.isArray(codes) || !codes.includes(code)) return;
+          ranked = true;
+          if (!rankedOff.has(code)) rankItem.querySelector("b").textContent = "Remove from Ranked";
+        }).catch(() => {});
+        if (moderator) menu.append(item("Hide", "Show it again from Review uploads > Published", async () => {
           shut();
           try { await api.moderate(code, "hide"); hideCards(code); scoreToast("Hidden from the workshop", true); }
           catch (error) { scoreToast(reason(error, "The drill could not be hidden."), false); }
         }));
       }
+      if (rankOnly) {
+        acts.append(menu);
+        button.classList.add("is-open");
+        button.setAttribute("aria-expanded", "true");
+        document.addEventListener("pointerdown", outside, true);
+        menu.querySelector(".es-edit-item")?.focus();
+        return;
+      }
       menu.append(Object.assign(document.createElement("hr"), { className: "es-edit-sep" }));
+      if (moderator) { // reset-board-v1 (19 Dec 2026, user): updates keep the leaderboard; only the moderator can start it over
+        const label = "Reset leaderboard", note = "Removes every score and replay on this drill";
+        const reset = item(label, note, null, " is-danger");
+        let sure = null;
+        reset.onclick = async () => {
+          if (!sure) {
+            reset.classList.add("is-armed");
+            reset.firstElementChild.textContent = "Click again to reset";
+            reset.lastElementChild.textContent = "This can't be undone";
+            sure = setTimeout(() => { sure = null; if (!reset.isConnected) return; reset.classList.remove("is-armed");
+              reset.firstElementChild.textContent = label; reset.lastElementChild.textContent = note; }, 5000);
+            return;
+          }
+          clearTimeout(sure);
+          reset.disabled = true;
+          try {
+            await api.moderate(code, "resetboard");
+            for (const key of Object.keys(boards)) if (key.startsWith(code)) delete boards[key];
+            const box = drawer.dataset.esCode === code && drawer.querySelector(".es-board");
+            if (box) paintBoard(box, { top: [], me: null, players: 0 });
+            shut();
+            scoreToast("Leaderboard reset", true);
+          } catch (error) { shut(); scoreToast(reason(error, "The leaderboard could not be changed."), false); }
+        };
+        menu.append(reset);
+      }
       const remove = item("Delete drill", "Erases it, its likes and its leaderboard", null, " is-danger");
       let armed = null;
       remove.onclick = async () => {
@@ -1570,30 +1652,53 @@
     goal.textContent = text;
     play.classList.add("es-has-goal");
   }
+  // board-recent-v1: "top X%" for your rank among everyone on this board.
+  const topPercent = (rank, players) => Math.max(1, Math.ceil((rank / Math.max(1, players)) * 100)) + "%";
   function paintBoard(box, data) {
     const list = box.querySelector("ol");
     const note = box.querySelector(".es-board-note");
+    const all = box.dataset.expanded === "1";
     list.replaceChildren();
     box.querySelector(".es-stand")?.remove();
+    box.querySelector(".es-board-pin")?.remove();
+    const more = box.querySelector(".es-board-more:not(.es-board-full)");
+    if (more) {
+      more.hidden = !data || (!all && data.players <= 5);
+      more.textContent = all ? "Show top 5" : "View all " + (data?.players || "") + " players";
+    }
+    box.classList.toggle("is-all", all);
     box.querySelector(".es-board-count").textContent = data ? (data.players === 1 ? "1 player" : data.players + " players") : "";
     paintGoal(box, data);
     if (!data) { note.textContent = "The leaderboard could not be loaded."; return; }
     const topScore = data.top[0]?.score || data.me?.score || 0;
-    if (data.me && identity) box.prepend(standCard(data));
-    for (const row of data.top) list.append(boardRow(row, topScore));
-    if (data.me && !data.top.some((row) => row.mine)) {
-      list.append(Object.assign(document.createElement("li"), { className: "es-board-gap", textContent: "···" }), boardRow(data.me, topScore));
-    } else if (data.top.length && data.top.length < 5) {
+    // leaderboards-page-v1: the panel shows the top 3 and your row only; the full board is on the Leaderboards page.
+    const slim = box.dataset.slim === "1";
+    if (data.me && identity && !slim) box.prepend(standCard(data));
+    const shownTop = slim ? data.top.slice(0, 3) : data.top;
+    for (const row of shownTop) list.append(boardRow(row, topScore));
+    if (data.me && !shownTop.some((row) => row.mine)) {
+      // Your row pinned under the list (outside the scrolling part when the whole board is open).
+      const pin = document.createElement("ol");
+      pin.className = "es-board-pin";
+      const mine = boardRow(data.me, topScore);
+      mine.querySelector("small").textContent = "Top " + topPercent(data.me.rank, data.players);
+      pin.append(Object.assign(document.createElement("li"), { className: "es-board-gap", textContent: "···" }), mine);
+      list.after(pin);
+    } else if (!slim && data.top.length && data.top.length < 5) {
       // One empty place under the last score, so a short board shows there's room on it.
       const open = document.createElement("li");
       open.className = "es-board-row is-open";
       open.append(el2("em", "#" + (data.top.length + 1)), el2("b", "Open spot"));
       list.append(open);
     }
+    if (data.me && identity) {
+      const rank = box.querySelector(".es-stand-rank small");
+      if (rank) rank.textContent = " / " + data.players + " · top " + topPercent(data.me.rank, data.players);
+    }
     if (!data.top.length) note.textContent = identity ? "No scores yet. Finish a round to be first." : "No scores yet.";
     else if (!identity) note.textContent = "Sign in with Discord to get on the board.";
     else if (!data.me) note.textContent = "Finish a round to get on the board.";
-    else note.textContent = "Rounds with pre-aim aids, a pause or changed settings don't count.";
+    else note.textContent = box.dataset.slim === "1" ? "" : "Rounds with pre-aim aids, a pause or changed settings don't count.";
   }
   function syncBoard(drawer, code) {
     const grid = drawer.querySelector(".pw-dr-grid");
@@ -1601,19 +1706,40 @@
     const box = document.createElement("section");
     box.className = "es-board";
     const head = document.createElement("header");
+    // board-recent-v1 (15 Dec 2026, user): one board, no periods - the service keeps the last 14 days.
+    box.dataset.expanded = boardView.expanded ? "1" : "0";
     head.append(el2("h3", "Leaderboard"), Object.assign(el2("span", ""), { className: "es-board-count" }));
     const list = document.createElement("ol");
+    const more = Object.assign(el2("button", ""), { type: "button", className: "es-board-more", hidden: true });
+    more.onclick = () => { boardView.expanded = box.dataset.expanded !== "1"; box.dataset.expanded = boardView.expanded ? "1" : "0"; load(); };
     const note = Object.assign(el2("p", ""), { className: "es-board-note" });
-    box.append(head, list, note);
+    // leaderboards-page-v1: slim panel: no tabs / View all here; one button to the full board instead.
+    box.dataset.slim = window.__aimOpenLeaderboard ? "1" : "0";
+    if (box.dataset.slim === "1") {
+      box.dataset.expanded = "0";
+      const full = Object.assign(el2("button", "Open full leaderboard →"), { type: "button", className: "es-board-more es-board-full" });
+      full.onclick = () => window.__aimOpenLeaderboard?.(code);
+      box.append(head, list, full, note);
+    } else box.append(head, list, more, note);
     grid.prepend(box); // first in the grid: above the Rules card (layout D)
-    if (boards[code]) paintBoard(box, boards[code]); else note.textContent = "Loading…";
-    api.scores(code).then((data) => {
-      boards[code] = data;
-      if (drawer.dataset.esCode === code) paintBoard(box, data);
-    }).catch(() => { if (drawer.dataset.esCode === code && !boards[code]) paintBoard(box, null); });
+    function load() {
+      const limit = box.dataset.expanded === "1" ? 100 : 5;
+      const key = code + ":" + limit;
+      if (boards[key]) paintBoard(box, boards[key]); else { list.replaceChildren(); note.textContent = "Loading…"; }
+      const request = limit === 5 ? api.scores(code) : api.scores(code, { limit });
+      request.then((data) => {
+        boards[key] = data;
+        if (limit === 5) boards[code] = data;
+        if (drawer.dataset.esCode === code && box.isConnected && (box.dataset.expanded === "1") === (limit === 100)) paintBoard(box, data);
+      }).catch(() => { if (drawer.dataset.esCode === code && !boards[key]) paintBoard(box, null); });
+    }
+    load();
   }
+  const boardView = { expanded: false }; // kept while the app is open
   function scoreToast(text, good) {
     document.querySelector(".es-score-toast")?.remove();
+    // auto-restart-score-v1: an auto-restarted round posts while the next one already plays; no toast over the game.
+    if (playing()) return;
     const toast = document.createElement("div");
     toast.className = "es-score-toast" + (good ? " is-good" : "");
     toast.textContent = text;
@@ -1622,17 +1748,36 @@
   }
   window.addEventListener("aim-local-result", (event) => {
     const detail = event.detail, record = detail?.record;
-    // workshop-download-v1: a downloaded drill played from VALORANT Training (source "workshop") counts too
-    const fromDownload = detail?.source === "workshop" && !!downloaded?.has(String(record?.shareCode || "").toLowerCase());
-    if ((detail?.source !== "pw" && !fromDownload) || !/^[a-f0-9]{16}$/i.test(record?.shareCode || "") || !api.submitScore) return;
+    // my-scenarios-no-score-v1 (6 Dec 2026, user): only rounds started from the Community Workshop itself (source "pw")
+    // go on its leaderboard. Downloaded drills played from My scenarios (source "workshop") never count — there the
+    // lobby lets you change the enemy rank and other drill settings. (Replaces workshop-download-v1's fromDownload.)
+    if (detail?.source !== "pw" || !/^[a-f0-9]{16}$/i.test(record?.shareCode || "") || !api.submitScore) return;
     if (!identity || detail.eligible !== true) return;
     const code = record.shareCode.toLowerCase();
-    api.submitScore(code, record).then((data) => {
-      boards[code] = data;
-      if (data?.best && data.me) scoreToast("New best: " + points(data.me.score) + " · #" + data.me.rank + " on the leaderboard", true);
+    // workshop-rank-lock-v1 / score-gate-v1 (16 Dec 2026): main.js refuses a round of a changed drill (enemy rank,
+    // round length, headshots only, tracking settings picked in My scenarios) and says why. It used to be checked
+    // here with a fetch that sent the score anyway when the check failed.
+    // drill-locks-v1: which engine and agent played it (a locked agent is checked in main.js).
+    let played = {};
+    try { played = { engine: localStorage.getItem("aim-3d-engine-v1") === "native" && window.__aimDesktop?.native ? "native" : "web", agent: localStorage.getItem("aim-agent") || "jett" }; } catch {}
+    api.submitScore(code, record, played)
+    .then((data) => {
+      if (!data) return;
+      if (data.watched) return; // run-replay-v1: the verdict comes as "aim-watch-result"
+      if (data.notSent) { scoreToast("Not on the leaderboard: " + data.reason, false); return; }
+      for (const key of Object.keys(boards)) if (key.startsWith(code + ":")) delete boards[key]; // re-read the full board
+      boards[code] = data; boards[code + ":5"] = data;
+      if ((data?.best || data?.boardBest) && data.me) scoreToast("New best: " + points(data.me.score) + " · #" + data.me.rank + " on the leaderboard", true);
     }).catch((error) => scoreToast(reason(error, "Your score could not be sent to the leaderboard."), false));
   });
 
+  // run-replay-v1: a watched run ended; say whether replaying it gave the score it holds on the board.
+  window.addEventListener("aim-watch-result", (event) => {
+    const d = event.detail || {};
+    const who = (d.name ? d.name + "'s" : "This") + " run (#" + d.place + ")";
+    scoreToast(d.verified ? who + " verified: the replay scored " + points(d.recorded) + ", as on the board."
+      : who + " did NOT replay to its board score (" + points(d.got) + " vs " + points(d.recorded) + ").", !!d.verified);
+  });
   api.onAuth(() => checkIdentity());
   window.__aimWatchPage?.((records) => {
     if (playing()) return; // workshop-idle-v1
