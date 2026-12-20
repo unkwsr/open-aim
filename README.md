@@ -61,6 +61,7 @@
 - [Agents and skins](#agents-and-skins)
 - [Settings](#settings)
 - [Run from source](#run-from-source)
+- [Code signing policy](#code-signing-policy)
 - [About](#about)
 
 ## Download
@@ -188,6 +189,17 @@ npm start
 and [docs/scenario-format.md](docs/scenario-format.md).
 
 Port 8000 taken? Start it with `--port=8001`.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Signed releases are built by [GitHub Actions](.github/workflows/windows-installer.yml) from this repository.
+
+- Author, reviewer and approver: [unkwsr](https://github.com/unkwsr)
+
+**Privacy:** openVaim connects to GitHub for game files, skins and updates, and to the openVaim Workshop server
+for shared drills, playlists, leaderboards and replays. Your settings and training history are kept on your PC.
 
 ## About
 

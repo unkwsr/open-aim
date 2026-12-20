@@ -10,9 +10,33 @@ Players can update now, skip that version, or snooze automatic checks for seven 
 2. Run the normal Windows build and publish a non-draft, non-prerelease GitHub release with `openVaim-Setup.exe` attached. The portable `openVaim.exe` can be attached too.
 3. GitHub's release asset API must report its SHA-256 `digest`. The app requires this digest, the exact installer name and an official repository download URL. Missing or incomplete assets produce a recoverable error instead of executing an unverified download. No update server, token or `latest.yml` is needed.
 
-To build in CI, run **Actions → Windows installer → Run workflow** on the release branch.
-The workflow builds the x64 NSIS installer and attaches it to a draft using the app version.
-The workflow summary links to the draft for review and manual publication.
+### Signed builds
+
+SignPath only signs files that GitHub built from this repository, so a signed release must come from the
+**Windows installer** workflow, not from a PC. It builds the engine and the app, has SignPath sign
+`openVaim.exe`, `aimval-engine.exe` and `openVaim-Setup.exe`, and makes the quick-update files from the signed ones.
+
+Run **Actions → Windows installer → Run workflow** on the release branch:
+
+| Signing | Draft | Result |
+| --- | --- | --- |
+| `test-signing` | off | Signed with a test certificate. Only for checking the workflow; Windows does not trust it |
+| `release-signing` | on | Draft release with trusted signatures. Approve **two** requests in SignPath (app files, then setup), each within two hours |
+| `none` | off or on | Unsigned build |
+
+Each run also keeps its files for seven days under **Artifacts**. Review the draft, then publish it by hand.
+
+Once in SignPath (project `open-aim`): add the two artifact configurations from [.signpath](../.signpath/README.md).
+
+**When game files changed.** GitHub does not have the engine packs (`native/assets-local`, about 16 GB), so the
+workflow reuses the ones already published. It cannot notice changed engine packs by itself. If engine packs, or
+files in `app/site/aim-maps` or `app/site/aim-viewmodel`, changed since the last release, do this first on the PC that has them:
+
+1. `node scripts/build-update-pack.mjs --content-only --version X.Y.Z --out <folder>`
+2. Make a draft release with tag `vX.Y.Z` and upload everything in that folder (`openVaim-content.json` and any packs).
+3. Run the workflow. It adds its files to that draft.
+
+Not signed: the uninstaller inside the setup, and the DLLs that come with Electron.
 
 Users on versions predating this feature must install a release containing it manually once.
 

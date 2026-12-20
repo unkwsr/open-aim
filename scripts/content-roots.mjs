@@ -14,6 +14,8 @@ export const CONTENT = [
   { to: "native/assets-local", from: path.join(nativeRoot, "assets-local"), skipTop: new Set(["_work"]) },
 ];
 
+export const isContentPath = (rel) => CONTENT.some(({ to }) => rel.startsWith(to + "/"));
+
 // [{ rel (under resources/), full }] for every content file, sorted.
 export function contentFiles() {
   const out = [];
