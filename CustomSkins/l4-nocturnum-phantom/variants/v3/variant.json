@@ -4,12 +4,16 @@
   "swatch": "#c88a55",
   "files": {
     "viewmodel/override.pack": {
-      "bytes": 34668860,
-      "sha256": "c9cc795daaaf37fcd33f69f70b6f65a6b00f62dd9570ba09101002a7023a93ca"
+      "bytes": 34668875,
+      "sha256": "bbe9048d7af5b7449eb11c4c9db995f335cdb221b9948f20fa1e28f142a262c3"
     },
     "ui/thumbnail.png": {
       "bytes": 51510,
       "sha256": "7270864b3c6dbf876c72a96d6e8e3664ab56869505e45446efce8fca138ac235"
+    },
+    "vfx.json": {
+      "bytes": 13666,
+      "sha256": "2fb5a34dfee4519501a6833e057489201ac2fc05a2399646ba163a2c1a08099f"
     }
   }
 }

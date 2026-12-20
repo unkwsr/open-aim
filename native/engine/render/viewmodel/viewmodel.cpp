@@ -2781,7 +2781,8 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             av::log(LogLevel::warning, std::string("Using standard sight: ") + e.what());
         }
     }
-    if (!reflex_sight) {
+    // Nocturnum Phantom draws its own holographic ADS sight from its vfx.json; skip the fallback red dot.
+    if (!reflex_sight && std::string_view{id}.find("nocturnum-phantom") == std::string_view::npos) {
         try {
             const std::string_view fallback = custom && !manifest.contains("redDot")
                 ? (weapon == "viewmodel" ? std::string_view{"default-vandal"} : std::string_view{weapon})
