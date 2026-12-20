@@ -91,11 +91,11 @@ jobs:
           if ($LASTEXITCODE) { throw "The game files are not ready" }
 
       - name: Restore engine libraries
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/aimval-tools/binary-cache
-          key: engine-libraries-static-${{ hashFiles('native/vcpkg.json', 'native/tools/bootstrap.ps1') }}-${{ github.run_id }}
-          restore-keys: engine-libraries-static-${{ hashFiles('native/vcpkg.json', 'native/tools/bootstrap.ps1') }}-
+          key: engine-libraries-static-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: engine-libraries-static-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-
       # Static libraries: third-party code goes inside aimval-engine.exe. As separate DLLs it would stay unsigned
       # (SignPath only signs our own files) and Smart App Control can block unsigned DLLs.
       - name: Build the game engine
@@ -123,6 +123,13 @@ jobs:
           New-Item -ItemType Directory -Force $target | Out-Null
           Copy-Item "$client/aimval-engine.exe", "$client/data" $target -Recurse -Force
 
+      # Also after a failed build: the next run continues with the libraries that did build.
+      - name: Keep engine libraries
+        if: always() && hashFiles('native/vcpkg.json') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/aimval-tools/binary-cache
+          key: engine-libraries-static-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-${{ github.run_id }}-${{ github.run_attempt }}
       - run: node ../scripts/build-scenarios.mjs
       - run: node ../scripts/copy-vc-runtime.mjs
       - name: Build the app folder
