@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "bone": "Mag_Holder",
+ "event": "inspect",
+ "duration": 2.0,
+ "clip": 0,
+ "delay": 4.72,
+ "fade": 0.21,
+ "blend": "add",
+ "color": [
+  0.12,
+  1.0,
+  0.21,
+  1
+ ]
+}

@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "meshes": [
+  "arc0",
+  "arc1",
+  "arc2",
+  "case0",
+  "case1",
+  "case2",
+  "case3",
+  "case4",
+  "case5",
+  "wheelinspect",
+  "wheelreload"
+ ]
+}

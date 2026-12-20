@@ -1,0 +1,28 @@
+{
+ "version": 1,
+ "material": {
+  "event": "inspect",
+  "layers": 5,
+  "duration": 8.9
+ },
+ "flash": {
+  "textures": [
+   "gs-ramp.png",
+   "gs-ramp.png",
+   "gs-ramp.png",
+   "gs-ramp.png",
+   "gs-ramp.png",
+   "gs-ramp.png"
+  ],
+  "life": [
+   0.083,
+   0.083
+  ],
+  "span": [
+   94,
+   142,
+   94,
+   142
+  ]
+ }
+}

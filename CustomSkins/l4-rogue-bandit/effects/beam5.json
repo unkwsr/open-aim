@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "bone": "Muzzle",
+ "event": "inspect",
+ "duration": 1.85,
+ "clip": 0,
+ "delay": 1.41,
+ "fade": 0.013,
+ "blend": "add",
+ "color": [
+  1.0,
+  0.022,
+  0.043,
+  1
+ ]
+}
