@@ -1,0 +1,270 @@
+{
+ "schemaVersion": 2,
+ "meta": {
+  "id": "studio-new",
+  "name": "Waves trade",
+  "seed": 1,
+  "createdAt": 0
+ },
+ "environment": {
+  "skyColor": "#14171c",
+  "fogNear": 30,
+  "fogFar": 90,
+  "ambientIntensity": 1,
+  "keyLightIntensity": 1,
+  "lightingVersion": 2,
+  "fogEnabled": false,
+  "studioArenaSize": 40
+ },
+ "blocks": [
+  {
+   "id": "ground",
+   "shape": "box",
+   "position": {
+    "x": 0,
+    "y": -0.2,
+    "z": 0
+   },
+   "rotationY": 0,
+   "size": {
+    "x": 40,
+    "y": 0.4,
+    "z": 40
+   },
+   "collidable": true,
+   "color": "#1a1a1e",
+   "surface": "tile",
+   "surfaceStyle": "squares",
+   "surfaceScale": 2.4,
+   "surfaceSeam": "#333338"
+  }
+ ],
+ "playerSpawn": {
+  "position": {
+   "x": 0,
+   "y": 0,
+   "z": 8
+  },
+  "yaw": 0
+ },
+ "spawners": [],
+ "actors": [
+  {
+   "id": "actor-1",
+   "name": "Holder 0",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      0.4,
+      0.9
+     ],
+     "mode": "never"
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-2",
+   "name": "Holder 0",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      0.4,
+      0.9
+     ],
+     "mode": "never"
+    }
+   ],
+   "health": 150
+  }
+ ],
+ "rules": {
+  "duration": 60,
+  "scoring": "clicking",
+  "weapon": "vandal",
+  "playerMovable": false,
+  "fireMode": "hold"
+ },
+ "dispatchers": [
+  {
+   "id": "dispatcher-1",
+   "name": "Holder 0",
+   "routes": [
+    {
+     "templateId": "actor-1",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": -2,
+      "y": 0,
+      "z": -4
+     },
+     "rotationY": 0.165,
+     "point": true
+    }
+   ],
+   "order": "sequence",
+   "maxAlive": 1,
+   "interval": [
+    0,
+    0
+   ],
+   "faceTarget": true,
+   "wave": true
+  },
+  {
+   "id": "dispatcher-2",
+   "name": "Holder 0",
+   "routes": [
+    {
+     "templateId": "actor-2",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 2,
+      "y": 0,
+      "z": -4
+     },
+     "rotationY": 6.118,
+     "point": true
+    }
+   ],
+   "order": "sequence",
+   "maxAlive": 1,
+   "interval": [
+    0,
+    0
+   ],
+   "faceTarget": true,
+   "wave": true,
+   "afterKill": [
+    "actor-1",
+    "actor-1-spot2",
+    "actor-1-spot3",
+    "actor-1-spot4",
+    "actor-1-spot5",
+    "actor-1-spot6",
+    "actor-1-spot7",
+    "actor-1-spot8",
+    "actor-1-spot9",
+    "actor-1-spot10",
+    "actor-1-spot11",
+    "actor-1-spot12",
+    "actor-1-spot13",
+    "actor-1-spot14",
+    "actor-1-spot15",
+    "actor-1-spot16",
+    "actor-1-spot17",
+    "actor-1-spot18",
+    "actor-1-spot19",
+    "actor-1-spot20",
+    "actor-1-spot21",
+    "actor-1-spot22",
+    "actor-1-spot23",
+    "actor-1-spot24",
+    "actor-1-spot25",
+    "actor-1-spot26",
+    "actor-1-spot27",
+    "actor-1-spot28",
+    "actor-1-spot29",
+    "actor-1-spot30",
+    "actor-1-spot31",
+    "actor-1-spot32",
+    "actor-1-spot33",
+    "actor-1-spot34",
+    "actor-1-spot35",
+    "actor-1-spot36",
+    "actor-1-spot37",
+    "actor-1-spot38",
+    "actor-1-spot39",
+    "actor-1-spot40",
+    "actor-1-spot41",
+    "actor-1-spot42",
+    "actor-1-spot43",
+    "actor-1-spot44",
+    "actor-1-spot45",
+    "actor-1-spot46",
+    "actor-1-spot47",
+    "actor-1-spot48",
+    "actor-1-spot49",
+    "actor-1-spot50",
+    "actor-1-spot51",
+    "actor-1-spot52",
+    "actor-1-spot53",
+    "actor-1-spot54",
+    "actor-1-spot55",
+    "actor-1-spot56",
+    "actor-1-spot57",
+    "actor-1-spot58",
+    "actor-1-spot59",
+    "actor-1-spot60",
+    "actor-1-spot61",
+    "actor-1-spot62",
+    "actor-1-spot63",
+    "actor-1-spot64"
+   ],
+   "spawnDelay": [
+    0.3,
+    1
+   ],
+   "tradeD": "dispatcher-1"
+  }
+ ],
+ "waves": {
+  "order": "sequence",
+  "first": 1,
+  "gap": [
+   2,
+   2
+  ],
+  "limit": 0,
+  "count": 1,
+  "endRound": true,
+  "hp": true,
+  "ammo": false,
+  "total": 1,
+  "plans": [
+   {
+    "name": "Wave A · group 1",
+    "w": 1,
+    "g": 1,
+    "gs": 1,
+    "pl": 1,
+    "pls": 1,
+    "weight": 1,
+    "gap": 2,
+    "refill": true,
+    "bots": [
+     {
+      "d": "dispatcher-1",
+      "at": 0
+     },
+     {
+      "d": "dispatcher-2",
+      "at": 0.5
+     }
+    ]
+   }
+  ]
+ }
+}

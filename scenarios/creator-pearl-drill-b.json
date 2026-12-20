@@ -230,9 +230,9 @@
      "kind": "area",
      "actorTemplateId": "actor-2",
      "position": {
-      "x": -56.7,
+      "x": -56.65,
       "y": 2.8,
-      "z": -42.7
+      "z": -42.79
      },
      "size": {
       "x": 0,

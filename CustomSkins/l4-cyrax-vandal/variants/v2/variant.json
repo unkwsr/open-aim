@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "name": "V2",
+  "swatch": "#717173",
+  "files": {
+    "sight/color.png": {
+      "bytes": 136307,
+      "sha256": "a9feb0fd3c90182f8fccd881bb3f7507c67504e94d22ab2ee0c8f0e13f9f1073"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 329661,
+      "sha256": "8b1d234fcdd758d8512224fc1425c656f4c6973a235fa7454515ccfe24e75738"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 2094922,
+      "sha256": "f5f6791d5bcf75f55b0cbe17fa074d42eeb4711ee7fbba4989664f64b3d77766"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 5215,
+      "sha256": "eb872d447c73571a43d3b93a7efb3621472a8bfebc209a1445cad03572b3e10a"
+    },
+    "effects/halo.tint.json": {
+      "bytes": 65,
+      "sha256": "932d9927133cd91d59a04854ae4c921fde4054db423ccdfcee6db5316e393e1e"
+    },
+    "sight/overlay.json": {
+      "bytes": 59,
+      "sha256": "a99b70874df8e379761e6d40a1010cad676a25680dee9156719ec61ffaf51a0c"
+    },
+    "effects/flash.hlsl": {
+      "bytes": 3642,
+      "sha256": "d5372a61a6f3d59718306bb82de84cd85d4752999e66ddd6ae48d623bb8cc98e"
+    }
+  }
+}

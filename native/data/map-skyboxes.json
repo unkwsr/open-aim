@@ -1,0 +1,81 @@
+{
+  "maps": {
+    "ascent": {
+      "texture": "local/skies/maps/ascent.png",
+      "projection": "hemisphere",
+      "yaw_degrees": 0.0,
+      "v_horizon": 1.0,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    "bonsai": {
+      "texture": "local/skies/maps/bonsai.png",
+      "projection": "hemisphere",
+      "yaw_degrees": 0.0,
+      "v_horizon": 1.0,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    "duality": {
+      "texture": "local/skies/maps/duality.png",
+      "projection": "hemisphere",
+      "yaw_degrees": 0.0,
+      "v_horizon": 1.0,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    "infinity": {
+      "texture": "local/skies/maps/infinity.png",
+      "projection": "hemisphere",
+      "yaw_degrees": 0.0,
+      "v_horizon": 1.0,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    "jam": {
+      "texture": "local/skies/maps/jam.png",
+      "projection": "hemisphere",
+      "yaw_degrees": 0.0,
+      "v_horizon": 1.0,
+      "tint": [0.731177, 0.840778, 1.0]
+    },
+    "juliett": {
+      "texture": "local/skies/maps/juliett.png",
+      "projection": "hemisphere",
+      "yaw_degrees": 0.0,
+      "v_horizon": 1.0,
+      "tint": [0.731177, 0.840778, 1.0]
+    },
+    "pitt": {
+      "texture": "local/skies/maps/pitt.png",
+      "projection": "equirectangular",
+      "yaw_degrees": 0.0,
+      "v_horizon": 1.0,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    "plummet": {
+      "texture": "local/skies/maps/plummet.png",
+      "projection": "hemisphere",
+      "yaw_degrees": 259.22922,
+      "v_horizon": 0.92,
+      "tint": [1.0, 1.0, 1.0]
+    },
+    "port": {
+      "texture": "local/skies/maps/port.png",
+      "projection": "hemisphere",
+      "yaw_degrees": 212.39929,
+      "v_horizon": 1.0,
+      "tint": [0.3125, 2.157473, 5.0]
+    },
+    "rook": {
+      "texture": "local/skies/maps/rook.png",
+      "projection": "hemisphere",
+      "yaw_degrees": 305.99918,
+      "v_horizon": 1.0,
+      "tint": [0.729139, 0.691666, 0.8]
+    },
+    "triad": {
+      "texture": "local/skies/maps/triad.png",
+      "projection": "hemisphere",
+      "yaw_degrees": 0.0,
+      "v_horizon": 1.0,
+      "tint": [1.0, 1.0, 1.0]
+    }
+  }
+}

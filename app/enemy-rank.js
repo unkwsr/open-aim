@@ -97,7 +97,8 @@ function isHoldSite(scene, type) {
     return n >= 4 && n <= 5;
   } catch { return false; }
 }
-const healFrom = (scene, type) => (isHoldSite(scene, type) ? HEAL_FROM_HOLD_SITE : HEAL_FROM);
+// rank-refill-removed-v1 (12 Dec 2026, user): the rank no longer gives or takes HP refill; no rank card says so.
+const healFrom = () => null;
 function rankRules(doc, id, holdSite, ownDrill = false) {
   if (id === "off") return false;
   // rules-split-v1 (17 Nov 2026, user: "separate this so these issues stop happening"). Two kinds of drill, two
@@ -109,15 +110,13 @@ function rankRules(doc, id, holdSite, ownDrill = false) {
   // (Replaces studio-heal-keep-v1 / studio-death-keep-v1 / lobby-death-fix-v1, which mixed the two.)
   if (ownDrill) return false;
   const rules = doc.rules || (doc.rules = {});
-  const heal = IDS.indexOf(id) >= IDS.indexOf(holdSite ? HEAL_FROM_HOLD_SITE : HEAL_FROM);
   const before = JSON.stringify([rules.playerDeath, rules.healOnKill, rules.healAmount, rules.shieldOnKill, rules.shieldAmount]);
   // iso-duel-death-v1 (29 Nov 2026, user: "keep duels going"): the ISO ULT duel card handles your death itself (a loss,
   // the bot leaves, the next duel starts with full HP), so dying never ends that round.
   if (rules.isoDuel) delete rules.playerDeath; else
   rules.playerDeath = "endRound";
-  if (heal) rules.healOnKill = true; else delete rules.healOnKill;
-  delete rules.healAmount; // main-page refill is always full HP
-  delete rules.shieldOnKill; delete rules.shieldAmount; // refill-split-v1: ...and full shield (old healOnKill meaning)
+  // rank-refill-removed-v1 (12 Dec 2026, user: "remove that rule ... it caused a lot of bugs"): HP refill is
+  // the drill's own setting on every drill (Refill HP, HP per kill, shield). The rank never adds or removes it.
   return JSON.stringify([rules.playerDeath, rules.healOnKill, rules.healAmount, rules.shieldOnKill, rules.shieldAmount]) !== before;
 }
 

@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "bone": "Mag_Holder",
+ "event": "reload",
+ "duration": 1.58,
+ "clip": 0,
+ "delay": 0.22,
+ "fade": 0.21,
+ "blend": "add",
+ "color": [
+  0.12,
+  1.0,
+  0.21,
+  1
+ ]
+}

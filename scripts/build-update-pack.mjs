@@ -12,12 +12,18 @@
 //        [--resources app/dist/win-unpacked/resources] [--out app/dist/upload-1.5.1]
 // --prev latest (default) downloads openVaim-manifest.json from the newest GitHub release.
 // --prev none makes a full pack (needed once: the first release that ships this updater).
+// game-files-v1: the files the setup leaves out (scripts/content-roots.mjs) are packed too, as if they sat under
+// resources/; the installed game downloads them on first start. --no-content skips them (old setups only).
+// signed-release-v1, for the GitHub build, which does not have the big game files:
+//   --content-only             packs just those files and writes openVaim-content.json (run on the PC that has them)
+//   --content-manifest <file>  takes those files from that list (or an older release's manifest) instead of the disk
 // Upload every file it writes (manifest + packs) to the vX.Y.Z release next to openVaim-Setup.exe.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
+import { contentFiles, isContentPath } from "./content-roots.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(here, "..", "app");
@@ -29,11 +35,14 @@ const tag = "v" + version;
 const resources = path.resolve(args.resources || path.join(appDir, "dist", "win-unpacked", "resources"));
 const out = path.resolve(args.out || path.join(appDir, "dist", "upload-" + version));
 const prevArg = args.prev || "latest";
+const contentOnly = "content-only" in args;
+const contentManifest = args["content-manifest"] ? JSON.parse(fs.readFileSync(args["content-manifest"], "utf8")) : null;
+if (contentOnly && contentManifest) throw new Error("Use --content-only or --content-manifest, not both.");
 const PART_LIMIT = 1900 * 1024 * 1024; // GitHub release assets must stay under 2 GiB
 const electron = JSON.parse(fs.readFileSync(path.join(appDir, "node_modules", "electron", "package.json"), "utf8")).version;
 
 // The packaged package.json inside app.asar must say the same version, or the game would offer the update forever.
-const asarVersion = readAsarPackageVersion(path.join(resources, "app.asar"));
+const asarVersion = contentOnly ? version : readAsarPackageVersion(path.join(resources, "app.asar"));
 if (asarVersion !== version) throw new Error(`app.asar says ${asarVersion}, not ${version}. Rebuild with the right package.json version.`);
 
 async function loadPrevious() {
@@ -69,11 +78,25 @@ for (const f of prev?.files || []) if (!known.has(f.sha256)) known.set(f.sha256,
 
 fs.mkdirSync(out, { recursive: true });
 const files = [];
-let part = 1, partSize = 0, partFd = null, newBytes = 0, reused = 0;
+// Content uploaded for this same version already uses the first pack numbers.
+const contentEntries = contentManifest ? contentManifest.files.filter(f => isContentPath(f.path)) : [];
+if (contentManifest && !contentEntries.length) throw new Error("--content-manifest lists no game files.");
+const firstPart = 1 + Math.max(0, ...contentEntries.filter(f => f.tag === tag).map(f => f.part));
+let part = firstPart, partSize = 0, partFd = null, newBytes = 0, reused = 0;
 const packName = n => `openVaim-pack-${n}.bin`;
 function openPart() { partFd = fs.openSync(path.join(out, packName(part)), "w"); partSize = 0; }
-for (const rel of walk(resources)) {
-  const data = fs.readFileSync(path.join(resources, rel));
+const sources = contentOnly ? [] : walk(resources).map(rel => ({ rel, full: path.join(resources, rel) }));
+if (contentManifest) {
+  // As on the PC build: a content file that is inside the setup is packed from there.
+  const have = new Set(sources.map(s => s.rel.toLowerCase()));
+  for (const f of contentEntries) if (!have.has(f.path.toLowerCase())) { files.push(f); reused += f.size; }
+} else if (!("no-content" in args)) {
+  const have = new Set(sources.map(s => s.rel.toLowerCase()));
+  for (const c of contentFiles()) if (!have.has(c.rel.toLowerCase())) sources.push(c);
+  sources.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+}
+for (const { rel, full } of sources) {
+  const data = fs.readFileSync(full);
   const hash = sha256(data);
   const old = known.get(hash);
   if (old) { files.push({ path: rel, size: data.length, sha256: hash, ...old }); reused += data.length; continue; }
@@ -92,11 +115,13 @@ for (const rel of walk(resources)) {
 }
 if (partFd) fs.closeSync(partFd);
 // Older apps fall back to the full installer, which brings in the recoverable patch helper.
+files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 const manifest = { format: 2, version, electron, files };
-fs.writeFileSync(path.join(out, "openVaim-manifest.json"), JSON.stringify(manifest));
+const manifestName = contentOnly ? "openVaim-content.json" : "openVaim-manifest.json";
+fs.writeFileSync(path.join(out, manifestName), JSON.stringify(manifest));
 const mb = n => (n / 1048576).toFixed(1) + " MB";
-console.log(`${files.length} files. New in ${tag}: ${mb(newBytes)} in ${partFd ? part : 0} pack file(s). Reused from older releases: ${mb(reused)}.`);
-console.log("Upload to the " + tag + " release: openVaim-manifest.json" + (partFd ? ", " + Array.from({ length: part }, (_, i) => packName(i + 1)).join(", ") : "") + " (from " + out + ")");
+console.log(`${files.length} files. New in ${tag}: ${mb(newBytes)} in ${partFd ? part - firstPart + 1 : 0} pack file(s). Reused from older releases: ${mb(reused)}.`);
+console.log("Upload to the " + tag + " release: " + manifestName + (partFd ? ", " + Array.from({ length: part - firstPart + 1 }, (_, i) => packName(firstPart + i)).join(", ") : "") + " (from " + out + ")");
 
 function readAsarPackageVersion(file) {
   const fd = fs.openSync(file, "r");

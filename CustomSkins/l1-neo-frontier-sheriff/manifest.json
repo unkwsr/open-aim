@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "id": "l1-neo-frontier-sheriff",
+  "name": "Neo Frontier Sheriff - Level 1",
+  "swatch": "#512618",
+  "weapon": "sheriff",
+  "level": 1,
+  "modelLevel": 1,
+  "files": {
+    "audio/equip.wav": {
+      "bytes": 125792,
+      "sha256": "fced3ef14c43d4e17265169dd124beab0d96471b7b6de369254d3a071afcb675"
+    },
+    "audio/inspect.wav": {
+      "bytes": 614444,
+      "sha256": "c473b9a8d620806469dc9cab7cc1ead669a2f3c5ff93dd971fdca5bbae133f94"
+    },
+    "audio/intro.wav": {
+      "bytes": 64684,
+      "sha256": "37b41ae593493ea2f08008533a8acfb2410ba8c9f2eb569407203bd54599a29c"
+    },
+    "audio/kill1.wav": {
+      "bytes": 543104,
+      "sha256": "a6a7d89652887d56e926ac6f18d8aacb8d109fa86b7242b4a4749e737e5035bd"
+    },
+    "audio/kill2.wav": {
+      "bytes": 543104,
+      "sha256": "fed1a1c03f2e328880bdb82d178a38efe327498b2ae42c4f11dd27f3807a6666"
+    },
+    "audio/kill3.wav": {
+      "bytes": 543104,
+      "sha256": "f501faad9508a96fc9056adbfa0d2e276321ba1664b62aeedccf2b5ebe7ed12b"
+    },
+    "audio/kill4.wav": {
+      "bytes": 543096,
+      "sha256": "3685f47f5619fdef938fe0963fd8c9a24462e55f1c311fe38b2d0e2a69330ef5"
+    },
+    "audio/kill5.wav": {
+      "bytes": 1067352,
+      "sha256": "5ec6b7748fcce71ca1eb46606ca80cbfb472c9f1d96c68f353502279a451fae0"
+    },
+    "audio/profile.json": {
+      "bytes": 143,
+      "sha256": "50fdaaa1d670c0b3961af548ffe494162912aa746fcdccb09a8599e8af61c5de"
+    },
+    "audio/reload.wav": {
+      "bytes": 436072,
+      "sha256": "d7c0dd580f9ffe450659b2b7bf7cfed601686153de589063d42bc3264f0aff3c"
+    },
+    "audio/Tail1.wav": {
+      "bytes": 435088,
+      "sha256": "fbfe55ba862a49daee2886079ecde71d08869f76379f10eb559c3f347d3ce87b"
+    },
+    "audio/Tail2.wav": {
+      "bytes": 646236,
+      "sha256": "f716d978d5a43a42ad23d930ce1f86a3d206798f61ff33cc26e71f96cec90838"
+    },
+    "audio/Tail3.wav": {
+      "bytes": 652644,
+      "sha256": "6cc20dc4cc5abab6e7e35fc2ae2c1d3430a291f0ecb4ce242e59565cbf366e43"
+    },
+    "audio/Tail4.wav": {
+      "bytes": 660492,
+      "sha256": "b6d1152eb3352e75b38961b86d603653a4a42a454f13ff00a8cfab7d8266cd9a"
+    },
+    "audio/Tail5.wav": {
+      "bytes": 705872,
+      "sha256": "4e43b98b5a37b3c4e58455e8f472b936e4d4654f820d5103a4e9e97212112cf3"
+    },
+    "audio/Trn1.wav": {
+      "bytes": 278336,
+      "sha256": "ab2e200d17df6a5052a6ad414dd9387b2127a4737e79a13f5102a89b2ea00f44"
+    },
+    "audio/Trn2.wav": {
+      "bytes": 282068,
+      "sha256": "101ea0d11ae9e14c4ec4c47336dd81023d2fa6e163cb6352f441835183f5dfd5"
+    },
+    "audio/Trn3.wav": {
+      "bytes": 275976,
+      "sha256": "c25402e1a1844c7c1215f0241a8764769c0e5770de0188d35671a3a7765f959c"
+    },
+    "audio/Trn4.wav": {
+      "bytes": 264044,
+      "sha256": "af9b7860acd2b5781adef314e45d651a74b30699cb418b248c9e256225a889b9"
+    },
+    "audio/Trn5.wav": {
+      "bytes": 216048,
+      "sha256": "00eb124dbe41e522369073879fc7584370ba188bfb9010c308416ccb0c01145a"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 505777,
+      "sha256": "0333b8f0a3e146971a7a2bbe07eee2ae0fe41c3cf3cec28aa3b72fc019202583"
+    },
+    "viewmodel/l1-neo-frontier-sheriff.pack": {
+      "bytes": 8154982,
+      "sha256": "4f1d990eae8221b2d1ffc6c176af0056d3615b62f49ff66b5d1f1d84066d0ea3"
+    }
+  }
+}

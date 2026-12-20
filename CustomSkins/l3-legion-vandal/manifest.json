@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "id": "l3-legion-vandal",
+  "name": "Aemondir Vandal",
+  "weapon": "vandal",
+  "level": 3,
+  "modelLevel": 3,
+  "files": {
+    "audio/equip.wav": {
+      "bytes": 417672,
+      "sha256": "29ab022c6aec377419b1e23bc5f07c4b20a954deff9c8d2eb59f843a217cabb3"
+    },
+    "audio/fire.wav": {
+      "bytes": 543644,
+      "sha256": "4f3c40138e3e4966357f7aeeec78f147a7f775a0035ac59df7021e7ea5cf8350"
+    },
+    "audio/inspect.wav": {
+      "bytes": 847884,
+      "sha256": "6abbc196008dfb581a02afc26fd34d044c6a047b4a071ec58083cceeea834f8c"
+    },
+    "audio/kill1.wav": {
+      "bytes": 542816,
+      "sha256": "a6100490295acf6635f33b6d942d5906ef56f42789bde1309fbd8be3bc5499c0"
+    },
+    "audio/kill2.wav": {
+      "bytes": 542816,
+      "sha256": "98821a26329a629a066d6f069528223837e388d4044b43c3f03d89c7941bca89"
+    },
+    "audio/kill3.wav": {
+      "bytes": 542816,
+      "sha256": "9df3c2fe75948b76b0c16a1caeafde7ed624c461ee2ec416cc62639156acee67"
+    },
+    "audio/kill4.wav": {
+      "bytes": 542816,
+      "sha256": "337e2b872a5a316846a3dabf71b74e4596e1ca3646bac26b53f1dd7c3a5b4ddf"
+    },
+    "audio/kill5.wav": {
+      "bytes": 814200,
+      "sha256": "1c1ef93366b52631a89a9a9c56ff514f73f1c753ac3b7561ac1670bd90c213dc"
+    },
+    "audio/reload.wav": {
+      "bytes": 685952,
+      "sha256": "789e37d8bc9a2b1bc27a207d39e9bcb162fa811b1691af360c08dc84a80afc8c"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 506097,
+      "sha256": "2ff5f1b0c2d17fb4256b91bbc73ccf444c8a6a2dbdbd0271216b825c94ec4f9d"
+    },
+    "viewmodel/l3-legion-vandal.pack": {
+      "bytes": 14710324,
+      "sha256": "744eb2efa10c2965d99e0079586db37b38e1c20a19c2b23fddc1399ef6f5d5fe"
+    },
+    "effects/controller.json": {
+      "bytes": 71,
+      "sha256": "4ac5752fa6ab0d6ccd364e14aea5e5e2e64c2e3bac0efadc0d97544935965362"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 4542,
+      "sha256": "947c1ba2086806291a7f3059819c30de3571dfe14339af97569e3fcbec29ba79"
+    },
+    "effects/vertex.hlsl": {
+      "bytes": 1287,
+      "sha256": "a248a1b278e1e05d4e0a3f8c72b57d4c268e1a759830cd58b068e9ff095c5b6c"
+    },
+    "sight/color.png": {
+      "bytes": 325,
+      "sha256": "4594c4debe29473b7891f6ebc3946454592330e917e4ecf89f87633d2a0de368"
+    },
+    "sight/sight.bin": {
+      "bytes": 23640,
+      "sha256": "3c2f607d77e105980bc54045acfc17c6d59a2d7dac504a14e1fc6c95dbbad94f"
+    },
+    "sight/sight.json": {
+      "bytes": 420,
+      "sha256": "a4f847dab5d450e635e0c905ac8e55afca41a18f60bbc225961e422cae7beb30"
+    }
+  },
+  "swatch": "#b48243"
+}

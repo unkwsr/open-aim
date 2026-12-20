@@ -1,0 +1,1744 @@
+{
+  "default": {
+    "mesh": "gn_buddy_mount_s0",
+    "materials": [
+      {
+        "name": "buddy:mount",
+        "colorMap": "buddy-mounts/tex/Buddies_Mount_S0_DF.png",
+        "normalMap": "buddy-mounts/tex/Buddies_Mount_S0_NM.png",
+        "normalScaleY": -1,
+        "materialMaps": {
+          "aoMap": "buddy-mounts/tex/Buddies_Mount_S0_AEM.png",
+          "roughnessMap": "buddy-mounts/tex/Buddies_Mount_S0_MRS.png"
+        },
+        "kuronamiMaps": "packed",
+        "baseColorFactor": [
+          0.01,
+          0.01,
+          0.01,
+          1
+        ],
+        "roughness": 1,
+        "metalness": 1,
+        "emissiveFactor": [
+          1.3444,
+          0.2262,
+          0.0067
+        ],
+        "source": "Equippables/Buddies/S0/Materials/Buddies_Mount_S0_Mi"
+      }
+    ]
+  },
+  "skins": {
+    "ayakashi-phantom": {
+      "mesh": "yokai",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Mount_Yokai_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Mount_Yokai_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Mount_Yokai_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Mount_Yokai_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            1.25,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/Yokai/Materials/Buddy_Mount_Yokai_MI"
+        }
+      ]
+    },
+    "ayakashi-phantom-red": {
+      "mesh": "yokai",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Mount_Yokai_v1_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Mount_Yokai_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Mount_Yokai_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Mount_Yokai_v1_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            1.25,
+            1.0395,
+            1.0395
+          ],
+          "source": "Equippables/Buddies/Yokai/Materials/Chroma/v1/Buddy_Mount_Yokai_v1_MI"
+        }
+      ]
+    },
+    "ayakashi-phantom-pink": {
+      "mesh": "yokai",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Mount_Yokai_v2_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Mount_Yokai_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Mount_Yokai_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Mount_Yokai_v2_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            1.25,
+            0.8125,
+            1.196
+          ],
+          "source": "Equippables/Buddies/Yokai/Materials/Chroma/v2/Buddy_Mount_Yokai_v2_MI"
+        }
+      ]
+    },
+    "ayakashi-phantom-blue": {
+      "mesh": "yokai",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Mount_Yokai_v3_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Mount_Yokai_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Mount_Yokai_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Mount_Yokai_v3_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.2125,
+            0.4719,
+            1.25
+          ],
+          "source": "Equippables/Buddies/Yokai/Materials/Chroma/v3/Buddy_Mount_Yokai_v3_MI"
+        }
+      ]
+    },
+    "blastx-phantom": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddies_Mount_S0_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddies_Mount_S0_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddies_Mount_S0_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddies_Mount_S0_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            0.01,
+            0.01,
+            0.01,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            1.3444,
+            0.2262,
+            0.0067
+          ],
+          "source": "Equippables/Buddies/S0/Materials/Buddies_Mount_S0_Mi"
+        }
+      ]
+    },
+    "helix-phantom-purple": {
+      "mesh": "snake",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Snake_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Snake_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Snake_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Snake_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.9413,
+            4.0,
+            2.0727
+          ],
+          "source": "Equippables/Buddies/Snake/Materials/Buddy_Snake_MI"
+        }
+      ]
+    },
+    "mystbloom-phantom": {
+      "mesh": "spirit",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Spirit_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Spirit_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Spirit_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Spirit_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.704,
+            0.6884,
+            0.2351
+          ],
+          "source": "Equippables/Buddies/Spirit/Materials/Buddy_Spirit_MI"
+        }
+      ]
+    },
+    "mystbloom-phantom-blue": {
+      "mesh": "spirit",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Spirit_v1_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Spirit_v1_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Spirit_v1_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Spirit_v1_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.2119,
+            0.579,
+            0.3649
+          ],
+          "source": "Equippables/Buddies/Spirit/Chromas/v1/Materials/Buddy_Spirit_v1_MI"
+        }
+      ]
+    },
+    "mystbloom-phantom-orange": {
+      "mesh": "spirit",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Spirit_v2_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Spirit_v2_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Spirit_v2_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Spirit_v2_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.704,
+            0.2305,
+            0.0482
+          ],
+          "source": "Equippables/Buddies/Spirit/Chromas/v2/Materials/Buddy_Spirit_v2_MI"
+        }
+      ]
+    },
+    "mystbloom-phantom-purple": {
+      "mesh": "spirit",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Spirit_v3_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Spirit_v3_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Spirit_v3_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Spirit_v3_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.4644,
+            0.809,
+            0.7745
+          ],
+          "source": "Equippables/Buddies/Spirit/Chromas/v3/Materials/Buddy_Spirit_v3_MI"
+        }
+      ]
+    },
+    "oni-phantom": {
+      "mesh": "oni",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/GunBuddy_Oni_Black_DF.png",
+          "normalMap": "buddy-mounts/tex/GunBuddy_Oni_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/GunBuddy_Oni_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/GunBuddy_Oni_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            1.5,
+            1.3831
+          ],
+          "source": "Equippables/Buddies/Oni/Chromas/GunBuddy_Oni_Black_MI"
+        }
+      ]
+    },
+    "recon-phantom": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddies_Mount_S0_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddies_Mount_S0_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddies_Mount_S0_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddies_Mount_S0_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            0.01,
+            0.01,
+            0.01,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            1.3444,
+            0.2262,
+            0.0067
+          ],
+          "source": "Equippables/Buddies/S0/Materials/Buddies_Mount_S0_Mi"
+        }
+      ]
+    },
+    "recon-phantom-red": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddies_Mount_S0_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddies_Mount_S0_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddies_Mount_S0_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddies_Mount_S0_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            0.01,
+            0.01,
+            0.01,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            1.3444,
+            0.2262,
+            0.0067
+          ],
+          "source": "Equippables/Buddies/S0/Materials/Buddies_Mount_S0_Mi"
+        }
+      ]
+    },
+    "black-market-vandal": {
+      "mesh": "gn_buddy_brigade",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddies_Mount_S0_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddies_Mount_S0_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddies_Mount_S0_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddies_Mount_S0_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            0.01,
+            0.01,
+            0.01,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            1.3444,
+            0.2262,
+            0.0067
+          ],
+          "source": "Equippables/Buddies/S0/Materials/Buddies_Mount_S0_Mi"
+        }
+      ]
+    },
+    "champions-vandal": {
+      "mesh": "gn_buddy_mount_esportschampions2023",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_EsportsChampions2023_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_EsportsChampions2023_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_EsportsChampions2023_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_EsportsChampions2023_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.6496,
+            1.5,
+            1.2104
+          ],
+          "source": "Equippables/Buddies/EsportsChampions2023/Materials/Buddy_EsportsChampions2023_MI"
+        }
+      ]
+    },
+    "champions-vandal-mvp": {
+      "mesh": "gn_buddy_mount_esportschampions2023",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_EsportsChampions2023_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_EsportsChampions2023_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_EsportsChampions2023_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_EsportsChampions2023_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.6496,
+            1.5,
+            1.2104
+          ],
+          "source": "Equippables/Buddies/EsportsChampions2023/Materials/Buddy_EsportsChampions2023_MI"
+        }
+      ]
+    },
+    "evori-vandal-pink": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Mount_Starpower_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Mount_Starpower_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Mount_Starpower_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Mount_Starpower_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/StarPower/Materials/BuddyMount/Buddy_Mount_StarPower_Pink_MI"
+        }
+      ]
+    },
+    "gaia-vandal-blue": {
+      "mesh": "ashen",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Mount_Ashen_v1_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Ashen_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Ashen_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Ashen_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/Ashen/Chromas/v1/Materials/Buddy_Mount_Ashen_v1_MI"
+        }
+      ]
+    },
+    "gaia-vandal-orange": {
+      "mesh": "ashen",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Mount_AK_Ashen_v3_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Ashen_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Ashen_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Mount_Ashen_v3_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/Ashen/Chromas/v3/Materials/Buddy_Mount_AK_Ashen_v3_MI"
+        }
+      ]
+    },
+    "gaia-vandal-white": {
+      "mesh": "ashen",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Ashen_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Ashen_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Ashen_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Ashen_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/Ashen/Materials/Buddy_Ashen_MI"
+        }
+      ]
+    },
+    "holo-meridian": {
+      "mesh": "gn_buddy_mount_hologram",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Mount_Hologram_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Mount_Hologram_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Mount_Hologram_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Mount_Hologram_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.7969,
+            0.0,
+            0.5253
+          ],
+          "source": "Equippables/Buddies/Hologram/Materials/Buddy_Mount_Hologram_MI"
+        }
+      ]
+    },
+    "holo-meridian-level-2": {
+      "mesh": "gn_buddy_mount_hologram",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Mount_Hologram_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Mount_Hologram_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Mount_Hologram_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Mount_Hologram_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.7969,
+            0.0,
+            0.5253
+          ],
+          "source": "Equippables/Buddies/Hologram/Materials/Buddy_Mount_Hologram_MI"
+        }
+      ]
+    },
+    "kuronami-vandal-standard": {
+      "mesh": "ninja",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Ninja_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Ninja_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Ninja_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Ninja_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.4788,
+            5.0685,
+            11.9531
+          ],
+          "source": "Equippables/Buddies/Ninja/Materials/Buddy_Ninja_MI"
+        }
+      ]
+    },
+    "kuronami-vandal-purple": {
+      "mesh": "ninja",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Ninja_v1_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Ninja_v1_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Ninja_v1_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Ninja_v1_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.8344,
+            0.9036,
+            3.1077
+          ],
+          "source": "Equippables/Buddies/Ninja/Chromas/v1/Materials/Buddy_Ninja_v1_MI"
+        }
+      ]
+    },
+    "kuronami-vandal-white": {
+      "mesh": "ninja",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Ninja_v2_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Ninja_v2_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Ninja_v2_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Ninja_v2_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            1.6615,
+            1.8602,
+            2.0
+          ],
+          "source": "Equippables/Buddies/Ninja/Chromas/v2/Materials/Buddy_Ninja_v2_MI"
+        }
+      ]
+    },
+    "kuronami-vandal-black-red": {
+      "mesh": "ninja",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Ninja_v3_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Ninja_v3_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Ninja_v3_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Ninja_v3_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.3507,
+            0.3507,
+            0.4731
+          ],
+          "source": "Equippables/Buddies/Ninja/Chromas/v3/Materials/Buddy_Ninja_v3_MI"
+        }
+      ]
+    },
+    "legion-vandal": {
+      "mesh": "legion",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Legion_Mount_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Legion_Mount_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Legion_Mount_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Legion_Mount_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/Legion/Materials/Buddy_Legion_Mount_MI"
+        }
+      ]
+    },
+    "legion-vandal-v1": {
+      "mesh": "legion",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Legion_Mount_v1_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Legion_Mount_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Legion_Mount_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Legion_Mount_v1_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/Legion/Chromas/Buddy_Legion_Mount_v1_MI"
+        }
+      ]
+    },
+    "legion-vandal-v2": {
+      "mesh": "legion",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Legion_Mount_v2_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Legion_Mount_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Legion_Mount_v2_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Legion_Mount_v2_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            1.5,
+            1.4882,
+            1.5
+          ],
+          "source": "Equippables/Buddies/Legion/Chromas/Buddy_Legion_Mount_v2_MI"
+        }
+      ]
+    },
+    "legion-vandal-v3": {
+      "mesh": "legion",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Legion_Mount_v3_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Legion_Mount_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Legion_Mount_v2_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Legion_Mount_v3_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/Legion/Chromas/Buddy_Legion_Mount_v3_MI"
+        }
+      ]
+    },
+    "prelude-chaos-vandal-standard": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Demonstone_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Demonstone_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Demonstone_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Demonstone_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            15.0,
+            8.5011,
+            13.2669
+          ],
+          "source": "Equippables/Buddies/DemonStone/Materials/Buddy_Demonstone_MI"
+        }
+      ]
+    },
+    "prelude-vandal": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Demonstone_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Demonstone_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Demonstone_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Demonstone_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            15.0,
+            8.5011,
+            13.2669
+          ],
+          "source": "Equippables/Buddies/DemonStone/Materials/Buddy_Demonstone_MI"
+        }
+      ]
+    },
+    "prelude-chaos-vandal-green": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Mount_Demonstone_v1_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Demonstone_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Demonstone_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Mount_Demonstone_v1_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            20.0,
+            3.0,
+            30.0
+          ],
+          "source": "Equippables/Buddies/DemonStone/Chromas/v1/Materials/Buddy_Mount_Demonstone_v1_MI"
+        }
+      ]
+    },
+    "prelude-chaos-vandal-white": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Mount_Demonstone_v2_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Demonstone_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Demonstone_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Mount_Demonstone_v2_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            2.5,
+            10.0,
+            1.0
+          ],
+          "source": "Equippables/Buddies/DemonStone/Chromas/v2/Materials/Buddy_Mount_Demonstone_v2_MI"
+        }
+      ]
+    },
+    "prelude-chaos-vandal-blue": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Mount_Demonstone_v3_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Demonstone_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Demonstone_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Mount_Demonstone_v3_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            18.75,
+            25.0,
+            125.0
+          ],
+          "source": "Equippables/Buddies/DemonStone/Chromas/v3/Materials/Buddy_Mount_Demonstone_v3_MI"
+        }
+      ]
+    },
+    "prime-vandal": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Hypebeast_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Hypebeast_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Hypebeast_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Hypebeast_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/HypeBeast/Materials/GunBuddy_Hypebeast_MI"
+        }
+      ]
+    },
+    "prime-vandal-blue": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Hypebeast_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Hypebeast_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Hypebeast_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Hypebeast_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/HypeBeast/Materials/GunBuddy_Hypebeast_MI"
+        }
+      ]
+    },
+    "prime-vandal-orange": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Hypebeast_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Hypebeast_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Hypebeast_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Hypebeast_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/HypeBeast/Materials/GunBuddy_Hypebeast_MI"
+        }
+      ]
+    },
+    "prime-vandal-yellow": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Hypebeast_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Hypebeast_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Hypebeast_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Hypebeast_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/HypeBeast/Materials/GunBuddy_Hypebeast_MI"
+        }
+      ]
+    },
+    "prime-guardian": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Hypebeast_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Hypebeast_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Hypebeast_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Hypebeast_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/HypeBeast/Materials/GunBuddy_Hypebeast_MI"
+        }
+      ]
+    },
+    "primordium-vandal": {
+      "mesh": "hellfire",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Mount_Hellfire_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Mount_Hellfire_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Mount_Hellfire_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Mount_Hellfire_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/Hellfire/Materials/Buddy_Mount_Hellfire_MI"
+        }
+      ]
+    },
+    "primordium-vandal-cobalt": {
+      "mesh": "hellfire",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Mount_Hellfire_v1_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Mount_Hellfire_v1_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Mount_Hellfire_v1_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Mount_Hellfire_v1_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/Hellfire/Chromas/v1/Buddy_Mount_Hellfire_v1_MI"
+        }
+      ]
+    },
+    "rgx-vandal-blue": {
+      "mesh": "cyberpunk",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Cyberpunk_Blue_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Cyberpunk_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Cyberpunk_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Cyberpunk_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.075,
+            1.2998,
+            3.0
+          ],
+          "source": "Equippables/Buddies/Cyberpunk/Chromas/Materials/GunBuddy_Cyberpunk_Blue_MI"
+        }
+      ]
+    },
+    "rgx-vandal-yellow": {
+      "mesh": "cyberpunk",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Cyberpunk_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Cyberpunk_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Cyberpunk_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Cyberpunk_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.075,
+            1.2998,
+            3.0
+          ],
+          "source": "Equippables/Buddies/Cyberpunk/Materials/GunBuddy_Cyberpunk_MI"
+        }
+      ]
+    },
+    "rogue-vandal": {
+      "mesh": "rogue",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Rogue_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Rogue_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Rogue_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Rogue_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/Rogue/Materials/Buddy_Rogue_MI"
+        }
+      ]
+    },
+    "rogue-operator": {
+      "mesh": "rogue",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Rogue_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Rogue_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Rogue_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Rogue_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/Rogue/Materials/Buddy_Rogue_MI"
+        }
+      ]
+    },
+    "rogue-vandal-white": {
+      "mesh": "rogue",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Rogue_v1_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Rogue_v1_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Rogue_v1_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Rogue_v1_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/Rogue/Chromas/v1/Materials/Buddy_Rogue_v1_MI"
+        }
+      ]
+    },
+    "singularity-vandal": {
+      "mesh": "edge2",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Edge2_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Edge2_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Edge2_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Edge2_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            1.0208,
+            0.3906,
+            15.0
+          ],
+          "source": "Equippables/Buddies/Edge2/Materials/Buddy_Edge2_MI"
+        }
+      ]
+    },
+    "singularity-sheriff": {
+      "mesh": "edge",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Edge_Blue_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Edge_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Edge_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Edge_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            6.2546,
+            3.125,
+            75.0
+          ],
+          "source": "Equippables/Buddies/Edge/Chromas/Blue/Buddy_Edge_MI"
+        }
+      ]
+    },
+    "solarstride-vandal-blue": {
+      "mesh": "lny26",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_LNY26_v2_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_LNY26_v2_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_LNY26_v2_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_LNY26_v2_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.5728,
+            1.0118,
+            2.8711
+          ],
+          "source": "Equippables/Buddies/LNY26/Chromas/v2/Buddy_LNY26_v2_MI"
+        }
+      ]
+    },
+    "solarstride-vandal-purple": {
+      "mesh": "lny26",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_LNY26_v3_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_LNY26_v3_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_LNY26_v3_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_LNY26_v3_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            14.0,
+            2.1146,
+            5.5243
+          ],
+          "source": "Equippables/Buddies/LNY26/Chromas/v3/Buddy_LNY26_v3_MI"
+        }
+      ]
+    },
+    "vct-2025-vandal": {
+      "mesh": "gn_buddy_mount_midas",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Midas_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Midas_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Midas_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Midas_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/Midas/Materials/Buddy_Midas_MI"
+        }
+      ]
+    },
+    "arcane-sheriff": {
+      "mesh": "gn_buddy_mount_xp1",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_XP1_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_XP1_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_XP1_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_XP1_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/XP1/Materials/Buddy_XP1_MI"
+        }
+      ]
+    },
+    "kuronami-sheriff-white": {
+      "mesh": "ninja",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Ninja_v2_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Ninja_v2_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Ninja_v2_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Ninja_v2_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            1.6615,
+            1.8602,
+            2.0
+          ],
+          "source": "Equippables/Buddies/Ninja/Chromas/v2/Materials/Buddy_Ninja_v2_MI"
+        }
+      ]
+    },
+    "kuronami-sheriff-black-red": {
+      "mesh": "ninja",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Ninja_v3_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Ninja_v3_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Ninja_v3_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Ninja_v3_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.3507,
+            0.3507,
+            0.4731
+          ],
+          "source": "Equippables/Buddies/Ninja/Chromas/v3/Materials/Buddy_Ninja_v3_MI"
+        }
+      ]
+    },
+    "phaseguard-ghost": {
+      "mesh": "commando",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Commando_V1_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Commando_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Commando_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Commando_V1_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "source": "Equippables/Buddies/Commando/Chromas/Buddy_Commando_v1_MI"
+        }
+      ]
+    },
+    "smite-ghost": {
+      "mesh": "gn_buddy_mount_s0",
+      "materials": [
+        {
+          "name": "buddy:mount",
+          "colorMap": "buddy-mounts/tex/Buddy_Lightning_DF.png",
+          "normalMap": "buddy-mounts/tex/Buddy_Lightning_NM.png",
+          "normalScaleY": -1,
+          "materialMaps": {
+            "aoMap": "buddy-mounts/tex/Buddy_Lightning_AEM.png",
+            "roughnessMap": "buddy-mounts/tex/Buddy_Lightning_MRS.png"
+          },
+          "kuronamiMaps": "packed",
+          "baseColorFactor": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "roughness": 1,
+          "metalness": 1,
+          "emissiveFactor": [
+            0.1061,
+            0.369,
+            0.5
+          ],
+          "source": "Equippables/Buddies/Lightning/Materials/Buddy_Lightning_MI"
+        }
+      ]
+    }
+  }
+}

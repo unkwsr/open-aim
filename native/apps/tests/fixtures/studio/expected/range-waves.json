@@ -1,0 +1,212 @@
+{
+ "schemaVersion": 2,
+ "meta": {
+  "id": "studio-Waves",
+  "name": "Waves",
+  "seed": 1,
+  "createdAt": 0
+ },
+ "environment": {
+  "skyColor": "#14171c",
+  "fogNear": 30,
+  "fogFar": 90,
+  "ambientIntensity": 1,
+  "keyLightIntensity": 1,
+  "lightingVersion": 2,
+  "fogEnabled": false,
+  "studioArenaSize": 40
+ },
+ "blocks": [
+  {
+   "id": "ground",
+   "shape": "box",
+   "position": {
+    "x": 0,
+    "y": -0.2,
+    "z": 0
+   },
+   "rotationY": 0,
+   "size": {
+    "x": 40,
+    "y": 0.4,
+    "z": 40
+   },
+   "collidable": true,
+   "color": "#1a1a1e",
+   "surface": "tile",
+   "surfaceStyle": "squares",
+   "surfaceScale": 2.4,
+   "surfaceSeam": "#333338"
+  }
+ ],
+ "playerSpawn": {
+  "position": {
+   "x": 0,
+   "y": 0,
+   "z": 8
+  },
+  "yaw": 0
+ },
+ "spawners": [],
+ "actors": [
+  {
+   "id": "actor-1",
+   "name": "Holder 0",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      0.4,
+      0.9
+     ],
+     "mode": "never"
+    }
+   ],
+   "health": 150
+  },
+  {
+   "id": "actor-2",
+   "name": "Holder 0",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      0.4,
+      0.9
+     ],
+     "mode": "never"
+    }
+   ],
+   "health": 150
+  }
+ ],
+ "rules": {
+  "duration": 60,
+  "scoring": "clicking",
+  "weapon": "vandal",
+  "playerMovable": false,
+  "fireMode": "hold"
+ },
+ "dispatchers": [
+  {
+   "id": "dispatcher-1",
+   "name": "Holder 0",
+   "routes": [
+    {
+     "templateId": "actor-1",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": -2,
+      "y": 0,
+      "z": -4
+     },
+     "rotationY": 0.165,
+     "point": true
+    }
+   ],
+   "order": "sequence",
+   "maxAlive": 1,
+   "interval": [
+    0,
+    0
+   ],
+   "faceTarget": true,
+   "wave": true
+  },
+  {
+   "id": "dispatcher-2",
+   "name": "Holder 0",
+   "routes": [
+    {
+     "templateId": "actor-2",
+     "streak": [
+      1,
+      1
+     ],
+     "at": {
+      "x": 2,
+      "y": 0,
+      "z": -4
+     },
+     "rotationY": 6.118,
+     "point": true
+    }
+   ],
+   "order": "sequence",
+   "maxAlive": 1,
+   "interval": [
+    0,
+    0
+   ],
+   "faceTarget": true,
+   "wave": true
+  }
+ ],
+ "waves": {
+  "order": "sequence",
+  "first": 1,
+  "gap": [
+   2,
+   2
+  ],
+  "limit": 0,
+  "count": 2,
+  "endRound": true,
+  "hp": true,
+  "ammo": false,
+  "total": 2,
+  "plans": [
+   {
+    "name": "Wave A · group 1",
+    "w": 1,
+    "g": 1,
+    "gs": 1,
+    "pl": 1,
+    "pls": 1,
+    "weight": 1,
+    "gap": 2,
+    "refill": true,
+    "bots": [
+     {
+      "d": "dispatcher-1",
+      "at": 0
+     }
+    ]
+   },
+   {
+    "name": "Wave B · group 1",
+    "w": 2,
+    "g": 1,
+    "gs": 1,
+    "pl": 1,
+    "pls": 1,
+    "weight": 1,
+    "gap": 2,
+    "refill": true,
+    "bots": [
+     {
+      "d": "dispatcher-2",
+      "at": 1.5
+     }
+    ]
+   }
+  ]
+ }
+}

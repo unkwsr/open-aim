@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "meshes": [
+    "summon",
+    "unbind",
+    "return",
+    "sweep"
+  ]
+}

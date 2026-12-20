@@ -27,6 +27,7 @@ function card(item, scene) {
       : (mapId ? null : "default-arena"),
     description: item.description || null, difficulty: "medium",
     facts,
+    ranked: !!item.ranked, // ranked-v1: on the main Leaderboards
     coach: !!item.coach, // coach-v1: made by a verified coach (gold check, Coach picks shelf)
     favorites: item.likeCount || 0, featured: !!item.featured, fresh: Date.now() - timestamp < 3 * 86400000,
     mapId, official: false, officialEdit: false, playersWeek: item.weekLikeCount || 0, plays: item.playCount || 0,

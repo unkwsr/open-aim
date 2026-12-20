@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "name": "red",
+  "swatch": "#cf3540",
+  "files": {
+    "ui/thumbnail.png": {
+      "bytes": 429978,
+      "sha256": "e0278d8edee2efdf8aa7b7e068f60ff088e0af7b07b2fb46697d26686c513f02"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 3850873,
+      "sha256": "45fbeaf1f99f28cc7beacc8e8de194b37ca8d2ae812f279d28e178011b848bd1"
+    },
+    "effects/summon.tint.json": {
+      "bytes": 65,
+      "sha256": "c8dbfc99bfffd1dd397ea49b55ab8d284c32b2226640e9fbaf029748b62edcf4"
+    },
+    "effects/unbind.tint.json": {
+      "bytes": 65,
+      "sha256": "c8dbfc99bfffd1dd397ea49b55ab8d284c32b2226640e9fbaf029748b62edcf4"
+    },
+    "effects/return.tint.json": {
+      "bytes": 65,
+      "sha256": "c8dbfc99bfffd1dd397ea49b55ab8d284c32b2226640e9fbaf029748b62edcf4"
+    },
+    "effects/sweep.tint.json": {
+      "bytes": 65,
+      "sha256": "c8dbfc99bfffd1dd397ea49b55ab8d284c32b2226640e9fbaf029748b62edcf4"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 6248,
+      "sha256": "2f0bb6e01ef5ae56b184015776c1b13be4964867b09e48daa7608ecef19c5382"
+    },
+    "effects/flash.hlsl": {
+      "bytes": 1749,
+      "sha256": "3f5f21dc1c4aafb5cbb9034ee0a7316e6b9358b105b2d142fd25bf134a2f047d"
+    },
+    "sight/overlay.json": {
+      "bytes": 54,
+      "sha256": "1ec999eae1700a99bf229a12d4be7fa9f2ee585207dcdc6e458d2b15f3ae1418"
+    }
+  }
+}

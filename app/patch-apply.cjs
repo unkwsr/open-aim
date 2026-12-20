@@ -116,12 +116,14 @@ function setDisplayVersion(plan) {
   try {
     const root = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
     const query = spawnSync("reg", ["query", root, "/s", "/v", "InstallLocation"], { encoding: "utf8", windowsHide: true });
+    // odd-pcs-v1: "reg" prints in the PC's old code page, so letters like \u00e9 do not match; compare the plain letters.
+    const plain = (dir) => path.resolve(dir).toLowerCase().replace(/(?:[^\x20-\x7e]|\?)+/g, "?");
     let key = null;
     for (const line of (query.stdout || "").split(/\r?\n/)) {
       if (line.startsWith("HKEY_")) key = line.trim();
       const m = /InstallLocation\s+REG_\w+\s+(.*)$/i.exec(line);
       if (line.startsWith("HKEY_")) continue;
-      if (key && m && path.resolve(m[1].trim()).toLowerCase() === path.resolve(plan.installDir).toLowerCase()) {
+      if (key && m && plain(m[1].trim()) === plain(plan.installDir)) {
         spawnSync("reg", ["add", key, "/v", "DisplayVersion", "/t", "REG_SZ", "/d", plan.version, "/f"], { windowsHide: true });
         note("registry version set on " + key);
       }

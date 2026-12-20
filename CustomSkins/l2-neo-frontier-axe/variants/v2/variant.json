@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Silver",
+  "swatch": "#789ca5",
+  "files": {
+    "viewmodel/override.pack": {
+      "bytes": 9676497,
+      "sha256": "bb0a51c2f1382bd434bb6560ea082ca4258373ea431a8be5a9e96d4cf223949e"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 72885,
+      "sha256": "efe111f982c4e078033161d18ad6a65bf4564b18a6e93aff42da1b0c9e4c54d3"
+    }
+  }
+}

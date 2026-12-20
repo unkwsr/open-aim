@@ -44,10 +44,20 @@ function parseRelease(data, current, source = releaseSource()) {
     notes: typeof data.body === "string" ? data.body.slice(0, 8000) : "" };
 }
 
+// update-stall-v1: no total time limit on downloads (slow connections took >10 min for the installer and got
+// "The operation was aborted due to timeout"). A download is only stopped when no data arrives for STALL_MS.
+const STALL_MS = 90 * 1000;
+const STALLED = "The download stopped receiving data. Check your connection and press Update again, or download the installer from GitHub.";
+function stallWatch(ms = STALL_MS) {
+  const stall = new AbortController(); let timer = null;
+  const kick = () => { clearTimeout(timer); timer = setTimeout(() => stall.abort(), ms); timer.unref?.(); };
+  return { signal: stall.signal, kick, stop: () => clearTimeout(timer) };
+}
+
 function createUpdater(options) {
   const { currentVersion, userData, installDirectory, supported, notify = () => {},
     fetchImpl = globalThis.fetch, now = Date.now, launch = launchInstaller, quit = () => {},
-    electronVersion = null, launchPatch = launchPatchHelper, repository } = options;
+   electronVersion = null, launchPatch = launchPatchHelper, stallMs = STALL_MS, repository } = options;
   const source = releaseSource(repository);
   const prefFile = path.join(userData, "release-updates.json");
   const cache = path.join(userData, "update-downloads");
@@ -122,7 +132,7 @@ function createUpdater(options) {
         return update({ status: release ? "available" : "latest", release: release ? { version: release.version, name: release.name, notes: release.notes } : null });
       } catch (error) {
         release = null;
-        return update({ status: "error", release: null, error: error.message === "fetch failed" ? "Could not reach GitHub. Check your connection and try again." : error.message || "Could not check for updates." });
+        return update({ status: "error", release: null, error: error.message === "fetch failed" || error.name === "TimeoutError" ? "Could not reach GitHub. Check your connection and try again." : error.message || "Could not check for updates." });
       }
     })();
     try { return await checking; } finally { checking = null; }
@@ -145,22 +155,24 @@ function createUpdater(options) {
     const directory = fs.mkdtempSync(path.join(cache, "installer-"));
     const file = path.join(directory, "openVaim-Setup.exe");
     controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10 * 60 * 1000)]);
+    const stall = stallWatch(stallMs);
+    const signal = AbortSignal.any([controller.signal, stall.signal]);
     update({ status: "downloading", progress: 0, error: "", updateKind: "full", downloadBytes: release.size });
     try {
+      stall.kick();
       const response = await fetchImpl(release.url, { signal });
       if (!response.ok) throw new Error("The installer download failed. Please try again.");
       const hash = crypto.createHash("sha256"); let size = 0, lastProgress = 0;
       const handle = await fs.promises.open(file, "wx");
       try {
         for await (const chunk of response.body) {
-          signal.throwIfAborted(); size += chunk.length;
+          stall.kick(); signal.throwIfAborted(); size += chunk.length;
           if (size > release.size) throw new Error("The installer size does not match the release.");
           hash.update(chunk); await handle.writeFile(chunk);
           if (now() - lastProgress >= 250) { lastProgress = now(); update({ progress: Math.floor(size / release.size * 100) }); }
         }
       } finally { await handle.close(); }
-      signal.throwIfAborted();
+      stall.stop(); signal.throwIfAborted();
       if (size !== release.size || hash.digest("hex") !== release.sha256) throw new Error("Installer verification failed. Nothing was installed. Please try again.");
       validateDirectory(state.directory);
       // Flush Chromium storage before closing; the installer keeps AppData intact.
@@ -177,15 +189,18 @@ function createUpdater(options) {
       // failure must not leave the UI stuck in the downloading state.
       try { fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch {}
       return update({ status: "available", progress: 0, error: controller.signal.aborted
-        ? "Download cancelled. Nothing was installed." : error.message });
-    } finally { controller = null; }
+        ? "Download cancelled. Nothing was installed." : stall.signal.aborted ? STALLED
+          : error.message === "fetch failed" ? "Could not reach GitHub. Check your connection and try again." : error.message });
+    } finally { stall.stop(); controller = null; }
   }
   // patch-updater-v1: download only changed files, then patch-apply.cjs swaps them in after the game closes.
   async function installPatch() {
     controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30 * 60 * 1000)]);
+    const stall = stallWatch(stallMs);
+    const signal = AbortSignal.any([controller.signal, stall.signal]);
     let lastProgress = 0;
     const progress = (status, fraction, bytes) => {
+      stall.kick(); // called per chunk / hashed file, so it only fires when nothing moves
       if (state.status === status && fraction < 1 && now() - lastProgress < 250) return;
       lastProgress = now();
       update({ status, progress: Math.floor(fraction * 100), updateKind: "patch", downloadBytes: bytes || 0, error: "" });
@@ -203,7 +218,7 @@ function createUpdater(options) {
       const manifest = patch.parseManifest(JSON.parse(text.toString("utf8")), release.version);
       const prepared = await patch.preparePatch({ manifest, installDir: installDirectory, electronVersion, userData, fetchImpl, signal, repository,
         onStage: (stage, fraction, bytes) => progress(stage === "checking" ? "checking-files" : "downloading", fraction, bytes) });
-      signal.throwIfAborted();
+      stall.stop(); signal.throwIfAborted();
       await options.beforeInstall?.();
       signal.throwIfAborted(); installing = true;
       update({ status: "installing", progress: 100 });
@@ -213,15 +228,11 @@ function createUpdater(options) {
     } catch (error) {
       installing = false;
       if (error instanceof patch.FallbackError && !controller.signal.aborted) { controller = null; return null; }
-      try {
-        if (!patch.hasPendingPatch(installDirectory)) {
-          fs.rmSync(path.join(installDirectory, patch.STAGING), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-        }
-      } catch {}
+      // update-resume-v1: the staged files stay, so pressing Update again continues where this stopped.
       return update({ status: "available", progress: 0, updateKind: null, error: controller.signal.aborted
-        ? "Download cancelled. Nothing was installed." : error.message === "fetch failed"
+        ? "Download cancelled. Nothing was installed." : stall.signal.aborted ? STALLED : error.message === "fetch failed"
           ? "Could not reach GitHub. Check your connection and try again." : error.message || "The update failed." });
-    } finally { controller = null; }
+    } finally { stall.stop(); controller = null; }
   }
   return { snapshot, check, selectDirectory, install,
     cancel() { if (!installing) controller?.abort(); },
@@ -301,10 +312,10 @@ function register(getWindow) {
     quit: () => app.quit(),
   });
   function handle(name, callback) {
-    ipcMain.handle("aim:updates:" + name, async event => {
+    ipcMain.handle("aim:updates:" + name, async (event, ...args) => {
       const win = getWindow();
       if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) throw new Error("Update request rejected.");
-      return callback(win);
+      return callback(win, ...args);
     });
   }
   handle("state", () => updater.snapshot());
@@ -312,8 +323,8 @@ function register(getWindow) {
   handle("cancel", () => updater.cancel());
   handle("install", () => updater.install());
   handle("releases", () => shell.openExternal(releaseSource().page));
-  handle("directory", async win => {
-    const result = await dialog.showOpenDialog(win, { title: "Choose the openVaim installation folder",
+  handle("directory", async (win, locale) => {
+    const result = await dialog.showOpenDialog(win, { title: locale === "ru" ? "Выберите папку установки openVaim" : "Choose the openVaim installation folder",
       defaultPath: updater.snapshot().directory, properties: ["openDirectory", "createDirectory"] });
     return result.canceled ? updater.snapshot() : updater.selectDirectory(result.filePaths[0]);
   });

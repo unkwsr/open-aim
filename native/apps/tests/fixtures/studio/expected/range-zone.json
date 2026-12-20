@@ -1,0 +1,108 @@
+{
+ "schemaVersion": 2,
+ "meta": {
+  "id": "studio-new",
+  "name": "Zone",
+  "seed": 1,
+  "createdAt": 0
+ },
+ "environment": {
+  "skyColor": "#14171c",
+  "fogNear": 30,
+  "fogFar": 90,
+  "ambientIntensity": 1,
+  "keyLightIntensity": 1,
+  "lightingVersion": 2,
+  "fogEnabled": false,
+  "studioArenaSize": 40
+ },
+ "blocks": [
+  {
+   "id": "ground",
+   "shape": "box",
+   "position": {
+    "x": 0,
+    "y": -0.2,
+    "z": 0
+   },
+   "rotationY": 0,
+   "size": {
+    "x": 40,
+    "y": 0.4,
+    "z": 40
+   },
+   "collidable": true,
+   "color": "#1a1a1e",
+   "surface": "tile",
+   "surfaceStyle": "squares",
+   "surfaceScale": 2.4,
+   "surfaceSeam": "#333338"
+  }
+ ],
+ "playerSpawn": {
+  "position": {
+   "x": 0,
+   "y": 0,
+   "z": 8
+  },
+  "yaw": 0
+ },
+ "spawners": [
+  {
+   "id": "spawner-1",
+   "name": "Holder 1",
+   "kind": "area",
+   "actorTemplateId": "actor-1",
+   "position": {
+    "x": 0,
+    "y": 0.3,
+    "z": -4
+   },
+   "size": {
+    "x": 6,
+    "y": 0,
+    "z": 2
+   },
+   "rotationY": 0,
+   "faceTarget": true,
+   "groundSnap": true,
+   "maxAlive": 1,
+   "minAngularGapFromPrevious": 3,
+   "spawnDelay": [
+    0.05,
+    0.05
+   ]
+  }
+ ],
+ "actors": [
+  {
+   "id": "actor-1",
+   "name": "Holder 1",
+   "body": {
+    "shape": "humanoid",
+    "headSize": 1,
+    "bodyWidth": 0.44,
+    "bodyHeight": 0
+   },
+   "color": "#ff4655",
+   "behaviors": [
+    {
+     "kind": "respawn",
+     "delay": [
+      1.5,
+      1.8
+     ],
+     "mode": "reSpawner"
+    }
+   ],
+   "health": 150
+  }
+ ],
+ "rules": {
+  "duration": 60,
+  "scoring": "clicking",
+  "weapon": "vandal",
+  "playerMovable": false,
+  "fireMode": "hold"
+ }
+}

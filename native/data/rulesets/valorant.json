@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "baseRuleset": "upstream",
+  "measurement": {
+    "status": "upstream parity",
+    "notes": "Use the pinned openVaim movement rules for drills and Duels."
+  }
+}

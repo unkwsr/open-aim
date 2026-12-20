@@ -678,22 +678,6 @@
      "color": "#ff4655",
      "behaviors": [
       {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
-      {
        "kind": "respawn",
        "delay": [
         0.4,
@@ -717,22 +701,6 @@
      "color": "#ff4655",
      "behaviors": [
       {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
-      {
        "kind": "respawn",
        "delay": [
         0.4,
@@ -754,22 +722,6 @@
      },
      "color": "#ff4655",
      "behaviors": [
-      {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
       {
        "kind": "respawn",
        "delay": [
@@ -794,22 +746,6 @@
      "color": "#ff4655",
      "behaviors": [
       {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
-      {
        "kind": "respawn",
        "delay": [
         0.4,
@@ -833,22 +769,6 @@
      "color": "#ff4655",
      "behaviors": [
       {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
-      {
        "kind": "respawn",
        "delay": [
         0.4,
@@ -870,22 +790,6 @@
      },
      "color": "#ff4655",
      "behaviors": [
-      {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
       {
        "kind": "respawn",
        "delay": [
@@ -909,22 +813,6 @@
      "color": "#ff4655",
      "behaviors": [
       {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
-      {
        "kind": "respawn",
        "delay": [
         0.4,
@@ -946,22 +834,6 @@
      },
      "color": "#ff4655",
      "behaviors": [
-      {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
       {
        "kind": "respawn",
        "delay": [
@@ -985,22 +857,6 @@
      "color": "#ff4655",
      "behaviors": [
       {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
-      {
        "kind": "respawn",
        "delay": [
         0.4,
@@ -1022,22 +878,6 @@
      },
      "color": "#ff4655",
      "behaviors": [
-      {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
       {
        "kind": "respawn",
        "delay": [
@@ -1061,22 +901,6 @@
      "color": "#ff4655",
      "behaviors": [
       {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
-      {
        "kind": "respawn",
        "delay": [
         0.4,
@@ -1098,22 +922,6 @@
      },
      "color": "#ff4655",
      "behaviors": [
-      {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
       {
        "kind": "respawn",
        "delay": [
@@ -1138,22 +946,6 @@
      "color": "#ff4655",
      "behaviors": [
       {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
-      {
        "kind": "respawn",
        "delay": [
         0.4,
@@ -1175,22 +967,6 @@
      },
      "color": "#ff4655",
      "behaviors": [
-      {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
       {
        "kind": "respawn",
        "delay": [
@@ -1215,22 +991,6 @@
      "color": "#ff4655",
      "behaviors": [
       {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
-      {
        "kind": "respawn",
        "delay": [
         0.4,
@@ -1253,22 +1013,6 @@
      },
      "color": "#ff4655",
      "behaviors": [
-      {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
       {
        "kind": "respawn",
        "delay": [
@@ -1743,22 +1487,6 @@
        ]
       },
       {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
-      {
        "kind": "respawn",
        "delay": [
         0.4,
@@ -1780,22 +1508,6 @@
      },
      "color": "#ff4655",
      "behaviors": [
-      {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
       {
        "kind": "respawn",
        "delay": [
@@ -1819,22 +1531,6 @@
      "color": "#ff4655",
      "behaviors": [
       {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
-      {
        "kind": "respawn",
        "delay": [
         0.4,
@@ -1856,22 +1552,6 @@
      },
      "color": "#ff4655",
      "behaviors": [
-      {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
       {
        "kind": "respawn",
        "delay": [
@@ -1895,22 +1575,6 @@
      "color": "#ff4655",
      "behaviors": [
       {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
-      {
        "kind": "respawn",
        "delay": [
         0.4,
@@ -1933,22 +1597,6 @@
      "color": "#ff4655",
      "behaviors": [
       {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
-      {
        "kind": "respawn",
        "delay": [
         0.4,
@@ -1970,22 +1618,6 @@
      },
      "color": "#ff4655",
      "behaviors": [
-      {
-       "kind": "shooter",
-       "difficulty": "easy",
-       "reaction": [
-        0.5,
-        0.62
-       ],
-       "cadence": "weapon",
-       "aimErrorDeg": 4.5,
-       "maxRangeM": 80,
-       "engage": "stop",
-       "resumeDelay": [
-        0.4,
-        0.8
-       ]
-      },
       {
        "kind": "respawn",
        "delay": [
@@ -2054,9 +1686,9 @@
         1
        ],
        "at": {
-        "x": 13.7,
+        "x": 13.56,
         "y": 1,
-        "z": -4.4
+        "z": -4.54
        },
        "rotationY": 5.986,
        "point": true

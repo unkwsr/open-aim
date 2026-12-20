@@ -1,0 +1,2257 @@
+{
+  "textureFixes": [
+    {
+      "name": "Gravel_0_M0_PebblesRocks_MI__vc534f42",
+      "baseColor": "juliett-hd-Gravel_0_M0_PebblesRocks_DF.ktx2"
+    },
+    {
+      "name": "Metal_M2_TrimLight",
+      "baseColor": "juliett-hd-Metal_M2_Trim_DF.ktx2",
+      "tint": [
+        1.251,
+        1.066,
+        1.086
+      ]
+    },
+    {
+      "name": "CautionTape_0_M0_Kingdom_MI",
+      "baseColor": "juliett-hd-CautionTape_0_M0_Kingdom_DF.ktx2"
+    },
+    {
+      "name": "Metal_M6_KingdomMetalBWhite_MI",
+      "baseColor": "juliett-hd-Metal_M6_KingdomMetalBWhite_DF.ktx2",
+      "tint": [
+        1.5,
+        1.495,
+        1.5
+      ]
+    },
+    {
+      "name": "Chainlink_M0_ChainlinkFence_MI",
+      "baseColor": "juliett-hd-Chainlink_M0_ChainlinkFence_DF.ktx2"
+    },
+    {
+      "name": "Floater_17_M0_KingdomTechSmall_01_MI",
+      "baseColor": "juliett-hd-Floater_17_M0_KingdomTechSmall_DF.ktx2"
+    },
+    {
+      "name": "Grass_M0_Cards_MI__minlight",
+      "baseColor": "juliett-hd-Grass_M0_Cards_DF.ktx2"
+    },
+    {
+      "name": "Grass_M0_CardsBrownB_MI__minlight",
+      "baseColor": "juliett-hd-Grass_M0_Cards_DF.ktx2"
+    },
+    {
+      "name": "Grass_M0_CardsBrown_MI__minlight",
+      "baseColor": "juliett-hd-Grass_M0_Cards_DF.ktx2"
+    },
+    {
+      "name": "Kingdom_0__M0_CrateRadivourA",
+      "baseColor": "juliett-hd-Kingdom_0_M0_CrateRadivourA_DF.ktx2"
+    },
+    {
+      "name": "Metal_M5_KingdomMetalTrimConstruction_MI",
+      "baseColor": "juliett-hd-Metal_M5_KingdomMetalTrimConstruction_DF.ktx2"
+    },
+    {
+      "name": "Metal_M5_KingdomMetalTrim_CoolLight_Grey_Int_MI",
+      "baseColor": "juliett-hd-Metal_M5_KingdomMetalTrim_DF.ktx2",
+      "tint": [
+        1.956,
+        2.231,
+        2.946
+      ]
+    },
+    {
+      "name": "Kingdom_8_M1_WallAsset_MI",
+      "baseColor": "juliett-hd-Kingdom_8_M1_WallAssetB_DF.ktx2"
+    },
+    {
+      "name": "Kingdom_8_M0_WallAsset_MI",
+      "baseColor": "juliett-hd-Kingdom_8_M0_WallAsset_DF.ktx2"
+    },
+    {
+      "name": "Kingdom_0_M0_Metal_MI",
+      "baseColor": "juliett-hd-Kingdom_0_M0_Metal_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_6_M1_FiltrationSystem_MI",
+      "baseColor": "juliett-hd-ModernTech_6_M1_FiltrationSystem_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_6_M4_GeneratorC_MI",
+      "baseColor": "juliett-hd-ModernTech_6_M4_GeneratorC_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_6_M4_GeneratorCLight_MI",
+      "baseColor": "juliett-hd-ModernTech_6_M4_GeneratorC_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_6_M0_VentSystem_MI",
+      "baseColor": "juliett-hd-ModernTech_6_M0_VentSystem_DF.ktx2"
+    },
+    {
+      "name": "Rainpipe_0_MI",
+      "baseColor": "juliett-hd-Rainpipe_0_M0_DF.ktx2",
+      "tint": [
+        1.991,
+        1.998,
+        2.015
+      ]
+    },
+    {
+      "name": "Rainpipe_0_MI_HRM",
+      "baseColor": "juliett-hd-Rainpipe_0_M0_DF.ktx2",
+      "tint": [
+        3.963,
+        4.901,
+        5.037
+      ]
+    },
+    {
+      "name": "Sign_0_M0_KingdomTransportAMasked_MI",
+      "baseColor": "juliett-hd-Sign_0_M0_KingdomTransportA_DF.ktx2"
+    },
+    {
+      "name": "Sign_10_M0_OldRamshackle_MI",
+      "baseColor": "juliett-hd-Sign_10_M0_OldRamshackle_DF.ktx2"
+    },
+    {
+      "name": "Vent_0_TechKitALight_MI",
+      "baseColor": "juliett-hd-Vent_0_M0_TechKitA_DF.ktx2"
+    },
+    {
+      "name": "Wood_M2_SlattedWood_MI",
+      "baseColor": "juliett-hd-Wood_M2_SlattedWood_DF.ktx2"
+    },
+    {
+      "name": "TechElement_13_M0_AntennaKitA_MI",
+      "baseColor": "juliett-hd-TechElement_13_M0_AntennaKitA_DF.ktx2"
+    },
+    {
+      "name": "Concrete_M2_Plain_MI",
+      "baseColor": "juliett-hd-Concrete_M2_Plain_DF.ktx2"
+    },
+    {
+      "name": "Metal_M2_TrimDarkClean",
+      "baseColor": "juliett-hd-Metal_M2_Trim_DF.ktx2",
+      "tint": [
+        1.251,
+        1.066,
+        1.086
+      ]
+    },
+    {
+      "name": "CinderBlockGray_M0_MI",
+      "baseColor": "juliett-hd-CinderBlock_M0_DF.ktx2"
+    },
+    {
+      "name": "Concrete_M4_BasicNew_MI",
+      "baseColor": "juliett-hd-Concrete_M4_BasicNew_DF.ktx2"
+    },
+    {
+      "name": "Metal_M10_GroundTrimVents_MI",
+      "baseColor": "juliett-hd-Metal_M10_GroundTrimVents_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Plaster_M0_BlueBlendA_MI",
+      "baseColor": "juliett-hd-Brick_M0_ASiteBasicBrickOld_DF.ktx2"
+    },
+    {
+      "name": "Metal_M5_KingdomMetalTrim_Light_Grey_Int_MI",
+      "baseColor": "juliett-hd-Metal_M5_KingdomMetalTrim_DF.ktx2",
+      "tint": [
+        2.995,
+        3.02,
+        2.995
+      ]
+    },
+    {
+      "name": "Metal_M12_PanelMetalPlatedA_Frost_WAT_MI",
+      "baseColor": "juliett-hd-Snow_M4_Frost_DF.ktx2"
+    },
+    {
+      "name": "Metal_M10_GroundTrimVentsLight2_MI",
+      "baseColor": "juliett-hd-Metal_M10_GroundTrimVents_DF.ktx2",
+      "tint": [
+        0.987,
+        1.152,
+        1.351
+      ]
+    },
+    {
+      "name": "Metal_M12_PanelMetalPlatedADarker_MI",
+      "baseColor": "juliett-hd-Metal_M12_PanelMetalPlatedA_DF.ktx2"
+    },
+    {
+      "name": "RCrate_Light_0_MI1",
+      "baseColor": "juliett-hd-FTDoor_0_M0_A_DF.ktx2",
+      "tint": [
+        1.648,
+        1.655,
+        1.648
+      ]
+    },
+    {
+      "name": "GlassShardGlowMint_0_MI",
+      "baseColor": "juliett-hd-GlassShard_0_M1_DF.ktx2",
+      "tint": [
+        1.073,
+        1.503,
+        1.339
+      ]
+    },
+    {
+      "name": "Metal_M14_LabKingdomMechanical_Alpha_MI",
+      "baseColor": "juliett-hd-Metal_M14_LabKingdomMechanical_DF.ktx2",
+      "tint": [
+        4.003,
+        4.015,
+        4.003
+      ]
+    },
+    {
+      "name": "Metal_M12_PanelMetalPlatedA_MI",
+      "baseColor": "juliett-hd-Metal_M12_PanelMetalPlatedA_DF.ktx2",
+      "tint": [
+        1.506,
+        1.499,
+        1.456
+      ]
+    },
+    {
+      "name": "Metal_M14_LabKingdomMechanical_Light_MI",
+      "baseColor": "juliett-hd-Metal_M14_LabKingdomMechanical_DF.ktx2",
+      "tint": [
+        1.989,
+        1.996,
+        1.989
+      ]
+    },
+    {
+      "name": "Concrete_M3_LargeSquareTiles_MI",
+      "baseColor": "juliett-hd-Concrete_M2_LargeSquareTiles_DF.ktx2"
+    },
+    {
+      "name": "Metal_M10_GroundTrimVentsLightCool_MI",
+      "baseColor": "juliett-hd-Metal_M10_GroundTrimVents_DF.ktx2",
+      "tint": [
+        0.906,
+        1.045,
+        1.411
+      ]
+    },
+    {
+      "name": "HRMMetal_M7_LongPanelKingdomDark_MI2",
+      "baseColor": "juliett-hd-Metal_M7_LongPanelKingdomLight_DF.ktx2"
+    },
+    {
+      "name": "Metal_M12_PanelMetalPlatedA_VeryLight_MI",
+      "baseColor": "juliett-hd-Metal_M12_PanelMetalPlatedA_DF.ktx2",
+      "tint": [
+        1.919,
+        2.215,
+        2.498
+      ]
+    },
+    {
+      "name": "Metal_M12_PanelMetalPlatedTealB_MI",
+      "baseColor": "juliett-hd-Metal_M12_PanelMetalPlatedA_DF.ktx2",
+      "tint": [
+        2.128,
+        2.878,
+        3.015
+      ]
+    },
+    {
+      "name": "Plaster_M5_PaintedBuildingLargeSquareGrey_MI",
+      "baseColor": "juliett-hd-Plaster_M5_PaintedBuildingLargeSquare_DF.ktx2"
+    },
+    {
+      "name": "Metal_M12_PanelMetalPlatedACoolLight_MI",
+      "baseColor": "juliett-hd-Metal_M12_PanelMetalPlatedA_DF.ktx2",
+      "tint": [
+        1.135,
+        1.377,
+        1.948
+      ]
+    },
+    {
+      "name": "Kingdom_M0_Concrete_Light_MI",
+      "baseColor": "juliett-hd-Kingdom_M0_Concrete_DF.ktx2",
+      "tint": [
+        2.466,
+        2.474,
+        2.466
+      ]
+    },
+    {
+      "name": "Metal_M3_CorregatedRoof_MI_uber",
+      "baseColor": "juliett-hd-Metal_M3_CorregatedRoof_DF.ktx2"
+    },
+    {
+      "name": "Plaster_M5_PaintedBuildingLargeSquareTeal_MI",
+      "baseColor": "juliett-hd-Plaster_M5_PaintedBuildingLargeSquare_DF.ktx2"
+    },
+    {
+      "name": "RCrate_0_MI",
+      "baseColor": "juliett-hd-FTDoor_0_M0_A_DF.ktx2"
+    },
+    {
+      "name": "Console_0_M0_Lab_MI",
+      "baseColor": "juliett-hd-Console_0_M0_Lab_DF.ktx2"
+    },
+    {
+      "name": "KingdomScreenA_MI",
+      "baseColor": "juliett-hd-Sign_0_M0_KingdomScreenA_DF.ktx2",
+      "tint": [
+        1.11,
+        1.027,
+        1.034
+      ]
+    },
+    {
+      "name": "Container_1_M0_Decals_MI",
+      "baseColor": "juliett-hd-Container_1_M0_Decals_DF.ktx2"
+    },
+    {
+      "name": "Tech_0_M0_RebelSupplyCargoStraps_MI",
+      "baseColor": "juliett-hd-Tech_0_M0_RebelSupplyCargoStraps_DF.ktx2"
+    },
+    {
+      "name": "Metal_M8_KingdomBuildingCommercial_Dark_MI",
+      "baseColor": "juliett-hd-Metal_M8_KingdomBuildingCommercial_DF.ktx2"
+    },
+    {
+      "name": "Kingdom_3_LabSquare_MI",
+      "baseColor": "juliett-hd-Kingdom_3_M3_LabSquare_DF.ktx2",
+      "tint": [
+        1.395,
+        1.401,
+        1.408
+      ]
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI__vc393939",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "Floater_15_M0_AsphaltPotholes_MI_UBER",
+      "baseColor": "juliett-hd-Floater_15_M0_AsphaltPotholes_DF.ktx2",
+      "tint": [
+        0.96,
+        1.016,
+        1.013
+      ]
+    },
+    {
+      "name": "Floater_17_M0_KingdomTechSmall_MI",
+      "baseColor": "juliett-hd-Floater_17_M0_KingdomTechSmall_DF.ktx2"
+    },
+    {
+      "name": "GraffitiA_0_M0_GraffitiA_MI",
+      "baseColor": "juliett-hd-GraffitiA_0_M0_GraffitiA_DF.ktx2"
+    },
+    {
+      "name": "GraffitiA_0_M0_GraffitiBDark_MI",
+      "baseColor": "juliett-hd-Mural_0_M0_GraffitiWall_DF.ktx2"
+    },
+    {
+      "name": "GraffitiA_0_M0_GraffitiB_MI",
+      "baseColor": "juliett-hd-Mural_0_M0_GraffitiWall_DF.ktx2"
+    },
+    {
+      "name": "GraffitiA_0_M0_GraffitiA_DarkMI",
+      "baseColor": "juliett-hd-GraffitiA_0_M0_GraffitiA_DF.ktx2"
+    },
+    {
+      "name": "Gravel_0_M0_PebblesRocks_MI__vc4c4645",
+      "baseColor": "juliett-hd-Gravel_0_M0_PebblesRocks_DF.ktx2"
+    },
+    {
+      "name": "Gravel_0_M0_PebblesRocks_MI__vc69665e",
+      "baseColor": "juliett-hd-Gravel_0_M0_PebblesRocks_DF.ktx2"
+    },
+    {
+      "name": "Keypad_0_M0_ATM_MI",
+      "baseColor": "juliett-hd-Keypad_0_M0_ATM_DF.ktx2"
+    },
+    {
+      "name": "Kingdom_8_M0_WallAsset_Light_MI",
+      "baseColor": "juliett-hd-Kingdom_8_M0_WallAsset_DF.ktx2",
+      "tint": [
+        1.981,
+        2.006,
+        1.987
+      ]
+    },
+    {
+      "name": "Light_6_M0_FluorescentTubeFixture_MI",
+      "baseColor": "juliett-hd-Light_6_M0_FluorescentTubeFixture_DF.ktx2"
+    },
+    {
+      "name": "Metal_0_M0_CorrugatedMetal_MI",
+      "baseColor": "juliett-hd-Metal_0_M0_CorrugatedMetal_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_10_M5_PanelRectangleMedium_MI",
+      "baseColor": "juliett-hd-ModernTech_10_M5_PanelRectangleMedium_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_10_M6_PanelSquareLarge_MI",
+      "baseColor": "juliett-hd-ModernTech_10_M6_PanelSquareLarge_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_2_M0_WallGenerator_MI",
+      "baseColor": "juliett-hd-ModernTech_2_M0_WallGenerator_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_3_M2_ElectricalBoxKitC_MI",
+      "baseColor": "juliett-hd-ModernTech_3_M2_ElectricalBoxKitC_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_3_M0_ElectricalBoxKitA_MI",
+      "baseColor": "juliett-hd-ModernTech_3_M0_ElectricalBoxKitA_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_4_M0_CornerSign_MI",
+      "baseColor": "juliett-hd-ModernTech_4_M0_CornerSign_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_9_M2_GreebleKitC_MI",
+      "baseColor": "juliett-hd-ModernTech_9_M2_GreebleKitC_DF.ktx2"
+    },
+    {
+      "name": "Mural_0_M0_MuralA_MI",
+      "baseColor": "juliett-hd-Mural_0_M0_MuralA_DF.ktx2",
+      "tint": [
+        1.08,
+        1.074,
+        1.082
+      ]
+    },
+    {
+      "name": "Mural_0_M0_MuralF_MI",
+      "baseColor": "juliett-hd-Mural_0_M0_MuralF_DF.ktx2"
+    },
+    {
+      "name": "Pot_1_M0_Plant_MI",
+      "baseColor": "juliett-hd-Pot_1_M0_Plant_DF.ktx2"
+    },
+    {
+      "name": "Metal_M10_HCrateTrim_MI",
+      "baseColor": "juliett-hd-Metal_M10_GroundTrimVents_DF.ktx2"
+    },
+    {
+      "name": "ABuilding_0_M0_TrimKitA_MI",
+      "baseColor": "juliett-hd-ABuilding_0_M0_TrimKitA_DF.ktx2"
+    },
+    {
+      "name": "TechElement_44_M0_RollUpDoor_MI_UBER",
+      "baseColor": "juliett-hd-TechElement_44_M0_RollUpDoor_DF.ktx2"
+    },
+    {
+      "name": "Paint_M0_AsphaltStreetLight_MI",
+      "baseColor": "juliett-hd-Paint_M0_AsphaltStreet_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Plaster_M0_TrimBeige_MI",
+      "baseColor": "juliett-hd-Plaster_M0_Trim_DF.ktx2"
+    },
+    {
+      "name": "Street_0_M0_ElectricalBoxB_MI",
+      "baseColor": "juliett-hd-Street_0_M0_ElectricalBoxC_DF.ktx2"
+    },
+    {
+      "name": "Metal_M5_KingdomMetalTrim_Light_Int_MI",
+      "baseColor": "juliett-hd-Metal_M5_KingdomMetalTrim_DF.ktx2",
+      "tint": [
+        1.991,
+        2.007,
+        1.991
+      ]
+    },
+    {
+      "name": "Juliett_Concrete_M3_StreetSidewalks_MI",
+      "baseColor": "juliett-hd-Concrete_M3_StreetSidewalks_DF.ktx2"
+    },
+    {
+      "name": "Metal_M13_PanelAngledKingdomGrey_MI",
+      "baseColor": "juliett-hd-Metal_M13_PanelAngledKingdom_DF.ktx2"
+    },
+    {
+      "name": "Kingdom_M0_Concrete_LightCool_MI",
+      "baseColor": "juliett-hd-Kingdom_M0_Concrete_DF.ktx2",
+      "tint": [
+        2.107,
+        2.446,
+        2.819
+      ]
+    },
+    {
+      "name": "HRMFloater_17_M0_KingdomTechSmall_MI_2",
+      "baseColor": "juliett-hd-Floater_17_M0_KingdomTechSmall_DF.ktx2"
+    },
+    {
+      "name": "Kingdom_0_M0_CoolLightMetal_MI",
+      "baseColor": "juliett-hd-Kingdom_0_M0_MetalLight_DF.ktx2",
+      "tint": [
+        0.73,
+        0.865,
+        1.2
+      ]
+    },
+    {
+      "name": "Sign_0__M0_ABSiteSigns",
+      "baseColor": "juliett-hd-Sign_0_M0_ABSiteSigns_DF.ktx2"
+    },
+    {
+      "name": "Sign_0_M0_KingdomTransportA_MI1",
+      "baseColor": "juliett-hd-Sign_0_M0_KingdomTransportA_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_7_M0_SolarPanelKitA_MI",
+      "baseColor": "juliett-hd-ModernTech_7_M0_SolarPanelKitA_DF.ktx2"
+    },
+    {
+      "name": "TechElement_23_M0_WallPanel_MI",
+      "baseColor": "juliett-hd-TechElement_23_M0_WallPanel_DF.ktx2"
+    },
+    {
+      "name": "TechElement_31_M0_Box_MI",
+      "baseColor": "juliett-hd-TechElement_31_M0_Box_DF.ktx2"
+    },
+    {
+      "name": "TechElement_22_M0_FansA_MI",
+      "baseColor": "juliett-hd-TechElement_22_M0_FansA_DF.ktx2"
+    },
+    {
+      "name": "TrashGround_0_M0_MI",
+      "baseColor": "juliett-hd-TrashGround_0_M0_DF.ktx2"
+    },
+    {
+      "name": "Paint_M0_AsphaltStreetDarkYellow_MI",
+      "baseColor": "juliett-hd-Paint_M0_AsphaltStreet_DF.ktx2"
+    },
+    {
+      "name": "Paint_M0_AsphaltStreetDark_MI",
+      "baseColor": "juliett-hd-Paint_M0_AsphaltStreet_DF.ktx2"
+    },
+    {
+      "name": "Vent_0_TechKitA_M0",
+      "baseColor": "juliett-hd-Vent_0_M0_TechKitA_DF.ktx2"
+    },
+    {
+      "name": "Adobe_0_M0_DoorAdobeA_MI",
+      "baseColor": "juliett-hd-Adobe_0_M0_DoorAdobeA_DF.ktx2"
+    },
+    {
+      "name": "Wood_M0_WoodTrimB_MI",
+      "baseColor": "juliett-hd-Wood_M12_WoodTrimLightA_DF.ktx2"
+    },
+    {
+      "name": "Chair_1_M0_WindsorHighbacked_MI",
+      "baseColor": "juliett-hd-Chair_1_M0_WindsorHighbacked_DF.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI__vc6a6648",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "SpanishMission_M0_AdobeWallTrimWhiteAlpha_MI",
+      "baseColor": "juliett-hd-SpanishMission_M0_AdobeWallTrim_DF.ktx2"
+    },
+    {
+      "name": "CourtyardGarden_1_M0_Planter_MI",
+      "baseColor": "juliett-hd-CourtyardGarden_1_M0_Planter_DF.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_BeachCabbage_MI",
+      "baseColor": "juliett-hd-Plant_0_M0_BeachCabbage_DF.ktx2"
+    },
+    {
+      "name": "PlantPotted_0_M0_A_MI",
+      "baseColor": "juliett-hd-PlantPotted_0_M0_A_DF.ktx2"
+    },
+    {
+      "name": "PlantPotted_0_M1_B_MI",
+      "baseColor": "juliett-hd-PlantPotted_0_M1_B_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc300f0a",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Wood_2_M0_Pole_MI",
+      "baseColor": "juliett-hd-Wood_2_M0_Pole_DF.ktx2"
+    },
+    {
+      "name": "Stone_M2_Steps_LightRed_MI",
+      "baseColor": "juliett-hd-Stone_M2_Steps_DF.ktx2"
+    },
+    {
+      "name": "BoatHouse_10_M0_Dock_MI",
+      "baseColor": "juliett-hd-BoatHouse_10_M0_Dock_DF.ktx2",
+      "tint": [
+        2.007,
+        1.995,
+        2.008
+      ]
+    },
+    {
+      "name": "TrashGround_0_M0_B_MI",
+      "baseColor": "juliett-hd-TrashGround_0_M0_B_DF.ktx2"
+    },
+    {
+      "name": "TrashGround_0_M0_Opacity_MI1",
+      "baseColor": "juliett-hd-TrashGround_0_M0_DF.ktx2"
+    },
+    {
+      "name": "Vegetation_0_M0_PlantHangingA_MI",
+      "baseColor": "juliett-hd-Vegetation_0_M0_PlantHangingA_DF.ktx2"
+    },
+    {
+      "name": "Vegetation_0_M0_PlantHangingALight_MI",
+      "baseColor": "juliett-hd-Vegetation_0_M0_PlantHangingA_DF.ktx2"
+    },
+    {
+      "name": "SpanishMission_M0_AdobeWallTrimWhite_MI",
+      "baseColor": "juliett-hd-SpanishMission_M0_AdobeWallTrim_DF.ktx2"
+    },
+    {
+      "name": "Adobe_M0_AdobeSpanishBrown_MI",
+      "baseColor": "juliett-hd-Adobe_M2_SpanishAdobeB_DF.ktx2"
+    },
+    {
+      "name": "Adobe_M0_AdobeSpanishWhiteBrick_MI",
+      "baseColor": "juliett-hd-Brick_M10_LongBricks_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc33110c",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "CanalPole_MI",
+      "baseColor": "juliett-hd-CanalPole_0_M0_DF.ktx2"
+    },
+    {
+      "name": "Crate_1_M0_Wood_MI",
+      "baseColor": "juliett-hd-Crate_1_M0_DF.ktx2"
+    },
+    {
+      "name": "Door_0_M0_GenericA_MI",
+      "baseColor": "juliett-hd-Door_0_M0_GenericA_DF.ktx2"
+    },
+    {
+      "name": "Floater_11_M0_BrickEdges_MI__vc62433e",
+      "baseColor": "juliett-hd-Floater_11_M0_BrickEdges_DF.ktx2"
+    },
+    {
+      "name": "Floater_11_M0_BrickEdges_MI__vc503b36",
+      "baseColor": "juliett-hd-Floater_11_M0_BrickEdges_DF.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI__vc696756",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "Floater_13_M0_LongBricksDestructionHorizontal_MI__vc7e5c53",
+      "baseColor": "juliett-hd-Floater_13_M0_LongBricksDestructionHorizontal_DF.ktx2"
+    },
+    {
+      "name": "Floater_13_M0_LongBricksDestructionPatches_MI1__vc7e5c53",
+      "baseColor": "juliett-hd-Floater_13_M0_LongBricksDestructionPatches_DF.ktx2"
+    },
+    {
+      "name": "Floater_13_M0_LongBricksDestructionHorizontal_MI__vc724f46",
+      "baseColor": "juliett-hd-Floater_13_M0_LongBricksDestructionHorizontal_DF.ktx2"
+    },
+    {
+      "name": "Floater_13_M0_LongBricksDestructionPatches_MI1__vc62433e",
+      "baseColor": "juliett-hd-Floater_13_M0_LongBricksDestructionPatches_DF.ktx2"
+    },
+    {
+      "name": "Floater_1_M0_EdgeDestructionDecal_MI__vc503b36",
+      "baseColor": "juliett-hd-Floater_1_M0_EdgeDestructionDecal_DF.ktx2"
+    },
+    {
+      "name": "Floater_1_M0_EdgeDestructionDecal_MI__vc4c4546",
+      "baseColor": "juliett-hd-Floater_1_M0_EdgeDestructionDecal_DF.ktx2"
+    },
+    {
+      "name": "Floater_1_M0_EdgeDestructionDecal_MI__vc634c47",
+      "baseColor": "juliett-hd-Floater_1_M0_EdgeDestructionDecal_DF.ktx2"
+    },
+    {
+      "name": "SpanishMission_M0_AdobeWallTrimWhiteAlphaDark_MI",
+      "baseColor": "juliett-hd-SpanishMission_M0_AdobeWallTrim_DF.ktx2"
+    },
+    {
+      "name": "SpanishMission_M0_AdobeWallTrimWhiteDark_MI",
+      "baseColor": "juliett-hd-SpanishMission_M0_AdobeWallTrim_DF.ktx2"
+    },
+    {
+      "name": "Foliage_1_M0_VegetationLeaves_MI__vc5a176a",
+      "baseColor": "juliett-hd-Foliage_1_M0_VegetationLeaves_DF.ktx2"
+    },
+    {
+      "name": "Mailbox_0_M0_MI",
+      "baseColor": "juliett-hd-Mailbox_0_M0_DF.ktx2"
+    },
+    {
+      "name": "Metal_M10_HCrateTrimLight_MI",
+      "baseColor": "juliett-hd-Metal_M10_GroundTrimVents_DF.ktx2",
+      "tint": [
+        2.003,
+        2.008,
+        2.01
+      ]
+    },
+    {
+      "name": "Mural_0_M0_MuralB_MI",
+      "baseColor": "juliett-hd-Mural_0_M0_MuralB_DF.ktx2"
+    },
+    {
+      "name": "Papers_0_M0_AntiKingdom_MI",
+      "baseColor": "juliett-hd-Papers_0_M0_AntiKingdom_DF.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_LargeRugRed_MI",
+      "baseColor": "juliett-hd-Theatre_0_M0_LargeRugA_DF.ktx2",
+      "tint": [
+        1.34,
+        0.723,
+        0.417
+      ]
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc3f130d",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTileGrey_MI__vc300f0a",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Construction_M0_WalkwayMat_MI",
+      "baseColor": "juliett-hd-Construction_M0_WalkwayFenceVent_DF.ktx2",
+      "tint": [
+        2.029,
+        2.025,
+        2.029
+      ]
+    },
+    {
+      "name": "Concrete_M2_LargeSquareTilesc_MI_UBER_V2",
+      "baseColor": "juliett-hd-Concrete_M2_LargeSquareTiles_DF.ktx2"
+    },
+    {
+      "name": "Adobe_0_M0_FloorTrimADark_MI",
+      "baseColor": "juliett-hd-Adobe_0_M0_FloorTrimA_DF.ktx2"
+    },
+    {
+      "name": "SpanishMission_M0_AdobeWallTrimYellowN_MI",
+      "baseColor": "juliett-hd-SpanishMission_M0_AdobeWallTrim_DF.ktx2"
+    },
+    {
+      "name": "SpanishMission_M0_AdobeWallTrimGreen_MI",
+      "baseColor": "juliett-hd-SpanishMission_M0_AdobeWallTrim_DF.ktx2"
+    },
+    {
+      "name": "Metal_M11_LargePanelBasicLight_MI",
+      "baseColor": "juliett-hd-Metal_M0_CorrugatedContainer_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc31110c",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Kingdom_0__M0_DumpsterA_MI",
+      "baseColor": "juliett-hd-Dumpster_0_M0_RollingLargeTrashA_DF.ktx2"
+    },
+    {
+      "name": "Kingdom2_M0_MetalTrimA_MI",
+      "baseColor": "juliett-hd-Kingdom2_M0_MetalTrimA_DF.ktx2"
+    },
+    {
+      "name": "Tools_3_M0_MechanicA_MI",
+      "baseColor": "juliett-hd-Tools_3_M0_MechanicA_DF.ktx2"
+    },
+    {
+      "name": "TrashBag_0_M0_MI",
+      "baseColor": "juliett-hd-TrashBag_0_M0_DF.ktx2"
+    },
+    {
+      "name": "Window_0_M0_AdobeWindowAGlow_MI",
+      "baseColor": "juliett-hd-Window_0_M0_AdobeWindowB_DF.ktx2"
+    },
+    {
+      "name": "Window_0_M0_AdobeWindowA_MI",
+      "baseColor": "juliett-hd-Window_0_M0_AdobeWindowA_DF.ktx2"
+    },
+    {
+      "name": "Wood_M2_SlattedWoodDark_MI",
+      "baseColor": "juliett-hd-Wood_M2_SlattedWood_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc222433",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Bench_0_M0_MI",
+      "baseColor": "juliett-hd-Bench_0_M0_DF.ktx2",
+      "tint": [
+        2.007,
+        1.995,
+        1.972
+      ]
+    },
+    {
+      "name": "Clothes_0_M0_DressGown_MI",
+      "baseColor": "juliett-hd-Clothes_0_M0_DressGown_DF.ktx2"
+    },
+    {
+      "name": "Clothes_0_M0_Dresses_MI",
+      "baseColor": "juliett-hd-Clothes_0_M0_Dresses_DF.ktx2"
+    },
+    {
+      "name": "Clothes_0_M0_PonchoShirt_MI",
+      "baseColor": "juliett-hd-Clothes_0_M0_PonchoShirt_DF.ktx2"
+    },
+    {
+      "name": "Flea_0_M0_FleaUmbrellaBox_MI",
+      "baseColor": "juliett-hd-Flea_0_M0_FleaUmbrellaBox_DF.ktx2"
+    },
+    {
+      "name": "Flea_0_M0_FleaCurtainTableBox_MI",
+      "baseColor": "juliett-hd-Flea_0_M0_FleaCurtainTableBox_DF.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_LargeAgave_MI",
+      "baseColor": "juliett-hd-Plant_0_M0_LargeAgave_DF.ktx2"
+    },
+    {
+      "name": "Planter_0_M0_A_MI",
+      "baseColor": "juliett-hd-Planter_0_M0_A_DF.ktx2"
+    },
+    {
+      "name": "Plaster_M0_Trim_MI",
+      "baseColor": "juliett-hd-Plaster_M0_Trim_DF.ktx2",
+      "tint": [
+        0.781,
+        0.853,
+        1.106
+      ]
+    },
+    {
+      "name": "WindowFrameKit_0_PanesGlowSoft_MI",
+      "baseColor": "juliett-hd-WindowFrameKit_0_M1_Panes_DF.ktx2"
+    },
+    {
+      "name": "WindowFrameKit_0_Panes_MI",
+      "baseColor": "juliett-hd-WindowFrameKit_0_M1_Panes_DF.ktx2"
+    },
+    {
+      "name": "Concrete_M2_LargeSquareTilesc_MI_UBER",
+      "baseColor": "juliett-hd-Concrete_M2_LargeSquareTiles_DF.ktx2"
+    },
+    {
+      "name": "Adobe_0_M0_FloorTrimA_MI",
+      "baseColor": "juliett-hd-Adobe_0_M0_FloorTrimA_DF.ktx2"
+    },
+    {
+      "name": "Concrete_M2_LargeSquareTilesRed_MI",
+      "baseColor": "juliett-hd-Concrete_M2_LargeSquareTiles_DF.ktx2"
+    },
+    {
+      "name": "Grass_M0_A_MI",
+      "baseColor": "juliett-hd-Grass_M0_A_DF.ktx2"
+    },
+    {
+      "name": "Metal_M7_LongPanelKingdomDark_MI",
+      "baseColor": "juliett-hd-Metal_M7_LongPanelKingdomLight_DF.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_DesertPlantC_MI",
+      "baseColor": "juliett-hd-Plant_0_M0_DesertPlantC_DF.ktx2"
+    },
+    {
+      "name": "Door_0_M0_GenericAGreen_MI",
+      "baseColor": "juliett-hd-Door_0_M0_GenericA_DF.ktx2",
+      "tint": [
+        0.636,
+        1.132,
+        1.116
+      ]
+    },
+    {
+      "name": "WindowFrameKit_0_PanesGlow_MI",
+      "baseColor": "juliett-hd-WindowFrameKit_0_M1_Panes_DF.ktx2"
+    },
+    {
+      "name": "Sign_0_M0_FleaMarket_MI",
+      "baseColor": "juliett-hd-Sign_0_M0_FleaMarket_DF.ktx2"
+    },
+    {
+      "name": "Sign_0_SignA_MI",
+      "baseColor": "juliett-hd-Sign_0_M0_SignA_DF.ktx2"
+    },
+    {
+      "name": "Vegetation_0_M0_TreePalmB_MI",
+      "baseColor": "juliett-hd-Vegetation_0_M0_TreePalmB_DF.ktx2"
+    },
+    {
+      "name": "Vegetation_0_M0_TreePalmA_MI",
+      "baseColor": "juliett-hd-Vegetation_0_M0_TreePalmA_DF.ktx2"
+    },
+    {
+      "name": "Sign_0_SignADark_MI",
+      "baseColor": "juliett-hd-Sign_0_M0_SignA_DF.ktx2"
+    },
+    {
+      "name": "Barrier_0_M0_ConcreteA_MI",
+      "baseColor": "juliett-hd-Barrier_0_M0_ConcreteA_DF.ktx2"
+    },
+    {
+      "name": "Wood_M16_DeckA_MI",
+      "baseColor": "juliett-hd-Wood_M16_DeckA_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Marble_M0_WhiteBlackStriationsNeutralDarker_MI1",
+      "baseColor": "juliett-hd-Marble_M0_WhiteBlackStriations_DF.ktx2"
+    },
+    {
+      "name": "Metal_M8_KingdomBuildingCommercialWarm_02_MI",
+      "baseColor": "juliett-hd-Metal_M8_KingdomBuildingCommercial_DF.ktx2"
+    },
+    {
+      "name": "Juliett_M0_MetalTrimA_MI",
+      "baseColor": "juliett-hd-ArtDeco_M0_GoldTrim_DF.ktx2",
+      "tint": [
+        1.414,
+        1.399,
+        1.424
+      ]
+    },
+    {
+      "name": "WoodWainscotTheatre_M0_MI",
+      "baseColor": "juliett-hd-WoodWainscot_M0_DF.ktx2"
+    },
+    {
+      "name": "Wood_M0_WornSlattedOffsetRed_MI",
+      "baseColor": "juliett-hd-Wood_M14_CleanSlattedOffset_DF.ktx2"
+    },
+    {
+      "name": "Wood_M0_WornSlattedOffsetBright_MI",
+      "baseColor": "juliett-hd-Wood_M14_CleanSlattedOffset_DF.ktx2",
+      "tint": [
+        1.21,
+        1.199,
+        1.209
+      ]
+    },
+    {
+      "name": "JulietteTile_M0_SquareTilesTeal_MI",
+      "baseColor": "juliett-hd-ArtDecoTiles_M0_DF.ktx2"
+    },
+    {
+      "name": "JulietteTile_M0_SquareTiles_MI",
+      "baseColor": "juliett-hd-Tile_M0_SquareTiles_DF.ktx2"
+    },
+    {
+      "name": "Marble_M0_WhiteBlackStriationsLighter_MI",
+      "baseColor": "juliett-hd-Marble_M0_WhiteBlackStriations_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Marble_M0_WhiteBlackStriationsNeutralBlueTileB_MI",
+      "baseColor": "juliett-hd-Marble_M0_WhiteBlackStriations_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Marble_M0_WhiteBlackStriationsDark_2_MI",
+      "baseColor": "juliett-hd-Marble_M0_WhiteBlackStriations_DF.ktx2"
+    },
+    {
+      "name": "Crate_6_M0_KingdomB2_MI",
+      "baseColor": "juliett-hd-Crate_6_M0_KingdomB2_DF.ktx2"
+    },
+    {
+      "name": "Door_0_M0_DecoDoorA_MI",
+      "baseColor": "juliett-hd-Door_0_M0_DecoDoorA_DF.ktx2"
+    },
+    {
+      "name": "InforBoardA_M0_MI",
+      "baseColor": "juliett-hd-Prop_0_M0_InforBoardA_DF.ktx2"
+    },
+    {
+      "name": "JuliettConcrete_M9_PouredLargeSlab_MI",
+      "baseColor": "juliett-hd-Concrete_M9_PouredLargeSlab_DF.ktx2"
+    },
+    {
+      "name": "JulietteTile_M0_SquareTilesBlue_MI",
+      "baseColor": "juliett-hd-Tile_M0_SquareTiles_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Plaster_M0_TrimLight_MI",
+      "baseColor": "juliett-hd-Plaster_M0_Trim_DF.ktx2"
+    },
+    {
+      "name": "Juliett_M0_MetalTrimWood_MI",
+      "baseColor": "juliett-hd-ArtDeco_M0_GoldTrim_DF.ktx2",
+      "tint": [
+        1.414,
+        1.399,
+        1.424
+      ]
+    },
+    {
+      "name": "WoodWainscot_M0_DarkD_MI",
+      "baseColor": "juliett-hd-WoodWainscot_M0_Pink_DF.ktx2"
+    },
+    {
+      "name": "Sign_0_TheaterHistoryA_MI",
+      "baseColor": "juliett-hd-Sign_0_M0_TheaterHistoryA_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Marble_M0_WhiteBlackStriationsDark_3_MI",
+      "baseColor": "juliett-hd-Marble_M0_WhiteBlackStriations_DF.ktx2"
+    },
+    {
+      "name": "WoodWainscot_M0_DarkB_MI",
+      "baseColor": "juliett-hd-WoodWainscot_M0_Pink_DF.ktx2"
+    },
+    {
+      "name": "Floater_15_M0_AsphaltPotholesB_MI",
+      "baseColor": "juliett-hd-Floater_15_M0_AsphaltPotholes_DF.ktx2",
+      "tint": [
+        1.239,
+        1.253,
+        1.24
+      ]
+    },
+    {
+      "name": "Floater_1_M0_EdgeDestructionDecal_MI__vc373837",
+      "baseColor": "juliett-hd-Floater_1_M0_EdgeDestructionDecal_DF.ktx2"
+    },
+    {
+      "name": "Foliage_9_M0_Ivy_MI_Wind",
+      "baseColor": "juliett-hd-Foliage_9_M0_Ivy_DF.ktx2",
+      "tint": [
+        1,
+        1.011,
+        0.918
+      ]
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc4f160f",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc35110c",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "ARubble_0_M0_BrokenTilesA_MI",
+      "baseColor": "juliett-hd-ARubble_0_M0_BrokenTilesA_DF.ktx2"
+    },
+    {
+      "name": "Crate_6_M0_KingdomB_MI",
+      "baseColor": "juliett-hd-Crate_6_M0_KingdomB_DF.ktx2"
+    },
+    {
+      "name": "Floater_11_M0_BrickEdges_MI__vc41302f",
+      "baseColor": "juliett-hd-Floater_11_M0_BrickEdges_DF.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI__vc857e8b",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI__vc9c95a9",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "Floater_13_M0_LongBricksDestructionPatches_MI1__vc41302f",
+      "baseColor": "juliett-hd-Floater_13_M0_LongBricksDestructionPatches_DF.ktx2"
+    },
+    {
+      "name": "Floater_13_M0_LongBricksDestructionPatches_MI1__vc57423c",
+      "baseColor": "juliett-hd-Floater_13_M0_LongBricksDestructionPatches_DF.ktx2"
+    },
+    {
+      "name": "Foliage_9_M0_Ivy_MI",
+      "baseColor": "juliett-hd-Foliage_9_M0_Ivy_DF.ktx2",
+      "tint": [
+        1,
+        1.011,
+        0.918
+      ]
+    },
+    {
+      "name": "Gravel_0_M0_PebblesRocks_MI__vc454746",
+      "baseColor": "juliett-hd-Gravel_0_M0_PebblesRocks_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTileGrey_MI__vc35110c",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Adobe_M0_AdobeSpanishWhiteBrickB_MI",
+      "baseColor": "juliett-hd-Brick_M10_LongBricks_DF.ktx2"
+    },
+    {
+      "name": "ACUnit_0_M0_A_MI",
+      "baseColor": "juliett-hd-ACUnit_0_M0_A_DF.ktx2"
+    },
+    {
+      "name": "Floater_11_M0_BrickEdges_MI__vc1d1614",
+      "baseColor": "juliett-hd-Floater_11_M0_BrickEdges_DF.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI__vc878787",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "Grass_M0_A_MI__minlight",
+      "baseColor": "juliett-hd-Grass_M0_A_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc232633",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Metal_M14_PaintedKingdomTrimShinyA_MI",
+      "baseColor": "juliett-hd-Metal_M14_PaintedKingdomTrim_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc280d08",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_TerracottaFloorABlue_MI",
+      "baseColor": "juliett-hd-Terracotta_M0_TerracottaFloorTintA_DF.ktx2",
+      "tint": [
+        0.406,
+        0.749,
+        1.266
+      ]
+    },
+    {
+      "name": "WoodWainscot_M0_DarkC_MI",
+      "baseColor": "juliett-hd-WoodWainscot_M0_Pink_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc242633",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Concrete_M3_StreetSidewalks_MI",
+      "baseColor": "juliett-hd-Concrete_M3_StreetSidewalks_DF.ktx2"
+    },
+    {
+      "name": "Grass_M0_DirtblendLightBrownRocks_MI",
+      "baseColor": "juliett-hd-Gravel_M1_PebblesDirt_DF.ktx2",
+      "tint": [
+        1.511,
+        1.499,
+        1.529
+      ]
+    },
+    {
+      "name": "Concrete_M2_LargeSquareTiles_MI_UBER",
+      "baseColor": "juliett-hd-Concrete_M2_LargeSquareTiles_DF.ktx2"
+    },
+    {
+      "name": "Floater_11_M0_BrickEdges_MI__vc403b37",
+      "baseColor": "juliett-hd-Floater_11_M0_BrickEdges_DF.ktx2"
+    },
+    {
+      "name": "Floater_15_M0_AsphaltPotholes_MI",
+      "baseColor": "juliett-hd-Floater_15_M0_AsphaltPotholes_DF.ktx2",
+      "tint": [
+        0.96,
+        1.016,
+        1.013
+      ]
+    },
+    {
+      "name": "Garden_0_M0_PlantPotted_MI",
+      "baseColor": "juliett-hd-Garden_0_M0_PlantPotted_DF.ktx2"
+    },
+    {
+      "name": "GraffitiA_0_M0_GraffitiAMasked_MI",
+      "baseColor": "juliett-hd-GraffitiA_0_M0_GraffitiA_DF.ktx2"
+    },
+    {
+      "name": "Prop_1_M0_TacoStandSign_MI",
+      "baseColor": "juliett-hd-Prop_1_M0_TacoStandSign_DF.ktx2"
+    },
+    {
+      "name": "Prop_1_M0_TacoStandMetal_MI",
+      "baseColor": "juliett-hd-Prop_1_M0_TacoStandMetal_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_3_M1_ElectricalBoxKitB_MI",
+      "baseColor": "juliett-hd-ModernTech_3_M1_ElectricalBoxKitB_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_4_M2_CornerSignSupport_MI",
+      "baseColor": "juliett-hd-ModernTech_4_M2_CornerSignSupport_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_6_M3_GeneratorB_MI",
+      "baseColor": "juliett-hd-ModernTech_6_M3_GeneratorB_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_6_M6_GeneratorE_MI",
+      "baseColor": "juliett-hd-ModernTech_6_M6_GeneratorE_DF.ktx2"
+    },
+    {
+      "name": "Mural_0_M0_MuralC_MI",
+      "baseColor": "juliett-hd-Mural_0_M0_MuralC_DF.ktx2",
+      "tint": [
+        1.041,
+        1.036,
+        1.027
+      ]
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc222431",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc141420",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Plaster_M0_WallPeelingBrickOldMid_MI",
+      "baseColor": "juliett-hd-Brick_M0_ASiteBasicBrickOld_DF.ktx2",
+      "tint": [
+        1.353,
+        1.266,
+        1.162
+      ]
+    },
+    {
+      "name": "Wood_M16_DeckBlendA_MI",
+      "baseColor": "juliett-hd-Wood_M16_DeckA_DF.ktx2"
+    },
+    {
+      "name": "Siding_M0_SidingA_MI",
+      "baseColor": "juliett-hd-Siding_M0_SidingA_DF.ktx2"
+    },
+    {
+      "name": "Metal_M3_CorregatedRoofGrey_MI",
+      "baseColor": "juliett-hd-Metal_M3_CorregatedRoof_DF.ktx2"
+    },
+    {
+      "name": "Wood_M4_PlywoodTile_MI",
+      "baseColor": "juliett-hd-Wood_M4_PlywoodTile_DF.ktx2"
+    },
+    {
+      "name": "Sign_0_CommunityBoardA_MI",
+      "baseColor": "juliett-hd-Sign_0_M0_CommunityBoardA_DF.ktx2"
+    },
+    {
+      "name": "Street_0_M0_ElectricalBoxA_MI",
+      "baseColor": "juliett-hd-Street_0_M0_ElectricalBoxA_DF.ktx2"
+    },
+    {
+      "name": "Vegetation_0_M0_PlantA_MI",
+      "baseColor": "juliett-hd-Vegetation_0_M0_PlantA_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Concrete_M2_LargeSquareTilesc_Tower_MI1",
+      "baseColor": "juliett-hd-Concrete_M2_LargeSquareTiles_DF.ktx2",
+      "tint": [
+        0.848,
+        0.966,
+        1.165
+      ]
+    },
+    {
+      "name": "Juliett_M0_MetalTrim_GoldTweak_MI",
+      "baseColor": "juliett-hd-ArtDeco_M0_GoldTrim_desat_DF.ktx2",
+      "tint": [
+        1.158,
+        1.213,
+        1.167
+      ]
+    },
+    {
+      "name": "Concrete_M7_PouredConcreteWhiteChipsWet_MI",
+      "baseColor": "juliett-hd-Concrete_M7_PouredConcreteWhiteChips_DF.ktx2"
+    },
+    {
+      "name": "TowerWindowsGlassShard_0_MI",
+      "baseColor": "juliett-hd-Tower_0_M0_DF.ktx2"
+    },
+    {
+      "name": "ABuilding_0_M0_TrimKitA_Blue_MI",
+      "baseColor": "juliett-hd-ABuilding_0_M0_TrimKitA_DF.ktx2"
+    },
+    {
+      "name": "Metal_M3_CorregatedRoofBlue_MI",
+      "baseColor": "juliett-hd-Metal_M3_CorregatedRoof_DF.ktx2",
+      "tint": [
+        0.655,
+        0.958,
+        2.188
+      ]
+    },
+    {
+      "name": "Kingdom_M0_ConcreteDarkLight_MI",
+      "baseColor": "juliett-hd-Kingdom_M0_Concrete_DF.ktx2",
+      "tint": [
+        1.985,
+        1.992,
+        1.985
+      ]
+    },
+    {
+      "name": "JulietteTile_M0_SquareTilesTeal_BSite_MI",
+      "baseColor": "juliett-hd-ArtDecoTiles_M0_DF.ktx2",
+      "tint": [
+        0.622,
+        0.998,
+        1.201
+      ]
+    },
+    {
+      "name": "CinderBlockYellow_M0_MI",
+      "baseColor": "juliett-hd-CinderBlock_M0_DF.ktx2",
+      "tint": [
+        1.38,
+        1.168,
+        0.784
+      ]
+    },
+    {
+      "name": "Adobe_0_M0_FloorTrimA_2_MI",
+      "baseColor": "juliett-hd-Adobe_0_M0_FloorTrimA_DF.ktx2",
+      "tint": [
+        1.213,
+        1.214,
+        1.252
+      ]
+    },
+    {
+      "name": "JulietteTile_M0_SquareTiles_DesatBlue_MI",
+      "baseColor": "juliett-hd-Tile_M0_SquareTiles_DF.ktx2"
+    },
+    {
+      "name": "Tile_M4_KingdomFloorTile_MI",
+      "baseColor": "juliett-hd-Tile_M4_KingdomFloorTile_DF.ktx2"
+    },
+    {
+      "name": "Plaster_M0_WallPeelingBrickOldJuliettB_MI",
+      "baseColor": "juliett-hd-Brick_M0_ASiteBasicBrickOld_DF.ktx2",
+      "tint": [
+        2.346,
+        1.659,
+        0.94
+      ]
+    },
+    {
+      "name": "SpanishMission_M0_AdobeWallTrimWhiteAlphared_MI",
+      "baseColor": "juliett-hd-SpanishMission_M0_AdobeWallTrim_DF.ktx2",
+      "tint": [
+        1.189,
+        0.546,
+        0.415
+      ]
+    },
+    {
+      "name": "Gravel_0_M0_PebblesRocks_MI",
+      "baseColor": "juliett-hd-Gravel_0_M0_PebblesRocks_DF.ktx2"
+    },
+    {
+      "name": "Concrete_M2_LargeSquareTiles_MI",
+      "baseColor": "juliett-hd-Concrete_M2_LargeSquareTiles_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_9_M0_GreebleKitA_MI",
+      "baseColor": "juliett-hd-ModernTech_9_M0_GreebleKitA_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_9_M1_GreebleKitB_MI",
+      "baseColor": "juliett-hd-ModernTech_9_M1_GreebleKitB_DF.ktx2",
+      "tint": [
+        1.99,
+        2.003,
+        2.015
+      ]
+    },
+    {
+      "name": "Plant_0_M0_DesertPlantA_MI",
+      "baseColor": "juliett-hd-Plant_0_M0_DesertPlantA_DF.ktx2",
+      "tint": [
+        1.004,
+        0.989,
+        1.04
+      ]
+    },
+    {
+      "name": "Wood_M16_DeckBlendGreenA_MI",
+      "baseColor": "juliett-hd-Wood_M16_DeckA_DF.ktx2"
+    },
+    {
+      "name": "Metal_M14_PaintedKingdomTrim_MI",
+      "baseColor": "juliett-hd-Metal_M14_PaintedKingdomTrim_DF.ktx2"
+    },
+    {
+      "name": "Metal_M8_KingdomBuildingCommercial_2_MI",
+      "baseColor": "juliett-hd-Metal_M8_KingdomBuildingCommercial_DF.ktx2"
+    },
+    {
+      "name": "Metal_M8_KingdomBuildingCommercialWarm_01_MI",
+      "baseColor": "juliett-hd-Metal_M8_KingdomBuildingCommercial_DF.ktx2"
+    },
+    {
+      "name": "Metal_M8_KingdomBuildingCommercialLighter_MI",
+      "baseColor": "juliett-hd-Metal_M8_KingdomBuildingCommercial_DF.ktx2",
+      "tint": [
+        1.005,
+        1.243,
+        1.302
+      ]
+    },
+    {
+      "name": "Plaster_M0_WallPeelingWhiteTower_MI",
+      "baseColor": "juliett-hd-Concrete_M2_LargeSquareTiles_DF.ktx2"
+    },
+    {
+      "name": "Concrete_M4_BasicNewMedium_MI",
+      "baseColor": "juliett-hd-Concrete_M4_BasicNew_DF.ktx2"
+    },
+    {
+      "name": "Metal_M2_Trim_C",
+      "baseColor": "juliett-hd-Metal_M2_Trim_DF.ktx2",
+      "tint": [
+        1.528,
+        1.493,
+        1.492
+      ]
+    },
+    {
+      "name": "Metal_M2_Trim_B",
+      "baseColor": "juliett-hd-Metal_M2_Trim_DF.ktx2"
+    },
+    {
+      "name": "Concrete_M4_BasicNewLight_MI",
+      "baseColor": "juliett-hd-Concrete_M4_BasicNew_DF.ktx2"
+    },
+    {
+      "name": "Kingdom_M0_Concrete_Light_BSite_MI",
+      "baseColor": "juliett-hd-Kingdom_M0_Concrete_DF.ktx2",
+      "tint": [
+        2.714,
+        2.878,
+        2.929
+      ]
+    },
+    {
+      "name": "Tile_MarketFloor_A",
+      "baseColor": "juliett-hd-Shell_9_M0_MarketTileA_DF.ktx2"
+    },
+    {
+      "name": "Concrete_M4_BasicNewDark_MI",
+      "baseColor": "juliett-hd-Concrete_M4_BasicNew_DF.ktx2"
+    },
+    {
+      "name": "Plaster_M0_WallPeelingWhite_MI",
+      "baseColor": "juliett-hd-Brick_M0_ASiteBasicBrick_DF.ktx2"
+    },
+    {
+      "name": "Container_0_M0_PotLarge_MI",
+      "baseColor": "juliett-hd-Container_0_M0_PotLargeA_DF.ktx2"
+    },
+    {
+      "name": "Sign_0_Cracked_MI1",
+      "baseColor": "juliett-hd-Sign_0_M0_Breakfast_DF.ktx2"
+    },
+    {
+      "name": "LabDiagnostic_0_Container_MI",
+      "baseColor": "juliett-hd-LabDiagnostic_0_M0_Container_DF.ktx2"
+    },
+    {
+      "name": "Container_M0_MetalShippingD3_MI",
+      "baseColor": "juliett-hd-Metal_M7_LongPanelKingdomLight_DF.ktx2"
+    },
+    {
+      "name": "WoodWainscot_M0_Blue_MI",
+      "baseColor": "juliett-hd-WoodWainscot_M0_Pink_DF.ktx2"
+    },
+    {
+      "name": "Sign_1_M0_KioskStuff",
+      "baseColor": "juliett-hd-Sign_1_M0_KioskStuff_DF.ktx2"
+    },
+    {
+      "name": "Wood_M8_SmoothWoodenPanelsB_MI",
+      "baseColor": "juliett-hd-Wood_M8_SmoothWoodenPanels_DF.ktx2"
+    },
+    {
+      "name": "Wood_M8_SmoothWoodenPanelsC_MI",
+      "baseColor": "juliett-hd-Wood_M8_SmoothWoodenPanels_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_3_M0_ElectricalBoxKitALight_MI",
+      "baseColor": "juliett-hd-ModernTech_3_M0_ElectricalBoxKitA_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_6_M5_GeneratorD_MI",
+      "baseColor": "juliett-hd-ModernTech_6_M5_GeneratorD_DF.ktx2"
+    },
+    {
+      "name": "Mural_0_M0_MuralL_MI",
+      "baseColor": "juliett-hd-Mural_0_M0_MuralL_DF.ktx2"
+    },
+    {
+      "name": "Sign_0_PicklesDeli",
+      "baseColor": "juliett-hd-Sign_0_M0_PicklesDeli_DF.ktx2"
+    },
+    {
+      "name": "PlantPotted_0_M4_HangingA_MI",
+      "baseColor": "juliett-hd-PlantPotted_0_M4_HangingA_DF.ktx2"
+    },
+    {
+      "name": "Ceramic_M2_SquareTilePristineWhite_MI",
+      "baseColor": "juliett-hd-Ceramic_M2_SquareTilePristineWhite_DF.ktx2"
+    },
+    {
+      "name": "TechElement_23_M0_WallPanelLight_MI",
+      "baseColor": "juliett-hd-TechElement_23_M0_WallPanel_DF.ktx2"
+    },
+    {
+      "name": "TechElement_25_M0_SmallTank_MI",
+      "baseColor": "juliett-hd-TechElement_25_M0_SmallTank_DF.ktx2"
+    },
+    {
+      "name": "SatelliteDish_0_M0_Small_MI",
+      "baseColor": "juliett-hd-SatelliteDish_0_M0_Small_DF.ktx2"
+    },
+    {
+      "name": "Chair_1_M0_WindsorHighbackedC_MI",
+      "baseColor": "juliett-hd-Chair_1_M0_WindsorHighbackedC_DF.ktx2"
+    },
+    {
+      "name": "Crate_6_M0_KingdomA_MI",
+      "baseColor": "juliett-hd-Crate_6_M0_KingdomA_DF.ktx2"
+    },
+    {
+      "name": "Floater_11_M0_BrickEdges_MI__vc222323",
+      "baseColor": "juliett-hd-Floater_11_M0_BrickEdges_DF.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI__vc868686",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI__vcbaa276",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI__vcb3b193",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "Floater_1_M0_EdgeDestructionDecal_MI__vc706e4c",
+      "baseColor": "juliett-hd-Floater_1_M0_EdgeDestructionDecal_DF.ktx2"
+    },
+    {
+      "name": "GraffitiA_0_M0_GraffitiC_MI",
+      "baseColor": "juliett-hd-GraffitiA_0_M0_GraffitiB_DF.ktx2"
+    },
+    {
+      "name": "Metal_M2_FlatDark_MI",
+      "baseColor": "juliett-hd-Metal_M2_Flat_DF.ktx2"
+    },
+    {
+      "name": "ModernTech_10_M7_PanelSquareSmall_MI",
+      "baseColor": "juliett-hd-ModernTech_10_M7_PanelSquareSmall_DF.ktx2"
+    },
+    {
+      "name": "Mural_0_M0_MuralK_MI",
+      "baseColor": "juliett-hd-Mural_0_M0_MuralK_DF.ktx2",
+      "tint": [
+        1.064,
+        1.081,
+        1.057
+      ]
+    },
+    {
+      "name": "Plant_0_M0_DesertPlantE_MI_3",
+      "baseColor": "juliett-hd-Plant_0_M0_DesertPlantE_DF.ktx2"
+    },
+    {
+      "name": "Kingdom_M0_Concrete_LightWarm_MI",
+      "baseColor": "juliett-hd-Kingdom_M0_Concrete_DF.ktx2",
+      "tint": [
+        2.539,
+        2.198,
+        1.771
+      ]
+    },
+    {
+      "name": "Sign_0_SignB_MI",
+      "baseColor": "juliett-hd-Sign_0_M0_SignB_DF.ktx2"
+    },
+    {
+      "name": "Metal_M2_Trim",
+      "baseColor": "juliett-hd-Metal_M2_Trim_DF.ktx2",
+      "tint": [
+        1.211,
+        1.185,
+        1.238
+      ]
+    },
+    {
+      "name": "Wood_M15_OldSplinteredBrownOrangePlain_MI",
+      "baseColor": "juliett-hd-Wood_M15_OldSplintered_DF.ktx2"
+    },
+    {
+      "name": "Metal_M8_KingdomBuildingCommercial_MI",
+      "baseColor": "juliett-hd-Metal_M8_KingdomBuildingCommercial_DF.ktx2"
+    },
+    {
+      "name": "Metal_M14_PaintedKingdomTrim_PurpA",
+      "baseColor": "juliett-hd-Metal_M14_PaintedKingdomTrim_DF.ktx2"
+    },
+    {
+      "name": "Concrete_M2_LargeSquareTilesF_MI",
+      "baseColor": "juliett-hd-Concrete_M2_LargeSquareTiles_DF.ktx2",
+      "tint": [
+        1.126,
+        1.089,
+        1.118
+      ]
+    },
+    {
+      "name": "Ceramic_M3_IndustrialTileFloorB_MI",
+      "baseColor": "juliett-hd-Ceramic_M3_IndustrialTileFloorWhite_DF.ktx2"
+    },
+    {
+      "name": "Ceramic_M0_SquareTilePink_MI",
+      "baseColor": "juliett-hd-Ceramic_M2_SquareTileWhiteTint_DF.ktx2"
+    },
+    {
+      "name": "Sign_0_BobaSign_Neon_MI",
+      "baseColor": "juliett-hd-Sign_0_M0_BobaSign_DF.ktx2"
+    },
+    {
+      "name": "Metal_M5_KingdomMetalTrim_Int_MI",
+      "baseColor": "juliett-hd-Metal_M5_KingdomMetalTrim_DF.ktx2"
+    },
+    {
+      "name": "Concrete_M4_BasicNewLightA_MI",
+      "baseColor": "juliett-hd-Concrete_M4_BasicNew_DF.ktx2"
+    },
+    {
+      "name": "CinderBlock_M0_MI",
+      "baseColor": "juliett-hd-CinderBlock_M0_DF.ktx2"
+    },
+    {
+      "name": "Kingdom_M0_Concrete_LightB_MI",
+      "baseColor": "juliett-hd-Kingdom_M1_Concrete_DF.ktx2",
+      "tint": [
+        1.157,
+        1.149,
+        1.157
+      ]
+    },
+    {
+      "name": "Concrete_M0_LargeBrick_MI",
+      "baseColor": "juliett-hd-Concrete_M2_PlainB_DF.ktx2"
+    },
+    {
+      "name": "Stone_M2_StepsB_MI",
+      "baseColor": "juliett-hd-Stone_M2_Steps_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_TerracottaFloorA_MI",
+      "baseColor": "juliett-hd-Terracotta_M0_TerracottaFloorA_DF.ktx2"
+    },
+    {
+      "name": "Brick_M6_HerringBoneBroken_MI",
+      "baseColor": "juliett-hd-Brick_M6_HerringBoneBroken_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Plaster_M0_TrimGreen_MI",
+      "baseColor": "juliett-hd-Plaster_M0_Trim_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Plaster_M0_TrimGreen_MI1",
+      "baseColor": "juliett-hd-Plaster_M0_Trim_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Marble_M0_WhiteBlackStriationsNeutralBlueTile_MI",
+      "baseColor": "juliett-hd-Marble_M0_WhiteBlackStriations_DF.ktx2"
+    },
+    {
+      "name": "Plushie_0_M0_BrunoTheOctopus_MI",
+      "baseColor": "juliett-hd-Plushie_0_M0_BrunoTheOctopus_DF.ktx2"
+    },
+    {
+      "name": "Metal_M14_PaintedKingdomTrimWhite_MI",
+      "baseColor": "juliett-hd-Metal_M14_PaintedKingdomTrim_DF.ktx2"
+    },
+    {
+      "name": "Crate_6_M0_KingdomA2_MI",
+      "baseColor": "juliett-hd-Crate_6_M0_KingdomA2_DF.ktx2"
+    },
+    {
+      "name": "Prop_0_M0_LargeRugRedA_MI",
+      "baseColor": "juliett-hd-Theatre_0_M0_LargeRugA_DF.ktx2",
+      "tint": [
+        1.878,
+        1.901,
+        1.878
+      ]
+    },
+    {
+      "name": "StreetMarkers_0_M0_MI",
+      "baseColor": "juliett-hd-StreetMarkers_0_M0_DF.ktx2"
+    },
+    {
+      "name": "SpanishMission_M0_AdobeWallTrimWhiteGreen_MI",
+      "baseColor": "juliett-hd-SpanishMission_M0_AdobeWallTrim_DF.ktx2"
+    },
+    {
+      "name": "Metal_M4_KingdomDarkMetal_MI",
+      "baseColor": "juliett-hd-Metal_M4_KingdomDarkMetal_DF.ktx2",
+      "tint": [
+        1.971,
+        1.998,
+        2.007
+      ]
+    },
+    {
+      "name": "Metal_M12_PanelMetalPlatedTanA_M1",
+      "baseColor": "juliett-hd-Metal_M12_PanelMetalPlatedA_DF.ktx2",
+      "tint": [
+        2.999,
+        2.586,
+        2.039
+      ]
+    },
+    {
+      "name": "Concrete_M3_StreetSidewalksDark_MI",
+      "baseColor": "juliett-hd-Concrete_M3_StreetSidewalks_DF.ktx2"
+    },
+    {
+      "name": "Floater_11_M0_BrickEdges_MI__vc231513",
+      "baseColor": "juliett-hd-Floater_11_M0_BrickEdges_DF.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI__vc707070",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "Sign_0_M0_KingdomSignA_MI",
+      "baseColor": "juliett-hd-Sign_0_M0_KingdomSignA_DF.ktx2"
+    },
+    {
+      "name": "Sign_0_YogaStudioSignA_MI",
+      "baseColor": "juliett-hd-Sign_0_M0_YogaStudioSignA_DF.ktx2"
+    },
+    {
+      "name": "Plushie_4_M0_DanThePenguin_MI",
+      "baseColor": "juliett-hd-Plushie_4_M0_DanThePenguin_DF.ktx2"
+    },
+    {
+      "name": "Plushie_5_M0_TrevorTheSloth_MI",
+      "baseColor": "juliett-hd-Plushie_5_M0_TrevorTheSloth_DF.ktx2"
+    },
+    {
+      "name": "Rug_0_M0_FloorSquareC_MI",
+      "baseColor": "juliett-hd-AScaffold_4_M0_ClothWrapB_DF.ktx2"
+    },
+    {
+      "name": "SewerGrate_5_MI",
+      "baseColor": "juliett-hd-SewerGrate_5_M0_DF.ktx2",
+      "tint": [
+        0.973,
+        1.013,
+        0.96
+      ]
+    },
+    {
+      "name": "Juliett_Plaster_M0_TrimLightGreen2_MI",
+      "baseColor": "juliett-hd-Plaster_M0_Trim_DF.ktx2"
+    },
+    {
+      "name": "Adobe_M0_AdobeSpanishWhiteBrickC_MI",
+      "baseColor": "juliett-hd-Brick_M10_LongBricks_DF.ktx2"
+    },
+    {
+      "name": "Metal_M12_PanelMetalPlatedA_VeryLightNeutral_MI",
+      "baseColor": "juliett-hd-Metal_M12_PanelMetalPlatedA_DF.ktx2",
+      "tint": [
+        3.003,
+        3.001,
+        2.954
+      ]
+    },
+    {
+      "name": "CinderBlockWarmer_M0_MI",
+      "baseColor": "juliett-hd-CinderBlock_M0_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Brick_M1_ASiteBasicBrickOldB_DarkRed_Brighter_MI",
+      "baseColor": "juliett-hd-Brick_M0_ASiteBasicBrickOld_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Concrete_M2_LargeSquareTilesLight_MI",
+      "baseColor": "juliett-hd-Concrete_M2_LargeSquareTiles_DF.ktx2"
+    },
+    {
+      "name": "Concrete_M4_BasicNewMediumDark_MI",
+      "baseColor": "juliett-hd-Concrete_M4_BasicNew_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Brick_M1_ASiteBasicBrickOldB_MI",
+      "baseColor": "juliett-hd-Brick_M0_ASiteBasicBrick_DF.ktx2"
+    },
+    {
+      "name": "Juliett_Concrete_M2_LargeSquareTilesDark_MI",
+      "baseColor": "juliett-hd-Concrete_M2_LargeSquareTiles_DF.ktx2"
+    },
+    {
+      "name": "Plaster_M0_AccentBlue_MI",
+      "baseColor": "juliett-hd-Brick_M10_LongBricks_DF.ktx2"
+    },
+    {
+      "name": "Metal_M2_Trim_NonMetal",
+      "baseColor": "juliett-hd-Metal_M2_Trim_DF.ktx2"
+    },
+    {
+      "name": "Sign_12_M0_HwyPostersB_MI",
+      "baseColor": "juliett-hd-Sign_12_M0_HwyPostersB_DF.ktx2"
+    },
+    {
+      "name": "Paint_M0_AsphaltStreetLight_MI__vcffdb00",
+      "baseColor": "juliett-hd-Paint_M0_AsphaltStreet_DF.ktx2"
+    },
+    {
+      "name": "Tech_5_M0_SecurityPad_MI",
+      "baseColor": "juliett-hd-Tech_5_M0_SecurityPad_DF.ktx2"
+    },
+    {
+      "name": "TechElement_17_M0_VentKitA_MI",
+      "baseColor": "juliett-hd-TechElement_17_M0_VentKitA_DF.ktx2",
+      "tint": [
+        2.999,
+        3.011,
+        3.011
+      ]
+    },
+    {
+      "name": "TechElement_31_M0_BoxLight_MI",
+      "baseColor": "juliett-hd-TechElement_31_M0_Box_DF.ktx2"
+    },
+    {
+      "name": "TechElement_25_M0_SmallTankLight_MI",
+      "baseColor": "juliett-hd-TechElement_25_M0_SmallTank_DF.ktx2"
+    },
+    {
+      "name": "Metal_M15_LabKingdomLargePanel_MI",
+      "baseColor": "juliett-hd-Metal_M15_LabKingdomLargePanel_DF.ktx2"
+    },
+    {
+      "name": "Monitor_1_M0_KingdomScreenABlue_MI",
+      "baseColor": "juliett-hd-Monitor_1_M0_KingdomScreenBlue_DF.ktx2"
+    },
+    {
+      "name": "Vehicle_0_M0_SurveillanceTruckA_MI",
+      "baseColor": "juliett-hd-Vehicle_0_M0_SurveillanceTruckA_DF.ktx2"
+    },
+    {
+      "name": "Vehicle_0_M0_HotRodA_MI",
+      "baseColor": "juliett-hd-Vehicle_0_M0_HotRodA_DF.ktx2"
+    },
+    {
+      "name": "Vehicle_0_M0_LowriderA_MI",
+      "baseColor": "juliett-hd-Vehicle_0_M0_LowriderA_DF.ktx2"
+    },
+    {
+      "name": "Vehicle_0_M0_MuscleCarA_MI",
+      "baseColor": "juliett-hd-Vehicle_0_M0_MuscleCarA_DF.ktx2"
+    },
+    {
+      "name": "Plaster_M0_TrimDark_MI",
+      "baseColor": "juliett-hd-Plaster_M0_Trim_DF.ktx2"
+    },
+    {
+      "name": "StoneBrickCoverLight_0_MI",
+      "baseColor": "juliett-hd-StoneBrickCover_0_M0_DF.ktx2",
+      "tint": [
+        1.783,
+        1.807,
+        1.789
+      ]
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc37140d",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc33120c",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTileGrey_MI__vc37140d",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTileGrey_MI__vc44140d",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTileGrey_MI__vc33120c",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Mural_0_M0_MuralE_MI1",
+      "baseColor": "juliett-hd-Mural_0_M0_MuralE_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc44140d",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTileGrey_MI__vc4c180f",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Surfboard_0_M0_A_MI",
+      "baseColor": "juliett-hd-Surfboard_0_M0_A_DF.ktx2"
+    },
+    {
+      "name": "Wood_M0_WornSlattedOffset_MI",
+      "baseColor": "juliett-hd-Wood_M14_CleanSlattedOffset_DF.ktx2"
+    },
+    {
+      "name": "Floater_11_M0_BrickEdges_MI__vc1c1c1d",
+      "baseColor": "juliett-hd-Floater_11_M0_BrickEdges_DF.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI__vc5d6e81",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "Floater_1_M0_EdgeDestructionDecal_MI__vc372b28",
+      "baseColor": "juliett-hd-Floater_1_M0_EdgeDestructionDecal_DF.ktx2"
+    },
+    {
+      "name": "Foliage_1_M0_VegetationLeaves_MI__vcc44b00",
+      "baseColor": "juliett-hd-Foliage_1_M0_VegetationLeaves_DF.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_BeachCabbageB_MI",
+      "baseColor": "juliett-hd-Plant_0_M0_BeachCabbage_DF.ktx2"
+    },
+    {
+      "name": "Plant_0_M0_DesertPlantB_MI",
+      "baseColor": "juliett-hd-Plant_0_M0_DesertPlantB_DF.ktx2"
+    },
+    {
+      "name": "PlantPottedB_0_M0_A_MI",
+      "baseColor": "juliett-hd-PlantPotted_0_M0_A_DF.ktx2"
+    },
+    {
+      "name": "Shell_M3_JaipurGarbageA_MI",
+      "baseColor": "juliett-hd-Shell_M3_JaipurGarbageA_DF.ktx2"
+    },
+    {
+      "name": "Prop_26_M0_BellA_MI",
+      "baseColor": "juliett-hd-Prop_26_M0_BellA_DF.ktx2"
+    },
+    {
+      "name": "Rock_5_M0_BeachSmChunkA_MI",
+      "baseColor": "juliett-hd-Rock_5_M0_BeachSmChunkA_DF.ktx2",
+      "tint": [
+        1.465,
+        1.219,
+        0.847
+      ]
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc33100b",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTileGrey_MI__vc33100b",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "AScaffold_4_M0_ClothWrap_Orange_MI",
+      "baseColor": "juliett-hd-AScaffold_4_M0_ClothWrapC_DF.ktx2"
+    },
+    {
+      "name": "StonePale_M2_MI",
+      "baseColor": "juliett-hd-Stone_M2_DF.ktx2",
+      "tint": [
+        1.316,
+        1.211,
+        0.98
+      ]
+    },
+    {
+      "name": "Floater_11_M0_BrickEdges_MI__vc21110d",
+      "baseColor": "juliett-hd-Floater_11_M0_BrickEdges_DF.ktx2"
+    },
+    {
+      "name": "Floater_1_M0_EdgeDestructionDecal_MI__vc392b28",
+      "baseColor": "juliett-hd-Floater_1_M0_EdgeDestructionDecal_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTileGrey_MI__vc33110c",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "AdobeBricks_M1_WearAndTear_MI",
+      "baseColor": "juliett-hd-AdobeBricks_M1_WearAndTear_DF.ktx2"
+    },
+    {
+      "name": "Wood_M14_CleanSlattedOffset_MI",
+      "baseColor": "juliett-hd-Wood_M14_CleanSlattedOffset_DF.ktx2",
+      "tint": [
+        1.487,
+        1.508,
+        1.505
+      ]
+    },
+    {
+      "name": "Metal_M6_PanelMetalKingdom",
+      "baseColor": "juliett-hd-Metal_M6_PanelMetalKingdom_DF.ktx2"
+    },
+    {
+      "name": "Sign_0_SignATranslucency_MI",
+      "baseColor": "juliett-hd-Sign_0_M0_SignA_DF.ktx2"
+    },
+    {
+      "name": "Floater_11_M0_BrickEdges_MI__vc29140f",
+      "baseColor": "juliett-hd-Floater_11_M0_BrickEdges_DF.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI__vc465361",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI__vcd6adaa",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "Floater_12_M0_PlasterDestruction_MI__vcc9a19d",
+      "baseColor": "juliett-hd-Floater_12_M0_PlasterDestruction_DF.ktx2"
+    },
+    {
+      "name": "Floater_13_M0_LongBricksDestructionHorizontal_MI__vc624a47",
+      "baseColor": "juliett-hd-Floater_13_M0_LongBricksDestructionHorizontal_DF.ktx2"
+    },
+    {
+      "name": "Floater_1_M0_EdgeDestructionDecal_MI__vc272f37",
+      "baseColor": "juliett-hd-Floater_1_M0_EdgeDestructionDecal_DF.ktx2"
+    },
+    {
+      "name": "Floater_1_M0_EdgeDestructionDecal_MI__vc342725",
+      "baseColor": "juliett-hd-Floater_1_M0_EdgeDestructionDecal_DF.ktx2"
+    },
+    {
+      "name": "Floater_1_M0_EdgeDestructionDecal_MI__vc483b39",
+      "baseColor": "juliett-hd-Floater_1_M0_EdgeDestructionDecal_DF.ktx2"
+    },
+    {
+      "name": "Floater_1_M0_EdgeDestructionDecal_MI__vc4b3c3b",
+      "baseColor": "juliett-hd-Floater_1_M0_EdgeDestructionDecal_DF.ktx2"
+    },
+    {
+      "name": "Stone_M2_DarkRed_MI",
+      "baseColor": "juliett-hd-Stone_M2_DF.ktx2"
+    },
+    {
+      "name": "Wood_M3_SlatsB_MI",
+      "baseColor": "juliett-hd-Wood_M3_Slats_DF.ktx2"
+    },
+    {
+      "name": "Wood_M16_DeckBlendAWhite_MI",
+      "baseColor": "juliett-hd-Wood_M16_DeckA_DF.ktx2"
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc41150d",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Adobe_M0_AdobeSpanishBrickRed_MI",
+      "baseColor": "juliett-hd-Brick_M0_ASiteBasicBrickOld_DF.ktx2"
+    },
+    {
+      "name": "SpanishMission_M0_AdobeWallTrimYellow_MI",
+      "baseColor": "juliett-hd-SpanishMission_M0_AdobeWallTrim_DF.ktx2"
+    },
+    {
+      "name": "Mural_0_M0_MuralKnight_MI",
+      "baseColor": "juliett-hd-Mural_0_M0_MuralK_DF.ktx2",
+      "tint": [
+        1.064,
+        1.081,
+        1.057
+      ]
+    },
+    {
+      "name": "Mural_0_M0_MuralM_MI",
+      "baseColor": "juliett-hd-Mural_0_M0_MuralM_DF.ktx2",
+      "tint": [
+        1.014,
+        1.043,
+        1.008
+      ]
+    },
+    {
+      "name": "Prop_26_M0_BellB_MI",
+      "baseColor": "juliett-hd-Prop_26_M0_BellA_DF.ktx2",
+      "tint": [
+        1.508,
+        1.215,
+        0.219
+      ]
+    },
+    {
+      "name": "Rock_5_M0_BeachMedChunkA_MI",
+      "baseColor": "juliett-hd-Rock_5_M0_BeachMedChunkA_DF.ktx2",
+      "tint": [
+        1.549,
+        1.294,
+        1.061
+      ]
+    },
+    {
+      "name": "Terracotta_M0_RoofTile_MI__vc3e130c",
+      "baseColor": "juliett-hd-Terracotta_M0_RoofTileTint_DF.ktx2"
+    },
+    {
+      "name": "Gate_2_M0_MI",
+      "baseColor": "juliett-hd-Gate_2_M0_DF.ktx2"
+    },
+    {
+      "name": "Kingdom_0_M0_MetalLight_MI",
+      "baseColor": "juliett-hd-Kingdom_0_M0_Metal_DF.ktx2",
+      "tint": [
+        2.963,
+        2.988,
+        2.963
+      ]
+    },
+    {
+      "name": "ABuilding_12_M0_Capital_MI",
+      "baseColor": "juliett-hd-ABuilding_12_M0_Capital_DF.ktx2"
+    },
+    {
+      "name": "Tools_0_M0_MI",
+      "baseColor": "juliett-hd-Tools_0_M0_DF.ktx2"
+    },
+    {
+      "name": "Brick_M6_HerringBoneGravelLightBlue_MI__VB",
+      "baseColor": "juliett-hd-Gravel_M1_PebblesDirt_DF.ktx2",
+      "tint": [
+        0.598,
+        0.751,
+        0.967
+      ]
+    },
+    {
+      "name": "Brick_M6_HerringBoneGravelLight_MI__VB",
+      "baseColor": "juliett-hd-Gravel_M1_PebblesDirt_DF.ktx2",
+      "tint": [
+        0.598,
+        0.751,
+        0.967
+      ]
+    },
+    {
+      "name": "Asphalt_M1_WornStreet_Gravel_MI__VB",
+      "baseColor": "juliett-hd-Gravel_M1_PebblesDirt_DF.ktx2",
+      "tint": [
+        0.467,
+        0.587,
+        0.735
+      ]
+    },
+    {
+      "name": "Blendable_M3_GravelGrass_MI__VB",
+      "baseColor": "juliett-hd-Grass_M0_A_DF.ktx2",
+      "tint": [
+        0.581,
+        0.62,
+        0.542
+      ]
+    },
+    {
+      "name": "Grass_M0_DirtblendLightBrownGrass_MI__VB",
+      "baseColor": "juliett-hd-Gravel_M1_PebblesDirt_DF.ktx2",
+      "tint": [
+        1.033,
+        0.893,
+        0.907
+      ]
+    },
+    {
+      "name": "Tile_M0_SquareTilesD_2_MI__VB",
+      "baseColor": "juliett-hd-Tile_M0_SquareTilesD_DF.ktx2",
+      "tint": [
+        0.716,
+        0.684,
+        0.688
+      ]
+    },
+    {
+      "name": "Tile_M11_TerracottaFloorMudBlend_MI__VB",
+      "baseColor": "juliett-hd-Terracotta_M0_TerracottaFloorA_DF.ktx2",
+      "tint": [
+        0.879,
+        0.818,
+        0.776
+      ]
+    },
+    {
+      "name": "Brick_M6_HerringBoneBrokenGravel_MI__VB",
+      "baseColor": "juliett-hd-Gravel_M1_PebblesDirt_DF.ktx2",
+      "tint": [
+        1.383,
+        1.192,
+        1.07
+      ]
+    },
+    {
+      "name": "Concrete_M2_LargeSquareTilesGrass_MI__VB",
+      "baseColor": "juliett-hd-Grass_M0_A_DF.ktx2",
+      "tint": [
+        1.019,
+        0.708,
+        0.837
+      ]
+    },
+    {
+      "name": "Grass_M0_DirtblendLightBrown_MI__VB",
+      "baseColor": "juliett-hd-Gravel_M1_PebblesDirt_DF.ktx2",
+      "tint": [
+        1.383,
+        1.193,
+        1.071
+      ]
+    },
+    {
+      "name": "Brick_M6_HerringBoneGravel_MI__VB",
+      "baseColor": "juliett-hd-Gravel_M1_PebblesDirt_DF.ktx2",
+      "tint": [
+        0.467,
+        0.586,
+        0.733
+      ]
+    }
+  ]
+}

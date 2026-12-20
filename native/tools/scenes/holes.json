@@ -1,0 +1,15 @@
+{
+  "size": [1920, 1080],
+  "steps": [
+    { "at": 1.0, "look": { "yaw": 35.0, "pitch": -2.0 } },
+    { "at": 1.2, "shot": "before" },
+    { "at": 1.3, "press": "fire" },
+    { "at": 1.8, "press": "fire" },
+    { "at": 2.3, "press": "fire" },
+    { "at": 2.4, "shot": "after-3-taps" },
+    { "at": 2.5, "hold": "fire", "for": 1.0 },
+    { "at": 3.6, "shot": "after-spray" },
+    { "at": 4.0, "shot": "later" },
+    { "at": 4.1, "end": true }
+  ]
+}

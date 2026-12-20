@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "name": "Gold",
+  "swatch": "#a67a2b",
+  "files": {
+    "viewmodel/override.pack": {
+      "bytes": 10736913,
+      "sha256": "a5a4b5365d934c181c0236e7052031adbea8f2bec98dd2d735170b61694f83f0"
+    },
+    "sight/color.png": {
+      "bytes": 122012,
+      "sha256": "920d1a9a157fd159c4177c51e6ef5cc35f87530a1ab13744ff850d669b901983"
+    },
+    "sight/normal.png": {
+      "bytes": 332150,
+      "sha256": "2161b4baf723e39fa2e69bd5477d3876ec99c24f8d33bc9f211085c5fb7d110e"
+    },
+    "sight/orm.png": {
+      "bytes": 152400,
+      "sha256": "a37073d689fb36146e5f83e62a1b92e6862392953b102deeff99501062b166bd"
+    },
+    "sight/overlay.json": {
+      "bytes": 41,
+      "sha256": "03cea16b90c7f2a6cabbc1dc23f4452d267163f1c59efd6def13052f0b80ec20"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 54448,
+      "sha256": "3bde6449e5c8c03be5e039c82d6ed565ae8efa6671c62903116e639b5d4ee4eb"
+    }
+  }
+}

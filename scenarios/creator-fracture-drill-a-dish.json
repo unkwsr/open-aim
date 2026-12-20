@@ -746,7 +746,7 @@
      "actorTemplateId": "actor-22",
      "position": {
       "x": 35.66,
-      "y": 5.93,
+      "y": 5.632,
       "z": -91.15
      },
      "size": {
@@ -756,7 +756,7 @@
      },
      "rotationY": 3.762,
      "faceTarget": true,
-     "groundSnap": true,
+     "groundSnap": false,
      "maxAlive": 1,
      "spawnDelay": [
       0.05,

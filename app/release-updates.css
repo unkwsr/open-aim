@@ -49,6 +49,7 @@
 .aim-update-panel progress::-webkit-progress-bar { background: #1e232d; }
 .aim-update-panel progress::-webkit-progress-value { background: #ff4655; transition: width 0.2s; }
 .aim-update-panel [role="status"] { min-height: 18px; color: #4ade80; }
+.aim-update-panel [role="status"][data-error] { color: #ff5a5f; }
 .aim-update-panel [hidden] { display: none; }
 .aim-update-toast {
   position: fixed;
