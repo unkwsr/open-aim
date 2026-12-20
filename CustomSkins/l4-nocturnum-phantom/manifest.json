@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "id": "l4-nocturnum-phantom",
+  "name": "Nocturnum Phantom",
+  "swatch": "#b3243b",
+  "weapon": "phantom",
+  "level": 4,
+  "modelLevel": 3,
+  "files": {
+    "viewmodel/l4-nocturnum-phantom.pack": {
+      "bytes": 35713080,
+      "sha256": "797620defb111a9ee4c9692bdd024bdbc66da69cab4519e85db05abbab77352f"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 48996,
+      "sha256": "686a0a496b0a376a90fd30018e1b9894118d4396f3da4b46c275f5fc5e610460"
+    },
+    "vfx.json": {
+      "bytes": 14506,
+      "sha256": "942b2c0a31371a59451ec282a56fb31cc4bdad3cb446ba8788268fdc1293a2d9"
+    },
+    "audio/fire1.wav": {
+      "bytes": 380092,
+      "sha256": "207b8fd31315f61f33bef925e4f07cd806b7573739e91494848f2a9e4ce98443"
+    },
+    "audio/kill1.wav": {
+      "bytes": 542812,
+      "sha256": "85d1c9958ae87c278ecf1da728202bc8dd9d65584e4c1dffb43cbd13a8328735"
+    },
+    "audio/fire2.wav": {
+      "bytes": 380092,
+      "sha256": "313d0a52332e8ed4e6f61a16942369759d22e287a5665578e99ab6bbc58e031d"
+    },
+    "audio/kill2.wav": {
+      "bytes": 542812,
+      "sha256": "c364560aa1f46f77c896ec2fb7b602c18f9cbc740e464a78b25104a89f0964d3"
+    },
+    "audio/fire3.wav": {
+      "bytes": 380092,
+      "sha256": "2b46f8ba47b31bbe66b2ec3cb4fda816aeeb7115deb148ffea755c71c8bea464"
+    },
+    "audio/kill3.wav": {
+      "bytes": 542812,
+      "sha256": "23f4065cceaafc4028750d9586fdbb76300618dfc75e0c50a20eace603bbba7e"
+    },
+    "audio/fire4.wav": {
+      "bytes": 380092,
+      "sha256": "39d78c3af67c2ac3222d5f78ce6706ddc69917160b74fdb9701d9d3e52bef507"
+    },
+    "audio/kill4.wav": {
+      "bytes": 542812,
+      "sha256": "7f5e51fb0cd80dadc90d32bcba3f740413dc3e402afc1849587b7d670d19114b"
+    },
+    "audio/fire5.wav": {
+      "bytes": 380092,
+      "sha256": "605afb724afd5b8e51ba4f2aa318967e224db1cc71e2facd1cafef576fb38502"
+    },
+    "audio/kill5.wav": {
+      "bytes": 1085304,
+      "sha256": "fc575ef6bbf5487bf54ec9582409192c8d116e01e9707c08d4199ac71a522c6e"
+    }
+  }
+}

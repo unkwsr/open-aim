@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Black",
+  "swatch": "#3f4b56",
+  "files": {
+    "viewmodel/override.pack": {
+      "bytes": 35713307,
+      "sha256": "03dfc116a418d4a2c17d91fe1aec71b515d1360c35162a897fba1fa567e688e2"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 46930,
+      "sha256": "039f960b24b9343cc2661ac804785c42d325d5315e007d055ed7a32dc980ed64"
+    }
+  }
+}

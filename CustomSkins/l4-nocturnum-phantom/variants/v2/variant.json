@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Blue",
+  "swatch": "#2a7ec9",
+  "files": {
+    "viewmodel/override.pack": {
+      "bytes": 34668792,
+      "sha256": "4a1194e672a9aa321c40b48472985952904aea620303415564ad6f4dc19abff7"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 49937,
+      "sha256": "fad258146c5ab002dbe3282072b040b7f27030a2edd7f91a093a46f67bb6b8e2"
+    }
+  }
+}
