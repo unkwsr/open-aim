@@ -24,6 +24,16 @@ const previous = option("--previous") ? readManifest(option("--previous")) : man
 const byPath = new Map(manifest.files.map(f => [f.path, f]));
 const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
 
+async function published(f) {
+  const url = `https://github.com/unkwsr/open-aim/releases/download/${f.tag}/openVaim-pack-${f.part}.bin`;
+  const response = await fetch(url, { headers: { Range: `bytes=${f.offset}-${f.offset + f.length - 1}` } });
+  if (response.status !== 206) throw new Error(`${f.path}: GitHub answered ${response.status}`);
+  const raw = Buffer.from(await response.arrayBuffer());
+  const data = f.gz ? zlib.gunzipSync(raw) : raw;
+  if (data.length !== f.size || sha256(data) !== f.sha256) throw new Error(`${f.path}: the download did not pass its check`);
+  return data;
+}
+
 const content = manifest.files.filter(f => isContentPath(f.path));
 for (const { to } of CONTENT) {
   if (!content.some(f => f.path.startsWith(to + "/"))) throw new Error(`The manifest has no files for ${to}`);
@@ -34,12 +44,13 @@ const tracked = execFileSync("git", ["-C", root, "ls-files", "-z", "app/site/aim
 const changed = [];
 for (const file of tracked) {
   const data = fs.readFileSync(path.join(root, file));
-  const want = byPath.get(file.slice("app/".length))?.sha256;
-  if (want && sha256(data) === want) continue;
-  // Text files may have been published with the other kind of line ending.
+  const want = byPath.get(file.slice("app/".length));
+  if (want && sha256(data) === want.sha256) continue;
+  // Text files may have been published with other (or mixed) line endings, which is not a change.
   if (want && !data.includes(0)) {
     const lf = data.toString("latin1").replaceAll("\r\n", "\n");
-    if ([lf, lf.replaceAll("\n", "\r\n")].some(text => sha256(Buffer.from(text, "latin1")) === want)) continue;
+    if ([lf, lf.replaceAll("\n", "\r\n")].some(text => sha256(Buffer.from(text, "latin1")) === want.sha256)) continue;
+    if ((await published(want)).toString("latin1").replaceAll("\r\n", "\n") === lf) continue;
   }
   changed.push(file);
 }
@@ -52,12 +63,7 @@ console.log(`content-list.json: ${content.length} files, ${tracked.length} repos
 
 for (const f of previous.files) {
   if (!f.path.startsWith("base/") || !f.path.endsWith(".terrain.bin")) continue;
-  const url = `https://github.com/unkwsr/open-aim/releases/download/${f.tag}/openVaim-pack-${f.part}.bin`;
-  const response = await fetch(url, { headers: { Range: `bytes=${f.offset}-${f.offset + f.length - 1}` } });
-  if (response.status !== 206) throw new Error(`${f.path}: GitHub answered ${response.status}`);
-  const raw = Buffer.from(await response.arrayBuffer());
-  const data = f.gz ? zlib.gunzipSync(raw) : raw;
-  if (data.length !== f.size || sha256(data) !== f.sha256) throw new Error(`${f.path}: the download did not pass its check`);
+  const data = await published(f);
   const target = path.join(root, ...f.path.split("/"));
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, data);
