@@ -48,19 +48,22 @@ jobs:
       - name: Restore engine libraries
         uses: actions/cache/restore@v4
         with:
-          path: ${{ runner.temp }}/aimval-tools/binary-cache
-          key: engine-libraries-linux-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: engine-libraries-linux-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-
+          path: ${{ runner.temp }}/vcpkg-binary-cache
+          key: engine-libraries-linux-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: engine-libraries-linux-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**') }}-
 
       - name: Build the game engine
         working-directory: native
-        shell: pwsh
+        shell: bash
         env:
-          AIMVAL_TOOLS: ${{ runner.temp }}/aimval-tools
+          VCPKG_BINARY_SOURCES: "clear;files,${{ runner.temp }}/vcpkg-binary-cache,readwrite"
         run: |
-          ./tools/bootstrap.ps1
-          cmake --preset release -DVCPKG_TARGET_TRIPLET=x64-linux -DCMAKE_BUILD_TYPE=Release
-          cmake --build --preset release --target aimval
+          mkdir -p "${{ runner.temp }}/vcpkg-binary-cache"
+          cmake -B build/release -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET=x64-linux
+          cmake --build build/release --target aimval
           mkdir -p ../../native-push/build/release/apps/client
           cp -r build/release/apps/client/* ../../native-push/build/release/apps/client/
 
@@ -68,8 +71,8 @@ jobs:
         if: always() && hashFiles('native/vcpkg.json') != ''
         uses: actions/cache/save@v4
         with:
-          path: ${{ runner.temp }}/aimval-tools/binary-cache
-          key: engine-libraries-linux-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vcpkg-binary-cache
+          key: engine-libraries-linux-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Install dependencies
         run: npm ci
