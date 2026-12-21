@@ -125,11 +125,9 @@ jobs:
           console.log(`Downloading manifest from ${rel.tag_name}...`);
           const manifest = await (await fetch(manifestAsset.browser_download_url)).json();
 
-          // Filter for files that belong in native/assets-local
           const assetFiles = manifest.files.filter(f => f.path.startsWith("native/assets-local/"));
           console.log(`Found ${assetFiles.length} game asset files to unpack.`);
 
-          // Group by (tag, part) so each pack file is downloaded once
           const packs = new Map();
           for (const f of assetFiles) {
             const key = `${f.tag}/${f.part}`;
