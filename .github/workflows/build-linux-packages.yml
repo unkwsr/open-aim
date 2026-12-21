@@ -57,6 +57,7 @@ jobs:
 
           mkdir -p dist-engine
           Copy-Item "build/release/apps/client/aimval-engine.exe", "build/release/apps/client/data" dist-engine/ -Recurse -Force
+          Copy-Item "$env:SystemRoot\System32\vcruntime140.dll" dist-engine/ -Force
 
       - name: Keep engine libraries
         if: always() && hashFiles('native/vcpkg.json') != ''
@@ -101,8 +102,8 @@ jobs:
 
       - name: Run Linux prebuild scripts
         run: |
+          mkdir -p ../../native-push/assets-local
           node ../scripts/build-scenarios.mjs
-          node ../scripts/content-list.mjs
 
       - name: Build Linux AppImage and deb
         run: npx electron-builder --linux AppImage deb --publish never
