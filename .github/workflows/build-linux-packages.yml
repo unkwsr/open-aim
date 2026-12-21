@@ -35,15 +35,29 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
+
+      - name: Install Linux C++ build dependencies
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+
+      - name: Build the game engine
+        working-directory: native
+        run: |
+          cmake -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/release --target aimval
+          mkdir -p ../../native-push/build/release/apps/client
+          cp -r build/release/apps/client/* ../../native-push/build/release/apps/client/
 
       - name: Install dependencies
         run: npm ci
 
       - run: npm run prebuild
-      - run: npx electron-builder --linux AppImage deb
+      - run: npx electron-builder --linux AppImage deb --publish never
 
       - name: Upload packages
         uses: actions/upload-artifact@v4
