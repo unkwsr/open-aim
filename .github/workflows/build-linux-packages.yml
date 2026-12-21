@@ -100,10 +100,72 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
+      - name: Unpack upstream game assets into ../native-push/assets-local
+        working-directory: .
+        run: |
+          node --input-type=module - <<'EOF'
+          import fs from "node:fs";
+          import path from "node:path";
+          import zlib from "node:zlib";
+          import crypto from "node:crypto";
+
+          const REPO = "unkwsr/open-aim";
+          const OUT_ROOT = path.resolve("../native-push");
+          const CACHE_DIR = "/tmp/openaim-packs";
+          fs.mkdirSync(CACHE_DIR, { recursive: true });
+
+          const relRes = await fetch(`https://github.com{REPO}/releases/latest`, {
+            headers: { "User-Agent": "openVaim-linux-build" }
+          });
+          if (!relRes.ok) throw new Error(`Failed to fetch latest release: ${relRes.status}`);
+          const rel = await relRes.json();
+          const manifestAsset = rel.assets.find(a => a.name === "openVaim-manifest.json");
+          if (!manifestAsset) throw new Error("openVaim-manifest.json not found in latest release");
+
+          console.log(`Downloading manifest from ${rel.tag_name}...`);
+          const manifest = await (await fetch(manifestAsset.browser_download_url)).json();
+
+          // Filter for files that belong in native/assets-local
+          const assetFiles = manifest.files.filter(f => f.path.startsWith("native/assets-local/"));
+          console.log(`Found ${assetFiles.length} game asset files to unpack.`);
+
+          // Group by (tag, part) so each pack file is downloaded once
+          const packs = new Map();
+          for (const f of assetFiles) {
+            const key = `${f.tag}/${f.part}`;
+            if (!packs.has(key)) packs.set(key, { tag: f.tag, part: f.part, entries: [] });
+            packs.get(key).entries.push(f);
+          }
+
+          for (const [key, { tag, part, entries }] of packs) {
+            const packFile = path.join(CACHE_DIR, `${tag}-pack-${part}.bin`);
+            if (!fs.existsSync(packFile)) {
+              const url = `https://github.com{REPO}/releases/download/${tag}/openVaim-pack-${part}.bin`;
+              console.log(`Downloading ${url}...`);
+              const res = await fetch(url);
+              if (!res.ok) throw new Error(`Failed to download ${url}: ${res.status}`);
+              fs.writeFileSync(packFile, Buffer.from(await res.arrayBuffer()));
+            }
+            const packBuf = fs.readFileSync(packFile);
+            for (const entry of entries) {
+              let chunk = packBuf.subarray(entry.offset, entry.offset + entry.length);
+              if (entry.gz) chunk = zlib.gunzipSync(chunk);
+              const actualHash = crypto.createHash("sha256").update(chunk).digest("hex");
+              if (actualHash !== entry.sha256) {
+                throw new Error(`SHA-256 mismatch for ${entry.path}`);
+              }
+              const dest = path.join(OUT_ROOT, entry.path);
+              fs.mkdirSync(path.dirname(dest), { recursive: true });
+              fs.writeFileSync(dest, chunk);
+            }
+          }
+          console.log("Successfully unpacked all game assets into ../native-push/assets-local.");
+          EOF
+      
       - name: Run Linux prebuild scripts
         run: |
-          mkdir -p ../../native-push/assets-local
           node ../scripts/build-scenarios.mjs
+          node ../scripts/content-list.mjs
 
       - name: Build Linux AppImage and deb
         run: npx electron-builder --linux AppImage deb --publish never
