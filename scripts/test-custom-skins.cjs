@@ -81,3 +81,25 @@ test("reserved menu and native IDs stay protected before and after an asset down
   assert.deepEqual(result.list.map(s => s.id), ["own"]);
   assert.equal(result.errors.length, 4);
 });
+
+test("all standard gun families and melee load independently, ability weapons stay excluded", t => {
+  const { add, put, load } = fixture(t);
+  const ids = "classic shorty frenzy ghost bandit sheriff stinger spectre bucky judge bulldog guardian warden phantom vandal marshal outlaw operator ares odin melee".split(" ");
+  for (const weapon of ids) {
+    const id = "sample-" + weapon;
+    add(id, weapon);
+    put("CustomSkins/" + id + "/variants/alt/variant.json", { version: 1, name: "Alt" });
+  }
+  const result = load();
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.list.length, ids.length * 2);
+  for (const weapon of ids) {
+    const rows = result.list.filter(s => s.weapon === weapon);
+    assert.deepEqual(rows.map(s => s.id).sort(), ["sample-" + weapon, "sample-" + weapon + "--alt"]);
+    assert.equal(rows[0].family, rows[1].family);
+  }
+  for (const weapon of ["headhunter", "tourdeforce"]) add("skip-" + weapon, weapon);
+  const filtered = load();
+  assert.equal(filtered.errors.length, 2);
+  assert.deepEqual(filtered.list, result.list);
+});

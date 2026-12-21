@@ -10,6 +10,7 @@
   const folderImages = new Map();
   const placeholder = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='540' height='200'%3E%3Ctext x='270' y='106' font-size='20' text-anchor='middle' fill='%239aa8bc'%3EPreview pending%3C/text%3E%3C/svg%3E";
   function IMG(weapon, id) {
+    if (id === "default" && iconDefaults.has(weapon)) return "/local/equipment-icons/" + weapon + ".png";
     const key = weapon + "--" + id;
     if (folderImages.has(key)) {
       if (folderImages.get(key)) return "/aim-ui/collection/" + key + ".png";
@@ -159,6 +160,17 @@
     ] },
   ];
 
+  // Keep the existing stock catalogs and use the lobby icon for a plain weapon.
+  const weaponOrder = "classic shorty frenzy ghost bandit sheriff stinger spectre bucky judge bulldog guardian warden phantom vandal marshal outlaw operator ares odin melee".split(" ");
+  const iconDefaults = new Set();
+  for (const id of weaponOrder) {
+    if (WEAPONS.some(w => w.id === id)) continue;
+    const label = id[0].toUpperCase() + id.slice(1);
+    iconDefaults.add(id);
+    WEAPONS.push({ id, label, key: "es-" + id + "-skin", global: "__aim" + label + "Skin",
+      fallback: "default", skins: [{ id: "default", name: label }] });
+  }
+  WEAPONS.sort((a, b) => weaponOrder.indexOf(a.id) - weaponOrder.indexOf(b.id));
   const stock = new Map(WEAPONS.map(w=>[w.id,w.skins.slice()]));
   const store = window.__aimDesktop?.skins;
   let offers = [], managed = [], checking = false, transfer = null, warning = "", retry = false;
