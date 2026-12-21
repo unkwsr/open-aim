@@ -1,4 +1,4 @@
-name: Build openVaim Linux packages
+name: Build openVaim Linux client
 
 on:
   push:
@@ -22,10 +22,60 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: "1"
 
-  build:
+  build-engine:
     needs: trivy
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
 
+      - name: Read app version
+        id: version
+        working-directory: app
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Restore engine libraries
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/aimval-tools/binary-cache
+          key: engine-libraries-static-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: engine-libraries-static-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-
+
+      - name: Build Windows game engine
+        working-directory: native
+        env:
+          AIMVAL_TOOLS: ${{ runner.temp }}/aimval-tools
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ./tools/bootstrap.ps1
+          . ./tools/devshell.ps1
+          $icon = "$env:GITHUB_WORKSPACE/app/build/icon.ico"
+          cmake --preset release -DVCPKG_TARGET_TRIPLET=x64-windows-static-md -DAIMVAL_BRAND_NAME=openVaim "-DAIMVAL_BRAND_ICON=$icon" "-DAIMVAL_BRAND_VERSION=$env:VERSION"
+          cmake --build --preset release --target aimval
+
+          mkdir -p dist-engine
+          Copy-Item "build/release/apps/client/aimval-engine.exe", "build/release/apps/client/data" dist-engine/ -Recurse -Force
+
+      - name: Keep engine libraries
+        if: always() && hashFiles('native/vcpkg.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/aimval-tools/binary-cache
+          key: engine-libraries-static-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Upload compiled engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-engine-for-linux
+          path: native/dist-engine/*
+          if-no-files-found: error
+          retention-days: 1
+
+  package-linux:
+    needs: build-engine
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: app
@@ -33,56 +83,31 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
 
-      - name: Install Linux C++ build dependencies
-        working-directory: .
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build pkg-config libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
-
-      - name: Restore engine libraries
-        uses: actions/cache/restore@v4
+      - name: Download compiled engine into ../native-push
+        uses: actions/download-artifact@v4
         with:
-          path: ${{ runner.temp }}/vcpkg-binary-cache
-          key: engine-libraries-linux-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: engine-libraries-linux-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**') }}-
+          name: win-engine-for-linux
+          path: ../native-push/build/release/apps/client
 
-      - name: Build the game engine
-        working-directory: native
-        shell: bash
-        env:
-          VCPKG_BINARY_SOURCES: "clear;files,${{ runner.temp }}/vcpkg-binary-cache,readwrite"
-        run: |
-          mkdir -p "${{ runner.temp }}/vcpkg-binary-cache"
-          cmake -B build/release -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" \
-            -DVCPKG_OVERLAY_PORTS="$PWD/ports" \
-            -DVCPKG_TARGET_TRIPLET=x64-linux \
-            -DAIMVAL_BRAND_NAME=openVaim
-          cmake --build build/release --target aimval
-          mkdir -p ../../native-push/build/release/apps/client
-          cp -r build/release/apps/client/* ../../native-push/build/release/apps/client/
-
-      - name: Keep engine libraries
-        if: always() && hashFiles('native/vcpkg.json') != ''
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/vcpkg-binary-cache
-          key: engine-libraries-linux-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Install dependencies
+      - name: Install Node dependencies
         run: npm ci
 
-      - run: npm run prebuild
-      - run: npx electron-builder --linux AppImage deb --publish never
+      - name: Run Linux prebuild scripts
+        run: |
+          node ../scripts/build-scenarios.mjs
+          node ../scripts/content-list.mjs
 
-      - name: Upload packages
+      - name: Build Linux AppImage and deb
+        run: npx electron-builder --linux AppImage deb --publish never
+
+      - name: Upload Linux packages
         uses: actions/upload-artifact@v4
         with:
           name: openVaim-linux
