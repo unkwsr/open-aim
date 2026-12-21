@@ -2683,7 +2683,8 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         ads_pitch = offset->value("adsPitch", 0.f);
     }
     const auto layers = FileLayers::from_content(root);
-    const auto weapon = graph_stem(custom ? std::string_view{custom->weapon} : std::string_view{id});
+    const auto weapon = custom ? (custom->weapon == "vandal" ? std::string("viewmodel") : custom->weapon)
+                               : graph_stem(id);
     tuning = gun_motion_tuning(weapon);
     const auto graph_paths = read_json(root / "data/render/viewmodel-graphs.json");
     const auto load_graph = [&](const char* key, const char* extension, bool loco) {

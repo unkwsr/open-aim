@@ -2,7 +2,7 @@
 // accepted catalog with the picker and the native child. No package JavaScript or native plug-ins. Only trusted HLSL is compiled by D3D.
 "use strict";
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
-const weapons = new Set(["vandal","phantom","operator","guardian","sheriff","ghost","melee"]);
+const weapons = new Set("classic shorty frenzy ghost bandit sheriff stinger spectre bucky judge bulldog guardian warden phantom vandal marshal outlaw operator ares odin melee".split(" "));
 const validID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 function ensure(value, message) { if (!value) throw Error(message); }
 function file(dir, rel, limit = 512 * 1024 * 1024) {

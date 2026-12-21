@@ -577,9 +577,17 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
         ok("aim-agent");
     }
     static constexpr std::pair<std::string_view, std::string_view> skins[]{
-        {"es-vandal-skin", "vandal"}, {"es-phantom-skin", "phantom"},
-        {"es-sheriff-skin", "sheriff"}, {"es-guardian-skin", "guardian"},
-        {"es-operator-skin", "operator"}, {"es-ghost-skin", "ghost"}, {"es-melee-skin", "melee"},
+        {"es-classic-skin", "classic"}, {"es-shorty-skin", "shorty"},
+        {"es-frenzy-skin", "frenzy"}, {"es-ghost-skin", "ghost"},
+        {"es-bandit-skin", "bandit"}, {"es-sheriff-skin", "sheriff"},
+        {"es-stinger-skin", "stinger"}, {"es-spectre-skin", "spectre"},
+        {"es-bucky-skin", "bucky"}, {"es-judge-skin", "judge"},
+        {"es-bulldog-skin", "bulldog"}, {"es-guardian-skin", "guardian"},
+        {"es-warden-skin", "warden"}, {"es-phantom-skin", "phantom"},
+        {"es-vandal-skin", "vandal"}, {"es-marshal-skin", "marshal"},
+        {"es-outlaw-skin", "outlaw"}, {"es-operator-skin", "operator"},
+        {"es-ares-skin", "ares"}, {"es-odin-skin", "odin"},
+        {"es-melee-skin", "melee"},
     };
     for (const auto& [key, weapon] : skins) {
         if (const auto* v = text(storage, key); v && !v->empty() && v->size() <= 64) {

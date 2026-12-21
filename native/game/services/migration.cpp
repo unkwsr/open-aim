@@ -401,9 +401,16 @@ bool integer(std::string_view text, int low, int high, int& result)
 const std::map<std::string, std::string, std::less<>>& skin_keys()
 {
     static const std::map<std::string, std::string, std::less<>> keys{
-        {"es-vandal-skin", "vandal"},   {"es-phantom-skin", "phantom"},
-        {"es-sheriff-skin", "sheriff"}, {"es-guardian-skin", "guardian"},
-        {"es-operator-skin", "operator"}, {"es-ghost-skin", "ghost"},
+        {"es-classic-skin", "classic"}, {"es-shorty-skin", "shorty"},
+        {"es-frenzy-skin", "frenzy"}, {"es-ghost-skin", "ghost"},
+        {"es-bandit-skin", "bandit"}, {"es-sheriff-skin", "sheriff"},
+        {"es-stinger-skin", "stinger"}, {"es-spectre-skin", "spectre"},
+        {"es-bucky-skin", "bucky"}, {"es-judge-skin", "judge"},
+        {"es-bulldog-skin", "bulldog"}, {"es-guardian-skin", "guardian"},
+        {"es-warden-skin", "warden"}, {"es-phantom-skin", "phantom"},
+        {"es-vandal-skin", "vandal"}, {"es-marshal-skin", "marshal"},
+        {"es-outlaw-skin", "outlaw"}, {"es-operator-skin", "operator"},
+        {"es-ares-skin", "ares"}, {"es-odin-skin", "odin"},
         {"es-melee-skin", "melee"},
     };
     return keys;
