@@ -149,7 +149,9 @@ jobs:
               if (actualHash !== entry.sha256) {
                 throw new Error(`SHA-256 mismatch for ${entry.path}`);
               }
-              const dest = path.join(OUT_ROOT, entry.path);
+              // Strip leading "native/" so files land in ../native-push/assets-local/...
+              const relDest = entry.path.replace(/^native\//, "");
+              const dest = path.join(OUT_ROOT, relDest);
               fs.mkdirSync(path.dirname(dest), { recursive: true });
               fs.writeFileSync(dest, chunk);
             }
