@@ -62,7 +62,9 @@ jobs:
           cmake -B build/release -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" \
-            -DVCPKG_TARGET_TRIPLET=x64-linux
+            -DVCPKG_OVERLAY_PORTS="$PWD/ports" \
+            -DVCPKG_TARGET_TRIPLET=x64-linux \
+            -DAIMVAL_BRAND_NAME=openVaim
           cmake --build build/release --target aimval
           mkdir -p ../../native-push/build/release/apps/client
           cp -r build/release/apps/client/* ../../native-push/build/release/apps/client/
