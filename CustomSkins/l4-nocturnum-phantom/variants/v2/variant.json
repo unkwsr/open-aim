@@ -4,8 +4,8 @@
   "swatch": "#2a7ec9",
   "files": {
     "viewmodel/override.pack": {
-      "bytes": 34668807,
-      "sha256": "a3b558e9d5cf244abc7792690aa5e333727480575f231c49376cdeffb2d714ab"
+      "bytes": 7109081,
+      "sha256": "6616104d03e36d7cc2d58ccfa2c34325200e98e5958bfa23eb88431d3d553050"
     },
     "ui/thumbnail.png": {
       "bytes": 49937,
