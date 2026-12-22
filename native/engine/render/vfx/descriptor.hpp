@@ -189,7 +189,7 @@ struct Descriptor {
     // replace the rest of the pose.
     std::vector<std::string> idle_bones;
     // Bloom of the effect layer (the .blend's Glare Bloom): highlight threshold, strength,
-    // soft knee (Smoothness) and blur size. Strength 0 turns the bloom off.
+    // soft knee (Smoothness) and blur size. Not used: there is no bloom pass (no-bloom-v1).
     glm::vec4 bloom{1.f, 0.4f, 0.1f, 0.4f};
     MaterialMotion material_motion;
     std::vector<Effect> effects;

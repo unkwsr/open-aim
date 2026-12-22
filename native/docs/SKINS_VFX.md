@@ -66,7 +66,7 @@ Supported `on` triggers: `idle`, `fire`, `ads`, `equip`, `reload`, `inspect`. `f
 
 Renderer requirements this adds (planned in M2 and M4):
 
-- HDR scene target and a bloom pass, since skin glow reads wrong without bloom.
+- HDR effect layer. No bloom pass: it never worked and was removed (no-bloom-v1, system.cpp); `bloom` values are ignored.
 - Additive and premultiplied blending, soft particles against depth, a separate viewmodel depth range so effects sit on the gun.
 - Emissive texture and parameter slots in the standard material, driven by `material` effects.
 - GPU particle buffers with a per-frame budget so effects never cost more than a fixed slice of frame time (measured in the dev overlay).

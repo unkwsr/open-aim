@@ -72,8 +72,7 @@ struct Constants {
 };
 
 struct PostConstants {
-    glm::vec4 a;  // texel size xy, threshold, strength
-    glm::vec4 b;  // soft knee, bloom size, bg_is_srgb, 0
+    glm::vec4 a;  // bg_is_srgb, 0, 0, 0
 };
 
 struct Target {
@@ -86,8 +85,6 @@ struct Target {
     unsigned height{};
     DXGI_FORMAT format{DXGI_FORMAT_UNKNOWN};
 };
-
-constexpr int bloom_levels = 5;
 
 void require(HRESULT status, const char* action);
 
@@ -316,13 +313,9 @@ struct System::Impl {
     ComPtr<ID3D11RasterizerState> cull_back;
     ComPtr<ID3D11RasterizerState> cull_front;
     ComPtr<ID3D11BlendState> translucent;
-    ComPtr<ID3D11BlendState> upsample;
     ComPtr<ID3D11BlendState> replace;
     ComPtr<ID3D11DepthStencilState> no_depth;
     ComPtr<ID3D11VertexShader> screen_vs;
-    ComPtr<ID3D11PixelShader> threshold_ps;
-    ComPtr<ID3D11PixelShader> down_ps;
-    ComPtr<ID3D11PixelShader> up_ps;
     ComPtr<ID3D11PixelShader> composite_ps;
     ComPtr<ID3D11Buffer> post_constants;
     ComPtr<ID3D11Device> gpu;
@@ -336,7 +329,6 @@ struct System::Impl {
     float rise{}, fall{}, amplitude{}, idle_pulse{}, inspect_triangle{}, equip_glow{};
     Target hdr;
     Target background;
-    std::array<Target, bloom_levels> mips;
     ComPtr<ID3D11RenderTargetView> final_view;
     ComPtr<ID3D11DepthStencilView> depth_view;
     D3D11_TEXTURE2D_DESC target_desc{};
@@ -425,11 +417,6 @@ System::System(ID3D11Device* device, Descriptor descriptor, const nlohmann::json
     target.BlendOp = target.BlendOpAlpha = D3D11_BLEND_OP_ADD;
     target.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     require(device->CreateBlendState(&blending, &s.translucent), "Create VFX blend state");
-    target.SrcBlend = D3D11_BLEND_SRC_ALPHA;
-    target.DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
-    target.SrcBlendAlpha = D3D11_BLEND_ZERO;
-    target.DestBlendAlpha = D3D11_BLEND_ONE;
-    require(device->CreateBlendState(&blending, &s.upsample), "Create VFX bloom blend state");
     target.BlendEnable = false;
     require(device->CreateBlendState(&blending, &s.replace), "Create VFX copy blend state");
     D3D11_DEPTH_STENCIL_DESC flat{};
@@ -443,9 +430,6 @@ System::System(ID3D11Device* device, Descriptor descriptor, const nlohmann::json
     const auto screen = compile("vs_screen", "vs_5_0");
     require(device->CreateVertexShader(screen->GetBufferPointer(), screen->GetBufferSize(), nullptr,
                                        &s.screen_vs), "Create VFX screen shader");
-    make_pixel("ps_threshold", s.threshold_ps);
-    make_pixel("ps_down", s.down_ps);
-    make_pixel("ps_up", s.up_ps);
     make_pixel("ps_composite", s.composite_ps);
     s.post_constants = buffer(device, sizeof(PostConstants), D3D11_BIND_CONSTANT_BUFFER, nullptr);
     D3D11_DEPTH_STENCIL_DESC test{};
@@ -551,10 +535,6 @@ void System::prepare(ID3D11RenderTargetView* target)
         s.hdr.samples != s.target_desc.SampleDesc.Count) {
         s.hdr = make_target(s.gpu.Get(), s.target_desc.Width, s.target_desc.Height,
                             DXGI_FORMAT_R16G16B16A16_FLOAT, true, s.target_desc.SampleDesc.Count);
-        for (int i = 0; i < bloom_levels; ++i) {
-            s.mips[static_cast<std::size_t>(i)] = make_target(
-                s.gpu.Get(), s.target_desc.Width >> (i + 1), s.target_desc.Height >> (i + 1));
-        }
     }
     if (s.background.width != s.target_desc.Width || s.background.height != s.target_desc.Height ||
         s.background.format != s.target_desc.Format) {
@@ -778,66 +758,33 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
         drawn_.push_back(effect.name);
     }
     context->RSSetState(s.raster.Get());
-    // Resolve effects before the bloom and tonemap passes sample them.
+    // Resolve effects before the composite samples them.
     context->OMSetRenderTargets(0, nullptr, nullptr);
     if (s.hdr.resolved) {
         context->ResolveSubresource(s.hdr.resolved.Get(), 0, s.hdr.texture.Get(), 0, s.hdr.format);
     }
-    // Bloom and composite.
-    const auto fullscreen = [&](ID3D11PixelShader* shader, ID3D11RenderTargetView* destination,
-                                unsigned width, unsigned height) {
-        const D3D11_VIEWPORT port{0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1};
+    // no-bloom-v1 (22 Dec 2026, open-aim issue 85): there is no bloom pass. The old one bound each blur level as input
+    // while it was still the render target, so Direct3D bound nothing instead. That reads as black on most GPUs (skins
+    // never had bloom), but the haze in a player's Intel UHD 620 screenshots matches white.
+    // The descriptor's "bloom" values are not used.
+    if (!drawn_.empty() || s.hdr_active) {
+        const PostConstants post{{is_srgb_format(s.target_desc.Format) ? 1.f : 0.f, 0, 0, 0}};
+        context->UpdateSubresource(s.post_constants.Get(), 0, nullptr, &post, 0, 0);
+        const D3D11_VIEWPORT port{0, 0, static_cast<float>(s.target_desc.Width),
+                                  static_cast<float>(s.target_desc.Height), 0, 1};
         context->RSSetViewports(1, &port);
-        context->OMSetRenderTargets(1, &destination, nullptr);
+        context->OMSetRenderTargets(1, s.final_view.GetAddressOf(), nullptr);
+        context->OMSetDepthStencilState(s.no_depth.Get(), 0);
+        context->OMSetBlendState(s.replace.Get(), nullptr, UINT_MAX);
         context->IASetInputLayout(nullptr);
         context->VSSetShader(s.screen_vs.Get(), nullptr, 0);
-        context->PSSetShader(shader, nullptr, 0);
-        context->Draw(3, 0);
-        ID3D11ShaderResourceView* none[3]{};
-        context->PSSetShaderResources(0, 3, none);
-    };
-    const float bg_srgb = is_srgb_format(s.target_desc.Format) ? 1.f : 0.f;
-    const auto update_post = [&](const Target& source) {
-        const PostConstants post{
-            {1.f / static_cast<float>(source.width), 1.f / static_cast<float>(source.height),
-             s.descriptor.bloom.x, s.descriptor.bloom.y},
-            {s.descriptor.bloom.z, s.descriptor.bloom.w, bg_srgb, 0}};
-        context->UpdateSubresource(s.post_constants.Get(), 0, nullptr, &post, 0, 0);
-    };
-    if (!drawn_.empty() || s.hdr_active) {
-        context->OMSetDepthStencilState(s.no_depth.Get(), 0);
+        context->PSSetShader(s.composite_ps.Get(), nullptr, 0);
         context->PSSetConstantBuffers(1, 1, s.post_constants.GetAddressOf());
-        const bool bloom = s.descriptor.bloom.y > 0;
-        if (bloom) {
-            context->OMSetBlendState(s.replace.Get(), nullptr, UINT_MAX);
-            update_post(s.hdr);
-            context->PSSetShaderResources(0, 1, s.hdr.srv.GetAddressOf());
-            fullscreen(s.threshold_ps.Get(), s.mips[0].rtv.Get(), s.mips[0].width, s.mips[0].height);
-            for (int i = 1; i < bloom_levels; ++i) {
-                const auto& from = s.mips[static_cast<std::size_t>(i - 1)];
-                const auto& to = s.mips[static_cast<std::size_t>(i)];
-                update_post(from);
-                context->PSSetShaderResources(0, 1, from.srv.GetAddressOf());
-                fullscreen(s.down_ps.Get(), to.rtv.Get(), to.width, to.height);
-            }
-            context->OMSetBlendState(s.upsample.Get(), nullptr, UINT_MAX);
-            for (int i = bloom_levels - 2; i >= 0; --i) {
-                const auto& from = s.mips[static_cast<std::size_t>(i + 1)];
-                const auto& to = s.mips[static_cast<std::size_t>(i)];
-                update_post(from);
-                context->PSSetShaderResources(0, 1, from.srv.GetAddressOf());
-                fullscreen(s.up_ps.Get(), to.rtv.Get(), to.width, to.height);
-            }
-        }
-        context->OMSetBlendState(s.replace.Get(), nullptr, UINT_MAX);
-        update_post(s.hdr);
-        ID3D11ShaderResourceView* inputs[3]{s.hdr.srv.Get(), s.mips[0].srv.Get(), s.background.srv.Get()};
-        context->PSSetShaderResources(0, 3, inputs);
-        if (!bloom) {
-            const float clear[4]{0, 0, 0, 0};
-            context->ClearRenderTargetView(s.mips[0].rtv.Get(), clear);
-        }
-        fullscreen(s.composite_ps.Get(), s.final_view.Get(), s.target_desc.Width, s.target_desc.Height);
+        ID3D11ShaderResourceView* inputs[2]{s.hdr.srv.Get(), s.background.srv.Get()};
+        context->PSSetShaderResources(0, 2, inputs);
+        context->Draw(3, 0);
+        ID3D11ShaderResourceView* none[2]{};
+        context->PSSetShaderResources(0, 2, none);
     }
     context->RSSetViewports(1, &s.viewport);
     context->OMSetRenderTargets(1, s.final_view.GetAddressOf(), s.depth_view.Get());

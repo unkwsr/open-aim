@@ -347,16 +347,15 @@ float4 ps_main(Pixel i) : SV_Target {
         c = lerp(emission.rgb, c, detail);
     }
     // BLEND_TranslucentGreyTransmittance: emissive * opacity + background * (1 - opacity). The
-    // HDR layer keeps the premultiplied emission; ps_composite tone maps it after the bloom.
+    // HDR layer keeps the premultiplied emission; ps_composite tone maps it.
     return float4(c * opacity, style.x > .5 ? 0 : opacity);
 }
 
 )HLSL"
 R"HLSL(
-// ---- post: bloom and tone mapping of the effect layer ----
+// ---- post: tone mapping of the effect layer ----
 cbuffer Post : register(b1) {
-    float4 post_a;  // texel size xy of the source, highlight threshold z, bloom strength w
-    float4 post_b;  // soft knee x, bloom size y, bg_is_srgb z
+    float4 post_a;  // bg_is_srgb x
 };
 
 struct Screen {
@@ -370,41 +369,6 @@ Screen vs_screen(uint id : SV_VertexID) {
     o.uv = p;
     o.clip = float4(p * float2(2, -2) + float2(-1, 1), 0, 1);
     return o;
-}
-
-// Highlights above the threshold, with a soft knee (Blender's Glare Bloom: Threshold, Smoothness).
-float4 ps_threshold(Screen i) : SV_Target {
-    float3 c = layer0.Sample(clamped, i.uv).rgb;
-    float peak = max(max(c.r, c.g), c.b);
-    float knee = max(post_b.x, 1e-4);
-    float soft = clamp(peak - post_a.z + knee, 0, 2 * knee);
-    soft = soft * soft / (4 * knee);
-    float contribution = max(soft, peak - post_a.z) / max(peak, 1e-4);
-    return float4(c * contribution, 1);
-}
-
-float4 ps_down(Screen i) : SV_Target {
-    float2 t = post_a.xy;
-    float3 c = layer0.Sample(clamped, i.uv).rgb * 4;
-    c += layer0.Sample(clamped, i.uv + float2(-t.x, -t.y)).rgb;
-    c += layer0.Sample(clamped, i.uv + float2(t.x, -t.y)).rgb;
-    c += layer0.Sample(clamped, i.uv + float2(-t.x, t.y)).rgb;
-    c += layer0.Sample(clamped, i.uv + float2(t.x, t.y)).rgb;
-    return float4(c / 8, 1);
-}
-
-float4 ps_up(Screen i) : SV_Target {
-    float2 t = post_a.xy;
-    float3 c = 0;
-    c += layer0.Sample(clamped, i.uv + float2(-2 * t.x, 0)).rgb;
-    c += layer0.Sample(clamped, i.uv + float2(2 * t.x, 0)).rgb;
-    c += layer0.Sample(clamped, i.uv + float2(0, -2 * t.y)).rgb;
-    c += layer0.Sample(clamped, i.uv + float2(0, 2 * t.y)).rgb;
-    c += 2 * layer0.Sample(clamped, i.uv + float2(-t.x, -t.y)).rgb;
-    c += 2 * layer0.Sample(clamped, i.uv + float2(t.x, -t.y)).rgb;
-    c += 2 * layer0.Sample(clamped, i.uv + float2(-t.x, t.y)).rgb;
-    c += 2 * layer0.Sample(clamped, i.uv + float2(t.x, t.y)).rgb;
-    return float4(c / 12, saturate(post_b.y));
 }
 
 // AgX base contrast (Blender 5.3 AgX Base Rec.1886 view transform): fitted in linear sRGB
@@ -430,17 +394,15 @@ float3 agx(float3 c) {
     return pow(saturate(mul(outset, v)), 2.4);
 }
 
-Texture2D bloomMap : register(t1);
-Texture2D bgMap : register(t2);
+Texture2D bgMap : register(t1);
 
 float4 ps_composite(Screen i) : SV_Target {
     float4 base = layer0.Sample(clamped, i.uv);
-    float3 glow = bloomMap.Sample(clamped, i.uv).rgb;
     float3 bg_sample = bgMap.Sample(clamped, i.uv).rgb;
-    float3 bg_lin = post_b.z > .5 ? bg_sample : linear_from_srgb(bg_sample);
-    float3 hdr = base.rgb + glow * post_a.w;
+    float3 bg_lin = post_a.x > .5 ? bg_sample : linear_from_srgb(bg_sample);
+    float3 hdr = base.rgb;
     float3 attenuated = bg_lin * (1 - saturate(base.a));
-    // Low-radiance tails (godrays, bloom halo) blend linearly so they never lift dark pixels;
+    // Low-radiance tails (godrays) blend linearly so they never lift dark pixels;
     // bright HDR cores smoothly hand over to AgX on the full sum so highlights never clip flat.
     float k = saturate(max(hdr.r, max(hdr.g, hdr.b)));
     float3 out_lin = lerp(attenuated + agx(hdr), agx(attenuated + hdr), k);
