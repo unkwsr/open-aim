@@ -10,7 +10,18 @@
   if (window.__aimLang?.ready) return;
   const PACK = window.__aimLangPack || { code: "en", strings: {} };
   const CODE = PACK.code || "en";
-  const LIST_JOIN = { ja: "、", zh: "、" }[CODE] ?? ", ";
+  const META = PACK.meta || {
+    code: CODE,
+    htmlLang: CODE === "zh" ? "zh-CN" : CODE,
+    dir: "ltr",
+    cursive: false,
+    uiOnly: false,
+    canvasTranslate: true,
+    listJoin: { ja: "、", zh: "、" }[CODE] ?? ", ",
+    sentenceJoin: { ja: "", zh: "" }[CODE] ?? " ",
+    stopMarks: { ja: { ".": "。" }, zh: { ".": "。" } }[CODE] || {},
+  };
+  const LIST_JOIN = META.listJoin ?? ({ ja: "、", zh: "、" }[CODE] ?? ", ");
 
   const norm = text => text.trim().replace(/\s+/g, " ");
   const drillTitle = text => norm(text).replace(/^(Easy|Hard)-(?=\S)/, "");
@@ -19,6 +30,7 @@
   const keep = (value, out) => value.match(/^\s*/)[0] + out + value.match(/\s*$/)[0];
   const LETTERS = /[A-Za-z]{2}/;
   const NUMBER = /[-+]?\d+(?:[.,:]\d+)*/g;
+  const TRANSLATED_SCRIPT = /[぀-ヿ㐀-鿿가-힯\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Thaana}\p{Script=Syriac}]/u;
 
   // Exact lines, lines whose numbers change ("{}" stands for the changing part) and
   // ALL-CAPS versions of the same lines.
@@ -58,7 +70,7 @@
   PATTERNS.sort((a, b) => b[0].source.length - a[0].source.length);
 
   // Lines that are already in their own language (language names, the Language panel).
-  const PROTECT = new Set(["English", "한국어", "日本語", "中文", "Русский", "Português"]);
+  const PROTECT = new Set(["English", "한국어", "日本語", "中文", "Русский", "Português", "العربية"]);
   const missing = (window.__aimMissing = new Set());
   const cache = new Map();
   const shown = new WeakMap(); // text node -> its original text and what we displayed
@@ -115,18 +127,18 @@
   // translated sentence by sentence, but only when every sentence is known.
   // Also splits after a translated sentence ("…撃ち返してきます。 HP refills on every kill."): some
   // scripts add an English sentence to card text that is already translated.
-  const SENTENCE = /(?<=[.!?;])\s+(?=[A-Z0-9])|(?<=[。！？])\s*(?=[A-Z0-9])/;
-  const JOIN = { ja: "", zh: "" }[CODE] ?? " ";
+  const SENTENCE = /(?<=[.!?;؛؟])\s+(?=[A-Z0-9])|(?<=[。！？])\s*(?=[A-Z0-9])/;
+  const JOIN = META.sentenceJoin ?? ({ ja: "", zh: "" }[CODE] ?? " ");
   function lookupLine(text) {
     const whole = lookup(text);
     if (whole !== null) return whole;
     const parts = text.split(SENTENCE);
-    if (parts.length < 2) return null;
+    if (parts.length < 2) return lookupBare(text);
     const out = [];
     for (const part of parts) {
       // Already translated (the game sometimes adds a sentence to text shown earlier).
-      // A part with CJK or Cyrillic text can already be translated even with a Latin word in it.
-      if (!LETTERS.test(part) || /[぀-ヿ㐀-鿿가-힯\p{Script=Cyrillic}]/u.test(part)) { out.push(part); continue; }
+      // A part with CJK, Cyrillic, or Arabic/RTL text can already be translated even with a Latin word in it.
+      if (!LETTERS.test(part) || TRANSLATED_SCRIPT.test(part)) { out.push(part); continue; }
       const t = lookup(part) ?? lookupBare(part);
       if (t === null) return null;
       out.push(t);
@@ -135,13 +147,13 @@
   }
   // A sentence keeps its own "." or ";" when the line is split ("Enemy positions when you died. 7 more…"),
   // but the dictionary has most lines without it: look it up bare and put the mark back.
-  const STOP_MARK = { ja: { ".": "。" }, zh: { ".": "。" } }[CODE] || {};
+  const STOP_MARK = META.stopMarks ?? ({ ja: { ".": "。" }, zh: { ".": "。" } }[CODE] || {});
   function lookupBare(part) {
     const m = /^(.*[^.;!?\s])([.;!?])$/.exec(part);
     if (!m) return null;
     const t = lookup(m[1]);
     if (t === null) return null;
-    return /[.;!?。！？；]$/.test(t) ? t : t + (STOP_MARK[m[2]] || m[2]);
+    return /[.;!?。！？；؛؟]$/.test(t) ? t : t + (STOP_MARK[m[2]] || m[2]);
   }
 
   function translate(value) {
@@ -171,20 +183,36 @@
   window.__aimLang = {
     ready: true,
     code: CODE,
+    dir: META.dir === "rtl" ? "rtl" : "ltr",
+    cursive: Boolean(META.cursive),
+    isRtl: META.dir === "rtl",
+    uiOnly: Boolean(META.uiOnly),
     t: translate,
     sourceText,
     isStockDrill,
-    sceneTitleAttr: brief => CODE === "ru" && brief?.name && brief.source !== "plaza"
+    sceneTitleAttr: brief => CODE !== "en" && PACK.stockDrills && brief?.name && brief.source !== "plaza"
       && (brief.source !== "workshop" || !isStockDrill(brief.workshop?.shareCode, brief.name)) ? "" : null,
     protect: (...list) => { for (const s of list) if (s) PROTECT.add(norm(String(s))); },
   };
+  const applyRootAttrs = () => {
+    const root = document.documentElement;
+    if (!root) return;
+    const targetDir = META.dir === "rtl" ? "rtl" : "ltr";
+    const targetCursive = META.cursive ? "true" : "false";
+    if (META.htmlLang && root.lang !== META.htmlLang) root.lang = META.htmlLang;
+    if (root.dir !== targetDir) root.dir = targetDir;
+    if (root.dataset.aimDir !== targetDir) root.dataset.aimDir = targetDir;
+    if (root.dataset.aimCursive !== targetCursive) root.dataset.aimCursive = targetCursive;
+    if (CODE !== "en" && root.dataset.aimLang !== CODE) root.dataset.aimLang = CODE;
+  };
+  applyRootAttrs();
   if (CODE === "en") return;
-  // Lets stylesheets adjust for longer lines in a language (html[data-aim-lang="ja"] ...).
-  document.documentElement.dataset.aimLang = CODE;
 
   // ---- page text ----
   const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "CODE", "PRE", "NOSCRIPT", "SVG"]);
-  const SKIP_SELECTOR = "[data-aim-no-translate], .aim-lang-panel, [contenteditable=''], [contenteditable='true']";
+  const BASE_SKIP_SELECTOR = "[data-aim-no-translate], .aim-lang-panel, [contenteditable=''], [contenteditable='true']";
+  const IN_ROUND_HUD_SELECTOR = ".al-hud, .al-hud-top, .al-ammo, .al-center-crosshair, .al-ads-sight, .al-bot-order, .al-guide-trigger, .al-jett, .es-mhud, .es-shotgraph, .es-frame-meter";
+  const SKIP_SELECTOR = META.uiOnly ? `${BASE_SKIP_SELECTOR}, ${IN_ROUND_HUD_SELECTOR}` : BASE_SKIP_SELECTOR;
   // These are fields supplied by authors, not interface strings. For the native cards,
   // compare with the catalog so renamed stock drills are also left as written.
   const AUTHOR_FIELDS = ".pw-card h4, .pw-card-mk, .pw-dr-title, .pw-desc, .pw-maker > b, .es-byline b, .es-wl-eyebrow, .es-wl-desc, .es-wl-coach-by b";
@@ -192,7 +220,7 @@
 
   const skipped = el => !el || SKIP_TAGS.has(el.tagName) || !!el.closest?.(SKIP_SELECTOR);
   function authored(el) {
-    if (CODE !== "ru") return false;
+    if (CODE === "en" || !PACK.stockDrills) return false;
     if (el.closest(AUTHOR_FIELDS)) return true;
     const field = el.closest(".al-wk-body h3, .al-wk-body p");
     const card = field?.closest(".al-wk-card[data-share-code]");
@@ -325,13 +353,25 @@
   window.addEventListener("load", queueStyles, { once: true });
   start();
 
-  // ---- text drawn on canvases (HUD, result screens) ----
+  // ---- text drawn on canvases (HUD, shooting-error.js, result charts) ----
+  const TRANSLATE_CANVAS = META.canvasTranslate !== false;
+  const PIN_CANVAS_LTR = META.dir === "rtl" && !TRANSLATE_CANVAS;
   for (const Ctx of [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D]) {
     if (!Ctx) continue;
     for (const name of ["fillText", "strokeText", "measureText"]) {
       const original = Ctx.prototype[name];
       if (typeof original !== "function") continue;
       Ctx.prototype[name] = function (text, ...rest) {
+        if (PIN_CANVAS_LTR) {
+          // Keep canvases strictly untranslated and pinned to LTR so physical (x, y) anchors and minus signs never flip.
+          const prevDir = this.direction;
+          if (prevDir !== "ltr") this.direction = "ltr";
+          try {
+            return original.call(this, text, ...rest);
+          } finally {
+            if (this.direction !== prevDir) this.direction = prevDir;
+          }
+        }
         return original.call(this, typeof text === "string" ? translate(text) : text, ...rest);
       };
     }

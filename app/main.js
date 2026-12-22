@@ -89,7 +89,7 @@ const HIDE_CSS = `
 const UI_CSS = fs.readFileSync(path.join(__dirname, "ui.css"), "utf-8");
 // Esports broadcast look for the whole app (lobby, results, HUD, menus, studio).
 // match-lobby-v1: VALORANT Training as one screen (match-lobby.js / match-lobby.css).
-const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css", "movement-hud.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
+const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css", "movement-hud.css", "rtl.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
 const drillPlan = require("./drill-plan"); // drill-plan-v1: bot spots for the lobby's drill map
 const drill3d = require("./drill-3d"); // workshop-3d-v1: 3D card pictures in the Community Workshop
 const DRILL_3D_DIR = () => path.join(app.getPath("userData"), "drill-3d");
@@ -200,7 +200,7 @@ const BRAND_NAME_JS = fs.readFileSync(path.join(__dirname, "brand-name.js"), "ut
 // game's English lines to that language, and i18n/runtime.js swaps them in on the page. Game
 // pages load both at the top of their <head> (LANG_HEAD), before the game starts.
 const LANGUAGE_JS = fs.readFileSync(path.join(__dirname, "language.js"), "utf-8");
-const LANG_CODES = ["en", "ko", "ja", "zh", "ru", "pt-BR"];
+const LANG_CODES = ["en", "ko", "ja", "zh", "ru", "pt-BR", "ar"];
 const LANG_PACK = "/_aim_lang/";
 const LANG_DIR = path.join(__dirname, "i18n");
 const LANG_RUNTIME = fs.readFileSync(path.join(LANG_DIR, "runtime.js"), "utf-8");
@@ -218,19 +218,28 @@ const langScripts = new Map();
 // css-text-v1 (12 Dec 2026): the stylesheets' own English lines (content: "Score") travel in the pack, since
 // insertCSS sheets are not in document.styleSheets, where the translator looks (i18n/css-content.cjs).
 const { cssContentRules } = require("./i18n/css-content.cjs");
+const { getLocaleMeta } = require("./i18n/locale-meta.cjs");
 let langCss = null;
 const langCssRules = () => langCss ??= [HIDE_CSS, UI_CSS, THEME_CSS, OFFLINE_CSS, VALORANT_IMPORT_CSS, RELEASE_UPDATES_CSS]
   .map(cssContentRules).filter(Boolean).join("\n");
+let cachedStockDrills = null;
+function stockDrillsCatalog() {
+  if (!cachedStockDrills) {
+    // The shipped target tasks are in the original site files, not training-set.json.
+    let targets = [];
+    try {
+      const listPath = resolve(WORKSHOP_LIST)[1];
+      if (listPath) targets = JSON.parse(fs.readFileSync(listPath, "utf-8")).data || [];
+    } catch {}
+    cachedStockDrills = Object.fromEntries([...targets, ...trainingSet.items].map(item => [item.shareCode, item.name]));
+  }
+  return cachedStockDrills;
+}
 function langScript(code) {
   if (!langScripts.has(code)) {
-    let stockDrills;
-    if (code === "ru") {
-      // The shipped target tasks are in the original site files, not training-set.json.
-      let targets = [];
-      try { targets = JSON.parse(fs.readFileSync(resolve(WORKSHOP_LIST)[1], "utf-8")).data || []; } catch {}
-      stockDrills = Object.fromEntries([...targets, ...trainingSet.items].map(item => [item.shareCode, item.name]));
-    }
-    const pack = JSON.stringify({ code, strings: stringsFor(code), stockDrills, css: langCssRules() }).replace(/</g, "\\u003c");
+    const stockDrills = code !== "en" ? stockDrillsCatalog() : undefined;
+    const meta = getLocaleMeta(code);
+    const pack = JSON.stringify({ code, meta, strings: stringsFor(code), stockDrills, css: langCssRules() }).replace(/</g, "\\u003c");
     langScripts.set(code, Buffer.from(`window.__aimLangPack = ${pack};\n${LANG_RUNTIME}`, "utf-8"));
   }
   return langScripts.get(code);
@@ -252,20 +261,34 @@ function markSceneTitles(source) {
 }
 // Electron's insertCSS styles aren't exposed through document.styleSheets, so translate their
 // literal pseudo-element labels before injecting the theme. Selectors and media rules stay intact.
-let russianTheme;
+const localizedThemes = new Map();
 function themeFor(code) {
-  if (code !== "ru") return THEME_CSS;
-  const strings = stringsFor(code);
-  return russianTheme ??= THEME_CSS.replace(/(\bcontent:\s*)"([^"\\\r\n]+)"/g, (rule, prefix, label) => {
-    const text = label.trim();
-    return Object.hasOwn(strings, text) ? prefix + JSON.stringify(label.replace(text, () => strings[text])) : rule;
-  });
+  if (!code || code === "en") return THEME_CSS;
+  if (!localizedThemes.has(code)) {
+    const strings = stringsFor(code);
+    localizedThemes.set(code, THEME_CSS.replace(/(\bcontent:\s*)"([^"\\\r\n]+)"/g, (rule, prefix, label) => {
+      const text = label.trim();
+      return Object.hasOwn(strings, text) ? prefix + JSON.stringify(label.replace(text, () => strings[text])) : rule;
+    }));
+  }
+  return localizedThemes.get(code);
 }
-const LANG_HEAD = `<script>(() => { let c = "en";
-try { const saved = localStorage.getItem("aim-ui-lang"); if (${JSON.stringify(LANG_CODES)}.includes(saved)) c = saved; } catch {}
-document.documentElement.lang = c === "zh" ? "zh-CN" : c;
+const buildLangHeadMeta = () => Object.fromEntries(LANG_CODES.map(code => {
+  const m = getLocaleMeta(code);
+  return [code, { htmlLang: m.htmlLang, dir: m.dir, cursive: m.cursive, uiOnly: m.uiOnly }];
+}));
+const LANG_HEAD = `<script>(() => { const CODES = ${JSON.stringify(LANG_CODES)}, META = ${JSON.stringify(buildLangHeadMeta())};
+let c = "en";
+try { const saved = localStorage.getItem("aim-ui-lang"); if (CODES.includes(saved)) c = saved; } catch {}
+if (META[c]?.uiOnly && /^\\/studio(\\/|$)/.test(location.pathname || "")) c = "en";
+const m = META[c] || { htmlLang: c, dir: "ltr", cursive: false, uiOnly: false };
+const root = document.documentElement;
+root.lang = m.htmlLang;
+root.dir = m.dir;
+root.dataset.aimDir = m.dir;
+root.dataset.aimCursive = m.cursive ? "true" : "false";
 if (c !== "en") document.write('<script src="${LANG_PACK}' + c + '.js"><\\/script>');
-else window.__aimLang = { ready: true, code: "en", t: s => s, protect() {} }; })();</script>`;
+else window.__aimLang = { ready: true, code: "en", dir: "ltr", cursive: false, isRtl: false, uiOnly: false, t: s => s, protect() {} }; })();</script>`;
 // One executeJavaScript call avoids Electron registering a did-stop-loading
 // listener for each UI script while the page is still loading.
 const UI_SCRIPTS = [

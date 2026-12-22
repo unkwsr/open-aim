@@ -404,7 +404,8 @@
   document.addEventListener("wheel", (event) => {
     const tabs = event.target.closest?.(".hall-topnav .hall-tabs");
     if (!tabs || tabs.scrollWidth <= tabs.clientWidth || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-    tabs.scrollLeft += event.deltaY;
+    const rtl = getComputedStyle(tabs).direction === "rtl";
+    tabs.scrollLeft += rtl ? -event.deltaY : event.deltaY;
     event.preventDefault();
   }, { passive: false });
   document.addEventListener("click", (event) => {
@@ -414,12 +415,16 @@
     requestAnimationFrame(() => tab.scrollIntoView({ block: "nearest", inline: "nearest" }));
   });
   // Fade the edge that has hidden tabs. Only on resize / scroll of the strip, never per frame.
+  // In Chromium RTL flex containers, scrollLeft is 0 at the physical right edge and -more at the physical left edge.
   let fadeTabs = null;
   const markTabs = () => {
     if (!fadeTabs?.isConnected) return;
     const more = fadeTabs.scrollWidth - fadeTabs.clientWidth;
-    fadeTabs.classList.toggle("es-more-left", more > 1 && fadeTabs.scrollLeft > 1);
-    fadeTabs.classList.toggle("es-more-right", more > 1 && fadeTabs.scrollLeft < more - 1);
+    const rtl = getComputedStyle(fadeTabs).direction === "rtl";
+    const hiddenLeft = rtl ? -fadeTabs.scrollLeft < more - 1 : fadeTabs.scrollLeft > 1;
+    const hiddenRight = rtl ? fadeTabs.scrollLeft < -1 : fadeTabs.scrollLeft < more - 1;
+    fadeTabs.classList.toggle("es-more-left", more > 1 && hiddenLeft);
+    fadeTabs.classList.toggle("es-more-right", more > 1 && hiddenRight);
   };
   const tabsObserver = new ResizeObserver(markTabs);
   const watchTabs = () => {
