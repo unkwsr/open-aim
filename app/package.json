@@ -11,6 +11,7 @@
     "start": "electron .",
     "prebuild": "node ../scripts/build-scenarios.mjs && node ../scripts/content-list.mjs && node ../scripts/copy-vc-runtime.mjs",
     "build": "electron-builder --win portable nsis",
+    "build:mac": "node ../scripts/build-scenarios.mjs && electron-builder --mac --config build/mac.cjs",
     "check": "node ../scripts/build-scenarios.mjs --check",
     "test": "npm run check && node --test \"../scripts/test-*.cjs\""
   },

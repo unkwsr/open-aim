@@ -45,7 +45,7 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     }
   },
   // From release 1.3.0: in-app updater (release-updates.js) and VALORANT settings import (valorant-import-ipc.js).
-  updates: {
+  updates: process.platform === "darwin" ? undefined : { // mac-engine-v1: it installs Windows releases
     state: () => ipcRenderer.invoke("aim:updates:state"),
     check: () => ipcRenderer.invoke("aim:updates:check"),
     directory: () => ipcRenderer.invoke("aim:updates:directory", dialogLocale()),
