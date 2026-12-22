@@ -64,12 +64,15 @@ function prepare(log) {
     c.on("error", reject); c.on("exit", (code) => (code ? reject(new Error(`wine ${args[0]} exit ${code}`)) : resolve()));
   });
   prepared ??= (async () => {
-    const stamp = path.join(PREFIX, ".openvaim-v2");
+    const stamp = path.join(PREFIX, ".openvaim-v3");
     if (fs.existsSync(stamp)) { linkFonts(); return; }
     log("mac: preparing the Windows environment");
     fs.mkdirSync(PREFIX, { recursive: true });
     await run(["wineboot", "-u"]);
-    await run(["reg", "add", "HKCU\\Software\\Wine\\Mac Driver", "/v", "RetinaMode", "/t", "REG_SZ", "/d", "n", "/f"]);
+    // CaptureDisplaysForFullscreen: nothing is drawn over a round. The Game Mode banner locked it to the screen's refresh rate,
+    // and a shot while the hidden cursor was over the banner clicked it and paused the round.
+    for (const [name, value] of [["RetinaMode", "n"], ["CaptureDisplaysForFullscreen", "y"]])
+      await run(["reg", "add", "HKCU\\Software\\Wine\\Mac Driver", "/v", name, "/t", "REG_SZ", "/d", value, "/f"]);
     fs.writeFileSync(stamp, "");
     linkFonts();
   })().catch((err) => { prepared = null; throw err; });
