@@ -2267,6 +2267,7 @@ app.whenReady().then(async () => {
     itemFor: (code) => trainingSet.items.find((i) => i.shareCode === code)
       || [...studio.all(), ...downloadedList()].find((e) => e && e.item && e.item.shareCode === code)?.item,
   });
+  if (MAC_APP) require("./mac-update").register({ app, dialog, shell, getWindow: () => mainWindow, inRound: () => nativeRoundApi.inRound() });
   mainWindow.on("closed", () => app.quit());
   discordStatus.setEnabled(discordStatusOn());
 });

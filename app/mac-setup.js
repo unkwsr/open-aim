@@ -6,9 +6,8 @@ const crypto = require("crypto");
 const { execFile } = require("child_process");
 const { ROOT, RESOURCES } = require("./mac-engine");
 const files = require("./game-files");
-const { version } = require("./package.json");
-
-const GAME = { version: "1.6.2", manifest: "89a3269c0773d1c670a95013f43263d9a730313f932c6cd2f11964ab3277a275" }; // the official release the menus in this app belong to
+// Set by build/mac.cjs: the release whose menus are in this app, and the SHA-256 of its file list.
+const GAME = require("./package.json").macGame;
 const PARTS = [
   { name: "Mach9", size: 114815804, sha256: "8919bf14223fe977c82be975122d651f3c5d4e9508d28d2f9ad1a7598b933a25",
     url: "https://github.com/athei/mach9/releases/download/v0.8.1/wine-v0.8.1-macos-arm64.tar.xz", stamp: "mach9/.v0.8.1", team: "WLKUUJD25W" },
@@ -32,6 +31,18 @@ const missingParts = () => PARTS.filter((p) => !fs.existsSync(at(p.stamp)));
 function complete() {
   const manifest = readManifest();
   return !!manifest && !missingParts().length && !missingGame(manifest).length;
+}
+
+// After an update: files that differ from the previous release's list are removed, so they count as missing even when
+// their size stayed the same.
+function dropChanged(root, resources, manifest) {
+  const now = new Map(JSON.parse(manifest).files.map((f) => [f.path, f.sha256]));
+  for (const name of fs.readdirSync(root).filter((n) => /^manifest-[\d.]+\.json$/.test(n))) {
+    for (const f of JSON.parse(fs.readFileSync(path.join(root, name))).files) {
+      if (now.has(f.path) && now.get(f.path) !== f.sha256) fs.rmSync(path.join(resources, ...f.path.split("/")), { force: true });
+    }
+    fs.rmSync(path.join(root, name));
+  }
 }
 
 const damaged = (what) => Object.assign(new Error(`${what} did not pass its check.`), { kind: "damaged" });
@@ -79,7 +90,6 @@ async function install(part, data) {
 }
 
 async function setup({ signal, onProgress }) {
-  if (version !== GAME.version) throw new Error(`mac-setup.js is pinned to ${GAME.version}, the app is ${version}.`);
   fs.mkdirSync(ROOT, { recursive: true });
   let manifest = readManifest();
   if (!manifest) {
@@ -87,6 +97,7 @@ async function setup({ signal, onProgress }) {
     if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { kind: "server", status: res.status });
     manifest = Buffer.from(await res.arrayBuffer());
     if (sha256(manifest) !== GAME.manifest) throw damaged("The file list");
+    dropChanged(ROOT, RESOURCES, manifest);
     fs.writeFileSync(MANIFEST, manifest);
   }
   const parts = missingParts(), game = missingGame(manifest);
@@ -138,4 +149,4 @@ function open({ app, BrowserWindow, ipcMain }) {
   });
 }
 
-module.exports = { complete, open };
+module.exports = { complete, open, dropChanged };
