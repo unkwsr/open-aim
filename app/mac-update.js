@@ -17,7 +17,9 @@ function offer(release, current, skipped) {
   return (release.assets || []).some((a) => a.name === ASSET && a.state === "uploaded") ? release.tag_name : null;
 }
 
-function register({ app, dialog, shell, getWindow, inRound, fetchImpl = globalThis.fetch }) {
+function register(getWindow) {
+  const { app, dialog, shell } = require("electron");
+  const inRound = () => !getWindow()?.isFocused(); // the round is another app's window
   if (!app.isPackaged) return;
   const { api, page } = require("./update-release-source.cjs").releaseSource();
   const file = path.join(app.getPath("userData"), "mac-update.json");
@@ -25,7 +27,7 @@ function register({ app, dialog, shell, getWindow, inRound, fetchImpl = globalTh
   const check = async () => {
     if (asked || inRound()) return;
     try {
-      const res = await fetchImpl(api, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(15000) });
+      const res = await fetch(api, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(15000) });
       if (!res.ok) return;
       let skipped = null;
       try { skipped = JSON.parse(fs.readFileSync(file, "utf8")).skipped; } catch {}

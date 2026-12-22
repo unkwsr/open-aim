@@ -55,13 +55,10 @@ const SELF_NAME = "__self__"; // used when a URL path is both a file and a folde
 // site/ = our own rebuilt game, whose files replace base/ files at the same URL path (e.g. a weapon
 // skin in site/aim-viewmodel/). Packaged: resources/base + resources/site. Dev: base/ one folder up,
 // app/site/. (Were site/ and app/mods/ before.)
-// mac-engine-v1: the Mac app holds only the code; base/, site/ and native/ are the official release's, in the engine folder.
-const MAC_APP = app.isPackaged && process.platform === "darwin";
-const RESOURCES = MAC_APP ? require("./mac-engine").RESOURCES : process.resourcesPath;
-const ROOT = app.isPackaged ? RESOURCES : path.join(__dirname, "..");
+const ROOT = app.isPackaged ? process.resourcesPath : path.join(__dirname, "..");
 const OUT = path.join(ROOT, "base");
 const META_FILE = path.join(ROOT, "site_meta.json");
-const MODS = app.isPackaged ? path.join(RESOURCES, "site") : path.join(__dirname, "site");
+const MODS = app.isPackaged ? path.join(process.resourcesPath, "site") : path.join(__dirname, "site");
 
 // Same extra types aim_offline.py registers, plus the common ones Python's
 // mimetypes module knows.
@@ -774,17 +771,13 @@ ipcMain.on("aim:discord:set", (_event, on) => {
 // The menu window is fullscreen for 0/1 and a normal maximized window for 2; native rounds read the same choice
 // from aim-native-video-v1 "display" (exclusive fullscreen for 0, the menu window's area for 2).
 const displayMode = () => [0, 1, 2].includes(shellSettings.displayMode) ? shellSettings.displayMode : 1;
-// mac-engine-v1: normal macOS fullscreen gives the menus their own Space, and the round's window then opens on another one.
-// Simple fullscreen covers the screen on the same Space.
-const isFull = (win) => (process.platform === "darwin" ? win.isSimpleFullScreen() : win.isFullScreen());
-const setFull = (win, on) => (process.platform === "darwin" ? win.setSimpleFullScreen(on) : win.setFullScreen(on));
 function applyDisplayMode(win) {
   if (!win || win.isDestroyed()) return;
   if (displayMode() === 2) {
-    if (isFull(win)) setFull(win, false);
+    if (win.isFullScreen()) win.setFullScreen(false);
     if (!win.isMaximized()) win.maximize();
-  } else if (!isFull(win)) {
-    setFull(win, true);
+  } else if (!win.isFullScreen()) {
+    win.setFullScreen(true);
   }
 }
 ipcMain.on("aim:display:get", (event) => { event.returnValue = displayMode(); });
@@ -1356,7 +1349,7 @@ function createWindow(url) {
   const startFull = displayMode() !== 2;
   const win = new BrowserWindow({
     show: false,
-    fullscreen: startFull && process.platform !== "darwin", // macOS: setFull() when shown
+    fullscreen: startFull && process.platform !== "darwin", // mac-main.cjs: set when shown
     backgroundColor: "#0f1923",
     icon: path.join(__dirname, "build", "icon.ico"),
     webPreferences: { backgroundThrottling: false, preload: path.join(__dirname, "preload.js") },
@@ -1373,9 +1366,9 @@ function createWindow(url) {
   // gets the foreground back, the page gets the keyboard too (Electron can leave it with the window frame only),
   // and a window that was fullscreen before it was minimized is fullscreen again after restore.
   let fullBeforeMinimize = false;
-  win.on("minimize", () => { fullBeforeMinimize = isFull(win); });
+  win.on("minimize", () => { fullBeforeMinimize = win.isFullScreen(); });
   win.on("restore", () => {
-    if (fullBeforeMinimize && !isFull(win) && displayMode() !== 2) setFull(win, true);
+    if (fullBeforeMinimize && !win.isFullScreen() && displayMode() !== 2) win.setFullScreen(true);
   });
   win.on("focus", () => {
     if (!win.webContents.isDestroyed() && !win.webContents.isFocused()) win.webContents.focus();
@@ -1406,7 +1399,7 @@ function createWindow(url) {
   win.webContents.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown") return;
     if (input.key === "F11") {
-      setFull(win, !isFull(win));
+      win.setFullScreen(!win.isFullScreen());
       event.preventDefault();
     } else if (input.key === "F12" && !app.isPackaged) { // no-devtools-release-v1: DevTools only when run from source
       win.webContents.toggleDevTools();
@@ -1457,7 +1450,7 @@ ipcMain.on("aim:tester-settings", (event) => {
 
 ipcMain.on("aim:fullscreen", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
-  if (win && !isFull(win) && displayMode() !== 2) setFull(win, true); // display-mode-v1: Windowed stays a window
+  if (win && !win.isFullScreen() && displayMode() !== 2) win.setFullScreen(true); // display-mode-v1: Windowed stays a window
 });
 
 // exit-button-v1 (exit-button.js): only the trainer's own window may close the app.
@@ -2206,10 +2199,7 @@ ipcMain.handle("aim:workshop:preview", async (_event, code) => {
 
 app.whenReady().then(async () => {
   backups.onStartup();
-  // mac-engine-v1: without a menu macOS has no Cmd+Q and no copy/paste in text fields.
-  Menu.setApplicationMenu(process.platform === "darwin" ? Menu.buildFromTemplate([
-    { role: "appMenu" }, { role: "editMenu" }, { label: "View", submenu: [{ label: "Toggle Full Screen", accelerator: "Ctrl+Cmd+F", click: () => { const w = BrowserWindow.getAllWindows()[0]; if (w) setFull(w, !isFull(w)); } }] }, { role: "windowMenu" },
-  ]) : null);
+  Menu.setApplicationMenu(null);
   session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
     let protocol = "";
     try {
@@ -2231,7 +2221,7 @@ app.whenReady().then(async () => {
   }
   // game-files-v1: the setup leaves out the big files (maps, skins, native packs); fetch any that are missing.
   let gameFilesWindow = { close() {} };
-  if (app.isPackaged && !MAC_APP) {
+  if (app.isPackaged && process.platform !== "darwin") { // mac-setup.js did this
     const testServer = /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(process.env.OPENVAIM_UPDATE_TEST_SERVER || "") ? process.env.OPENVAIM_UPDATE_TEST_SERVER : null;
     gameFilesWindow = await require("./game-files").ensure({ app, BrowserWindow, ipcMain,
       fetchImpl: testServer ? (url, init) => globalThis.fetch(String(url).replace("https://github.com", testServer), init) : globalThis.fetch });
@@ -2260,14 +2250,13 @@ app.whenReady().then(async () => {
   skinProgress.close();
   gameFilesWindow.close();
   // In-app updater (from 1.3.0): checks GitHub releases in the installed app only.
-  if (process.platform !== "darwin") require("./release-updates").register(() => mainWindow); // it installs Windows releases
+  require(process.platform === "darwin" ? "./mac-update" : "./release-updates").register(() => mainWindow);
   // native-round-v1 (bridge step 4): Video > 3D engine Native plays rounds in aimval-engine.exe (native-round.js).
   nativeRoundApi = require("./native-round").register({
     app, ipcMain, getWindow: () => mainWindow, appId: "local.aimtrainer.offline",
     itemFor: (code) => trainingSet.items.find((i) => i.shareCode === code)
       || [...studio.all(), ...downloadedList()].find((e) => e && e.item && e.item.shareCode === code)?.item,
   });
-  if (MAC_APP) require("./mac-update").register({ app, dialog, shell, getWindow: () => mainWindow, inRound: () => nativeRoundApi.inRound() });
   mainWindow.on("closed", () => app.quit());
   discordStatus.setEnabled(discordStatusOn());
 });

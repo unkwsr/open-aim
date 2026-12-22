@@ -334,7 +334,7 @@ function refresh() {
 function locations(app) {
   const packaged = app?.isPackaged;
   const home = packaged ? app.getPath("userData") : path.resolve(__dirname, "..");
-  const nativeDir = packaged ? path.join(process.platform === "darwin" ? require("./mac-engine").RESOURCES : process.resourcesPath, "native")
+  const nativeDir = packaged ? path.join(process.resourcesPath, "native")
     : path.resolve(__dirname, process.env.AIM_NATIVE_ROOT || "../native");
   return {home, nativeDir};
 }

@@ -30,9 +30,11 @@ test("an update fetches changed files again, also when their size is the same", 
   };
   t.after(() => { Module._load = load; });
   const { dropChanged } = require("../app/mac-setup.js");
-  const list = (a, b) => JSON.stringify({ files: [{ path: "a/same.bin", sha256: a }, { path: "a/new.bin", sha256: b }] });
+  // app.asar: left by a Windows install, and a folder to Electron's fs, which cannot remove it.
+  const list = (a, b) => JSON.stringify({ files: [{ path: "a/same.bin", sha256: a }, { path: "a/new.bin", sha256: b }, { path: "app.asar", sha256: b }] });
   fs.mkdirSync(path.join(root, "res/a"), { recursive: true });
   for (const f of ["same", "new"]) fs.writeFileSync(path.join(root, `res/a/${f}.bin`), "1234");
+  fs.mkdirSync(path.join(root, "res/app.asar"));
   fs.writeFileSync(path.join(root, "manifest-1.0.0.json"), list("x", "y"));
   dropChanged(root, path.join(root, "res"), list("x", "z"));
   assert.deepEqual(fs.readdirSync(path.join(root, "res/a")), ["same.bin"]);

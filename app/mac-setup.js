@@ -39,7 +39,7 @@ function dropChanged(root, resources, manifest) {
   const now = new Map(JSON.parse(manifest).files.map((f) => [f.path, f.sha256]));
   for (const name of fs.readdirSync(root).filter((n) => /^manifest-[\d.]+\.json$/.test(n))) {
     for (const f of JSON.parse(fs.readFileSync(path.join(root, name))).files) {
-      if (now.has(f.path) && now.get(f.path) !== f.sha256) fs.rmSync(path.join(resources, ...f.path.split("/")), { force: true });
+      if (!NOT_NEEDED.has(f.path) && now.has(f.path) && now.get(f.path) !== f.sha256) fs.rmSync(path.join(resources, ...f.path.split("/")), { force: true });
     }
     fs.rmSync(path.join(root, name));
   }

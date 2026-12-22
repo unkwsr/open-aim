@@ -6,7 +6,7 @@ const fs = require("fs");
 const net = require("net");
 const path = require("path");
 const { spawn } = require("child_process");
-const mac = process.platform === "darwin" ? require("./mac-engine") : {}; // mac-engine-v1: macOS plays rounds in the same engine through Wine
+const mac = process.platform === "darwin" ? require("./mac-engine") : null; // mac-engine-v1: the same engine, through Wine
 
 // native-push is the native test bench since 10 Dec (patch-1, offline only); its assets-local
 // and .upstream are junctions into native/.
@@ -14,7 +14,7 @@ const mac = process.platform === "darwin" ? require("./mac-engine") : {}; // mac
 // data/, assets-local/); the web files it reads are resources/site + resources/base (AIMVAL_UPSTREAM).
 const PACKAGED = require("electron").app.isPackaged;
 const NATIVE_ROOT = PACKAGED ? path.join(process.resourcesPath, "native") : path.resolve(__dirname, process.env.AIM_NATIVE_ROOT || "../../native-push");
-const EXE = process.env.AIM_NATIVE_EXE || (mac.MAC && mac.EXE) || path.join(NATIVE_ROOT, PACKAGED ? "aimval-engine.exe" : "build/release/apps/client/aimval-engine.exe");
+const EXE = process.env.AIM_NATIVE_EXE || path.join(NATIVE_ROOT, PACKAGED ? "aimval-engine.exe" : "build/release/apps/client/aimval-engine.exe");
 const UPSTREAM = (PACKAGED ? process.resourcesPath : path.resolve(__dirname, "..")).replace(/\\/g, "/");
 const NL = "\n";
 const BIG_VALUE = 20000; // localStorage values longer than this (history, caches) are not settings
@@ -69,7 +69,6 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
     // (the drill then never loaded). JSON.stringify writes such halves as \udxxx; send the "unknown" character instead.
     const json = JSON.stringify(message).replace(/\\\\|\\ud[89a-f][0-9a-f]{2}/g, (m) => (m === "\\\\" ? m : "\ufffd"));
     engine.sock.write(json + NL);
-    if (mac.MAC && message.type !== "load" && ROUND_STARTERS.has(message.type)) mac.bringForward(log);
     return true;
   }
 
@@ -86,7 +85,6 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
     log(`<- ${JSON.stringify(short)}`);
     // start-preview-v1: "ready" carries the frozen spawn frame for the start screen, like "paused".
     if ((m.type === "paused" || m.type === "ready") && typeof m.frame === "string" && m.frame) {
-      if (mac.MAC) m.frame = mac.toMac(m.frame);
       try {
         const bytes = fs.readFileSync(m.frame);
         try { fs.unlinkSync(m.frame); } catch {}
@@ -95,7 +93,6 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
         delete m.frame;
       }
     }
-    if (mac.MAC && m.runFile) m.runFile = mac.toMac(m.runFile);
     if (m.type === "hello") engine.helloDone();
     if (m.type === "result" || (m.type === "error" && m.for === "load")) inRound = false;
     if (m.type === "result") {
@@ -113,7 +110,6 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
       const win = getWindow();
       if (win && !win.isDestroyed()) {
         win.show(); win.focus();
-        if (mac.MAC) app.focus({ steal: true }); // the engine is another app here, so the menus must come forward
         // handback-focus-v1: Windows may refuse the focus while the native window is still the
         // foreground one; check once it has hidden and take it back. (No topmost flip: turning
         // always-on-top off dropped the window behind other apps for ~0.2 s.)
@@ -139,7 +135,7 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
     const stopThis = reason => { if (engine === e) stop(reason); };
     e.hello = new Promise((resolve, reject) => { e.helloDone = resolve; e.helloFail = reject; });
     engine = e;
-    const onSocket = (sock) => {
+    e.server = (mac || net).createServer((sock) => {
       e.sock = sock;
       let buf = "";
       sock.setEncoding("utf8");
@@ -153,40 +149,14 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
       });
       sock.on("error", (err) => log(`pipe error ${err.message}`));
       sock.on("close", () => { log("pipe closed"); if (engine === e) e.sock = null; });
-    };
-    const onChild = (child) => {
-      e.child = child;
-      e.child.on("error", (err) => stopThis(`engine error: ${err.message}`));
-      watchExit();
-    };
-    // engine-error-text-v1 (18 Dec 2026): on a startup error the engine writes the reason to client-error.txt in
-    // LOG_DIR and exits 1. Players' logs only said "engine exit 1"; put that reason in the log and the failure screen.
-    const watchExit = () => {
-      const spawnedAt = Date.now();
-      e.child.on("exit", (code) => {
-        let why = "";
-        if (code !== 0) {
-          try {
-            const file = path.join(LOG_DIR, "client-error.txt");
-            if (fs.statSync(file).mtimeMs >= spawnedAt - 2000) why = fs.readFileSync(file, "utf8").trim().split(/\r?\n/)[0].slice(0, 300);
-          } catch {}
-        }
-        stopThis(`engine exit ${code}${why ? ": " + why : ""}`);
-      });
-    };
-    if (mac.MAC) {
-      log("start engine through Wine");
-      e.server = mac.launch({ skinEnv: require("./custom-skins.js").current().env, runDir: RUN_DIR, logDir: LOG_DIR, log, onSocket,
-        onServerError: (err) => stopThis(`bridge: ${err.message}`), onChild: (child) => { if (engine === e) onChild(child); else child.kill(); } });
-    } else {
-    e.server = net.createServer(onSocket);
+    });
     e.server.listen("\\\\.\\pipe\\" + pipeName, () => {
       if (engine !== e) return;
       const hwnd = win.getNativeWindowHandle().readBigUInt64LE(0).toString();
       const args = ["--host-pipe", pipeName, "--owner-hwnd", hwnd, "--app-id", appId];
       log(`spawn ${args.join(" ")}`);
       try {
-        e.child = spawn(EXE, args, {
+        e.child = (mac ? mac.spawnEngine : spawn)(EXE, args, {
           windowsHide: false,
           env: {
             ...process.env,
@@ -201,10 +171,21 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
         });
       } catch (err) { stop(`spawn failed: ${err.message}`); return; }
       e.child.on("error", (err) => stopThis(`engine error: ${err.message}`));
-      watchExit();
+      // engine-error-text-v1 (18 Dec 2026): on a startup error the engine writes the reason to client-error.txt in
+      // LOG_DIR and exits 1. Players' logs only said "engine exit 1"; put that reason in the log and the failure screen.
+      const spawnedAt = Date.now();
+      e.child.on("exit", (code) => {
+        let why = "";
+        if (code !== 0) {
+          try {
+            const file = path.join(LOG_DIR, "client-error.txt");
+            if (fs.statSync(file).mtimeMs >= spawnedAt - 2000) why = fs.readFileSync(file, "utf8").trim().split(/\r?\n/)[0].slice(0, 300);
+          } catch {}
+        }
+        stopThis(`engine exit ${code}${why ? ": " + why : ""}`);
+      });
     });
     e.server.on("error", (err) => stopThis(`pipe server: ${err.message}`));
-    }
     // Setup to hello measured 14-26 s; give it room on slow PCs.
     const timer = setTimeout(() => stopThis("engine did not start within 90 s"), 90000);
     e.hello.then(() => clearTimeout(timer), () => clearTimeout(timer));
@@ -224,7 +205,7 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
   }
 
   const ensure = () => (engine ? engine.hello : start());
-  const available = () => (process.platform === "win32" && fs.existsSync(EXE)) || (!!mac.MAC && mac.available());
+  const available = () => (mac ? mac.available() : process.platform === "win32" && fs.existsSync(EXE));
 
   // native-engine-v1: the page's own engine slot (site/local/native-game-bridge.mjs) sends the scene doc the web
   // round would play (rank, shuffle and tweaks already applied) plus the round's brief (code, type, map).
@@ -235,11 +216,6 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
     const settings = {};
     for (const [k, v] of Object.entries(storage || {})) {
       if (typeof v === "string" && v.length <= BIG_VALUE) settings[k] = v;
-    }
-    if (mac.MAC) {
-      const { screen } = require("electron");
-      const win = getWindow();
-      return mac.retinaSettings(settings, win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay());
     }
     return settings;
   }
@@ -308,7 +284,7 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
     watching = null;
     if (pendingWatch && pendingWatch.code === code.toLowerCase() && Date.now() - pendingWatch.at < 120000) {
       watching = pendingWatch;
-      msg.watch = mac.MAC ? mac.toWin(watching.file) : watching.file;
+      msg.watch = watching.file;
       msg.watchName = String(watching.name || ""); // replay-controls-v1: shown on the Watch bar
       if (/^[a-z]{2,16}$/.test(watching.agent || "")) msg.storage = settings = { ...settings, "aim-agent": watching.agent };
     }
@@ -347,7 +323,6 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
     send({ type: "shutdown" });
     const child = engine.child;
     setTimeout(() => { try { if (child && child.exitCode === null) child.kill(); } catch {} }, 1500).unref();
-    if (mac.MAC) mac.stopAll();
   });
   return {
     inRound: () => inRound,

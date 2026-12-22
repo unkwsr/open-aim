@@ -71,6 +71,14 @@ Same sens, same crosshair, same binds.
 
 Windows 10/11, any GPU with WebGL 2. Updates only pull what changed, your stuff stays.
 
+### Mac
+
+For Apple Silicon Macs with macOS 27. Get `openVaim-mac.zip` from [the latest release](https://github.com/unkwsr/open-aim/releases/latest) that has one, unzip it and open the app. There is no installer. The first launch downloads the game (about 5 GB, 20 GB free space needed).
+
+The app is not notarized by Apple, so macOS blocks it the first time. Allow it in System Settings > Privacy & Security.
+
+Rounds run in the Windows engine through [Mach9](https://github.com/athei/mach9), a Wine build for Apple Silicon. Importing workshop drills into the editor does not work on Mac yet.
+
 ## What's new in 1.5
 
 - New lobby, pick a map and see where bots spawn before you load in
@@ -185,7 +193,7 @@ npm install
 npm start
 ```
 
-`npm run build` makes the installer. More in [docs/architecture.md](docs/architecture.md)
+`npm run build` makes the installer. On a Mac, `OPENVAIM_MANIFEST=<the release's openVaim-manifest.json> npm run build:mac` makes the app. More in [docs/architecture.md](docs/architecture.md)
 and [docs/scenario-format.md](docs/scenario-format.md).
 
 Port 8000 taken? Start it with `--port=8001`.
