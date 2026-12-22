@@ -1,37 +1,79 @@
 name: macOS app
 
-# mac-setup-v1: when a release is published, builds the Mac app from its tag and adds openVaim-mac.zip to it.
+# mac-setup-v2: adds openVaim-mac.zip to the latest release when it does not have one yet.
 # The app holds only code. On its first launch it downloads this release's game files (app/mac-setup.js).
 on:
   release:
     types: [published]
+  schedule:
+    - cron: '17 */3 * * *' # tries again when GitHub had no free Mac
+  push: # when this file changes
+    branches: [main]
+    paths: [.github/workflows/macos-app.yml]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Published release to take the game files from, like v1.6.2 (builds the chosen branch, uploads nothing)
-        required: true
 
 permissions:
   contents: read
 
+concurrency:
+  group: macos-app
+
 jobs:
-  app:
-    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
-    runs-on: macos-latest
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      ref: ${{ steps.release.outputs.ref }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Does the latest release need a Mac app?
+        id: release
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -qx openVaim-mac.zip; then echo "$tag has one"; exit 0; fi
+          # The release's own code, or the main branch for a release from before the Mac app.
+          ref=$tag
+          gh api "repos/$GH_REPO/contents/app/build/mac.cjs?ref=$ref" --silent 2>/dev/null || ref=$(gh api "repos/$GH_REPO" --jq .default_branch)
+          version=$(gh api "repos/$GH_REPO/contents/app/package.json?ref=$ref" -H 'Accept: application/vnd.github.raw' | jq -r .version)
+          if [ "v$version" != "$tag" ]; then echo "$ref is $version, not $tag"; exit 0; fi
+          echo "Building $tag from $ref"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+  # Several kinds of Mac, because GitHub often has none free of one kind. The first to finish adds the app.
+  build:
+    needs: check
+    if: needs.check.outputs.tag != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
     timeout-minutes: 30
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      TAG: ${{ needs.check.outputs.tag }}
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.check.outputs.ref }}
           persist-credentials: false
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/native/
+            !/CustomSkins/
+            !/docs/images/
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -40,20 +82,36 @@ jobs:
       - run: npm ci
       - run: node node_modules/electron/install.js
       - run: npm test
+      # An Intel Mac tests with its own Electron; the app gets the Apple Silicon one.
+      - name: Get Electron for Apple Silicon
+        run: |
+          rm -rf node_modules/electron/dist node_modules/electron/path.txt
+          node node_modules/electron/install.js
+        env:
+          ELECTRON_INSTALL_ARCH: arm64
+          npm_config_arch: arm64
       - name: Build
         run: |
-          test "v$(node -p 'require("./package.json").version')" = "$TAG" || { echo "app/package.json is not $TAG"; exit 1; }
           # The repository the app downloads its game files from (app/update-release-source.cjs).
           source=$(node -p 'require("./package.json").openVaimReleaseRepository || "unkwsr/open-aim"')
           gh release download "$TAG" --repo "$source" --pattern openVaim-manifest.json --output "$RUNNER_TEMP/manifest.json"
           OPENVAIM_MANIFEST="$RUNNER_TEMP/manifest.json" npm run build:mac
           codesign --verify --strict dist/mac-arm64/openVaim.app
+          test "$(lipo -archs dist/mac-arm64/openVaim.app/Contents/MacOS/openVaim)" = arm64
           ditto -c -k --keepParent dist/mac-arm64/openVaim.app "$RUNNER_TEMP/openVaim-mac.zip"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: openVaim-mac
-          path: ${{ runner.temp }}/openVaim-mac.zip
-          retention-days: 7
       - name: Add it to the release
-        if: github.event_name == 'release'
-        run: gh release upload "$TAG" "$RUNNER_TEMP/openVaim-mac.zip" --clobber
+        run: |
+          has() { gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx openVaim-mac.zip; }
+          if has; then echo "Another Mac was first"; exit 0; fi
+          gh release upload "$TAG" "$RUNNER_TEMP/openVaim-mac.zip" || has
+
+  result:
+    needs: [check, build]
+    if: always() && needs.check.outputs.tag != ''
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - run: gh release view "$TAG" --json assets --jq '.assets[].name' | grep -x openVaim-mac.zip || { echo "::error::No Mac app was added. It is tried again within three hours."; exit 1; }
