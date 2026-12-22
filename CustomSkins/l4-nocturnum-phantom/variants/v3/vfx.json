@@ -2,7 +2,7 @@
   "skin": "nocturnum-phantom",
   "bloom": {
     "threshold": 1.15,
-    "strength": 0.22,
+    "strength": 0,
     "smoothness": 0.1,
     "size": 0.28
   },
