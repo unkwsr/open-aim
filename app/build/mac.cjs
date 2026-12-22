@@ -12,6 +12,7 @@ module.exports = {
   files: [...build.files.filter((f) => f !== "content-list.json"), "!content-list.json"],
   electronDist: "node_modules/electron/dist",
   mac: { target: [{ target: "dir", arch: "arm64" }], icon: "build/icon.icns", category: "public.app-category.games",
+    minimumSystemVersion: "27.0", // Mach9 needs it: older Macs must refuse to open the app, not download 5 GB first
     // Game Mode is then already on in the menus, so its banner does not slow down the start of a round.
     extendInfo: { LSSupportsGameMode: true, GCSupportsGameMode: true }, identity: "-", hardenedRuntime: false, gatekeeperAssess: false },
 };
