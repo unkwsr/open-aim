@@ -11,5 +11,7 @@ module.exports = {
   extraMetadata: { main: "mac-main.cjs", macGame },
   files: [...build.files.filter((f) => f !== "content-list.json"), "!content-list.json"],
   electronDist: "node_modules/electron/dist",
-  mac: { target: [{ target: "dir", arch: "arm64" }], icon: "build/icon.icns", category: "public.app-category.games", identity: "-", hardenedRuntime: false, gatekeeperAssess: false },
+  mac: { target: [{ target: "dir", arch: "arm64" }], icon: "build/icon.icns", category: "public.app-category.games",
+    // Game Mode is then already on in the menus, so its banner does not slow down the start of a round.
+    extendInfo: { LSSupportsGameMode: true, GCSupportsGameMode: true }, identity: "-", hardenedRuntime: false, gatekeeperAssess: false },
 };
