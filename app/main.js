@@ -1349,7 +1349,7 @@ function createWindow(url) {
   const startFull = displayMode() !== 2;
   const win = new BrowserWindow({
     show: false,
-    fullscreen: startFull,
+    fullscreen: startFull && process.platform !== "darwin", // mac-main.cjs: set when shown
     backgroundColor: "#0f1923",
     icon: path.join(__dirname, "build", "icon.ico"),
     webPreferences: { backgroundThrottling: false, preload: path.join(__dirname, "preload.js") },
@@ -2221,7 +2221,7 @@ app.whenReady().then(async () => {
   }
   // game-files-v1: the setup leaves out the big files (maps, skins, native packs); fetch any that are missing.
   let gameFilesWindow = { close() {} };
-  if (app.isPackaged) {
+  if (app.isPackaged && process.platform !== "darwin") { // mac-setup.js did this
     const testServer = /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(process.env.OPENVAIM_UPDATE_TEST_SERVER || "") ? process.env.OPENVAIM_UPDATE_TEST_SERVER : null;
     gameFilesWindow = await require("./game-files").ensure({ app, BrowserWindow, ipcMain,
       fetchImpl: testServer ? (url, init) => globalThis.fetch(String(url).replace("https://github.com", testServer), init) : globalThis.fetch });
@@ -2250,7 +2250,7 @@ app.whenReady().then(async () => {
   skinProgress.close();
   gameFilesWindow.close();
   // In-app updater (from 1.3.0): checks GitHub releases in the installed app only.
-  require("./release-updates").register(() => mainWindow);
+  require(process.platform === "darwin" ? "./mac-update" : "./release-updates").register(() => mainWindow);
   // native-round-v1 (bridge step 4): Video > 3D engine Native plays rounds in aimval-engine.exe (native-round.js).
   nativeRoundApi = require("./native-round").register({
     app, ipcMain, getWindow: () => mainWindow, appId: "local.aimtrainer.offline",

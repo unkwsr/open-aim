@@ -1,0 +1,59 @@
+name: macOS app
+
+# mac-setup-v1: when a release is published, builds the Mac app from its tag and adds openVaim-mac.zip to it.
+# The app holds only code. On its first launch it downloads this release's game files (app/mac-setup.js).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release to take the game files from, like v1.6.2 (builds the chosen branch, uploads nothing)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm test
+      - name: Build
+        run: |
+          test "v$(node -p 'require("./package.json").version')" = "$TAG" || { echo "app/package.json is not $TAG"; exit 1; }
+          # The repository the app downloads its game files from (app/update-release-source.cjs).
+          source=$(node -p 'require("./package.json").openVaimReleaseRepository || "unkwsr/open-aim"')
+          gh release download "$TAG" --repo "$source" --pattern openVaim-manifest.json --output "$RUNNER_TEMP/manifest.json"
+          OPENVAIM_MANIFEST="$RUNNER_TEMP/manifest.json" npm run build:mac
+          codesign --verify --strict dist/mac-arm64/openVaim.app
+          ditto -c -k --keepParent dist/mac-arm64/openVaim.app "$RUNNER_TEMP/openVaim-mac.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openVaim-mac
+          path: ${{ runner.temp }}/openVaim-mac.zip
+          retention-days: 7
+      - name: Add it to the release
+        if: github.event_name == 'release'
+        run: gh release upload "$TAG" "$RUNNER_TEMP/openVaim-mac.zip" --clobber

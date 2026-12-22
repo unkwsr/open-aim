@@ -6,6 +6,7 @@ const fs = require("fs");
 const net = require("net");
 const path = require("path");
 const { spawn } = require("child_process");
+const mac = process.platform === "darwin" ? require("./mac-engine") : null; // mac-engine-v1: the same engine, through Wine
 
 // native-push is the native test bench since 10 Dec (patch-1, offline only); its assets-local
 // and .upstream are junctions into native/.
@@ -134,7 +135,7 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
     const stopThis = reason => { if (engine === e) stop(reason); };
     e.hello = new Promise((resolve, reject) => { e.helloDone = resolve; e.helloFail = reject; });
     engine = e;
-    e.server = net.createServer((sock) => {
+    e.server = (mac || net).createServer((sock) => {
       e.sock = sock;
       let buf = "";
       sock.setEncoding("utf8");
@@ -155,7 +156,7 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
       const args = ["--host-pipe", pipeName, "--owner-hwnd", hwnd, "--app-id", appId];
       log(`spawn ${args.join(" ")}`);
       try {
-        e.child = spawn(EXE, args, {
+        e.child = (mac ? mac.spawnEngine : spawn)(EXE, args, {
           windowsHide: false,
           env: {
             ...process.env,
@@ -204,7 +205,7 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
   }
 
   const ensure = () => (engine ? engine.hello : start());
-  const available = () => process.platform === "win32" && fs.existsSync(EXE);
+  const available = () => (mac ? mac.available() : process.platform === "win32" && fs.existsSync(EXE));
 
   // native-engine-v1: the page's own engine slot (site/local/native-game-bridge.mjs) sends the scene doc the web
   // round would play (rank, shuffle and tweaks already applied) plus the round's brief (code, type, map).
