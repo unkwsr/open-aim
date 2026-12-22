@@ -5,7 +5,7 @@
   const HIDE = "aim-valorant-import-hide-startup-v1", SHOWN = "aim-valorant-import-shown", UNDO = "aim-valorant-import-undo-v1";
   const escape = value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let shade = null;
-  let startupDone = localStorage.getItem(HIDE) === "1" || !!sessionStorage.getItem(SHOWN);
+  let startupDone = /Mac/.test(navigator.platform) /* no VALORANT there; still in Settings */ || localStorage.getItem(HIDE) === "1" || !!sessionStorage.getItem(SHOWN);
   function open() {
     if (shade) { shade.querySelector("button").focus(); return; }
     const previousFocus = document.activeElement;

@@ -1,7 +1,7 @@
 // mac-engine-v1: runs the Windows round engine (aimval-engine.exe) on macOS through Wine (Mach9, Direct3D 11 on Metal).
 // The menus are this native Electron app. The engine only speaks a Windows named pipe, which a Mac process cannot open,
-// so mac-bridge.cjs runs inside Wine (the Windows openVaim.exe as plain Node) and joins that pipe to a loopback socket.
-// Everything lives in one folder, no installer and no admin: <engine folder>/{mach9,game,prefix}.
+// so mac-bridge.cjs runs inside Wine (a Windows node.exe) and joins that pipe to a loopback socket.
+// Everything lives in one folder, no installer and no admin: <engine folder>/{mach9,node.exe,game,m9prefix}.
 const fs = require("fs");
 const net = require("net");
 const path = require("path");
@@ -10,13 +10,15 @@ const { spawn, execFile, execFileSync } = require("child_process");
 
 const MAC = process.platform === "darwin";
 
-// The engine folder: OPENVAIM_ENGINE_DIR, else "openVaim-engine" next to the .app, else wine-test/ in a source checkout.
+// The engine folder: OPENVAIM_ENGINE_DIR, else a filled "openVaim-engine" next to the .app, else the app's data folder,
+// which mac-setup.js fills on the first launch. A source checkout uses wine-test/.
 function findRoot() {
   if (!MAC) return null;
+  if (process.env.OPENVAIM_ENGINE_DIR) return path.resolve(process.env.OPENVAIM_ENGINE_DIR);
   const { app } = require("electron");
+  if (!app.isPackaged) return path.resolve(__dirname, "../wine-test");
   const beside = path.resolve(process.execPath, "../../../..", "openVaim-engine");
-  const list = [process.env.OPENVAIM_ENGINE_DIR, ...(app.isPackaged ? [beside, path.join(app.getPath("userData"), "engine")] : [path.resolve(__dirname, "../wine-test")])];
-  return list.filter(Boolean).find((d) => fs.existsSync(path.join(d, "game/resources/native/aimval-engine.exe"))) || null;
+  return fs.existsSync(path.join(beside, "game/resources/native/aimval-engine.exe")) ? beside : path.join(app.getPath("userData"), "engine");
 }
 const ROOT = findRoot();
 const at = (...p) => path.join(ROOT || "/nonexistent", ...p);
@@ -24,7 +26,7 @@ const WINE = at("mach9/wine/bin/wine");
 const WINESERVER = at("mach9/wine/bin/wineserver");
 const PREFIX = at("m9prefix");
 const RESOURCES = at("game/resources");
-const NODE_EXE = at("game/openVaim.exe");
+const NODE_EXE = at("node.exe");
 const EXE = at("game/resources/native/aimval-engine.exe");
 
 // Wine shows the Mac's / as drive Z: and the prefix's drive_c as C:.
@@ -118,7 +120,6 @@ function launch({ skinEnv, runDir, logDir, log, onSocket, onServerError, onChild
       env: wineEnv({
         ...skins,
         ...upscaling(),
-        ELECTRON_RUN_AS_NODE: "1",
         OV_PORT: String(server.address().port), OV_TOKEN: token, OV_EXE: toWin(EXE), OV_LOG: toWin(path.join(logDir, "bridge.log")),
         AIMVAL_PACK_ROOT: toWin(path.join(RESOURCES, "native/assets-local/content")),
         AIMVAL_UPSTREAM: toWin(RESOURCES),

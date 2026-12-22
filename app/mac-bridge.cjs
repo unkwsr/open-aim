@@ -1,10 +1,9 @@
-// mac-engine-v1: runs INSIDE Wine (Windows openVaim.exe as plain Node). Serves the engine's named pipe and joins it to
+// mac-engine-v1: runs INSIDE Wine (a Windows node.exe). Serves the engine's named pipe and joins it to
 // the Mac app's loopback socket, byte for byte. Ends with either side, so no engine is left behind.
 const net = require("net");
 const fs = require("fs");
 const { spawn } = require("child_process");
 const { OV_PORT, OV_TOKEN, OV_EXE, OV_LOG, ...env } = process.env;
-delete env.ELECTRON_RUN_AS_NODE;
 const log = (s) => { try { fs.appendFileSync(OV_LOG, `${new Date().toISOString()} ${s}\n`); } catch {} };
 let child = null;
 const end = (why, code = 1) => { log(why); try { if (child && child.exitCode === null) child.kill(); } catch {} process.exit(code); };
