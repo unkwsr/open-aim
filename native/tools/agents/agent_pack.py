@@ -24,27 +24,28 @@ def u64(n):
 
 def write(path, blobs, images):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
-        tmp = Path(f.name)
-        f.write(bytes(36))
-
-        def block(data):
-            if isinstance(data, str):
-                data = data.encode()
-            f.write(u64(len(data)))
-            f.write(data)
-
-        f.write(bytes(40))
-        f.write(u64(len(blobs)))
-        for key, data in blobs.items():
-            block(key)
-            block(data if isinstance(data, (bytes, bytearray)) else encode(data))
-        f.write(u64(len(images)))
-        for name, (im, srgb) in images.items():
-            block(name)
-            f.write(struct.pack("<BBQII", 0, srgb, 1, *im.size))
-            block(im.convert("RGBA").tobytes())
+    tmp = None
     try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+            tmp = Path(f.name)
+            f.write(bytes(36))
+
+            def block(data):
+                if isinstance(data, str):
+                    data = data.encode()
+                f.write(u64(len(data)))
+                f.write(data)
+
+            f.write(bytes(40))
+            f.write(u64(len(blobs)))
+            for key, data in blobs.items():
+                block(key)
+                block(data if isinstance(data, (bytes, bytearray)) else encode(data))
+            f.write(u64(len(images)))
+            for name, (im, srgb) in images.items():
+                block(name)
+                f.write(struct.pack("<BBQII", 0, srgb, 1, *im.size))
+                block(im.convert("RGBA").tobytes())
         with tmp.open("r+b") as f:
             f.seek(36)
             payload = f.read()
@@ -64,7 +65,8 @@ def write(path, blobs, images):
             shutil.copy2(path, backup)
         os.replace(tmp, path)
     finally:
-        tmp.unlink(missing_ok=True)
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
 
 def validate(path, *, textures=None):
