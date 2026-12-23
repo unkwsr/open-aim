@@ -19,7 +19,7 @@ const UPSTREAM = (PACKAGED ? process.resourcesPath : path.resolve(__dirname, "..
 const NL = "\n";
 const BIG_VALUE = 20000; // localStorage values longer than this (history, caches) are not settings
 
-function register({ app, ipcMain, getWindow, itemFor, appId }) {
+function register({ app, ipcMain, getWindow, itemFor, appId, isCustomRank, onBotCountChanged }) {
   // run-replay-v1 (16 Dec 2026): the engine writes each finished round's inputs here (runFile in "result");
   // main.js uploads a top-10 one. A "watch" load plays a downloaded run back instead of the player.
   const RUN_DIR = path.join(app.getPath("userData"), "runs");
@@ -211,7 +211,7 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
   // round would play (rank, shuffle and tweaks already applied) plus the round's brief (code, type, map).
   const NATIVE_TYPES = new Set(["aim", "hold", "flash", "moment", "basic"]);
   // Same list as native engine/sim/src/scene_doc.cpp kMapIds (game-internal map ids).
-  const MAPS = new Set(["ascent", "bonsai", "triad", "plummet", "jam", "infinity", "rook", "duality", "juliett", "pitt", "port", "aimrush1", "aimrush2", "fastreflex", "canyon"]);
+  const MAPS = new Set([...require("./enemy-rank").TRAINING_MAPS, "aimrush1", "aimrush2", "fastreflex"]);
   function settingsOf(storage) {
     const settings = {};
     for (const [k, v] of Object.entries(storage || {})) {
@@ -289,6 +289,14 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
       if (/^[a-z]{2,16}$/.test(watching.agent || "")) msg.storage = settings = { ...settings, "aim-agent": watching.agent };
     }
     pendingWatch = null;
+    // This IPC document is a copy. Never change a saved drill or a watched run.
+    if (!watching) {
+      const bots = require("./enemy-rank");
+      const metadata = { type: known?.type ?? brief?.type, mapId: item.mapId };
+      const profile = settings["aim-humanized-v1"];
+      if (bots.applyBotCount(doc, profile, metadata)) onBotCountChanged?.(code);
+      bots.applyCombat(doc, profile, metadata, isCustomRank?.(code));
+    }
     if (typeof brief?.easyAids === "boolean") msg.easyAids = brief.easyAids; // aim-aids-native-v1
     if (!send(msg)) throw new Error("engine not connected");
     return { ok: true };

@@ -447,7 +447,7 @@ std::optional<ProjectileHit> ProjectileWorld::raycast_solid(
 }
 
 // port: app/site/next/js/OkAdunfX.js:39 (Fs, offset 7732) at 91eb5be
-bool ProjectileWorld::sight_clear(Vec3 from, Vec3 to, double margin) const
+bool ProjectileWorld::sight_clear(Vec3 from, Vec3 to, double margin, SightMode mode) const
 {
     const Vec3 delta = to - from;
     const double length = std::sqrt(collision_math::square_length(delta));
@@ -478,7 +478,9 @@ bool ProjectileWorld::sight_clear(Vec3 from, Vec3 to, double margin) const
                     continue;
                 }
                 const auto& tri = triangles_[id];
-                if (tri.isVolume) {
+                if (mode == SightMode::bot
+                        ? (tri.surface == ShotSurface::ignored || tri.surface == ShotSurface::free)
+                        : tri.isVolume) {
                     continue;
                 }
                 if (intersect_triangle(from, direction, limit, tri, id)) {

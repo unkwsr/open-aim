@@ -457,6 +457,572 @@ TEST_CASE("Drill rounds pick one player start from the seed")
     CHECK(starts.size() == 3);
 }
 
+TEST_CASE("Hit slowdown eases a reactive sidestep and recovers without moving its endpoint")
+{
+    const test::DrillResources resources;
+    struct Motion { double distance = 0, cruise = 0, home = 0; int stopped = 0; };
+    const auto run = [&](bool tagging, bool light, bool shoot) {
+        auto file = base_drill(3);
+        auto actor = sphere_actor("target");
+        actor.body.shape = BodyShape::humanoid;
+        actor.health = 500;
+        actor.hitSlow = tagging;
+        actor.extras["aimLightTag"] = light;
+        ShooterBehavior shooter;
+        shooter.maxRangeM = 60;
+        // Open fire before the tag so tick 26 still samples the cruising leg.
+        shooter.extras["humanized"] = {{"reactionMs", 0}, {"stopMs", 50},
+            {"accuracy", 0}, {"headShare", 0}, {"reactive", true}, {"strafeChance", 100},
+            {"strafeCm", 150}, {"counterStrafe", 100}, {"stepSpeed", 100}};
+        actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(actor);
+        file.doc.spawners.push_back(fixed_spawner("only", actor, {0, 0, -8}));
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 7});
+        Motion motion;
+        double previous = 0;
+        for (int tick = 0; tick < 280; ++tick) {
+            DrillInput input;
+            input.fire = shoot && tick == 2;
+            input.movement.view = {0, -0.05};
+            round.step(input);
+            if (input.fire) {
+                REQUIRE(round.hits().size() == 1);
+                CHECK(round.hits().front().damage > 0);
+            }
+            if (round.bots().empty()) continue;
+            const double x = std::abs(round.bots().front().offset.x);
+            if (tick == 26) motion.cruise = (x - previous) / tick_seconds;
+            if (!motion.stopped && x > 1.49999) motion.stopped = tick;
+            motion.distance = std::max(motion.distance, x);
+            motion.home = x;
+            previous = x;
+        }
+        CHECK(motion.distance == doctest::Approx(1.5));
+        CHECK(motion.home == doctest::Approx(0));
+        return motion;
+    };
+    const auto normal = run(false, false, true);
+    const auto missed = run(true, true, false);
+    const auto light = run(true, true, true);
+    const auto full = run(true, false, true);
+    REQUIRE(normal.cruise > 0);
+    CHECK(missed.stopped == normal.stopped);
+    CHECK(light.cruise / normal.cruise > 0.75);
+    CHECK(light.cruise / normal.cruise < 0.80);
+    CHECK(light.stopped > normal.stopped);
+    CHECK(light.stopped < full.stopped);
+    CHECK(full.cruise < light.cruise);
+}
+
+TEST_CASE("Map reactions preserve flash routes and recorded fire windows")
+{
+    const test::DrillResources resources;
+    for (const auto [recorded, sidestep] : {std::pair{false, false}, std::pair{true, false}, std::pair{true, true}}) {
+        CAPTURE(recorded);
+        CAPTURE(sidestep);
+        auto file = base_drill(3);
+        auto actor = sphere_actor("route");
+        actor.body.shape = BodyShape::humanoid;
+        ShooterBehavior shooter;
+        shooter.reaction = {4, 4};
+        shooter.maxRangeM = 60;
+        shooter.extras["humanized"] = {{"reactionMs", 100}, {"stopMs", 10}, {"accuracy", 0},
+            {"headShare", 0}, {"reactive", true}, {"strafeChance", sidestep ? 100 : 0}, {"crouchDelayMs", 20}};
+        actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        if (recorded) {
+            ReplayBehavior replay;
+            replay.hz = 2;
+            replay.playback = "once";
+            replay.hold = "stop";
+            replay.fireWhen = "mine";
+            for (int i = 0; i <= 6; ++i)
+                replay.frames.insert(replay.frames.end(), {double(i), 0, -10, 0, double(i >= 3), 0});
+            actor.behaviors.push_back({BehaviorKind::replay, replay});
+        } else {
+            CrossBehavior cross;
+            cross.waypoints = {{0, 0, -10}, {4, 0, -10}};
+            cross.speed = 3;
+            cross.interval = {0.5, 0.5};
+            cross.flashStops.push_back({1, {0, 3, -6}, 1, std::nullopt, "left"});
+            actor.behaviors.push_back({BehaviorKind::cross, cross});
+        }
+        file.doc.actors.push_back(actor);
+        file.doc.spawners.push_back(fixed_spawner("only", actor, {0, 0, -10}));
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 11});
+        double progress = 0, crouch = 0, step = 0;
+        bool fired = false;
+        while (!round.result().complete && round.tick() < 400) {
+            round.step({});
+            if (!round.bots().empty()) {
+                progress = std::max(progress, round.bots()[0].position.x);
+                crouch = std::max(crouch, round.bots()[0].crouch);
+                step = std::max(step, glm::length(round.bots()[0].offset));
+                if (sidestep && !fired) CHECK(step == 0);
+            }
+            if (!round.enemy_shots().empty()) {
+                if (recorded) CHECK(round.tick() >= 128);
+                fired = true;
+            }
+        }
+        CHECK(progress > 3);
+        if (sidestep) CHECK(step > 0.6);
+        else CHECK(crouch > 0.8);
+        CHECK(fired);
+        if (!recorded) CHECK(round.result().flashesFaced > 0);
+    }
+}
+
+TEST_CASE("Humanized combat clocks and accuracy for shooter, strafe, path and hunter")
+{
+    const test::DrillResources resources;
+    const auto run = [&](std::string mode, int reaction, int stop, int accuracy, int heads, bool reactive = false) {
+        CAPTURE(mode);
+        auto file = base_drill(2);
+        file.doc.rules.extras["lethalGrace"] = false;
+        auto actor = sphere_actor("opponent");
+        actor.body.shape = BodyShape::humanoid;
+        if (mode == "strafe" || mode == "counter") {
+            StrafeBehavior strafe;
+            strafe.speed = {4, 4};
+            strafe.travel = {6, 6};
+            strafe.counterStrafe = mode == "counter";
+            actor.behaviors.push_back({BehaviorKind::strafe, strafe});
+        } else if (mode == "path") {
+            PathBehavior path;
+            path.waypoints = {{0, 0, -10}, {8, 0, -10}};
+            path.speed = 4;
+            actor.behaviors.push_back({BehaviorKind::path, path});
+        } else if (mode == "hunter") {
+            ReplayBehavior replay;
+            replay.live = 2;
+            replay.hold = "stop";
+            replay.fireWhen = "sees";
+            actor.behaviors.push_back({BehaviorKind::replay, replay});
+        }
+        ShooterBehavior shooter;
+        shooter.reaction = {3, 3};
+        shooter.maxRangeM = 60;
+        shooter.extras["humanized"] = {{"reactionMs", reaction}, {"stopMs", stop},
+                                       {"accuracy", accuracy}, {"headShare", heads},
+                                       {"reactive", reactive}, {"strafeChance", 100}};
+        actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(actor);
+        file.doc.spawners.push_back(fixed_spawner("only", actor, {0, 0, -10}));
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 3});
+        double previous = 0, shotTime = -1;
+        while (!round.result().complete) {
+            round.step({});
+            if (round.bots().empty()) continue;
+            if (reactive && glm::length(round.bots()[0].offset) > 1e-6) {
+                REQUIRE(shotTime >= 0);
+                CHECK(round.tick() * tick_seconds > shotTime);
+                CHECK(round.tick() * tick_seconds >= stop * .0009);
+                return shotTime;
+            }
+            const auto p = round.bots()[0].position;
+            const double moved = std::hypot(p.x, p.z + 10);
+            if (!round.enemy_shots().empty()) {
+                const auto& shot = round.enemy_shots().front();
+                CHECK(shot.hit == (accuracy == 100));
+                if (shot.hit) CHECK(shot.zone == (heads ? HitZone::head : HitZone::body));
+                if (mode != "static") {
+                    CHECK(moved > 0.1);
+                    CHECK(std::abs(moved - previous) < 0.001);
+                }
+                if (!reactive) return round.tick() / 128.0;
+                REQUIRE(shotTime < 0);
+                shotTime = round.tick() * tick_seconds;
+            }
+            previous = moved;
+        }
+        return -1.0;
+    };
+    const double first = run("static", 500, 1500, 100, 0);
+    CHECK(first >= 0.44);
+    CHECK(first < 0.60);
+    CHECK(run("static", 500, 1500, 100, 0) == first);
+    CHECK(run("static", 100, 0, 100, 100) > 0);
+    CHECK(run("static", 100, 0, 101, 0) == -1);
+    for (const auto* mode : {"strafe", "counter", "path", "hunter"}) {
+        CAPTURE(mode);
+        const auto shot = run(mode, 50, 500, 0, 0);
+        CHECK(shot >= 0.44);
+        CHECK(shot < 1.0);
+        CHECK(run(mode, 50, 500, 0, 0, true) == shot);
+        CHECK(run(mode, 450, 100, 0, 0, true) == run(mode, 450, 100, 0, 0));
+    }
+    // Delayed fire must hold the sidestep. An early shot must still respect
+    // a longer Custom movement delay. A miss releases either sidestep.
+    CHECK(run("static", 450, 100, 0, 0, true) == run("static", 450, 100, 0, 0));
+    CHECK(run("static", 100, 450, 0, 0, true) == run("static", 100, 450, 0, 0));
+}
+
+TEST_CASE("Map bot counts draw distinct spawn slots from the full pool each round")
+{
+    auto file = base_drill(5);
+    auto actor = sphere_actor("holder");
+    actor.body.shape = BodyShape::humanoid;
+    file.doc.actors.push_back(actor);
+    SpawnerPick pick;
+    for (int i = 0; i < 18; ++i) {
+        const auto id = "site-" + std::to_string(i);
+        file.doc.spawners.push_back(fixed_spawner(id, actor, {double(i), 0, -10}));
+        pick.pool.push_back(id);
+    }
+    const auto sample = [&](unsigned seed) {
+        std::set<std::string> selected;
+        for (const auto& s : drill_detail::make_spawners(file.doc, drill_detail::Random{seed})) {
+            selected.insert(s.node->id);
+        }
+        return selected;
+    };
+    for (int n = 5; n < 18; ++n) {
+        pick.count = n;
+        file.doc.rules.spawnerPick = pick;
+        const auto first = sample(1);
+        CHECK(sample(1) == first);
+        std::set<std::string> seen;
+        bool different = false;
+        for (unsigned seed = 1; seed <= 64; ++seed) {
+            const auto spots = sample(seed);
+            CHECK(spots.size() == static_cast<std::size_t>(n));
+            different |= spots != first;
+            seen.insert(spots.begin(), spots.end());
+        }
+        CHECK(different);
+        CHECK(seen.size() == 18);
+    }
+    file.doc.rules.spawnerPick.reset();
+    CHECK(sample(1).size() == 18);
+}
+
+TEST_CASE("Reactive bots choose one visible crouch or sidestep and recover")
+{
+    const test::DrillResources resources;
+    struct Motion {
+        int firstCrouch = -1, fullCrouchTicks = 0, stopped = -1;
+        double distance = 0;
+    } motion;
+    const auto run = [&](unsigned seed, bool enabled, bool blocked, bool hidden,
+                         int counter = -1, int delay = 120, int hold = 400, int cm = 80,
+                         int chance = 75, int speed = 90, bool shootFirst = true) {
+        motion = {};
+        auto file = base_drill(2.5);
+        auto actor = sphere_actor("reactive");
+        actor.body.shape = BodyShape::humanoid;
+        ShooterBehavior shooter;
+        shooter.maxRangeM = 60;
+        shooter.cadence = "weapon";
+        shooter.extras["humanized"] = {{"reactionMs", 240}, {"stopMs", 120},
+            {"accuracy", 0}, {"headShare", 0}, {"reactive", enabled}};
+        if (counter >= 0) {
+            shooter.extras["humanized"].update({{"counterStrafe", counter}, {"crouchDelayMs", delay},
+                                               {"crouchHoldMs", hold}, {"strafeCm", cm},
+                                               {"strafeChance", chance}, {"stepSpeed", speed}, {"shootFirst", shootFirst}});
+        }
+        actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(actor);
+        file.doc.spawners.push_back(fixed_spawner("only", actor, {0, 0, -10}));
+        if (blocked || hidden) {
+            const auto wall = [&](double x, double z, const char* id) {
+                auto block = file.doc.blocks.front();
+                block.id = id;
+                block.position = {x, 1.5, z};
+                block.size = {0.3, 3, 2};
+                file.doc.blocks.push_back(block);
+            };
+            if (hidden) wall(0, -5, "cover");
+            if (blocked) {
+                wall(-0.65, -10, "left");
+                wall(0.65, -10, "right");
+            }
+        }
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = seed});
+        double crouch = 0, side = 0, end = -1;
+        int shots = 0, stepStart = -1;
+        while (!round.result().complete) {
+            round.step({});
+            if (round.bots().empty()) continue;
+            const auto& view = round.bots().front();
+            const double offset = std::abs(view.offset.x);
+            if (offset > 0 && stepStart < 0) {
+                CHECK(shots == (shootFirst ? 1 : 0));
+                stepStart = static_cast<int>(round.tick());
+            }
+            if (view.crouch > 0 && motion.firstCrouch < 0) motion.firstCrouch = static_cast<int>(round.tick());
+            if (view.crouch >= 1) ++motion.fullCrouchTicks;
+            if (offset >= cm / 100.0 - 1e-6 && motion.stopped < 0) motion.stopped = static_cast<int>(round.tick());
+            side = std::max(side, offset);
+            motion.distance = side;
+            crouch = std::max(crouch, view.crouch);
+            // Budget recovery from push-off. Crouches still start on sight.
+            const int deadline = stepStart < 0 ? (counter < 0 ? 160 : 235)
+                                               : stepStart + (counter < 0 ? 145 : 220);
+            if (round.tick() > deadline) end = std::max(end, offset + view.crouch);
+            shots += static_cast<int>(round.enemy_shots().size());
+        }
+        CHECK(end == 0);
+        CHECK((shots > 0) == !hidden);
+        CHECK(side <= (counter < 0 ? 0.90 : cm / 100.0 + 1e-6));
+        CHECK(side * crouch == 0);
+        return side > 0.60 ? 2 : crouch > 0.99 ? 1 : 0;
+    };
+    CHECK(run(3, false, false, false) == 0);
+    CHECK(run(3, true, false, true) == 0);
+    int choices = 0;
+    unsigned stepSeed = 0;
+    for (unsigned seed = 1; seed <= 16; ++seed) {
+        const int action = run(seed, true, false, false);
+        CHECK(action != 0);
+        choices |= action;
+        if (action == 2) {
+            stepSeed = seed;
+            CHECK(run(seed, true, true, false) == 1);
+        }
+    }
+    REQUIRE(choices == 3);
+    run(stepSeed, true, false, false, 0);
+    const int slowStop = motion.stopped;
+    run(stepSeed, true, false, false, 100);
+    CHECK(motion.stopped > 0);
+    CHECK(motion.stopped < slowStop);
+    run(stepSeed, true, false, false, 80, 120, 400, 130);
+    CHECK(motion.distance == doctest::Approx(1.30));
+    run(stepSeed, true, true, false, 80, 350, 650);
+    const auto slow = motion;
+    run(stepSeed, true, true, false, 80, 80, 250);
+    CHECK(motion.firstCrouch > 0);
+    CHECK(slow.firstCrouch - motion.firstCrouch == 35);
+    CHECK(motion.fullCrouchTicks == 32);
+    CHECK(slow.fullCrouchTicks > 80);
+    CHECK(run(stepSeed, true, false, false, 50, 100, 400, 80, 0) == 1);
+    CHECK(run(3, true, false, false, 50, 100, 400, 80, 100, 100) == 2);
+    const int fast = motion.stopped;
+    CHECK(run(3, true, false, false, 50, 100, 400, 80, 100, 100, false) == 2);
+    CHECK(motion.stopped < fast);
+    CHECK(run(3, true, false, false, 50, 100, 400, 80, 100, 50) == 2);
+    CHECK(motion.stopped > fast);
+    CHECK(motion.distance == doctest::Approx(0.8));
+}
+
+TEST_CASE("Crouch taps follow ordinary and counter strafe legs without changing their movement")
+{
+    const test::DrillResources resources;
+    const auto run = [&](bool counter, bool enabled) {
+        CAPTURE(counter);
+        CAPTURE(enabled);
+        auto file = base_drill(3);
+        auto actor = sphere_actor("unarmed-strafer");
+        actor.body.shape = BodyShape::humanoid;
+        actor.extras["aimCrouchTaps"] = enabled;
+        StrafeBehavior strafe;
+        strafe.counterStrafe = counter;
+        strafe.travel = {2.4, 2.4};
+        strafe.speed = {4, 4};
+        strafe.dwell = SceneRange{0.2, 0.2};
+        actor.behaviors.push_back({BehaviorKind::strafe, strafe});
+        file.doc.actors.push_back(actor);
+        file.doc.spawners.push_back(fixed_spawner("only", actor, {0, 0, -10}));
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 3});
+        int taps = 0;
+        double last = 0, peak = 0;
+        std::vector<double> path;
+        while (!round.result().complete) {
+            round.step({});
+            if (round.bots().empty()) continue;
+            const auto& view = round.bots().front();
+            if (view.crouch > 0 && last == 0) ++taps;
+            if (!path.empty() && path.back() == view.position.x) CHECK(view.crouch == 0);
+            path.push_back(view.position.x);
+            last = view.crouch;
+            peak = std::max(peak, last);
+        }
+        if (enabled) {
+            CHECK(taps >= 3);
+            CHECK(peak > 0.70);
+            CHECK(peak < 0.8);
+        } else CHECK(taps == 0);
+        return path;
+    };
+    for (bool counter : {false, true}) {
+        const auto normal = run(counter, false);
+        CHECK(normal == run(counter, true));
+    }
+}
+
+TEST_CASE("Reactive bots shoot before sidestepping on first contact and fresh re-peeks")
+{
+    const test::DrillResources resources;
+    const auto run = [&](bool backFromCover, bool playerHides, int speed, bool enabled = true) {
+        CAPTURE(enabled);
+        CAPTURE(backFromCover);
+        CAPTURE(playerHides);
+        CAPTURE(speed);
+        auto file = base_drill(5);
+        file.doc.rules.playerMovable = true;
+        file.doc.playerSpawn.position = {0, 0, 0};
+        file.doc.playerSpawn.yaw = 0;
+        auto actor = sphere_actor("repeek");
+        actor.extras["aimCrouchTaps"] = enabled;
+        actor.body.shape = BodyShape::humanoid;
+        ShooterBehavior shooter;
+        shooter.maxRangeM = 60;
+        shooter.cadence = "weapon";
+        shooter.extras["humanized"] = {{"reactionMs", 240}, {"stopMs", 120},
+            {"accuracy", 0}, {"headShare", 0}, {"reactive", true},
+            {"strafeChance", 100}, {"strafeCm", 80}, {"stepSpeed", speed}};
+        actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(actor);
+        file.doc.spawners.push_back(fixed_spawner("only", actor, {0, 0, -10}));
+        const auto wall = [&](const char* name, double x, double z, double width) {
+            auto block = file.doc.blocks.front();
+            block.id = name;
+            block.position = {x, 1.5, z};
+            block.size = {width, 3, 0.3};
+            file.doc.blocks.push_back(block);
+        };
+        if (backFromCover) {
+            // The bot can see down the middle but either sidestep breaks sight.
+            wall("left", -0.93, -8, 1);
+            wall("right", 0.93, -8, 1);
+        }
+        if (playerHides) wall("player cover", 5, -2, 8);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 3});
+        double previous = 0, peak = 0, lastCrouch = 0;
+        int taps = 0, tapTicks = 0, laterShots = 0;
+        bool reachedSide = false;
+        int swings = 0, lastShot = -1;
+        while (!round.result().complete) {
+            DrillInput input;
+            const auto tick = round.tick();
+            if (playerHides && tick >= 222 && tick < 300) input.movement.strafe = 1;
+            if (playerHides && tick >= 350 && tick < 428) input.movement.strafe = -1;
+            round.step(input);
+            if (round.bots().empty()) continue;
+            const auto& view = round.bots().front();
+            const double offset = glm::length(view.offset);
+            if (offset > 0 && previous == 0) {
+                REQUIRE(lastShot >= 0);
+                CHECK(lastShot < static_cast<int>(tick));
+                if (swings > 0) CHECK(lastShot > 350);
+                ++swings;
+            }
+            if (!round.enemy_shots().empty()) lastShot = static_cast<int>(tick);
+            reachedSide |= offset > 0.79;
+            if (view.crouch > 1e-6) {
+                ++tapTicks;
+                if (lastCrouch <= 1e-6) ++taps;
+                CHECK(round.enemy_shots().empty());
+                if (taps % 2 == 1) CHECK(offset > previous);
+                else CHECK(offset < previous);
+                if (taps > 2) CHECK(tick > 350);
+                peak = std::max(peak, view.crouch);
+            } else if (taps > 0) {
+                laterShots += static_cast<int>(round.enemy_shots().size());
+            }
+            lastCrouch = view.crouch;
+            previous = offset;
+        }
+        CHECK(reachedSide);
+        CHECK(swings == (playerHides ? 2 : 1));
+        CHECK(lastCrouch == 0);
+        CHECK(previous == 0);
+        CHECK(taps == (enabled ? (playerHides ? 4 : 2) : 0));
+        if (enabled) {
+            CHECK(peak > 0.70);
+            CHECK(peak < 0.8);
+            CHECK(tapTicks >= 18 * taps);
+            CHECK(tapTicks <= 24 * taps);
+            CHECK(laterShots > 0);
+        }
+    };
+    run(false, false, 90);
+    run(true, false, 90);
+    run(false, true, 100);
+    run(false, true, 50);
+    run(true, false, 90, false);
+    run(false, true, 100, false);
+}
+
+TEST_CASE("Bot sight reacts to exposed torso without scoring hidden headshots")
+{
+    const test::DrillResources resources;
+    const auto run = [&](std::string opening, bool reactive, bool hunter) {
+        CAPTURE(opening);
+        CAPTURE(reactive);
+        CAPTURE(hunter);
+        auto file = base_drill(1.5);
+        file.doc.rules.extras["lethalGrace"] = false;
+        auto actor = sphere_actor("shooter");
+        actor.body.shape = BodyShape::humanoid;
+        if (hunter) {
+            ReplayBehavior replay;
+            replay.live = 2;
+            replay.hold = "stop";
+            replay.fireWhen = "sees";
+            actor.behaviors.push_back({BehaviorKind::replay, replay});
+        }
+        ShooterBehavior shooter;
+        shooter.maxRangeM = 60;
+        shooter.fireInterval = SceneRange{2, 2};
+        shooter.extras["humanized"] = {{"reactionMs", 400}, {"stopMs", 80},
+            {"accuracy", 100}, {"headShare", 100}, {"reactive", reactive}, {"strafeChance", 0}};
+        actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(actor);
+        file.doc.spawners.push_back(fixed_spawner("only", actor, {0, 0, -10}));
+        if (opening != "open") {
+            auto cover = file.doc.blocks.front();
+            cover.id = "cover";
+            const double bottom = opening == "chest" ? 1.54 : (opening == "waist" || opening == "crouched") ? 1.16 : 0;
+            cover.position = {0, bottom + 1.5, -1.5};
+            cover.size = {opening == "shoulder" ? 0.12 : 6.0, 3, 0.10};
+            file.doc.blocks.push_back(cover);
+        }
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 3});
+        bool reacted = false;
+        DrillInput input;
+        input.movement.crouch = opening == "crouched";
+        while (!round.result().complete) {
+            round.step(input);
+            if (!round.bots().empty()) {
+                const auto& view = round.bots().front();
+                reacted |= view.crouch > 0.2 || std::abs(view.offset.x) > 0.1;
+            }
+            if (round.enemy_shots().empty()) continue;
+            const auto& shot = round.enemy_shots().front();
+            CHECK(opening != "blocked");
+            CHECK(shot.hit);
+            CHECK(shot.damage > 0);
+            CHECK(shot.zone == (opening == "open" ? HitZone::head : HitZone::body));
+            CHECK(reacted == reactive);
+            return;
+        }
+        CHECK(opening == "blocked");
+        CHECK_FALSE(reacted);
+    };
+    run("open", false, false);
+    run("chest", true, false);
+    run("chest", true, true);
+    run("waist", false, false);
+    run("crouched", false, false);
+    run("shoulder", false, false);
+    run("blocked", true, false);
+}
+
 TEST_CASE("Smoke props hide a shooter from the player")
 {
     const test::DrillResources resources;

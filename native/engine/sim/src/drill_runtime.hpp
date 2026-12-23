@@ -319,7 +319,51 @@ struct MirrorHistory {
     }
 };
 
+struct AimTuning {
+    double smoothMs, overshoot, correctionMs, predictionMs, control, pauseMs;
+    int lagTicks, burst;
+};
+
+struct BotAim {
+    // Only visible samples enter this delay line. Allocated on first acquisition.
+    std::vector<Vec3> history;
+    std::size_t cursor = 0;
+    Vec3 velocity{};
+    double yaw = 0, pitch = 0, bias = 0;
+    int fired = 0;
+    std::int64_t acquired = -1, sampled = -1;
+};
+
+void track_aim(BotAim& aim, const AimTuning& tuning, Vec3 eye, Vec3 origin,
+               std::int64_t tick, double facing, double pitch, double side);
+int burst_length(const AimTuning& tuning, double distance);
+
+struct CombatProfile {
+    double reactionMs, stopMs, accuracy, headShare;
+    bool mobile;
+    std::optional<AimTuning> aiming;
+    bool reactive = false;
+    bool shootFirst = true;
+    bool scripted = false;
+    double strafeChance = 0.75, stepSpeed = 0.90;
+    double counterStrength = 0.5, crouchDelay = -1, crouchHold = 0.4, stepMeters = 0;
+};
+
+struct SightReaction {
+    std::int64_t start = -1, cooldown = -1;
+    Vec3 step{};
+    double travel = 0, brake = 0, tagDelay = 0;
+    std::optional<double> baseCrouch;
+    bool awaitingShot = false, moving = false;
+};
+
 struct Bot {
+    bool crouchTaps = false;
+    double strafeFrom = 0;
+    SightReaction reaction;
+    BotAim aim;
+    std::optional<CombatProfile> combat;
+    std::int64_t stopTick = -1;
     DrillBot view;
     const SceneActor* actor = nullptr;
     Random rng;
@@ -381,11 +425,13 @@ struct Bot {
     std::optional<Vec3> shooterPosition;
     WeaponState shooterWeapon;
     ShotRandom shooterSpray{0};
+    std::optional<Vec3> exposedBody;
     std::optional<DrillEnemyShot> pendingShot;
     double crouchNext = -1, crouchEnd = -1;
     std::uint64_t crouchBorn = 0;
     bool crouchLow = false;
     double speedScale = 1;
+    bool lightTag = false;
     int tagType = -1;
     double tagTime = 0;
     double swayPhase = 0;
@@ -475,14 +521,16 @@ struct Frame {
     bool faceAlways = false;
     double playerPitch = 0.0;
     const DrillBodies* bodies = nullptr;
+    Vec3 chest{}, waist{};
 };
 
 void initialize(Bot& bot, const Frame& frame);
 void update_bot(Bot& bot, const Frame& frame);
+void crouch_tap(Bot& bot, double elapsed, double travel);
 void update_facing(Bot& bot, const Frame& frame);
 void update_shooter(Bot& bot, const ShooterBehavior& behavior, const Frame& frame);
 bool smoke_blocks(Vec3 from, Vec3 to, const Frame& frame);
-bool sight_clear(const Frame& frame, Vec3 origin);
+bool sight_clear(const Frame& frame, Vec3 origin, bool includeBody);
 std::vector<PropSmoke> make_prop_smokes(const SceneDoc& doc, const nlohmann::json& rules);
 double tag_scale(const Bot& bot, const Settings& settings);
 std::optional<double> ground(const Frame& frame, Vec3 position, double up, double down);

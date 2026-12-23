@@ -407,7 +407,7 @@
   // The right end of the bottom row: version, bots, mirror, enemy rank, Start.
   function controls(g) {
     const box = el("div", "es-ml-act");
-    const bots = window.__aimRushPicks?.get(g.code), state = rank.cards?.get(g.code), ranks = rank.ranks;
+    const bots = window.__aimRushPicks?.get(g.code), state = rank.cards?.get(g.code), ranks = window.__aimEnemyRank?.choices(state);
     if (g.explore) {
       const row = el("div", "es-ml-vers");
       for (const x of g.vers) row.append(btn(x.code === g.code ? "on" : "", x.label, "ver", x.code));
@@ -437,12 +437,12 @@
     if (state && state.eligible && ranks) {
       const at = Math.max(0, ranks.findIndex((x) => x.id === state.rank)), r = ranks[at];
       let icon = null;
-      if (r.id !== "off") { icon = el("img"); icon.src = `/studio/icons/ranks/${r.id}.png`; icon.alt = ""; icon.draggable = false; }
+      if (r.id !== "off") { icon = el("img"); icon.src = window.__aimEnemyRank.iconFor(r.id); icon.alt = ""; icon.draggable = false; }
       const row = stepper("Enemy rank", r.id === "off" ? "Off" : r.name, "rank", ranks[Math.max(0, at - 1)].id, ranks[Math.min(ranks.length - 1, at + 1)].id, at > 0, at < ranks.length - 1, icon);
       row.classList.add("es-ml-rank"); row.firstChild.setAttribute("aria-label", "Lower enemy rank"); row.lastChild.setAttribute("aria-label", "Higher enemy rank");
       if (bots && bots.mirror) row.classList.add("is-dim");
       row.title = bots && bots.mirror ? "Copies your aim, shots and moves"
-        : r.reaction ? `Reacts ${((r.reaction[0] + r.reaction[1]) / 2).toFixed(2)} s · ${r.heads ? "goes for your head" : "aims at your body"}` : "Bots don't shoot back";
+        : window.__aimEnemyRank.sub(r, state.mapBots);
       box.append(row);
     }
     box.prepend(el("div", "es-ml-gun"), el("div", "es-ml-tweaks")); // drill-tweaks-v1: filled by paintTweaks once the plan is here
@@ -643,7 +643,8 @@
     paintFacts(g, p);
     if (plans.get(g.code) instanceof Promise) return; // keep the last map until this one is here
     if (!p) { box.replaceChildren(); return; }
-    const svg = drawPlan(p, box.clientWidth, box.clientHeight, full);
+    const count = window.__aimEnemyRank?.countFor(g.code);
+    const svg = drawPlan(count == null ? p : { ...p, count }, box.clientWidth, box.clientHeight, full);
     if (svg) box.replaceChildren(svg); else box.replaceChildren();
   }
   // plan-share-v1: the drawing on its own, so playlist.js can draw the same flat maps (window.__aimLobby.plan)
@@ -706,9 +707,11 @@
     const parts = [];
     const bots = window.__aimRushPicks?.get(g.code);
     if (p && p.spots) {
-      const n = bots ? bots.bots : p.count, word = p.people ? ["1 bot", "bots"] : ["1 target", "targets"];
+      const slots = rank.cards?.get(g.code)?.slots;
+      const n = bots ? bots.bots : window.__aimEnemyRank?.countFor(g.code) ?? p.count, word = p.people ? ["1 bot", "bots"] : ["1 target", "targets"];
       parts.push(n === 1 ? word[0] : `${n} ${word[1]}`);
-      if (p.spots > p.count && !bots) parts.push(`${p.spots} spots`);
+      const spots = slots?.max ?? p.spots;
+      if (spots > n && !bots) parts.push(`${spots} spots`);
     }
     // drill-tweaks-v1: the round length has its own stepper now (paintTweaks)
     paintGuns(g, p); // the gun has its own button (start-weapon-v1)
@@ -735,6 +738,8 @@
   }
 
   function paintStage() {
+    const options = root.querySelector(".es-ml-bot-options");
+    options.hidden = S.map === PL || trackCodes.has(sel()?.code) || !rank.cards?.get(sel()?.code)?.mapBots;
     if (S.map === PL) { PLX().stage(root.querySelector(".es-ml-plan"), root.querySelector(".es-ml-foot")); return; } // playlist-v3
     const foot = root.querySelector(".es-ml-foot"), g = sel();
     if (!g) { foot.replaceChildren(); root.querySelector(".es-ml-plan").replaceChildren(); return; }
@@ -891,6 +896,11 @@
     if (a === "len") { const p = planOf(g.code), n = Number(val); setTweak(g.code, { seconds: p && n === p.seconds ? 0 : n }); return paintStage(); }
     if (a === "track") { const [k, v] = String(val).split(":"); setTweak(g.code, { [k]: v }); return paintStage(); } // tracking-settings-v1
     if (a === "heads") { const t = tweakOf(g.code); if (t) setTweak(g.code, { heads: !t.heads }); return paintStage(); }
+    if (a === "bot-options") {
+      if (had) paintFilters();
+      window.__aimEnemyRank?.openOptions(g.code, g.name, paintStage);
+      return;
+    }
     if (a === "rank") { window.__aimEnemyRank?.set(g.code, val); return paintStage(); }
     if (a === "bots") { const p = window.__aimRushPicks?.get(g.code); if (p) window.__aimRushPicks.change(g.code, { bots: p.bots + Number(val) }); return paintStage(); }
     if (a === "mirror") { const p = window.__aimRushPicks?.get(g.code); if (p) window.__aimRushPicks.change(g.code, { mirror: !p.mirror }); return paintStage(); }
@@ -901,13 +911,22 @@
     root.innerHTML = `<svg class="es-ml-defs" width="0" height="0" aria-hidden="true"><filter id="es-ml-flat" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="discrete" tableValues=".12 .12 .12 .12 .125 .125 .14 .26 .33 .33"/><feFuncG type="discrete" tableValues=".135 .135 .135 .135 .14 .14 .155 .28 .35 .35"/><feFuncB type="discrete" tableValues=".165 .165 .165 .165 .17 .17 .19 .32 .39 .39"/></feComponentTransfer></filter></svg>
 <div class="es-ml-side"><button type="button" class="es-ml-banner" data-act="menu" data-val="map"></button><div class="es-ml-tabs"></div><div class="es-ml-list"></div>
 <div class="es-ml-under"><label class="es-ml-search"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="6" cy="6" r="4.4"/><path d="m9.4 9.4 4 4"/></svg><input type="text" placeholder="Search drills" aria-label="Search drills" spellcheck="false"></label><div class="es-ml-sort"></div></div></div>
-<section class="es-ml-stage"><div class="es-ml-plan"></div><div class="es-ml-foot"></div></section>
+<section class="es-ml-stage"><div class="es-ml-plan"></div><div class="es-ml-foot"></div>
+<button type="button" class="es-ml-bot-options" data-act="bot-options" aria-haspopup="dialog" aria-keyshortcuts="F8" hidden>
+<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M1 5h4m4 0h10M1 15h10m4 0h4"/><circle cx="7" cy="5" r="2.4"/><circle cx="13" cy="15" r="2.4"/></svg>
+Bot options <kbd>F8</kbd></button></section>
 <div class="es-ml-scene" aria-hidden="true"><i></i><img alt="" draggable="false" hidden><div><h2></h2><p></p></div></div><div class="es-ml-fanedge"></div><div class="es-ml-fan" inert></div>`;
     root.querySelector(".es-ml-banner").addEventListener("pointerenter", () => {
       const g = S.map && groups.find((x) => x.v.map === S.map);
       warm(g ? mapKey(g.v) : "all");
     });
-    new ResizeObserver(() => { if (root && groups.length) paintPlan(); }).observe(root.querySelector(".es-ml-plan"));
+    new ResizeObserver(() => {
+      if (!root) return;
+      const sens = document.querySelector(".hall-topnav .hall-sens")?.getBoundingClientRect();
+      const stage = root.querySelector(".es-ml-stage");
+      if (sens?.width) stage.style.setProperty("--sens-inset", Math.max(12, stage.getBoundingClientRect().right - sens.right) + "px");
+      if (groups.length) paintPlan();
+    }).observe(root.querySelector(".es-ml-plan"));
     root.querySelector("input").addEventListener("input", (e) => { S.q = e.target.value; paint(false); });
     root.querySelector("input").addEventListener("keydown", (e) => {
       if (e.key === "Escape") { e.target.value = ""; S.q = ""; e.target.blur(); paint(false); }

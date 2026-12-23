@@ -18,6 +18,84 @@ const RANKS = [
   ["immortal", "Immortal", { reaction: [0.22, 0.3], error: 1.6, heads: true }, "#e0475e"],
   ["radiant", "Radiant", { reaction: [0.17, 0.23], error: 1.1, heads: true }, "#ffe08a"],
 ];
+// Native training presets. Accuracy is before spread, headShare is conditional.
+const profile = (reactionMs, stopMs, accuracy, headShare, counterStrafe, crouchDelayMs, crouchHoldMs, strafeCm) =>
+  ({ reactionMs, stopMs, accuracy, headShare, counterStrafe, crouchDelayMs, crouchHoldMs, strafeCm, strafeChance: 75, stepSpeed: 90 });
+const COMBAT = {
+  iron:      profile(475, 300, 32, 10, 10, 350, 650, 55),
+  bronze:    profile(420, 260, 37, 12, 20, 300, 600, 60),
+  silver:    profile(360, 220, 42, 16, 30, 250, 550, 65),
+  gold:      profile(305, 180, 47, 20, 40, 210, 500, 70),
+  platinum:  profile(255, 150, 54, 25, 50, 180, 450, 75),
+  diamond:   profile(220, 120, 62, 30, 60, 150, 400, 80),
+  ascendant: profile(190, 100, 70, 35, 75, 120, 350, 85),
+  immortal:  profile(170, 80, 78, 42, 85, 100, 300, 90),
+  radiant:   profile(145, 60, 87, 50, 95, 80, 250, 95),
+};
+
+// Shared by the settings controls and the native launch validator.
+const LIMITS = {
+  reactionMs: [0, 2000], stopMs: [0, 2000], accuracy: [0, 100], headShare: [0, 100],
+  counterStrafe: [0, 100], crouchDelayMs: [0, 1000], crouchHoldMs: [100, 1000], strafeCm: [30, 150],
+  strafeChance: [0, 100], stepSpeed: [50, 100],
+};
+
+// The IPC scene already contains the selected rank, including drill overrides.
+// Only modify existing shooters. Never arm a silent actor.
+// Use the scene's actual environment and explicit drill metadata. Training
+// arenas can share the same drill types as real maps.
+const TRAINING_MAPS = new Set(["ascent", "bonsai", "triad", "plummet", "jam", "infinity", "rook", "duality", "juliett", "pitt", "port", "canyon"]);
+const MAP_DRILLS = new Set(["aim", "hold", "moment", "flash"]);
+function isMapDrill(doc, item) {
+  const rules = doc?.rules;
+  return MAP_DRILLS.has(item?.type) && TRAINING_MAPS.has(doc?.environment?.map ?? item?.mapId)
+    && rules?.playerMovable === true && rules.scoring === "clicking"
+    && !rules.trackNoFire && !rules.isoDuel && !rules.razeIntercept;
+}
+
+// Ordinary recorded routes and live Hunters can react. Mirrors and
+// ability-driven opponents must retain control of their own movement.
+function canReact(actor) {
+  return !actor.behaviors?.some(b => b?.kind === "replay" &&
+    (b.copy === 1 || ![0, 2].includes(b.live ?? 0)));
+}
+
+function applyCombat(doc, raw, item, custom = false) {
+  if (!isMapDrill(doc, item)) return;
+  let saved;
+  try { saved = raw && JSON.parse(raw); } catch {}
+  if (!custom && (saved?.mode === "classic" || (!saved?.mode && saved?.enabled === false))) return;
+  const rank = defaultRank(doc);
+  let target = COMBAT[rank];
+  if (target && custom && saved) {
+    // Older profiles contain only the four shooting controls.
+    target = { ...target };
+    for (const [key, [low, high]] of Object.entries(LIMITS)) {
+      if (Number.isFinite(saved[key]) && saved[key] >= low && saved[key] <= high) target[key] = saved[key];
+    }
+  }
+  for (const actor of bots(doc)) {
+    if (!canReact(actor)) continue;
+    // Respect authored hit slowdown, including an explicit opt-out. Apply
+    // light tagging to moving targets even when enemy shooting is off.
+    if (actor.hitSlow == null) {
+      actor.hitSlow = true;
+      actor.aimLightTag = true;
+    }
+    const actions = actor.behaviors || [];
+    const reactive = saved?.reactive === true;
+    // Movement belongs to the actor. A strafe route can run with the rank off.
+    const strafes = actions.some(b => b?.kind === "strafe" && !b.airHop && !b.orbit && !b.stopGo);
+    const reacts = reactive && target && actions.some(b => b?.kind === "shooter");
+    if (saved?.crouchTaps !== false && (strafes || reacts)) actor.aimCrouchTaps = true;
+    else delete actor.aimCrouchTaps;
+    if (!target) continue;
+    for (const b of actions) {
+      if (b?.kind === "shooter") b.humanized = reactive ? { ...target, reactive: true, shootFirst: saved.shootFirst !== false } : { ...target };
+    }
+  }
+}
+
 const IDS = RANKS.map((r) => r[0]);
 const isRank = (id) => IDS.includes(id);
 
@@ -77,7 +155,7 @@ function info(scene, picked) {
     const doc = parseDoc(scene);
     if (!bots(doc).length) return { eligible: false };
     const made = defaultRank(doc);
-    return { eligible: true, made, rank: isRank(picked) ? picked : made };
+    return { eligible: true, made, rank: picked === "custom" || isRank(picked) ? picked : made };
   } catch {
     return { eligible: false };
   }
@@ -128,8 +206,9 @@ function sceneWithRank(scene, picked, holdSite = isHoldSite(scene), ownDrill = f
   try { doc = parseDoc(scene); } catch { return scene; }
   if (!bots(doc).length) return scene;
   const made = defaultRank(doc);
-  const id = isRank(picked) ? picked : made;
-  const next = id === made ? JSON.parse(JSON.stringify(doc)) : applyRank(doc, id, ownDrill);
+  // Custom has a separate score key. Start with a normal shooter for the native profile.
+  const id = picked === "custom" || isRank(picked) ? picked : made;
+  const next = id === made ? JSON.parse(JSON.stringify(doc)) : applyRank(doc, id === "custom" ? "gold" : id, ownDrill);
   if (!rankRules(next, id, holdSite, ownDrill) && id === made) return scene;
   const text = JSON.stringify(next);
   return {
@@ -140,4 +219,78 @@ function sceneWithRank(scene, picked, holdSite = isHoldSite(scene), ownDrill = f
   };
 }
 
-module.exports = { RANKS, IDS, isRank, defaultRank, applyRank, rankRules, isHoldSite, healFrom, info, sceneWithRank };
+// A map can have several routes. Count actual spawn slots, never the number
+// of actor templates or the stale IDs sometimes left in a spawnerPick pool.
+function botSlots(doc, item) {
+  const map = doc?.environment?.map ?? item?.mapId;
+  if (!isMapDrill(doc, item)) return null;
+  const sp = doc.spawners;
+  if (!Array.isArray(sp) || !sp.length) return null;
+  const ids = new Set(bots(doc).map(a => a.id));
+  if (!sp.every(s => s?.id && ids.has(s.actorTemplateId) && ["fixed", "area"].includes(s.kind)
+      && !s.trigger && !s.afterKill && !s.crosshairTrigger && (s.maxAlive === 1 || (s.kind === "area" && s.maxAlive === 2)))
+      || new Set(sp.map(s => s.id)).size !== sp.length) return null;
+  // Keep scripted peeks/holders intact. Each dispatcher chooses one of its
+  // own routes and occupies one slot, even if it has several possible spots.
+  const scripted = doc.dispatchers || [];
+  if (!Array.isArray(scripted) || !scripted.every(d => d?.maxAlive === 1 && d.total === 1
+      && d.routes?.length && d.routes.every(r => ids.has(r.templateId)))) return null;
+  const reserved = scripted.length;
+  const max = reserved + sp.reduce((sum, s) => sum + s.maxAlive, 0);
+  if (max < 5 || reserved >= 5) return null;
+  const pick = doc.rules.spawnerPick;
+  const pool = new Set(pick?.pool || []);
+  const fixed = sp.filter(s => !pool.has(s.id));
+  const standard = reserved + fixed.reduce((sum, s) => sum + s.maxAlive, 0)
+    + Math.min(sp.length - fixed.length, pick?.count ?? 0);
+  return { map, min: 5, max, standard, reserved };
+}
+
+function countOptions(scene, item) {
+  try { return botSlots(parseDoc(scene), item); } catch { return null; }
+}
+
+// Only called on the private native launch document. The engine samples
+// spawnerPick without replacement using the round seed, including on retry.
+function applyBotCount(doc, raw, item) {
+  let counts;
+  try { counts = raw && JSON.parse(raw)?.mapCounts; } catch { return false; }
+  if (!counts || typeof counts !== "object") return false;
+  const slots = botSlots(doc, item);
+  if (!slots) return false;
+  const wanted = counts[slots.map];
+  if (!Number.isSafeInteger(wanted) || wanted < slots.min) return false;
+  const count = Math.min(wanted, slots.max) - slots.reserved;
+  const sp = doc.spawners;
+  if (count === slots.max - slots.reserved) {
+    if (!doc.rules.spawnerPick) return false;
+    delete doc.rules.spawnerPick;
+  } else if (count <= sp.length) {
+    // Prefer distinct locations before filling a second slot in a wide area.
+    for (const s of sp) s.maxAlive = 1;
+    doc.rules.spawnerPick = { pool: sp.map(s => s.id), count };
+  } else {
+    // Abyss has two areas with two slots each. For 21 bots, keep all 20
+    // primary spots and let the round seed choose which area gets the extra.
+    const extras = [], taken = new Set(sp.map(s => s.id));
+    for (const s of sp) if (s.maxAlive === 2) {
+      s.maxAlive = 1;
+      let id = s.id + "-extra";
+      while (taken.has(id)) id += "-2";
+      taken.add(id);
+      extras.push({ ...s, id });
+    }
+    doc.rules.spawnerPick = { pool: extras.map(s => s.id), count: count - sp.length };
+    sp.push(...extras);
+  }
+  return true;
+}
+
+function supportsReactions(scene, item) {
+  try {
+    const doc = parseDoc(scene);
+    return isMapDrill(doc, item) && bots(doc).some(canReact);
+  } catch { return false; }
+}
+
+module.exports = { TRAINING_MAPS, countOptions, applyBotCount, LIMITS, supportsReactions, COMBAT, applyCombat, RANKS, IDS, isRank, defaultRank, applyRank, rankRules, isHoldSite, healFrom, info, sceneWithRank };

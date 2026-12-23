@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" width="72" height="72">
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#ffe7db"/>
+      <stop offset=".43" stop-color="#ff7775"/>
+      <stop offset="1" stop-color="#ff344e"/>
+    </linearGradient>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#662339"/>
+      <stop offset="1" stop-color="#210f20"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#rim)" d="M36 1 65 18V44L36 71 7 44V18Z"/>
+  <path fill="#ff475d" d="M7 18 36 1V10L14 23V42L7 44Z"/>
+  <path fill="#ff9584" d="M36 1 65 18 58 23 36 10Z"/>
+  <path fill="#b71e46" d="M7 44 14 41 36 59V71Z"/>
+  <path fill="#ff6b6b" d="M65 44 58 41 36 59V71Z"/>
+  <path fill="url(#face)" stroke="#270f1b" stroke-width="2" d="M36 9 59 22V41L36 61 13 41V22Z"/>
+  <path fill="#fff1e4" d="M36 1 51 10 45 13 36 8 27 13 21 10Z"/>
+  <path fill="#fff" d="M20 23H52V27H20ZM20 32H52V36H20ZM25 41H47V45H25Z"/>
+  <path fill="#ff5366" stroke="#fff" stroke-width="2.5" d="M30 20 35 25 30 30 25 25ZM43 29 48 34 43 39 38 34ZM33 38 38 43 33 48 28 43Z"/>
+</svg>

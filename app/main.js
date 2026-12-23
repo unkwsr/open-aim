@@ -89,7 +89,7 @@ const HIDE_CSS = `
 const UI_CSS = fs.readFileSync(path.join(__dirname, "ui.css"), "utf-8");
 // Esports broadcast look for the whole app (lobby, results, HUD, menus, studio).
 // match-lobby-v1: VALORANT Training as one screen (match-lobby.js / match-lobby.css).
-const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css", "movement-hud.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
+const THEME_CSS = ["theme-esports.css", "match-lobby.css", "bot-options.css", "playlist.css", "workshop-layout.css", "movement-hud.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
 const drillPlan = require("./drill-plan"); // drill-plan-v1: bot spots for the lobby's drill map
 const drill3d = require("./drill-3d"); // workshop-3d-v1: 3D card pictures in the Community Workshop
 const DRILL_3D_DIR = () => path.join(app.getPath("userData"), "drill-3d");
@@ -293,6 +293,7 @@ const UI_SCRIPTS = [
   ["COLLECTION", COLLECTION_JS],
   ["LEADERBOARDS", LEADERBOARDS_JS],
   ["TARGET WORKSHOP", TARGET_WORKSHOP_JS],
+  ["BOT OPTIONS", fs.readFileSync(path.join(__dirname, "bot-options.js"), "utf-8")],
   ["ENEMY RANK CARDS", ENEMY_RANK_CARDS_JS],
   ["KEY LAYOUT", KEY_LAYOUT_JS],
   ["BUDDY COLLECTION", BUDDY_COLLECTION_JS],
@@ -1195,9 +1196,12 @@ async function handle(req, res) {
       return;
     }
     if (set !== null) {
-      if (req.headers["x-aim-local"] !== "1" || !enemyRank.isRank(set) || !/^[a-z0-9-]{1,64}$/i.test(code)) { res.writeHead(400).end(); return; }
+      if (req.headers["x-aim-local"] !== "1" || (!enemyRank.isRank(set) && set !== "custom") || !/^[a-z0-9-]{1,64}$/i.test(code)) { res.writeHead(400).end(); return; }
       let scene = local(code);
-      if (RENAME_DIR && trainingSet.scenes[code] && scene && enemyRank.info(scene).eligible) {
+      if (set === "custom") {
+        const item = trainingSet.items.find(i => i.shareCode === code) || mine.find(e => e.item.shareCode === code)?.item;
+        if (!enemyRank.supportsReactions(scene, item)) { res.writeHead(400).end(); return; }
+      } else if (RENAME_DIR && trainingSet.scenes[code] && scene && enemyRank.info(scene).eligible) {
         try {
           if (enemyRank.info(scene).made !== set) {
             const job = creatorExports.then(() => setDefaultRank(code, set));
@@ -1229,9 +1233,14 @@ async function handle(req, res) {
       if (scene && scene.aimShuffle && trainingSet.scenes[c]) out[c].isNew = true;
       if (trainingSet.scenes[c]) out[c].renamable = true;
       // heal-text-v1: the first rank that refills HP on a kill (enemy-rank.js rankRules), for the card text.
-      if (scene && out[c].eligible) out[c].healFrom = enemyRank.healFrom(scene, (trainingSet.items.find((i) => i.shareCode === c) || mine.find((e) => e.item.shareCode === c)?.item || {}).type);
+      if (scene && out[c].eligible) {
+        const item = trainingSet.items.find((i) => i.shareCode === c) || mine.find((e) => e.item.shareCode === c)?.item;
+        out[c].healFrom = enemyRank.healFrom(scene, item?.type);
+        out[c].mapBots = enemyRank.supportsReactions(scene, item);
+        out[c].slots = enemyRank.countOptions(scene, item);
+      }
     }
-    sendJson(req, res, { canRename: true, ranks: enemyRank.RANKS.map(([id, name, r, color]) => ({ id, name, color, reaction: r ? r.reaction : null, heads: r ? r.heads : false })), cards: out });
+    sendJson(req, res, { canRename: true, limits: enemyRank.LIMITS, ranks: enemyRank.RANKS.map(([id, name, r, color]) => ({ id, name, color, combat: enemyRank.COMBAT[id], reaction: r ? r.reaction : null, heads: r ? r.heads : false })), cards: out });
     return;
   }
   if (requested.startsWith(SCENE_PREFIX)) {
@@ -2254,6 +2263,11 @@ app.whenReady().then(async () => {
   // native-round-v1 (bridge step 4): Video > 3D engine Native plays rounds in aimval-engine.exe (native-round.js).
   nativeRoundApi = require("./native-round").register({
     app, ipcMain, getWindow: () => mainWindow, appId: "local.aimtrainer.offline",
+    isCustomRank: code => enemyRanks[code] === "custom",
+    onBotCountChanged: code => {
+      const changes = servedChanges.get(code) || [];
+      if (!changes.includes("bot count was changed")) servedChanges.set(code, [...changes, "bot count was changed"]);
+    },
     itemFor: (code) => trainingSet.items.find((i) => i.shareCode === code)
       || [...studio.all(), ...downloadedList()].find((e) => e && e.item && e.item.shareCode === code)?.item,
   });

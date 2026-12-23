@@ -589,7 +589,7 @@ void update_hunter_sight(Bot& bot, HunterBotState& s, glm::dvec3 pos, std::int64
                          const Frame& frame)
 {
     if ((tick + static_cast<std::int64_t>(bot.view.bornTick)) % 6 == 0) {
-        const bool see = sight_clear(frame, {pos.x, pos.y + 1.5, pos.z});
+        const bool see = sight_clear(frame, {pos.x, pos.y + 1.5, pos.z}, bot.combat.has_value());
         if (see) {
             s.see = 1;
             s.seeAt = tick;
@@ -610,6 +610,7 @@ void steer_and_collide(Bot& bot, const ReplayBehavior& replay, HunterNavGrid& g,
     const double L = std::hypot(wx, wz);
     const double cur = std::hypot(s.vx, s.vz);
     const double brake = cur * cur / (2.0 * accel) + 0.04;
+    if (bot.combat && bot.combatHold) v = 0;
     const double want = (v <= 0.0 || L < 0.03) ? 0.0 : (arrive && L <= brake ? 0.0 : v);
     double tvx = L > 1e-6 ? wx / L * want : 0.0;
     double tvz = L > 1e-6 ? wz / L * want : 0.0;
@@ -982,7 +983,7 @@ void aim_rush_update(Bot& bot, const ReplayBehavior& replay, const Frame& frame,
         }
     } else if (bot.combatHold && replay.hold != "move" && fightVal == 0 && !stopGo) {
         v = 0.0;
-    } else if (fightVal == 0 && s.see == 1 && far < replay.holdRange.value_or(40.0) && !stopGo) {
+    } else if (!bot.combat && fightVal == 0 && s.see == 1 && far < replay.holdRange.value_or(40.0) && !stopGo) {
         if (s.hold != 1) {
             const double sp = std::hypot(s.vx, s.vz);
             const double k = sp / (2.0 * A);
@@ -1457,7 +1458,7 @@ void aim_hunter2_update(Bot& bot, const ReplayBehavior& replay, const Frame& fra
             if (!cover) {
                 cover = &q;
             }
-            if (!sight_clear(frame, {q.x, q.y + 1.5, q.z})) {
+            if (!sight_clear(frame, {q.x, q.y + 1.5, q.z}, bot.combat.has_value())) {
                 cover = &q;
                 break;
             }
@@ -1650,6 +1651,8 @@ void aim_hunter2_update(Bot& bot, const ReplayBehavior& replay, const Frame& fra
     s.air = false;
     s.vy = 0.0;
     bot.replayFire = fire == 1;
+    // A Hunter leaving its firing phase must be able to follow the next route.
+    if (bot.combat && !bot.replayFire) bot.combatHold = false;
 
     const double G = frame.settings.gravity;
     const double jv = std::sqrt(2.0 * G * replay.jumpHeight.value_or(1.15));
@@ -1820,7 +1823,7 @@ void update_iso_duel(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
         if (s.ph != "run") s.ph = "pre";
     }
     if ((tick + born) % 4 == 0) {
-        const bool see = sight_clear(frame, {p.x, p.y + 1.5, p.z});
+        const bool see = sight_clear(frame, {p.x, p.y + 1.5, p.z}, bot.combat.has_value());
         if (see) { s.see = 1; s.seeAt = tick; }
         else if (tick - s.seeAt > std::llround(.3 / i)) s.see = 0;
     }

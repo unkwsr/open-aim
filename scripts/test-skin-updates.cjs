@@ -416,6 +416,7 @@ test("idle native engine picks up Collection changes and an old exit cannot clos
       socket.emit("data",'{"type":"hello"}\n');
       return child;
     }},
+    "./enemy-rank":require("../app/enemy-rank"),
     "./custom-skins.js":{current:()=>({env})}
   };
   const module={exports:{}};
