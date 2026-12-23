@@ -233,5 +233,5 @@
     updateResults();
   }
 
-  window.__aimTools = { openBackups, openSens, close: closePanel };
+  window.__aimTools = { open: showPanel, openBackups, openSens, close: closePanel };
 })();

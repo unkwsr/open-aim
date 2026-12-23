@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 140" width="640" height="140" role="img" aria-label="AIMVAL">
+  <g fill="#ffffff" transform="translate(55, 0) skewX(-14)">
+    <path d="M 0 120 L 38 20 H 62 L 100 120 H 76 L 68 98 H 44 L 51 78 H 61 L 50 48 L 24 120 Z" />
+    <path d="M 118 20 H 140 V 120 H 118 Z" />
+    <path d="M 162 120 V 20 H 190 L 217 74 L 244 20 H 272 V 120 H 250 V 54 L 225 102 H 209 L 184 54 V 120 Z" />
+    <path d="M 286 20 H 310 L 336 92 L 362 20 H 386 L 348 120 H 324 Z" />
+    <path d="M 382 120 L 420 20 H 444 L 482 120 H 458 L 450 98 H 426 L 433 78 H 443 L 432 48 L 406 120 Z" />
+    <path d="M 496 20 H 518 V 98 H 568 V 120 H 496 Z" />
+  </g>
+</svg>
