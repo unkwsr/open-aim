@@ -6,6 +6,8 @@ next skin. The output follows upstream's skin layout (`tools/import-kuronami-van
 files are only ever written to the git-ignored assets layer (`AIMVAL_ASSETS`, here
 `<repo>/assets-local`) and never to Git.
 
+For the optional BC7 cache of local agent atlases, see [BC7 texture cook](BC7_TEXTURE_COOK.md).
+
 ## Files
 
 | Path | Role |
