@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "bone": "AerisEquip",
+  "event": "equip",
+  "delay": 0,
+  "duration": 1.4666666666666666,
+  "fade": 0,
+  "clip": 1.4666666666666666,
+  "loop": false,
+  "blend": "alpha",
+  "color": [
+    0.537,
+    0.7349,
+    1.0,
+    1
+  ]
+}

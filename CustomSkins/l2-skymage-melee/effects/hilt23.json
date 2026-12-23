@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "bone": "LH_Body_D_J",
+  "event": "fire",
+  "delay": 0,
+  "duration": 0.967,
+  "fade": 0.042,
+  "clip": 0.967,
+  "loop": false,
+  "blend": "add",
+  "color": [
+    0.537,
+    0.7349,
+    1.0,
+    1
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "name": "Purple",
+  "swatch": "#694892",
+  "files": {
+    "effects/edge.tint.json": {
+      "bytes": 66,
+      "sha256": "2eeeb345b9eb86000701e79e27e2938a20e90d1ce2e892d27231c5050b5dc691"
+    },
+    "effects/glints.tint.json": {
+      "bytes": 69,
+      "sha256": "575c6e390e8725bf8afdcf6030c286e775799bfea9f6e355bc6952c66847e6c8"
+    },
+    "effects/glow.tint.json": {
+      "bytes": 66,
+      "sha256": "2eeeb345b9eb86000701e79e27e2938a20e90d1ce2e892d27231c5050b5dc691"
+    },
+    "effects/hilt23.tint.json": {
+      "bytes": 66,
+      "sha256": "2eeeb345b9eb86000701e79e27e2938a20e90d1ce2e892d27231c5050b5dc691"
+    },
+    "effects/hilt5.tint.json": {
+      "bytes": 66,
+      "sha256": "2eeeb345b9eb86000701e79e27e2938a20e90d1ce2e892d27231c5050b5dc691"
+    },
+    "effects/idle0.tint.json": {
+      "bytes": 69,
+      "sha256": "d77881061d7c74ab38a13d34a4c0bce6adfe0615f2dbb0a6e1e402916bf09fed"
+    },
+    "effects/idle1.tint.json": {
+      "bytes": 69,
+      "sha256": "70261cca7cbcf505140c43bb364338d9f5749ecb963c443356a607ee92e04be4"
+    },
+    "effects/idle2.tint.json": {
+      "bytes": 70,
+      "sha256": "332617ab1ad61771313532f01d0d9b7079eb35192195a0a0e236700b56ae8c90"
+    },
+    "effects/pathattack1.tint.json": {
+      "bytes": 66,
+      "sha256": "2eeeb345b9eb86000701e79e27e2938a20e90d1ce2e892d27231c5050b5dc691"
+    },
+    "effects/pathattack2.tint.json": {
+      "bytes": 66,
+      "sha256": "2eeeb345b9eb86000701e79e27e2938a20e90d1ce2e892d27231c5050b5dc691"
+    },
+    "effects/pathattack3.tint.json": {
+      "bytes": 66,
+      "sha256": "2eeeb345b9eb86000701e79e27e2938a20e90d1ce2e892d27231c5050b5dc691"
+    },
+    "effects/pathattack4.tint.json": {
+      "bytes": 66,
+      "sha256": "2eeeb345b9eb86000701e79e27e2938a20e90d1ce2e892d27231c5050b5dc691"
+    },
+    "effects/pathequip.tint.json": {
+      "bytes": 66,
+      "sha256": "2eeeb345b9eb86000701e79e27e2938a20e90d1ce2e892d27231c5050b5dc691"
+    },
+    "effects/pathheavy.tint.json": {
+      "bytes": 66,
+      "sha256": "2eeeb345b9eb86000701e79e27e2938a20e90d1ce2e892d27231c5050b5dc691"
+    },
+    "effects/pathinspect.tint.json": {
+      "bytes": 66,
+      "sha256": "2eeeb345b9eb86000701e79e27e2938a20e90d1ce2e892d27231c5050b5dc691"
+    },
+    "effects/reform.tint.json": {
+      "bytes": 69,
+      "sha256": "0c740f2e12dabbd30265520041acb13f72dfdad3d1f57e55febad43b76f895fe"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 14164,
+      "sha256": "199b070dd29806922924065c4bb8d68833846964ec5de2cdfdb2f1212511bcf2"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 125477,
+      "sha256": "7ac80a763f7ea3cf75368df42d912ba4c5e73e44defaab90ac16ebb19904838d"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 13895369,
+      "sha256": "88293eed383f92d2ed02b6aef510a967355a25c3263d2e937d8184c2b7a5b66a"
+    }
+  }
+}
