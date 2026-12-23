@@ -455,7 +455,7 @@ def check_insert_frames(stem, doc, buf):
         tolerance = 2 if stem in ("marshal", "outlaw") else 0
         assert abs(boundary-active) <= tolerance, (stem, boundary, active)
         if stem == "bandit":
-            # The viewmodel retimes the return, not the magazine seat or simulation clock.
+            # This is the authored seat pose, not wall time on the first-person display clock.
             # Confirm that only thumb-pad deformation outlives the visible grip motion.
             arm_names = doc["arms"]["skeleton"]["names"]
             grip = [arm_names[i] not in ("L_Thumb_Pad", "R_Thumb_Pad") for i in arms["bones"]]

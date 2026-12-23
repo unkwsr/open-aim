@@ -243,11 +243,17 @@ def shell_end_seconds(weapon,n,duration,marker):
 
 def bandit_phase(p):
     # Same monotonic mapping as render/viewmodel/bandit_reload.hpp, inverse found below.
-    frame = p * 152
-    if frame <= 48 or frame >= 146:
+    if p <= 0 or p >= 146/152:
         return p
-    u=(frame-48)/(146-48)
-    hand=48+u*(106-48)+(146-106)*u*(1-u)**2
+    # Spread the animated hand span over the complete gameplay reload, then
+    # smoothly traverse the quiet source tail as the viewmodel does.
+    hand=p*152*106/146
+    # Match the local slowdown over the f27..28 wrist crossing; the f20..35
+    # bounds keep the authored magazine-in notify at f35 unchanged.
+    offset=hand-27.5
+    d=offset/7.5
+    if abs(d)<1:
+        hand-=.60*offset*(1-d*d)**2
     t=min(1.,max(0.,(hand-102)/(106-102)))
     return (hand+(146-106)*t*t*(3-2*t))/152
 

@@ -2010,24 +2010,32 @@ TEST_CASE("Recon Phantom renders buddy mount only when immortal or radiant buddy
     }
 }
 
-TEST_CASE("Bandit reload keeps the magazine seat and finishes the hand return near readiness")
+TEST_CASE("Bandit magazine motion and the return share the 1.5-second reload")
 {
-    using av::vm::bandit_reload_phase;
     const auto frame = [](float seconds) {
-        return 152.f * bandit_reload_phase(std::clamp(seconds / 1.5f, 0.f, 1.f) * 146.f / 152.f);
+        const float u = std::clamp(seconds / 1.5f, 0.f, 1.f);
+        return 152.f * av::vm::bandit_reload_phase(u * 146.f / 152.f);
     };
     CHECK(frame(0.f) == 0.f);
-    CHECK(frame(.25f) == doctest::Approx(.25f / 1.5f * 146.f));
-    CHECK(frame(1.5f * 48.f / 146.f) == doctest::Approx(48.f));
-    CHECK(frame(1.25f) < 96.f);  // not resting while the HUD still has a quarter second left
+    CHECK(frame(.25f) == doctest::Approx(17.66667f));
+    // The magazine-in sound (35) and the fully seated pose (48) are distinct.
+    CHECK(frame(.495283f) == doctest::Approx(35.f));
+    CHECK(frame(.679245f) == doctest::Approx(48.f));
+    // A one-source-frame hand transfer now spans two 60 Hz display intervals.
+    CHECK(frame(.373f) == doctest::Approx(27.f).epsilon(.001));
+    CHECK(frame(.4057f) == doctest::Approx(28.f).epsilon(.001));
+    CHECK(frame(1.25f) < 96.f);
     CHECK(frame(1.4f) > 96.f);
     CHECK(frame(1.5f) == doctest::Approx(146.f));
-    const float seated = 1.5f * 48.f / 146.f;
-    CHECK(frame(seated + .0001f) - frame(seated) ==
-          doctest::Approx(frame(seated) - frame(seated - .0001f)).epsilon(.002));
-    for (int fps : {30, 60, 165}) {
+    for (float key : {20.f, 35.f, 102.f}) {
+        const float t = key * 1.5f / 106.f;
+        constexpr float dt = .00001f;
+        CHECK(frame(t + dt) - frame(t) ==
+              doctest::Approx(frame(t) - frame(t - dt)).epsilon(.05));
+    }
+    for (int fps : {30, 60, 128, 165, 240}) {
         float previous = 0.f;
-        for (int i = 1; i < fps * 1.5f; ++i) {
+        for (int i = 1; i <= int(std::ceil(1.5f * fps)); ++i) {
             const float next = frame(float(i) / fps);
             REQUIRE(next >= previous);
             CHECK(next <= 146.f);

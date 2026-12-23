@@ -117,7 +117,24 @@ class CookTests(unittest.TestCase):
         for frac in np.linspace(0,hi,101):
             x=cook.invert_monotonic(cook.bandit_phase,float(frac),hi)
             self.assertAlmostEqual(cook.bandit_phase(x),frac,places=10)
-        self.assertAlmostEqual(cook.bandit_phase(48/152),48/152)
+        # Half of the game clock reaches half of the 106-frame visible hand span,
+        # not half of the old 146-frame trimmed clip.
+        self.assertAlmostEqual(cook.bandit_phase(73/152),53/152)
+        self.assertAlmostEqual(cook.bandit_phase(0),0)
+        self.assertAlmostEqual(cook.bandit_phase(146/152),146/152)
+        # The source wrist crossing at f27..28 is locally slowed without
+        # distorting either end of the f20..35 window (Mag_In at f35).
+        def game_phase(hand): return hand*146/(106*152)
+        for hand in (20.,27.5,35.):
+            self.assertAlmostEqual(cook.bandit_phase(game_phase(hand)),hand/152)
+        self.assertAlmostEqual(cook.bandit_phase(game_phase(27.5+.1))*152,
+                               27.5+.1-.60*.1*(1-(.1/7.5)**2)**2)
+        samples=[cook.bandit_phase(x) for x in np.linspace(0,hi,4097)]
+        self.assertTrue(all(b>a for a,b in zip(samples,samples[1:])))
+        # Exact cooked reference times from the 11 Compact FP reload notify rows.
+        source_seconds=[0.,.016667,.083333,.166667,.521577,.583333,1.,1.10402,1.123676,1.305239,1.477594]
+        delays=[round(cook.invert_monotonic(cook.bandit_phase,t/(152/60),hi)/hi*1500) for t in source_seconds]
+        self.assertEqual(delays,[0,14,71,142,457,495,849,937,954,1108,1255])
 
 
 if __name__=="__main__":
