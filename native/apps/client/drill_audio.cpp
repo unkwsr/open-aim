@@ -704,7 +704,10 @@ void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::Movemen
     const bool swapped = swaps != equip_count_;
     if (first_equip || swapped) {
         cancel_marshal_reload_foley();
-        if (stock_equip_) mixer.stop(av::audio::VoiceGroup::action);
+        // Bladestorm has separate ability sounds and bypasses Bank::play(equip),
+        // which ordinarily cancels the previous local action's delayed Foley.
+        if (stock_equip_ || ability_weapon) mixer.stop(av::audio::VoiceGroup::action);
+        if (ability_weapon) gun_inspecting_ = false;
         stock_equip_ = false;
         if (!ability_weapon) emit(Cue::equip, weapon, 1,
                                   {.equip_initial = weapon == "tourdeforce" && tourdeforce_initial_equip});

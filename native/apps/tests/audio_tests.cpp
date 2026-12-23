@@ -1570,6 +1570,29 @@ TEST_CASE("Optional stock audio uses actual variants, aspect and action clocks w
         REQUIRE(rows > 1);
         verify_equip_cuts(test::root, rows);
     }
+    // Bladestorm has its own ability equip cues and therefore does not enter Bank::play(equip).
+    // A previous gun's delayed local reload must still be canceled on that slot transition.
+    {
+        aimval::DrillAudio audio(root, false);
+        PlayerState player{};
+        MovementPose pose{};
+        WeaponDefinition weapon{};
+        weapon.id = "bandit";
+        weapon.reloadSeconds = 1.5;
+        WeaponState gun{};
+        gun.tick = 10;
+        audio.step(player, pose, weapon, gun, 0, false, 1);
+        gun.reloadDurationSeconds = 1.5;
+        gun.reloadEndTick = gun.tick + 192;
+        audio.step(player, pose, weapon, gun, 0, false, 1);
+        const auto pending = audio.mixer.last_voice();
+        REQUIRE(audio.mixer.voice_active(pending));
+        weapon.id = "bladestorm";
+        gun = {};
+        gun.tick = 11;
+        audio.step(player, pose, weapon, gun, 0, false, 2, false, true);
+        CHECK_FALSE(audio.mixer.voice_active(pending));
+    }
     // Exercise the real dispatcher at the natural sim end and after every visual
     // interrupt. The scheduled outro is retained until canceled, never restarted.
     const auto verify_marshal_outro = [&](const fs::path& audio_root, const nlohmann::json& manifest) {
