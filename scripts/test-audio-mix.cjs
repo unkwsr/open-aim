@@ -160,3 +160,17 @@ for (const language of ['en', 'ja', 'ko', 'zh', 'ru', 'pt-BR']) {
     assert.equal(world.number.value, '100');
   });
 }
+
+test('Native desktop direct Web rounds ignore missing and stale native engine markers', () => {
+  const ui = mount({ gun: 175, kill: 160, world: 30 });
+  ui.window.__aimDrillPreparation = { engine: {} };
+  ui.handlers['aim-3d-engine-change']();
+  assert.equal(ui.rows.has('audioWorldVolume'), false);
+  assert.equal(ui.rows.get('audioGunVolume').range.value, '175');
+  ui.window.__aimNativeEngine = { engine: {}, state: () => 'paused' };
+  ui.handlers['aim-3d-engine-change']();
+  assert.equal(ui.rows.has('audioWorldVolume'), false);
+  ui.window.__aimNativeEngine.engine = ui.window.__aimDrillPreparation.engine;
+  ui.handlers['aim-3d-engine-change']();
+  assert.equal(ui.rows.get('audioWorldVolume').range.value, '30');
+});

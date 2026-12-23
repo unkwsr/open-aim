@@ -94,3 +94,16 @@ test('Native lock labels Clove rather than exposing the internal ID', () => {
   assert.equal(ui.cards().length, 0);
   assert.equal(ui.toast(), 'This drill is locked to Clove');
 });
+
+test('Native desktop direct Web rounds never offer Clove from a missing or stale engine marker', () => {
+  const ui = mount(true);
+  ui.window.__aimDrillPreparation = { engine: {} };
+  ui.window.__aimOpenAgentPicker();
+  assert.equal(ui.cards().length, 7);
+  ui.window.__aimNativeEngine = { engine: {}, state: () => 'paused' };
+  ui.key('Escape'); ui.window.__aimOpenAgentPicker();
+  assert.equal(ui.cards().length, 7);
+  ui.window.__aimNativeEngine.engine = ui.window.__aimDrillPreparation.engine;
+  ui.key('Escape'); ui.window.__aimOpenAgentPicker();
+  assert.equal(ui.cards().length, 8);
+});

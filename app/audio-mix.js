@@ -12,7 +12,8 @@
   const nativeMode = () => {
     try {
       return !!window.__aimDesktop?.native && localStorage.getItem("aim-3d-engine-v1") === "native" &&
-        (!window.__aimDrillPreparation || window.__aimNativeEngine?.state?.() !== "web");
+        (!window.__aimDrillPreparation || (window.__aimNativeEngine?.engine === window.__aimDrillPreparation.engine &&
+          window.__aimNativeEngine?.state?.() !== "web"));
     } catch { return false; }
   };
   const clamp = (n, d, max = 100) => {

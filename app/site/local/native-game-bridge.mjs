@@ -530,6 +530,7 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
       off?.();
       if (!web && (state === "ready" || state === "paused")) api.quit();
       if (globalThis.__aimDrillPreparation?.engine === engine) delete globalThis.__aimDrillPreparation;
+      if (window.__aimNativeEngine?.engine === engine) delete window.__aimNativeEngine;
       canvas.remove();
       freezeImg.remove();
       freezeDim.remove();

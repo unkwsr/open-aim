@@ -337,7 +337,10 @@
       try { c = localStorage.getItem(PRELUDE_CHROMA); } catch {}
       if (["green", "white", "blue"].includes(c)) v = "prelude-vandal-" + c;
     }
-    return w.skins.some((s) => s.id === v) ? v : w.fallback;
+    if (w.skins.some((s) => s.id === v)) return v;
+    // Native starts with the stock Phantom; the Web catalog's legacy default is BlastX.
+    if (w.id === "phantom" && nativeCollection()) return "default";
+    return w.fallback;
   };
   const variantKey = family => "es-variant-" + family;
   function remembered(group) {
@@ -367,6 +370,12 @@
 
   let pauseDialog = null, pauseButton = null, busy = false;
   const engine = () => window.__aimDrillPreparation?.engine;
+  const nativePaused = () => window.__aimNativeEngine?.engine === engine() && window.__aimNativeEngine?.state?.() === "paused";
+  const nativeCollection = () => {
+    try {
+      return nativePaused() || (!engine() && !!window.__aimDesktop?.native && localStorage.getItem("aim-3d-engine-v1") === "native");
+    } catch { return false; }
+  };
 
   function mountPause() {
     for (const menu of document.querySelectorAll(".al-pause-acts, .al-pause-lite-acts")) {
@@ -381,7 +390,7 @@
         const game = engine();
         if (!game?.skinWeapon || busy || pauseDialog) return;
         const current = await game.skinWeapon().catch(() => null);
-        const nativePause = window.__aimNativeEngine?.state?.() === "paused";
+        const nativePause = nativePaused();
         if ((!current && !nativePause) || !button.isConnected || document.pointerLockElement || pauseDialog) return;
         close();
         pauseButton = button;
@@ -412,7 +421,7 @@
       if (dialog === pauseDialog) {
         render();
         page.querySelector(".es-col-head p").textContent =
-          window.__aimNativeEngine?.state?.() === "paused" ? "Selected" :
+          nativePaused() ? "Selected" :
             w.skins.find(s => s.id === id).name + " equipped · Resume to play";
       }
     } catch (error) {

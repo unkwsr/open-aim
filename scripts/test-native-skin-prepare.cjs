@@ -79,4 +79,49 @@ test('Native page bridge prepares exact selection and uses current paused weapon
   const olderHost=sent.length;assert.equal(await engine.refreshSkin('vandal'),true);assert.equal(sent.length,olderHost);
   await engine.start();notify({type:'paused',reason:'escape',skinWeapon:'melee'});
   delete api.prepareSkin;assert.equal(await engine.refreshSkin('vandal'),true);
+  dispose();assert.equal(window.__aimNativeEngine,undefined);
+  // Target Workshop takes the direct Web factory, not the native pause bridge.
+  globalThis.__aimSceneBrief=()=>({workshop:{type:'ball'}});
+  try {
+    const web={engine:{}};
+    assert.equal(createNativeGame({}, {}, {}, {}, ()=>web),web);
+    assert.equal(window.__aimNativeEngine,undefined);
+  } finally {delete globalThis.__aimSceneBrief;}
+});
+
+function mountCollection(native, current='phantom') {
+  const values = new Map(), refreshed=[];let page, button, accept=true;
+  const row = { dataset:{weapon:current}, scrollLeft:0, scrollWidth:100, clientWidth:100,
+    classList:{toggle(){}}, addEventListener(){}, querySelectorAll(){return[]},
+    parentElement:{classList:{toggle(){}},querySelectorAll(){return[]}} };
+  const status={textContent:''};
+  const create = tag => {
+    const n={tag,dataset:{},events:{},isConnected:true,addEventListener(name,fn){this.events[name]=fn},
+      setAttribute(){},append(){},contains(){return true},showModal(){},close(){},remove(){},focus(){},scrollIntoView(){},
+      querySelector(s){return tag==='section'?({'.es-col-row':row,'.es-col-head p':status})[s]??null:null}};
+    if(tag==='section')page=n;return n;
+  };
+  const resume={after(n){button=n}}, menu={querySelector:s=>s==='.al-pause-act.is-primary'?resume:null};
+  const game={skinWeapon:async()=>current,refreshSkin:async weapon=>{refreshed.push([weapon,values.get('es-'+weapon+'-skin'),values.get('es-prelude-chroma')]);return accept;}};
+  const window={__aimDrillPreparation:{engine:game},addEventListener(){}};
+  if(native)window.__aimNativeEngine={engine:game,state:()=> 'paused'};
+  const document={body:{append(){}},querySelectorAll:s=>s==='.al-pause-acts, .al-pause-lite-acts'?[menu]:[],querySelector(){return null},createElement:create};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../app/collection.js'),'utf8'),{window,document,
+    localStorage:{getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,String(v))},
+    addEventListener(){},dispatchEvent(){},CustomEvent:class{},ResizeObserver:class{observe(){}},console:{warn(){}},requestAnimationFrame:f=>f(),clearTimeout(){}});
+  return {values,refreshed,setAccept:v=>accept=v,open:()=>button.events.click(), get html(){return page.innerHTML},
+    tap(dataset={},cls=''){return page.events.click({target:{closest:()=>({dataset,classList:{contains:c=>c===cls}})}})},status};
+}
+
+test('Native Collection default and chroma selection, rejection restores previous choice', async()=>{
+  const native=mountCollection(true);await native.open();
+  assert.match(native.html,/<b>Phantom<\/b>/);
+  assert.match(native.html,/class="es-col-equip is-equipped" disabled>Equipped/);
+  native.tap({skin:'blastx-phantom'});native.setAccept(false);await native.tap({},'es-col-equip');
+  assert.equal(native.values.get('es-phantom-skin'),'default');
+  assert.deepEqual(native.refreshed.map(x=>x[1]),['blastx-phantom','default']);
+  native.setAccept(true);native.tap({weapon:'vandal'});native.tap({skin:'prelude-vandal-blue'});await native.tap({},'es-col-equip');
+  assert.equal(native.values.get('es-vandal-skin'),'prelude-vandal');assert.equal(native.values.get('es-prelude-chroma'),'blue');
+  assert.deepEqual(native.refreshed.at(-1),['vandal','prelude-vandal','blue']);assert.equal(native.status.textContent,'Selected');
+  const web=mountCollection(false);await web.open();assert.match(web.html,/<b>BlastX Phantom<\/b>/);
 });
