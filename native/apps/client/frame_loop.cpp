@@ -1,6 +1,7 @@
 #include "client.hpp"
 #include "asset_budget.hpp"
 #include "shop_stream.hpp"
+#include "av/core/custom_skins.hpp"
 #include "av/core/stock_guns.hpp"
 #include "av/core/asset_flight.hpp"
 
@@ -1408,6 +1409,16 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         return menus->ui_prefs();
     };
+    const auto skin_matches_weapon = [&](std::string_view weapon, std::string_view selected) {
+        const auto* local = av::custom_skins::find(selected);
+        return assets::skin_selection_matches_weapon(weapon, selected, catalog.weapons,
+                                                      local ? std::string_view(local->weapon) : std::string_view{});
+    };
+    const auto selected_skin = [&](const UiPreferences& prefs, std::string_view weapon) {
+        auto selected = assets::normalize_skin_selection(prefs.equipped_skin(weapon));
+        if (assets::stock_skin_selection(selected, weapon) || !skin_matches_weapon(weapon, selected)) selected.clear();
+        return selected;
+    };
     // A cold slot and an explicit buy may overlap an old round. Publish a prepared model by key.
     const auto load_ready_gun = [&](const DrillSkin& skin) {
         return direct_guns->get(buy_cache_key(skin), [&] {
@@ -1449,11 +1460,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 continue;
             }
             const auto preference = skin_key_fn(slot);
-            auto selected = preferences.equipped_skin(preference);
-            if (preference == "melee" && selected == "default") {
-                // The Collection Tactical Knife has no pack; the generic knife pack stands in.
-                selected.clear();
-            }
+            const auto selected = selected_skin(preferences, preference);
             const auto weapon = viewmodel_weapon_fn(slot);
             const auto skin = select_drill_skin(root, {weapon.begin(), weapon.end()},
                                                 {selected.begin(), selected.end()});
@@ -1627,8 +1634,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         slot_skins[std::size_t(slot)] = {};
         slot_load_status[std::size_t(slot)] = {};
         const auto preference = drill->skin_key(slot);
-        auto selected = active_ui_prefs().equipped_skin(preference);
-        if (selected == "default") selected.clear();
+        const auto selected = selected_skin(active_ui_prefs(), preference);
         const auto weapon = drill->viewmodel_weapon(slot);
         const std::wstring weapon_w(weapon.begin(), weapon.end());
         auto skin = select_drill_skin(root, weapon_w, {selected.begin(), selected.end()});
@@ -1703,15 +1709,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // must not change the slot, persisted preferences, audio or the displayed fallback.
     const auto prepare_skin = [&](int slot, std::string selected, std::uint64_t token) {
         skin_preparation.slot = slot;
-        if (selected == "default") selected.clear();
+        selected = assets::normalize_skin_selection(std::move(selected));
         const auto weapon = drill->viewmodel_weapon(slot);
+        if (assets::stock_skin_selection(selected, weapon)) selected.clear();
         const std::wstring weapon_w(weapon.begin(), weapon.end());
         const auto skin = select_drill_skin(root, weapon_w, {selected.begin(), selected.end()});
-        const bool stock = selected.empty() || selected == "default" ||
-                           (weapon == "vandal" && selected == "default-vandal");
+        const bool stock = assets::stock_skin_selection(selected, weapon);
         const auto base = stock ? select_drill_skin(root, weapon_w, L"") : DrillSkin{};
         if (!assets::exact_skin_selection(selected, weapon, skin.id, !skin.pack.empty(),
-                                         skin.pack == base.pack && skin.id == base.id)) {
+                                         assets::same_skin_identity(skin, base))) {
             skin_reply(token, false);
             return;
         }
@@ -1774,7 +1780,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             if (built && drill && transitions[slot].matches(it->generation)) {
                 transitions[slot].clear();
-                const bool other_skin = slot_skins[slot].id != skin.id;
+                const bool other_skin = !assets::same_skin_identity(slot_skins[slot], skin);
                 if (other_skin) {
                     slot_load_status[slot] = {true, "Selected skin unavailable; loaded base viewmodel"};
                     if (auto& ticket = model_trace[slot]; ticket) ticket->finished = true;
@@ -1852,7 +1858,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         std::vector<WarmGun> wanted;
         const auto add = [&](std::string_view id) {
             if (id.empty()) return;
-            auto selected = prefs.equipped_skin(id);
+            auto selected = selected_skin(prefs, id);
             auto key = warm_key(id, selected);
             if (!warm_job.valid() || key != warming_key)
                 wanted.push_back({std::move(key), std::string(id), std::move(selected), parts, av::asset_trace::now()});
@@ -2506,7 +2512,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (!st->contains(key) || !(*st)[key].is_string()) return reject();
             const auto selected = (*st)[key].get<std::string>();
             if (selected.empty() || selected.size() > 64 ||
-                selected.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-") != selected.npos)
+                selected.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-") != selected.npos ||
+                !skin_matches_weapon(weapon, selected))
                 return reject();
             for (auto it = st->begin(); it != st->end(); ++it) {
                 if (it.key() == key) continue;
@@ -2518,9 +2525,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 auto prefs = active_ui_prefs();
                 auto player = host_base_settings;
                 apply_host_storage(*st, player, prefs);
+                const auto resolved_selection = prefs.equipped_skin(weapon);
+                if (!skin_matches_weapon(weapon, resolved_selection)) return reject();
                 for (int slot = 0; slot < 3; ++slot) {
                     if (!drill->slot_weapon(slot).empty() && drill->skin_key(slot) == weapon) {
-                        prepare_skin(slot, prefs.equipped_skin(weapon), token);
+                        prepare_skin(slot, resolved_selection, token);
                         return MenuAction::none;
                     }
                 }
@@ -2623,13 +2632,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     for (int slot = 0; slot < 3; ++slot) {
                         if (drill->slot_weapon(slot).empty()) continue;
                         const auto preference = drill->skin_key(slot);
-                        auto selected = active_ui_prefs().equipped_skin(preference);
-                        if (selected == "default") selected.clear();
+                        const auto selected = selected_skin(active_ui_prefs(), preference);
                         const auto weapon = drill->viewmodel_weapon(slot);
                         const auto skin = select_drill_skin(root, std::wstring(weapon.begin(), weapon.end()),
                                                             {selected.begin(), selected.end()});
                         const auto i = std::size_t(slot);
-                        const bool same = skin.id == slot_skins[i].id && skin.pack == slot_skins[i].pack;
+                        const bool same = assets::same_skin_identity(skin, slot_skins[i]);
                         if (same && !skin.pack.empty() && (slot_viewmodels[i] ||
                             (transitions[i].requested && !slot_load_status[i].fell_back))) continue;
                         start_buy_load(slot, drill->round().ability_state().agent);
@@ -2894,7 +2902,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         viewmodel.reset();
                         drill_skin_status = {};
                         // A play test can read an isolated Collection selection beside its report.
-                        const auto equipped = active_ui_prefs().equipped_skin(effective_weapon_utf8);
+                        const auto equipped = selected_skin(active_ui_prefs(), effective_weapon_utf8);
                         const auto selected = options.viewmodel.empty()
                             ? std::wstring(equipped.begin(), equipped.end()) : options.viewmodel;
                         if (!map_id.empty() && !keep_map) {

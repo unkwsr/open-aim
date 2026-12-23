@@ -1,7 +1,10 @@
 #pragma once
 
+#include "av/core/stock_guns.hpp"
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <iterator>
 #include <cstdint>
 #include <deque>
 #include <optional>
@@ -33,13 +36,49 @@ template<class Ptr> struct SlotTransition {
     void clear() { failed(); model.reset(); weapon.clear(); }
 };
 
+// "default" is a preference sentinel, never a request to open a pack named default.
+[[nodiscard]] inline std::string normalize_skin_selection(std::string selected) {
+    if (selected == "default") selected.clear();
+    return selected;
+}
+
+// Reject known cross-weapon selections. Unregistered optional packs retain the
+// existing resolver/fallback behavior; the mounted custom registry is authoritative.
+template<class Catalog>
+[[nodiscard]] bool skin_selection_matches_weapon(std::string_view weapon, std::string_view selected,
+                                                  const Catalog& catalog, std::string_view custom_weapon = {}) {
+    if (selected.empty() || selected == "default") return true;
+    if (weapon == "knife") weapon = "melee";
+    if (custom_weapon == "knife") custom_weapon = "melee";
+    if (!custom_weapon.empty()) return custom_weapon == weapon;
+    if (selected == "knife" || selected == "melee") return weapon == "melee";
+    if (selected == "headhunter" || selected == "tourdeforce" || selected == "bladestorm" ||
+        std::ranges::find(av::stock_guns, selected) != std::end(av::stock_guns))
+        return selected == weapon;
+    bool known = false;
+    for (const auto& entry : catalog) {
+        if (entry.fallback_skin != selected &&
+            std::ranges::none_of(entry.skins, [&](const auto& skin) { return skin.id == selected; })) continue;
+        if (entry.id == weapon) return true;
+        known = true;
+    }
+    return !known;
+}
 [[nodiscard]] inline bool skin_request_id(double id) {
     return id >= 1. && id <= 9007199254740991. && id == static_cast<std::uint64_t>(id);
 }
+template<class Skin>
+[[nodiscard]] bool same_skin_identity(const Skin& a, const Skin& b) {
+    return a.pack == b.pack && a.id == b.id;
+}
+[[nodiscard]] inline bool stock_skin_selection(std::string_view selected, std::string_view weapon) {
+    return selected.empty() || selected == "default" || selected == weapon ||
+           (weapon == "vandal" && selected == "default-vandal") ||
+           ((weapon == "knife" || weapon == "melee") && (selected == "knife" || selected == "melee"));
+}
 [[nodiscard]] inline bool exact_skin_selection(std::string_view selected, std::string_view weapon,
                                                 std::string_view resolved, bool available, bool stock_matches) {
-    const bool stock = selected.empty() || selected == "default" ||
-                       (weapon == "vandal" && selected == "default-vandal");
+    const bool stock = stock_skin_selection(selected, weapon);
     return available && (stock ? stock_matches : resolved == selected);
 }
 // Pause preparation owns only the latest request and up to one ready model per slot.

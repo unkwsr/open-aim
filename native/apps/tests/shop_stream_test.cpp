@@ -45,10 +45,41 @@ int main() {
     CHECK(exact_skin_selection("default", "classic", "classic", true, true));
     CHECK(exact_skin_selection("", "knife", "knife", true, true));
     CHECK(exact_skin_selection("default-vandal", "vandal", "default-vandal", true, true));
+    CHECK(exact_skin_selection("vandal", "vandal", "default-vandal", true, true));
+    CHECK(exact_skin_selection("knife", "melee", "melee", true, true));
+    CHECK(!exact_skin_selection("vandal", "vandal", "other", true, false));
     CHECK(!exact_skin_selection("prime-vandal", "vandal", "default-vandal", true, true));
     CHECK(!exact_skin_selection("prime-vandal", "vandal", "prime-vandal", false, false));
     CHECK(exact_skin_selection("prime-vandal", "vandal", "prime-vandal", true, false));
     CHECK(!exact_skin_selection("default", "classic", "melee", true, false));
+    // The preference sentinel is not a generic pack ID. A previously exact
+    // resolved (but foreign weapon) skin cannot pass the request contract.
+    struct ModelIdentity { std::string pack, id; };
+    CHECK(same_skin_identity(ModelIdentity{"a.pack", "same"}, ModelIdentity{"a.pack", "same"}));
+    CHECK(!same_skin_identity(ModelIdentity{"a.pack", "same"}, ModelIdentity{"b.pack", "same"}));
+    CHECK(!same_skin_identity(ModelIdentity{"a.pack", "first"}, ModelIdentity{"a.pack", "second"}));
+    CHECK(normalize_skin_selection("default").empty());
+    CHECK(normalize_skin_selection("default-vandal") == "default-vandal");
+    CHECK(normalize_skin_selection("prime-vandal") == "prime-vandal");
+    struct Skin { std::string id; };
+    struct Weapon { std::string id, fallback_skin; std::vector<Skin> skins; };
+    const std::vector<Weapon> catalog{
+        {"vandal", "default-vandal", {{"prime-vandal"}, {"shared-id"}}},
+        {"guardian", "default", {{"prime-guardian"}, {"shared-id"}}},
+        {"melee", "default", {{"butterfly"}}}};
+    CHECK(exact_skin_selection("prime-guardian", "vandal", "prime-guardian", true, false));
+    CHECK(!skin_selection_matches_weapon("vandal", "prime-guardian", catalog));
+    CHECK(!skin_selection_matches_weapon("vandal", "guardian", catalog));
+    CHECK(!skin_selection_matches_weapon("vandal", "tourdeforce", catalog));
+    CHECK(!skin_selection_matches_weapon("melee", "default-vandal", catalog));
+    CHECK(!skin_selection_matches_weapon("vandal", "knife", catalog));
+    CHECK(skin_selection_matches_weapon("guardian", "prime-guardian", catalog));
+    CHECK(skin_selection_matches_weapon("guardian", "shared-id", catalog));
+    CHECK(skin_selection_matches_weapon("melee", "butterfly", catalog));
+    CHECK(skin_selection_matches_weapon("guardian", "default", catalog));
+    CHECK(skin_selection_matches_weapon("vandal", "not-yet-listed", catalog));
+    CHECK(skin_selection_matches_weapon("melee", "new", catalog, "knife"));
+    CHECK(!skin_selection_matches_weapon("vandal", "new", catalog, "guardian"));
     SkinPreparation<P> prep;
     const auto a1 = prep.begin(1);
     prep.slot = 0;
