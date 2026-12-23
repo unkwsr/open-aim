@@ -1,6 +1,7 @@
 #include "client.hpp"
 #include "asset_budget.hpp"
 #include "shop_stream.hpp"
+#include "av/core/stock_guns.hpp"
 #include "av/core/asset_flight.hpp"
 
 #include "av/core/path_text.hpp"
@@ -622,6 +623,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     assets::WarmCache<av::Viewmodel> buy_cache;
     using Gun = std::shared_ptr<av::Viewmodel>;
     std::array<assets::SlotTransition<Gun>, 3> transitions;
+    std::array<DrillSkin, 3> pending_skins;
     std::array<std::string, 3> slot_weapons;
     struct WarmGun {
         std::string key, weapon, selected;
@@ -1552,10 +1554,33 @@ nlohmann::json run(const Options& options, const Settings& settings,
     bool pressured = false;
     std::vector<BuyLoad> buy_loads;
     std::array<std::optional<BuyLoad>, 3> wanted_buys;
+    assets::SkinPreparation<Gun> skin_preparation;
+    std::optional<BuyLoad> wanted_skin;
+    const auto cancel_skin_preparation = [&] {
+        wanted_skin.reset();
+        skin_preparation.clear();
+    };
+    const auto skin_reply = [&](std::uint64_t token, bool ok, Gun ready = {}) {
+        const auto request = skin_preparation.complete(token, std::move(ready));
+        if (request && host && host->connected() && host_phase == HostPhase::paused)
+            host->send("skin-ready", {{"request", *request}, {"ok", ok}});
+    };
     const auto launch_buys = [&] {
         if (!drill) return;
         // A held click on many tiles must not launch a thread for every obsolete choice.
         const int active = drill->active_slot();
+        if (wanted_skin && buy_loads.size() < 2) {
+            auto next = std::exchange(wanted_skin, std::nullopt);
+            if (skin_preparation.matches(next->generation)) {
+                try {
+                    next->job = std::async(std::launch::async, std::move(next->build));
+                    buy_loads.push_back(std::move(*next));
+                } catch (const std::exception& e) {
+                    av::log(av::LogLevel::warning, e.what());
+                    skin_reply(next->generation, false);
+                }
+            }
+        }
         for (int i = 0; i < 3 && buy_loads.size() < 2; ++i) {
             const int slot = (active + i) % 3;
             auto next = std::exchange(wanted_buys[slot], std::nullopt);
@@ -1564,29 +1589,53 @@ nlohmann::json run(const Options& options, const Settings& settings,
             buy_loads.push_back(std::move(*next));
         }
     };
+    // A failed load is not a forever-pending selected skin. Keep a valid same-weapon
+    // old model with its real skin/audio identity; an unrelated model remains arms-only.
+    const auto fail_slot_load = [&](std::size_t slot) {
+        auto& pending = transitions[slot];
+        if (pending.model && !pending.arms_only(slot_weapons[slot]) && !pending_skins[slot].pack.empty()) {
+            slot_viewmodels[slot] = pending.model;
+            slot_skins[slot] = pending_skins[slot];
+            pending.clear();
+        } else {
+            slot_skins[slot] = {};
+            pending.failed();
+        }
+        if (drill) {
+            drill->set_tracer_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
+            if (audio) audio->preload(drill->slot_weapon(int(slot)), slot_skins[slot].id);
+        }
+    };
     const auto start_buy_load = [&](int slot, av::sim::AgentId agent) {
         wanted_buys[slot].reset();
         if (auto old = std::exchange(model_trace[slot], {})) old->finished = true;
         auto& pending = transitions[slot];
+        if (slot_viewmodels[slot]) pending_skins[slot] = slot_skins[slot];
+        else if (!pending.model) pending_skins[slot] = {};
         const auto generation = pending.request(slot_weapons[slot], slot_viewmodels[slot]);
         slot_weapons[slot] = drill->slot_weapon(slot);
         if (!pending.model) {
             // An empty primary slot can be bought while holding a sidearm or knife.
             for (std::size_t k = 0; k < slot_viewmodels.size(); ++k)
-                if (slot_viewmodels[k]) { pending.offer(slot_weapons[k], slot_viewmodels[k]); break; }
+                if (slot_viewmodels[k]) {
+                    pending.offer(slot_weapons[k], slot_viewmodels[k]);
+                    pending_skins[slot] = slot_skins[k];
+                    break;
+                }
         }
         slot_viewmodels[std::size_t(slot)].reset();
         slot_skins[std::size_t(slot)] = {};
         slot_load_status[std::size_t(slot)] = {};
         const auto preference = drill->skin_key(slot);
         auto selected = active_ui_prefs().equipped_skin(preference);
-        if (preference == "melee" && selected == "default") selected.clear();
+        if (selected == "default") selected.clear();
         const auto weapon = drill->viewmodel_weapon(slot);
         const std::wstring weapon_w(weapon.begin(), weapon.end());
         auto skin = select_drill_skin(root, weapon_w, {selected.begin(), selected.end()});
         if (skin.pack.empty()) {
             slot_load_status[slot] = {true, "No viewmodel pack for " + slot_weapons[slot]};
             av::log(av::LogLevel::warning, slot_load_status[slot].error);
+            fail_slot_load(slot);
             return;
         }
         // The skin id is known now: sounds, tracers and the kill banner use it from the buy on,
@@ -1616,8 +1665,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
         auto target = stand_in_target(); // display-mode-v1
         const auto width = renderer.width(), height = renderer.height();
         const auto fallback = select_drill_skin(root, weapon_w, L"");
-        if (!fallback.pack.empty() && fallback.pack != skin.pack && pending.arms_only(slot_weapons[slot]))
-            pending.offer(slot_weapons[slot], buy_cache.get(buy_cache_key(fallback)));
+        if (!fallback.pack.empty() && fallback.pack != skin.pack && pending.arms_only(slot_weapons[slot])) {
+            if (auto base = buy_cache.get(buy_cache_key(fallback))) {
+                pending.offer(slot_weapons[slot], std::move(base));
+                pending_skins[slot] = fallback;
+            }
+        }
         BuyLoad load{slot, generation, {}, {}};
         load.build = [device, target, width, height, root = root, skin, fallback, parts, key, direct_guns, active_loads]()
                 -> std::pair<DrillSkin, std::shared_ptr<av::Viewmodel>> {
@@ -1646,6 +1699,56 @@ nlohmann::json run(const Options& options, const Settings& settings,
         wanted_buys[slot] = std::move(load);
         launch_buys();
     };
+    // Build an exact cosmetic in the same bounded worker pool. A paused preparation
+    // must not change the slot, persisted preferences, audio or the displayed fallback.
+    const auto prepare_skin = [&](int slot, std::string selected, std::uint64_t token) {
+        skin_preparation.slot = slot;
+        if (selected == "default") selected.clear();
+        const auto weapon = drill->viewmodel_weapon(slot);
+        const std::wstring weapon_w(weapon.begin(), weapon.end());
+        const auto skin = select_drill_skin(root, weapon_w, {selected.begin(), selected.end()});
+        const bool stock = selected.empty() || selected == "default" ||
+                           (weapon == "vandal" && selected == "default-vandal");
+        const auto base = stock ? select_drill_skin(root, weapon_w, L"") : DrillSkin{};
+        if (!assets::exact_skin_selection(selected, weapon, skin.id, !skin.pack.empty(),
+                                         skin.pack == base.pack && skin.id == base.id)) {
+            skin_reply(token, false);
+            return;
+        }
+        const auto key = buy_cache_key(skin);
+        skin_preparation.key = key;
+        if (auto hit = buy_cache.get(key)) { skin_reply(token, true, std::move(hit)); return; }
+        for (std::size_t k = 0; k < slot_viewmodels.size(); ++k) {
+            if (slot_viewmodels[k] && slot_skins[k].pack == skin.pack && slot_skins[k].id == skin.id) {
+                buy_cache.put(key, slot_viewmodels[k]);
+                skin_reply(token, true, slot_viewmodels[k]);
+                return;
+            }
+        }
+        const auto request_key = warm_key(weapon, selected);
+        warm_queue.cancel(request_key);
+        auto target = stand_in_target();
+        if (!target) { skin_reply(token, false); return; }
+        const auto parts = agent_parts(drill->round().ability_state().agent);
+        BuyLoad load{-1, token, {}, {}};
+        load.build = [device = renderer.device(), target, width = renderer.width(), height = renderer.height(),
+                      root, skin, parts, key, direct_guns, active_loads]() -> BuyResult {
+            PriorityGuard foreground(*active_loads);
+            try {
+                return {skin, direct_guns->get(key, [&] {
+                    auto model = std::make_shared<av::Viewmodel>(device, skin.pack, root, skin.id);
+                    model->prepare(target.Get(), width, height);
+                    model->preload_agent(parts.arms, parts.kit);
+                    return model;
+                }, "pause-skin")};
+            } catch (const std::exception& e) {
+                av::log(av::LogLevel::warning, std::format("Skin preparation failed: {}", e.what()));
+                return {};
+            }
+        };
+        wanted_skin = std::move(load);
+        launch_buys();
+    };
     // Called on the owner: publish only into the still-requested slot.
     const auto finish_buy_loads = [&] {
         for (auto it = buy_loads.begin(); it != buy_loads.end();) {
@@ -1654,18 +1757,26 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 continue;
             }
             auto [skin, built] = it->job.get();
-            const auto slot = std::size_t(it->slot);
             if (built) buy_cache.put(buy_cache_key(skin), built);
+            if (it->slot < 0) {
+                const bool exact = built && buy_cache_key(skin) == skin_preparation.key;
+                skin_reply(it->generation, exact, exact ? built : Gun{});
+                it = buy_loads.erase(it);
+                continue;
+            }
+            const auto slot = std::size_t(it->slot);
             if (drill && transitions[slot].matches(it->generation) && !built) {
                 if (auto& ticket = model_trace[slot]; ticket) ticket->finished = true;
                 av::asset_trace::event("selection.failed", slot_skins[slot].id);
                 slot_load_status[slot] = {true, "Unable to load bought viewmodel: " + slot_weapons[slot]};
                 av::log(av::LogLevel::warning, slot_load_status[slot].error);
+                fail_slot_load(slot);
             }
             if (built && drill && transitions[slot].matches(it->generation)) {
                 transitions[slot].clear();
                 const bool other_skin = slot_skins[slot].id != skin.id;
                 if (other_skin) {
+                    slot_load_status[slot] = {true, "Selected skin unavailable; loaded base viewmodel"};
                     if (auto& ticket = model_trace[slot]; ticket) ticket->finished = true;
                     av::asset_trace::event("selection.fallback", skin.id);
                 }
@@ -2077,8 +2188,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
                 host_hide(std::string_view(host_pause_reason) != "focus"); // "nofocus" hands it back
             }
+            cancel_skin_preparation();
             host_phase = HostPhase::paused;
             auto paused = host_pause_detail;
+            paused["skinWeapon"] = nullptr;
+            if (drill && !drill->playback() && !drill->track_no_fire() && !drill->round().ability_state().bladestormActive &&
+                drill->round().abilities().abilityWeapon.empty() &&
+                drill->weapon().id == drill->slot_weapon(drill->active_slot())) {
+                const auto key = drill->skin_key(drill->active_slot());
+                if (key == "melee" || std::ranges::find(av::stock_guns, key) != std::end(av::stock_guns))
+                    paused["skinWeapon"] = key;
+            }
             paused["reason"] = host_pause_reason;
             host->send("paused", std::move(paused));
             host_pause_detail = nlohmann::json::object();
@@ -2087,6 +2207,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // One host message per call; returns the menu action it stands for.
     const auto host_step = [&]() -> MenuAction {
         if (!host->connected()) {
+            cancel_skin_preparation();
             host_shutdown = true;
             return MenuAction::none;
         }
@@ -2328,6 +2449,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (auto bad = prepare_inplace()) return refuse(*bad);
             host_inplace_restart = true;
             host_inplace_ready = false;
+            cancel_skin_preparation();
             host_phase = HostPhase::loading;
             return MenuAction::start;
         }
@@ -2355,8 +2477,59 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (auto bad = prepare_inplace()) return refuse(*bad);
             host_inplace_restart = true;
             host_inplace_ready = true;
+            cancel_skin_preparation();
             host_phase = HostPhase::loading;
             return MenuAction::start;
+        }
+        if (type == "prepare-skin") {
+            // JSON numbers must be safe positive JS integers. No arbitrary storage keys or paths.
+            const auto request = message->find("request");
+            if (request == message->end() || !request->is_number_integer() ||
+                !assets::skin_request_id(request->get<double>()))
+                return refuse("invalid skin request");
+            const auto id = request->get<std::uint64_t>();
+            if (host_phase != HostPhase::paused || !drill || drill->playback()) {
+                host->send("skin-ready", {{"request", id}, {"ok", false}});
+                return MenuAction::none;
+            }
+            wanted_skin.reset();
+            const auto token = skin_preparation.begin(id);
+            const auto reject = [&] { skin_reply(token, false); return MenuAction::none; };
+            const auto target = message->find("weapon");
+            const auto st = message->find("storage");
+            if (target == message->end() || !target->is_string() || st == message->end() ||
+                !st->is_object() || st->empty() || st->size() > 2) return reject();
+            const auto weapon = target->get<std::string>();
+            if (weapon != "melee" && std::ranges::find(av::stock_guns, weapon) == std::end(av::stock_guns))
+                return reject();
+            const auto key = "es-" + weapon + "-skin";
+            if (!st->contains(key) || !(*st)[key].is_string()) return reject();
+            const auto selected = (*st)[key].get<std::string>();
+            if (selected.empty() || selected.size() > 64 ||
+                selected.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-") != selected.npos)
+                return reject();
+            for (auto it = st->begin(); it != st->end(); ++it) {
+                if (it.key() == key) continue;
+                if (it.key() != "es-prelude-chroma" || !it->is_string()) return reject();
+                const auto c = it->get<std::string>();
+                if (c != "standard" && c != "green" && c != "blue" && c != "white") return reject();
+            }
+            try {
+                auto prefs = active_ui_prefs();
+                auto player = host_base_settings;
+                apply_host_storage(*st, player, prefs);
+                for (int slot = 0; slot < 3; ++slot) {
+                    if (!drill->slot_weapon(slot).empty() && drill->skin_key(slot) == weapon) {
+                        prepare_skin(slot, prefs.equipped_skin(weapon), token);
+                        return MenuAction::none;
+                    }
+                }
+                skin_reply(token, true); // not held: host saves the preference for a future buy
+            } catch (const std::exception& e) {
+                av::log(av::LogLevel::warning, std::format("Skin preparation request failed: {}", e.what()));
+                skin_reply(token, false);
+            }
+            return MenuAction::none;
         }
         if (type == "start" || type == "resume") {
             const auto wanted = type == "start" ? HostPhase::ready : HostPhase::paused;
@@ -2365,7 +2538,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                               : "no paused round to resume");
             }
             if (type == "start") av::asset_trace::request(controls_trace, av::asset_trace::now(), "start.controllable-present");
-            if (type == "resume") selection_started = av::asset_trace::now();
+            if (type == "resume") {
+                selection_started = av::asset_trace::now();
+                wanted_skin.reset(); // stale completions must not acknowledge after resume
+                skin_preparation.retire();
+            }
             // live-settings-v1: the host's pause menu may have changed settings (binds, FPS,
             // sensitivity, crosshair...). Re-apply its snapshot on the base, keep the round's rank.
             if (type == "resume" && message->contains("storage")) {
@@ -2447,11 +2624,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         if (drill->slot_weapon(slot).empty()) continue;
                         const auto preference = drill->skin_key(slot);
                         auto selected = active_ui_prefs().equipped_skin(preference);
-                        if (preference == "melee" && selected == "default") selected.clear();
+                        if (selected == "default") selected.clear();
                         const auto weapon = drill->viewmodel_weapon(slot);
                         const auto skin = select_drill_skin(root, std::wstring(weapon.begin(), weapon.end()),
                                                             {selected.begin(), selected.end()});
-                        if (skin.pack.empty() || skin.id == slot_skins[std::size_t(slot)].id) continue;
+                        const auto i = std::size_t(slot);
+                        const bool same = skin.id == slot_skins[i].id && skin.pack == slot_skins[i].pack;
+                        if (same && !skin.pack.empty() && (slot_viewmodels[i] ||
+                            (transitions[i].requested && !slot_load_status[i].fell_back))) continue;
                         start_buy_load(slot, drill->round().ability_state().agent);
                         if (audio) audio->preload(drill->slot_weapon(slot), slot_skins[std::size_t(slot)].id);
                         changed = true;
@@ -2463,6 +2643,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         start_buy_preload(agent);
                 }
             }
+            cancel_skin_preparation(); // release pinned exact models only after binding resume slots
             restart_hold = false;
             host_show(player_settings().display_mode);
             overlay.restart_meter(); // meter-resume-v1
@@ -2475,6 +2656,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (host_phase == HostPhase::loading || host_phase == HostPhase::playing) {
                 return refuse("quit-round is only valid while ready or paused");
             }
+            cancel_skin_preparation();
             if (audio) {
                 audio->stop_ambience();
                 audio->mixer.stop();
@@ -2614,7 +2796,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             input.drain(false);
             if (background_cap && !minimized) latency.sleep();
-            if (!renderer.resize()) {
+            // The native window is deliberately hidden during host-managed pause.
+            // A minimized/zero-sized swapchain must not gate host protocol messages.
+            const bool resized = renderer.resize();
+            if (!resized && !host) {
                 Sleep(25);
                 continue;
             }
@@ -2627,6 +2812,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (host) {
                 action = host_step();
                 if (host_shutdown) break;
+                if (!resized && action == MenuAction::none) { Sleep(25); continue; }
                 if (handback_pending) { // Keep the last presented game frame on screen.
                     Sleep(4);
                     continue;
@@ -3798,7 +3984,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             const auto& p = *presentation;
             const auto& pending = transitions[p.slot];
             frame.viewmodel = slot_viewmodels[p.slot];
-            if (!frame.viewmodel && pending.requested && drill) {
+            if (!frame.viewmodel && (pending.requested || pending.model) && drill) {
                 streaming_body = true;
                 frame.viewmodel = pending.model;
                 frame.arms_placeholder = pending.arms_only(drill->slot_weapon(p.slot));

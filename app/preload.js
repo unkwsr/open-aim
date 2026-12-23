@@ -70,6 +70,7 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     load: (doc, brief, storage) => ipcRenderer.invoke("aim:native:load", doc, brief, storage),
     start: () => ipcRenderer.send("aim:native:cmd", "start"),
     resume: (storage) => ipcRenderer.send("aim:native:cmd", "resume", storage),
+    prepareSkin: (weapon, storage) => ipcRenderer.invoke("aim:native:prepare-skin", weapon, storage),
     quit: () => ipcRenderer.send("aim:native:cmd", "quit-round"),
     // restart-inplace-v1: native rebuilds the round itself (same drill, new seed), no quit + reload.
     restart: () => ipcRenderer.send("aim:native:cmd", "restart"),

@@ -43,7 +43,18 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
   };
   try { fs.writeFileSync(logFile, `${new Date().toString()}  exe ${EXE}${NL}`); } catch {}
 
-  let inRound = false;
+  let inRound = false, skinPaused = false;
+  let skinRequest = 0, pendingSkin = null;
+  const SKIN_WEAPONS = new Set(["classic", "shorty", "frenzy", "ghost", "bandit", "sheriff",
+    "stinger", "spectre", "bucky", "judge", "bulldog", "guardian", "warden", "phantom", "vandal",
+    "marshal", "outlaw", "operator", "ares", "odin", "melee"]);
+  function settleSkin(ok) {
+    if (!pendingSkin) return;
+    const request = pendingSkin;
+    pendingSkin = null;
+    clearTimeout(request.timer);
+    request.resolve(ok);
+  }
   let engine = null; // { child, server, sock, hello: Promise, pending }
   // handback-race-v1: the delayed focus re-check below must not fire once a new round has
   // started, or it pulls focus off the playing game window and the round pauses ("focus").
@@ -57,6 +68,10 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
 
   function send(message) {
     if (!engine || !engine.sock) return false;
+    if (ROUND_STARTERS.has(message.type) || message.type === "quit-round" || message.type === "shutdown") {
+      skinPaused = false;
+      settleSkin(false);
+    }
     if (ROUND_STARTERS.has(message.type)) inRound = true;
     if (message.type === "quit-round") inRound = false;
     if (handbackTimer && ROUND_STARTERS.has(message.type)) {
@@ -92,6 +107,21 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
       } catch {
         delete m.frame;
       }
+    }
+    if (m.type === "skin-ready") {
+      if (pendingSkin?.request === m.request && pendingSkin.engine === engine && typeof m.ok === "boolean")
+        settleSkin(m.ok);
+      return;
+    }
+    if (m.type === "error" && m.for === "prepare-skin") {
+      // A refused/unsupported skin request does not terminate the paused round.
+      if (m.request === undefined || pendingSkin?.request === m.request) settleSkin(false);
+      return;
+    }
+    if (m.type === "paused") skinPaused = true;
+    else if (m.type === "ready" || m.type === "restarted" || m.type === "result" || m.type === "error") {
+      skinPaused = false;
+      settleSkin(false);
     }
     if (m.type === "hello") engine.helloDone();
     if (m.type === "result" || (m.type === "error" && m.for === "load")) inRound = false;
@@ -147,8 +177,14 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
           try { if (engine === e) onMessage(JSON.parse(line)); } catch (err) { log(`bad line: ${err.message}`); }
         }
       });
-      sock.on("error", (err) => log(`pipe error ${err.message}`));
-      sock.on("close", () => { log("pipe closed"); if (engine === e) e.sock = null; });
+      sock.on("error", (err) => {
+        log(`pipe error ${err.message}`);
+        if (engine === e) { skinPaused = false; settleSkin(false); }
+      });
+      sock.on("close", () => {
+        log("pipe closed");
+        if (engine === e) { e.sock = null; skinPaused = false; settleSkin(false); }
+      });
     });
     e.server.listen("\\\\.\\pipe\\" + pipeName, () => {
       if (engine !== e) return;
@@ -196,6 +232,8 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     const e = engine;
     if (!e) return;
     engine = null;
+    skinPaused = false;
+    settleSkin(false);
     inRound = false;
     log(reason);
     e.helloFail(new Error(reason));
@@ -314,6 +352,30 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     if (event.sender !== getWindow()?.webContents) return { ok: false, msg: "not the game window" };
     inRound = true;
     try { return await load(doc, brief, storage); } catch (err) { inRound = false; log(`load failed: ${err.message}`); return { ok: false, msg: err.message }; }
+  });
+  ipcMain.handle("aim:native:prepare-skin", (event, weapon, storage) => {
+    if (event.sender !== getWindow()?.webContents || !skinPaused || !engine?.sock ||
+        !SKIN_WEAPONS.has(weapon) || !storage || typeof storage !== "object" || Array.isArray(storage)) return false;
+    const key = "es-" + weapon + "-skin", skin = storage[key];
+    if (typeof skin !== "string" || !/^[a-z0-9_-]{1,64}$/.test(skin)) return false;
+    const clean = { [key]: skin };
+    if (weapon === "vandal" && skin === "prelude-vandal" && storage["es-prelude-chroma"] !== undefined) {
+      const chroma = storage["es-prelude-chroma"];
+      if (!["standard", "green", "white", "blue"].includes(chroma)) return false;
+      clean["es-prelude-chroma"] = chroma;
+    }
+    if (Object.keys(storage).some(k => !Object.hasOwn(clean, k))) return false;
+    // One foreground request per round. An old ACK cannot complete a newer choice.
+    if (skinRequest >= Number.MAX_SAFE_INTEGER) return false;
+    settleSkin(false);
+    const request = ++skinRequest;
+    return new Promise(resolve => {
+      const timer = setTimeout(() => { if (pendingSkin?.request === request) settleSkin(false); }, 30000);
+      pendingSkin = { request, engine, resolve, timer };
+      try {
+        if (!send({ type: "prepare-skin", request, weapon, storage: clean })) settleSkin(false);
+      } catch { settleSkin(false); }
+    });
   });
   ipcMain.on("aim:native:cmd", (event, type, storage) => {
     if (event.sender !== getWindow()?.webContents) return;

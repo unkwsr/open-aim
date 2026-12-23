@@ -381,7 +381,8 @@
         const game = engine();
         if (!game?.skinWeapon || busy || pauseDialog) return;
         const current = await game.skinWeapon().catch(() => null);
-        if (!current || !button.isConnected || document.pointerLockElement || pauseDialog) return;
+        const nativePause = window.__aimNativeEngine?.state?.() === "paused";
+        if ((!current && !nativePause) || !button.isConnected || document.pointerLockElement || pauseDialog) return;
         close();
         pauseButton = button;
         pauseDialog = document.createElement("dialog");
@@ -411,7 +412,8 @@
       if (dialog === pauseDialog) {
         render();
         page.querySelector(".es-col-head p").textContent =
-          w.skins.find(s => s.id === id).name + " equipped · Resume to play";
+          window.__aimNativeEngine?.state?.() === "paused" ? "Selected" :
+            w.skins.find(s => s.id === id).name + " equipped · Resume to play";
       }
     } catch (error) {
       equip(w, previous);

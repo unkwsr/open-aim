@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <optional>
@@ -28,9 +29,54 @@ template<class Ptr> struct SlotTransition {
     }
     bool matches(std::uint64_t id) const { return requested && id == generation; }
     bool arms_only(std::string_view active) const { return weapon != active; }
-    void clear() { ++generation; requested = false; model.reset(); weapon.clear(); }
+    void failed() { ++generation; requested = false; } // retain visual-only fallback, not an in-flight job
+    void clear() { failed(); model.reset(); weapon.clear(); }
 };
 
+[[nodiscard]] inline bool skin_request_id(double id) {
+    return id >= 1. && id <= 9007199254740991. && id == static_cast<std::uint64_t>(id);
+}
+[[nodiscard]] inline bool exact_skin_selection(std::string_view selected, std::string_view weapon,
+                                                std::string_view resolved, bool available, bool stock_matches) {
+    const bool stock = selected.empty() || selected == "default" ||
+                       (weapon == "vandal" && selected == "default-vandal");
+    return available && (stock ? stock_matches : resolved == selected);
+}
+// Pause preparation owns only the latest request and up to one ready model per slot.
+// Older tokens may populate the ordinary cache, but cannot reply or change a slot.
+template<class Ptr> struct SkinPreparation {
+    std::uint64_t generation{};
+    std::uint64_t request{};
+    std::string key;
+    std::array<Ptr, 3> prepared_slots;
+    int slot{-1};
+    bool pending{};
+
+    std::uint64_t begin(std::uint64_t id) {
+        retire();
+        request = id;
+        pending = true;
+        return generation;
+    }
+    bool matches(std::uint64_t token) const { return pending && token == generation; }
+    std::optional<std::uint64_t> complete(std::uint64_t token, Ptr model = {}) {
+        if (!matches(token)) return {};
+        pending = false;
+        if (model && slot >= 0 && slot < int(prepared_slots.size()))
+            prepared_slots[std::size_t(slot)] = std::move(model);
+        return request;
+    }
+    // Retire stale protocol work before resume, but keep ready slot pins until the
+    // owner has bound the authoritative resume snapshot.
+    void retire() {
+        ++generation;
+        request = 0;
+        pending = false;
+        key.clear();
+        slot = -1;
+    }
+    void clear() { retire(); prepared_slots = {}; }
+};
 // Owner-thread only. Replanning replaces only *pending* work; an already running job may finish.
 // Entries are consumed once per plan, never continuously refilled from an evicting cache.
 template<class Item> class WarmQueue {

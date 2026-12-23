@@ -32,6 +32,50 @@ int main() {
     slot.clear();
     CHECK(!slot.matches(c) && !slot.model);
 
+    auto failed = slot.request("vandal", vandal);
+    slot.failed();
+    CHECK(!slot.requested && !slot.matches(failed) && slot.model == vandal);
+    auto again = slot.request("", {});
+    CHECK(slot.matches(again) && slot.model == vandal);
+    slot.clear();
+    // Pause preparation is speculative; only the latest protocol token may ACK.
+    CHECK(!skin_request_id(0) && !skin_request_id(-1) && !skin_request_id(1.5));
+    CHECK(skin_request_id(1) && skin_request_id(9007199254740991.));
+    CHECK(!skin_request_id(9007199254740992.));
+    CHECK(exact_skin_selection("default", "classic", "classic", true, true));
+    CHECK(exact_skin_selection("", "knife", "knife", true, true));
+    CHECK(exact_skin_selection("default-vandal", "vandal", "default-vandal", true, true));
+    CHECK(!exact_skin_selection("prime-vandal", "vandal", "default-vandal", true, true));
+    CHECK(!exact_skin_selection("prime-vandal", "vandal", "prime-vandal", false, false));
+    CHECK(exact_skin_selection("prime-vandal", "vandal", "prime-vandal", true, false));
+    CHECK(!exact_skin_selection("default", "classic", "melee", true, false));
+    SkinPreparation<P> prep;
+    const auto a1 = prep.begin(1);
+    prep.slot = 0;
+    const auto b1 = prep.begin(2);
+    prep.slot = 0;
+    const auto c1 = prep.begin(3);
+    prep.slot = 0;
+    CHECK(!prep.complete(a1, vandal) && !prep.complete(b1, bulldog));
+    CHECK(prep.complete(c1, vandal) == 3 && prep.prepared_slots[0] == vandal);
+    CHECK(!prep.complete(c1, bulldog)); // no duplicate ACK
+    const auto next = prep.begin(4);
+    prep.slot = 1;
+    CHECK(prep.complete(next, bulldog) == 4 && prep.prepared_slots[0] == vandal);
+    CHECK(prep.prepared_slots[1] == bulldog);
+    const auto fail = prep.begin(5);
+    prep.slot = 0;
+    CHECK(prep.complete(fail) == 5 && prep.prepared_slots[0] == vandal);
+    const auto retry = prep.begin(6);
+    prep.slot = 0;
+    prep.retire(); // resume before cold job has finished; authority is the resume snapshot
+    CHECK(!prep.complete(retry, bulldog));
+    CHECK(prep.prepared_slots[0] == vandal && prep.prepared_slots[1] == bulldog);
+    prep.clear(); // resume bound the slots / round teardown
+    CHECK(!prep.prepared_slots[0] && !prep.prepared_slots[1]);
+    const auto reused_id = prep.begin(1);
+    CHECK(!prep.matches(a1) && prep.matches(reused_id));
+    CHECK(prep.complete(reused_id) == 1); // unowned weapon, future-only acknowledgement
     // Background prefetch and an explicit buy share a build, including when both race in cold.
     av::AssetFlight<std::string, int> flight;
     std::barrier together(3);
