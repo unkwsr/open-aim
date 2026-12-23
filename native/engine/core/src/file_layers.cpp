@@ -58,6 +58,18 @@ FileLayers FileLayers::upward(const std::filesystem::path& repo_root)
     return FileLayers(std::move(roots));
 }
 
+std::vector<std::filesystem::path> FileLayers::candidates(
+    const std::filesystem::path& relative_path) const
+{
+    std::vector<std::filesystem::path> paths;
+    if (relative_path.empty() || relative_path.has_root_path()) return paths;
+    const auto normalized = relative_path.lexically_normal();
+    if (*normalized.begin() == "..") return paths;
+    paths.reserve(roots_.size());
+    for (const auto& root : roots_) paths.push_back(root / normalized);
+    return paths;
+}
+
 std::optional<std::filesystem::path> FileLayers::resolve(
     const std::filesystem::path& relative_path) const
 {

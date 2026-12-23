@@ -55,6 +55,19 @@ TEST_CASE("Death camera ends 2.5 m back and 0.5 m up pitched down toward the dea
     }
 }
 
+TEST_CASE("Self corpse visibility uses wall-limited eye travel, not death age")
+{
+    aimval::DeathCameraInput input;
+    input.death_eye = {3.f, 1.7f, -2.f};
+    input.path_age = 2.;
+    for (float blocked : {0.f, .12f, .55f}) {
+        input.allowed_length = blocked;
+        CHECK_FALSE(aimval::death_body_visible(input.death_eye, aimval::death_camera_pose(input).eye));
+    }
+    input.allowed_length = 4.f;
+    CHECK(aimval::death_body_visible(input.death_eye, aimval::death_camera_pose(input).eye));
+}
+
 TEST_CASE("Death camera ease-out cubic grows monotonically and hits 0.875 at half duration")
 {
     auto length = [](const std::array<float, 3>& v) {

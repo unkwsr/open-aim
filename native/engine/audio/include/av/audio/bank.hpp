@@ -5,6 +5,7 @@
 #include "av/core/json.hpp"
 #include "av/core/melee_motion.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <chrono>
@@ -50,6 +51,15 @@ struct AnnouncerLine {
     [[nodiscard]] bool mapped() const noexcept { return !clip.empty(); }
 };
 
+struct StockCueContext {
+    GunfireAspect aspect = GunfireAspect::beside;
+    unsigned reload_rounds = 0;
+    bool reload_empty = false;
+    bool last_shot = false;
+    bool equip_initial = false;
+    unsigned reload_ms = 0;
+};
+
 struct FalloffPoint {
     float at_m = 0;
     float gain = 1;
@@ -91,7 +101,8 @@ public:
     void preload(Mixer& mixer, std::string_view weapon, std::string_view skin);
     bool play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view skin = {},
               unsigned stage = 1, std::optional<glm::vec3> position = {}, SpatialMix mix = {},
-              bool preload = false, bool stock_actions = false);
+              bool preload = false, bool stock_actions = false, StockCueContext stock = {}, bool* used_stock = nullptr,
+              std::vector<std::uint64_t>* remote_action_voices = nullptr);
     // port: app/fan-audio.js:19-30,56-60 @91eb5be
     [[nodiscard]] static std::string melee_pack(std::string_view skin);
     [[nodiscard]] static std::string rifle_folder(std::string_view weapon, std::string_view skin);
@@ -124,9 +135,8 @@ public:
     [[nodiscard]] const AnnouncerLine* announcer_line(std::string_view event) const;
     bool play_announcer(Mixer& mixer, std::string_view event, float volume = 1);
     std::size_t play_ambience(Mixer& mixer, std::string_view map);
-    // audio-mix-v1: Settings > Audio "Gun shot volume" and "Kill sound volume" (0..2), for
-    // your own shots and kill sequences only (enemy shots keep their level).
-    void set_mix(float gun, float kill) noexcept { gun_volume_ = gun; kill_volume_ = kill; }
+    // Training feedback only. World sound level is shared by all sources in Mixer.
+    void set_kill_volume(float kill) noexcept { kill_volume_ = std::clamp(kill, 0.f, 1.f); }
 
 private:
     // loudness-trims-v1 (data/audio/loudness-trims.json): per file or per folder ("media/x/")
@@ -134,7 +144,14 @@ private:
     [[nodiscard]] static float trim(const std::map<std::string, float, std::less<>>& table,
                                     std::string_view path);
     std::map<std::string, float, std::less<>> fire_trims_, kill_trims_;
-    float gun_volume_{1}, kill_volume_{1};
+    float kill_volume_{1};
+    using Timeline = std::vector<std::vector<Clip>>;
+    struct StockWeapon {
+        std::map<std::string, Timeline, std::less<>> cues;
+        unsigned reload_ms{}, reload_empty_ms{};
+    };
+    void add_stock_audio(const nlohmann::json& manifest);
+    std::map<std::string, StockWeapon, std::less<>> stock_audio_;
     void add_local_skins(const nlohmann::json& registry);
     std::vector<FileLayers> layers_;
     std::map<std::string, std::optional<std::filesystem::path>, std::less<>> resolved_;

@@ -154,22 +154,13 @@ fs::path env_path(const wchar_t* name)
 
 const LocaleInfo& locale_info(std::string_view code)
 {
-    for (const auto& entry : supported_locales) {
-        if (entry.id == code) {
-            return entry;
-        }
-    }
+    if (const auto* locale = find_ui_locale(code)) return *locale;
     return supported_locales.front();
 }
 
 std::string normalize_locale(std::string_view code)
 {
-    for (const auto& entry : supported_locales) {
-        if (entry.id == code) {
-            return std::string(entry.id);
-        }
-    }
-    return "en";
+    return std::string(locale_info(code).id);
 }
 
 std::optional<fs::path> I18nCatalog::resolve_file(const fs::path& root, std::string_view code)

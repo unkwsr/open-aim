@@ -1,3 +1,4 @@
+#include "viewmodel/bandit_reload.hpp"
 #include "viewmodel/fpgraph.hpp"
 #include "viewmodel/procedural.hpp"
 #include "viewmodel/rig.hpp"
@@ -142,6 +143,131 @@ TEST_CASE("viewmodel fallback weapon root matches upstream hip poses")
             check(native_shot, {.13961f, -.19470f, -.19609f});
         }
     }
+}
+
+TEST_CASE("Walking does not replace the Bucky's closing hand pose after the final round")
+{
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    const auto pack = av::FileLayers::upward(source).resolve("content/aim-viewmodel/bucky.pack");
+    if (!pack) { MESSAGE("Stock Bucky viewmodel pack is not available"); return; }
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr,
+        0, D3D11_SDK_VERSION, &gpu, nullptr, nullptr)));
+    // Two independent render histories. Both have already drawn this model;
+    // only one is walking while it finishes the same five-round reload.
+    const auto trace = [&](bool moving) {
+        av::Viewmodel model(gpu.Get(), *pack, source, "bucky");
+        av::ViewmodelInput in;
+        in.moving = moving ? 1.f : 0.f;
+        in.forward_speed = moving ? 4.5f : 0.f;
+        in.native_graph_frame = true;
+        constexpr int hz = 60, done = 150;
+        constexpr std::array<int, 6> frames{0, 12, 30, 42, 60, 77};
+        std::array<glm::vec3, frames.size()> hand{};
+        for (int i = 0; i <= done + frames.back(); ++i) {
+            in.equip_seconds = in.seconds = 5.f + float(i) / hz;
+            in.reload_per_round = i < done;
+            in.reload_duration_seconds = i < done ? 2.5f : -1.f;
+            in.reload_seconds = i < done ? float(i) / hz : -1.f;
+            model.prepare(in);
+            for (std::size_t k = 0; k < frames.size(); ++k) if (i == done + frames[k]) {
+                const auto p = model.arm_bone_in_gun_space("L_Hand");
+                REQUIRE(p.has_value());
+                hand[k] = {(*p)[0], (*p)[1], (*p)[2]};
+            }
+        }
+        return hand;
+    };
+    const auto standing = trace(false), walking = trace(true);
+    for (std::size_t k = 0; k < standing.size(); ++k)
+        CHECK(glm::distance(standing[k], walking[k]) < .02f); // cm, in the prop frame
+    // A flat idle from the ammo event onward would pass the equality check.
+    CHECK(glm::distance(standing[1], standing[3]) > 1.f);
+}
+
+TEST_CASE("Marshal finishes its authored hand motion after the last reload tick")
+{
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    const auto pack = av::FileLayers::upward(source).resolve("content/aim-viewmodel/marshal.pack");
+    if (!pack) { MESSAGE("Stock Marshal viewmodel pack is not available"); return; }
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr,
+        0, D3D11_SDK_VERSION, &gpu, nullptr, nullptr)));
+    av::Viewmodel model(gpu.Get(), *pack, source, "marshal");
+    for (const int rounds : {1, 5}) {
+        CAPTURE(rounds);
+        constexpr int hz = 60;
+        const int end = rounds * hz / 2;
+        av::ViewmodelInput in;
+        glm::vec3 at_half_second{}, settled{};
+        for (int i = 0; i <= end + 2 * hz; ++i) {
+            in.equip_seconds = in.seconds = 5.f * rounds + float(i) / hz;
+            in.reload_per_round = i < end;
+            in.reload_duration_seconds = i < end ? float(end) / hz : -1.f;
+            in.reload_seconds = i < end ? float(i) / hz : -1.f;
+            model.prepare(in);
+            if (i == end + hz / 2 || i == end + 2 * hz) {
+                const auto p = model.arm_bone_in_gun_space("L_Hand");
+                REQUIRE(p.has_value());
+                (i == end + hz / 2 ? at_half_second : settled) = {(*p)[0], (*p)[1], (*p)[2]};
+            }
+        }
+        // Half a second after gameplay completion the source is at frame 74.25,
+        // with the working hand still well away from idle in the prop's frame.
+        CHECK(glm::distance(at_half_second, settled) > 5.f); // cm
+    }
+    // Skip across a legal shot during the last insert and the expected reload
+    // end: the elapsed reload clock alone cannot tell an interruption occurred.
+    const auto after_shot = [&](bool was_reloading) {
+        av::Viewmodel history(gpu.Get(), *pack, source, "marshal");
+        av::ViewmodelInput in;
+        in.seconds = in.equip_seconds = 36.f;
+        in.reload_per_round = was_reloading;
+        in.reload_seconds = was_reloading ? 2.25f : -1.f;
+        in.reload_duration_seconds = was_reloading ? 2.5f : -1.f;
+        history.prepare(in);
+        in.seconds += .75f;
+        in.equip_seconds = in.seconds;
+        in.reload_per_round = false;
+        in.reload_seconds = in.reload_duration_seconds = -1.f;
+        in.fire_tick = 123;
+        in.fire_seconds = .6f;
+        history.prepare(in);
+        const auto p = history.arm_bone_in_gun_space("L_Hand");
+        REQUIRE(p.has_value());
+        return glm::vec3{(*p)[0], (*p)[1], (*p)[2]};
+    };
+    const auto uninterrupted_shot = after_shot(false);
+    CHECK(glm::distance(after_shot(true), uninterrupted_shot) < .5f);
+}
+
+TEST_CASE("Knife inspect spam keeps the left hand continuous in the prepared viewmodel")
+{
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    const auto pack = av::pack_root(source) / "viewmodels/knife.pack";
+    if (!std::filesystem::exists(pack)) { MESSAGE("Stock knife pack is not available"); return; }
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr,
+        0, D3D11_SDK_VERSION, &gpu, nullptr, nullptr)));
+    av::Viewmodel model(gpu.Get(), pack, source, "knife");
+    av::ViewmodelInput view;
+    view.is_melee = true;
+    const auto sample = [&](std::int64_t tick, float now, float age) {
+        view.seconds = view.equip_seconds = now;
+        view.melee_inspect_tick = tick;
+        view.inspect_seconds = age;
+        model.prepare(view);
+        const auto pos = model.arm_bone_in_gun_space("L_Hand");
+        REQUIRE(pos.has_value());
+        return glm::vec3{(*pos)[0], (*pos)[1], (*pos)[2]};
+    };
+    const auto idle = sample(-1, 2.f, -1.f);
+    sample(256, 2.f, 0.f);
+    const auto raised = sample(256, 2.55f, .55f);
+    REQUIRE(glm::distance(raised, idle) > .001f);
+    CHECK(glm::distance(sample(327, 2.555f, 0.f), raised) < .001f);
+    const auto blending = sample(327, 2.59f, .035f);
+    CHECK(glm::distance(sample(332, 2.594f, 0.f), blending) < .001f);
 }
 
 TEST_CASE("Xenohunter melee selects each motion by combo")
@@ -515,7 +641,15 @@ TEST_CASE("Melee skin receives the inspect and alternate inputs from a drill")
     REQUIRE(session.weapon_view().is_melee);
     press("inspect");
     session.advance(0.1, nullptr);
-    CHECK(session.weapon_view(1).inspect_seconds > 0);
+    const auto first = session.weapon_view(1);
+    REQUIRE(first.inspect_seconds > 0);
+    REQUIRE(first.melee_inspect_tick >= 0);
+    press("inspect");
+    session.advance(av::sim::tick_seconds, nullptr);
+    CHECK(session.weapon_view(.5).melee_inspect_tick == first.melee_inspect_tick);
+    const auto repeat = session.weapon_view(1);
+    CHECK(repeat.melee_inspect_tick > first.melee_inspect_tick);
+    CHECK(repeat.inspect_seconds == doctest::Approx(0.f));
     press("ads");
     session.advance(0.1, nullptr);
     CHECK(session.weapon_view(1).fire_seconds >= 0);
@@ -1873,5 +2007,31 @@ TEST_CASE("Recon Phantom renders buddy mount only when immortal or radiant buddy
         in.gun_buddy = buddy_id;
         CHECK_NOTHROW(model.prepare(in));
         CHECK_NOTHROW(model.draw(ctx.Get(), rtv.Get(), 320, 180, in));
+    }
+}
+
+TEST_CASE("Bandit reload keeps the magazine seat and finishes the hand return near readiness")
+{
+    using av::vm::bandit_reload_phase;
+    const auto frame = [](float seconds) {
+        return 152.f * bandit_reload_phase(std::clamp(seconds / 1.5f, 0.f, 1.f) * 146.f / 152.f);
+    };
+    CHECK(frame(0.f) == 0.f);
+    CHECK(frame(.25f) == doctest::Approx(.25f / 1.5f * 146.f));
+    CHECK(frame(1.5f * 48.f / 146.f) == doctest::Approx(48.f));
+    CHECK(frame(1.25f) < 96.f);  // not resting while the HUD still has a quarter second left
+    CHECK(frame(1.4f) > 96.f);
+    CHECK(frame(1.5f) == doctest::Approx(146.f));
+    const float seated = 1.5f * 48.f / 146.f;
+    CHECK(frame(seated + .0001f) - frame(seated) ==
+          doctest::Approx(frame(seated) - frame(seated - .0001f)).epsilon(.002));
+    for (int fps : {30, 60, 165}) {
+        float previous = 0.f;
+        for (int i = 1; i < fps * 1.5f; ++i) {
+            const float next = frame(float(i) / fps);
+            REQUIRE(next >= previous);
+            CHECK(next <= 146.f);
+            previous = next;
+        }
     }
 }

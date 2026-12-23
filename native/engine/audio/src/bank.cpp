@@ -1,4 +1,6 @@
 #include "av/core/custom_skins.hpp"
+#include "av/core/stock_guns.hpp"
+#include "av/core/path_text.hpp"
 #include "av/audio/bank.hpp"
 #include "av/audio/ability_cues.hpp"
 #include "av/core/json.hpp"
@@ -325,6 +327,14 @@ Bank::Bank(const std::filesystem::path& root)
             break;
         }
     }
+    if (const auto file = resolve("stock-s0/manifest.json")) {
+        try {
+            add_stock_audio(read_json(*file));
+        } catch (const std::exception&) {
+            // The local asset layer is optional; the ordinary bank remains usable.
+            stock_audio_.clear();
+        }
+    }
     // loudness-trims-v1: gun shots and kill sequences at one loudness (tools: measured 13 Dec 2026).
     if (const auto file = root / "data/audio/loudness-trims.json"; std::filesystem::is_regular_file(file)) {
         try {
@@ -542,6 +552,111 @@ std::size_t Bank::play_ambience(Mixer& mixer, std::string_view map)
     return played;
 }
 
+void Bank::add_stock_audio(const nlohmann::json& manifest)
+{
+    if (!manifest.is_object() || manifest.value("version", 0) != 1 ||
+        !manifest.contains("weapons") || !manifest["weapons"].is_object()) return;
+    // The cooker emits one flat, content-addressed WAV directory. Index it in the same
+    // root order as resolve(), and only once per directory (pack_root often repeats).
+    // If enumeration is incomplete, retain ordinary exact resolution for every path.
+    constexpr std::string_view clip_prefix = "stock-s0/clips/";
+    std::set<std::filesystem::path> visited;
+    std::map<std::string, std::filesystem::path, std::less<>> flat;
+    std::set<std::string, std::less<>> ambiguous;
+    bool complete = true;
+    for (const auto& layer : layers_) {
+        for (const auto& directory : layer.candidates("stock-s0/clips")) {
+            if (!visited.insert(directory.lexically_normal()).second) continue;
+            std::error_code ec;
+            std::filesystem::directory_iterator it(directory, ec), end;
+            if (ec == std::errc::no_such_file_or_directory || ec == std::errc::not_a_directory) continue;
+            if (ec) { complete = false; continue; }
+            for (; it != end; it.increment(ec)) {
+                if (ec) break;
+                std::error_code status;
+                if (!it->is_regular_file(status)) {
+                    if (status) complete = false;
+                    continue;
+                }
+                const auto name = av::path_text(it->path().filename());
+                auto lower = name;
+#ifdef _WIN32
+                // Windows lookup may be case-insensitive; do not guess precedence when an
+                // unexpected uppercase spelling exists in an overlay or in a case-sensitive dir.
+                for (auto& ch : lower) if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+                if (lower != name) ambiguous.insert(lower);
+#endif
+                flat.try_emplace(name, it->path());
+            }
+            if (ec) complete = false;
+        }
+    }
+    const auto find_clip = [&](const std::string& path) -> std::optional<std::filesystem::path> {
+        const auto name = std::string_view(path).substr(clip_prefix.size());
+        if (complete && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789._-") == name.npos &&
+            !ambiguous.contains(name)) {
+            if (const auto it = flat.find(name); it != flat.end()) return it->second;
+        }
+        // Missing files, non-cooker paths and ambiguous names use the exact legacy lookup.
+        return resolve(path);
+    };
+    for (const auto& [weapon, entry] : manifest.at("weapons").items()) {
+        if (std::ranges::find(av::stock_guns, weapon) == std::end(av::stock_guns) &&
+            weapon != "headhunter" && weapon != "tourdeforce") continue;
+        if (!entry.is_object()) continue;
+        StockWeapon stock;
+        const auto duration = [&](const char* key) {
+            const auto v = entry.find(key);
+            return v != entry.end() && v->is_number_unsigned() && v->get<double>() <= 120000
+                ? v->get<unsigned>() : 0u;
+        };
+        stock.reload_ms = duration("reload_ms");
+        stock.reload_empty_ms = duration("reload_empty_ms");
+        const auto add = [&](std::string key, const nlohmann::json& data) {
+            if (!data.is_array() || data.empty() || data.size() > 32) return;
+            Timeline timeline;
+            for (const auto& row : data) {
+                if (!row.is_array() || row.empty() || row.size() > 32) return;
+                std::vector<Clip> variants;
+                for (const auto& item : row) {
+                    if (!item.is_object() || !item.contains("path") || !item["path"].is_string()) return;
+                    const auto path = item["path"].get<std::string>();
+                    if (!path.starts_with(clip_prefix) ||
+                        path.find("..") != std::string::npos ||
+                        path.find_first_of("\\\\:") != std::string::npos || !path.ends_with(".wav")) return;
+                    if ((item.contains("gain") && !item["gain"].is_number()) ||
+                        (item.contains("delay_ms") && !item["delay_ms"].is_number())) return;
+                    const auto gain = item.value("gain", 1.0);
+                    const auto delay = item.value("delay_ms", 0.0);
+                    if (!std::isfinite(gain) || gain <= 0 || gain > 2.0 ||
+                        !std::isfinite(delay) || delay < 0 || delay > 120000 ||
+                        std::floor(delay) != delay) return;
+                    if (!variants.empty() && variants.front().delay_ms != delay) return;
+                    const auto [file, inserted] = resolved_.try_emplace(path);
+                    if (inserted) file->second = find_clip(path);
+                    if (file->second) variants.push_back({path, static_cast<float>(gain), static_cast<unsigned>(delay)});
+                }
+                // Do not play half of a multi-event action and then also fall back.
+                if (variants.empty()) return;
+                timeline.push_back(std::move(variants));
+            }
+            stock.cues.emplace(std::move(key), std::move(timeline));
+        };
+        for (const auto name : {"fire", "alternate", "fire_last", "equip", "reload", "reload_empty",
+                               "inspect", "equip_initial", "enemy_equip", "enemy_reload", "enemy_inspect",
+                               "reload_1", "reload_2", "reload_3", "reload_4", "reload_5"}) {
+            if (const auto data = entry.find(name); data != entry.end()) add(name, *data);
+        }
+        if (const auto remote = entry.find("enemy"); remote != entry.end() && remote->is_object()) {
+            for (const auto name : gunfire_aspect_names) {
+                if (const auto data = remote->find(name); data != remote->end())
+                    add("enemy_" + std::string(name), *data);
+            }
+        }
+        if (!stock.cues.empty()) stock_audio_.emplace(weapon, std::move(stock));
+    }
+}
+
 void Bank::add_local_skins(const nlohmann::json& registry)
 {
     for (const auto& entry : registry.value("skins", nlohmann::json::array())) {
@@ -730,6 +845,10 @@ std::vector<std::string> Bank::references() const
         }
     }
     for (const auto& clips : primordium_inspect_) for (const auto& clip : clips) refs.insert(clip.path);
+    for (const auto& [weapon, stock] : stock_audio_)
+        for (const auto& [cue, timeline] : stock.cues)
+            for (const auto& row : timeline)
+                for (const auto& clip : row) refs.insert(clip.path);
     return {refs.begin(), refs.end()};
 }
 
@@ -737,6 +856,18 @@ void Bank::preload(Mixer& mixer, std::string_view weapon, std::string_view skin)
 {
     const auto rotation = rotation_;
     const auto random = random_;
+    if (const auto stock = stock_audio_.find(weapon); stock != stock_audio_.end()) {
+        std::set<std::string> paths;
+        for (const auto& [cue, timeline] : stock->second.cues) {
+            if (cue.starts_with("enemy_")) continue; // remote PCM is loaded on demand
+            for (const auto& row : timeline) for (const auto& clip : row) paths.insert(clip.path);
+        }
+        for (const auto& relative : paths) {
+            const auto [it, first] = resolved_.try_emplace(relative);
+            if (first) it->second = resolve(relative);
+            if (it->second) (void)mixer.preload(*it->second);
+        }
+    }
     // Cover every fire variant, kill tier and rotating action without emitting a voice.
     std::size_t variants = 5;
     if (const auto* local = find_local(local_skins_, weapon, skin)) {
@@ -1001,10 +1132,19 @@ SpatialMix Bank::spatial_mix(Cue cue, glm::vec3 listener, glm::vec3 source, bool
 {
     const auto delta = source - listener;
     const auto distance = glm::length(delta);
-    if (cue == Cue::equip && !enemy_equip_enabled_) {
+    const auto stock = stock_audio_.find(weapon);
+    const bool real_equip = stock != stock_audio_.end() && stock->second.cues.contains("enemy_equip");
+    const bool real_reload = stock != stock_audio_.end() && stock->second.cues.contains("enemy_reload");
+    const bool real_enemy = stock != stock_audio_.end() &&
+        (stock->second.cues.contains("enemy_toward") || stock->second.cues.contains("enemy_beside") ||
+         stock->second.cues.contains("enemy_away"));
+    if (cue == Cue::equip && !enemy_equip_enabled_ && !real_equip) {
         return {0, 1};
     }
-    const auto* curve = reference_falloff_
+    // With real TP foley available, use the measured equip/reload curves; preserve existing
+    // step/land and legacy fallback settings elsewhere. No measured gunfire curve is available.
+    const auto* curve = (reference_falloff_ || (cue == Cue::equip && real_equip) ||
+                         (cue == Cue::reload && real_reload))
         ? cue_curves_[static_cast<unsigned>(cue)] : nullptr;
     float gain = 0;
     if (cue == Cue::enemy && drill_fire && !drill_gunfire_linear_falloff_ && !curve) {
@@ -1024,7 +1164,7 @@ SpatialMix Bank::spatial_mix(Cue cue, glm::vec3 listener, glm::vec3 source, bool
             gain = std::pow(gain, power);
         }
     }
-    if (cue == Cue::enemy && directional_gunfire_ && shot_direction) {
+    if (cue == Cue::enemy && (directional_gunfire_ || real_enemy) && shot_direction) {
         const auto aspect = gunfire_aspect(listener, source, *shot_direction);
         gain *= direction_gains_[static_cast<unsigned>(aspect)];
         // A silenced shot carries less to the side and away than toward the listener.
@@ -1076,8 +1216,10 @@ bool Bank::play_announcer(Mixer& mixer, std::string_view event, float volume)
 
 bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view skin,
                 unsigned stage, std::optional<glm::vec3> position, SpatialMix mix, bool preload,
-                bool stock_actions)
+                bool stock_actions, StockCueContext stock, bool* used_stock,
+                std::vector<std::uint64_t>* remote_action_voices)
 {
+    if (used_stock) *used_stock = false;
     const bool feedback = cue == Cue::head || cue == Cue::body;
     const bool action = cue == Cue::equip || cue == Cue::reload || cue == Cue::inspect;
     const auto group = feedback ? VoiceGroup::feedback : cue == Cue::kill ? VoiceGroup::kill :
@@ -1085,19 +1227,83 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         !position && (cue == Cue::fire || cue == Cue::alternate || cue == Cue::step ||
                       cue == Cue::land || cue == Cue::jump) ? VoiceGroup::local_player :
         VoiceGroup::general;
-    // audio-mix-v1 + loudness-trims-v1: only your own shots and your kill sequences.
+    // Loudness trims keep legacy skin clips consistent; the world slider is applied in Mixer.
     const bool own_fire = !position && (cue == Cue::fire || cue == Cue::alternate);
     const auto emit = [&](const Clip& clip, float pitch = 1, unsigned loop_until_ms = 0) {
         if (clip.path.empty() || mix.gain <= 0) return false;
         const float level = cue == Cue::kill ? kill_volume_ * trim(kill_trims_, clip.path)
-                          : own_fire ? gun_volume_ * trim(fire_trims_, clip.path) : 1.f;
+                          : own_fire ? trim(fire_trims_, clip.path) : 1.f;
         if (level <= 0 && !preload) return false;
         const auto [entry, inserted] = resolved_.try_emplace(clip.path);
         if (inserted) entry->second = resolve(clip.path);
         const auto& path = entry->second;
-        return path && (preload ? mixer.preload(*path) :
+        const bool ok = path && (preload ? mixer.preload(*path) :
             mixer.play(*path, clip.gain * mix.gain * level, pitch * mix.pitch, position, group, clip.delay_ms,
                        loop_until_ms != 0, 0, loop_until_ms));
+        if (ok && !preload && action && position && remote_action_voices)
+            remote_action_voices->push_back(mixer.last_voice());
+        return ok;
+    };
+    const auto emit_stock = [&] {
+        const auto item = stock_audio_.find(weapon);
+        if (item == stock_audio_.end()) return false;
+        const auto& profile = item->second;
+        const auto lookup = [&](std::string_view key) -> const Timeline* {
+            const auto found = profile.cues.find(key);
+            return found == profile.cues.end() ? nullptr : &found->second;
+        };
+        const Timeline* timeline = nullptr;
+        unsigned reference_ms = 0;
+        if (cue == Cue::enemy) {
+            const auto aspect = std::min(static_cast<unsigned>(stock.aspect),
+                                          static_cast<unsigned>(GunfireAspect::away));
+            timeline = lookup("enemy_" + std::string(gunfire_aspect_names[aspect]));
+            if (!timeline) timeline = lookup("enemy_beside");
+        } else if (position && action) {
+            timeline = lookup("enemy_" + std::string(cue_names[static_cast<unsigned>(cue)]));
+        } else if (!position && (cue == Cue::fire || cue == Cue::alternate)) {
+            if (cue == Cue::alternate) timeline = lookup("alternate");
+            else if (stock.last_shot) timeline = lookup("fire_last");
+            // ADS also uses the alternate input, but most weapons still fire the ordinary shot.
+            // Keep the existing Bucky's distinct alternate fallback when that profile is absent.
+            if (!timeline && !(cue == Cue::alternate && weapon == "bucky")) timeline = lookup("fire");
+        } else if (!position && action) {
+            if (cue == Cue::equip && stock.equip_initial) timeline = lookup("equip_initial");
+            if (cue == Cue::reload) {
+                if (stock.reload_rounds) timeline = lookup("reload_" + std::to_string(stock.reload_rounds));
+                if (!timeline && stock.reload_empty) {
+                    timeline = lookup("reload_empty");
+                    if (timeline) reference_ms = profile.reload_empty_ms;
+                }
+                if (!timeline && stock.reload_rounds) return false; // no safe shell-loop timeline
+                if (!timeline) reference_ms = profile.reload_ms;
+            }
+            if (!timeline) timeline = lookup(cue_names[static_cast<unsigned>(cue)]);
+        }
+        if (!timeline) return false;
+        bool played = false;
+        for (const auto& row : *timeline) {
+            const auto n = row.size();
+            if (!n) continue;
+            auto clip = row[rotation_++ % n];
+            // The cooked FP shots are -14.6 dBFS RMS100 before the local -6 dB bus.
+            // Measured Foley had become louder than shots. Keep a small fixed correction,
+            // not separate player/enemy user controls. TP reload layers can actually exceed
+            // full scale at close side positions, hence their larger headroom correction.
+            if (!position && (cue == Cue::fire || cue == Cue::alternate)) clip.gain *= 1.4f;
+            else if (!position && action) clip.gain *= .75f;
+            // Measured three to twenty overlapping TP bursts clipped with unity gain.
+            // Retain the previous stock enemy level (.35), now against real TP samples.
+            else if (cue == Cue::enemy || (position && cue == Cue::reload)) clip.gain *= .35f;
+            if (reference_ms && stock.reload_ms) {
+                clip.delay_ms = static_cast<unsigned>(std::lround(
+                    double(clip.delay_ms) * stock.reload_ms / reference_ms));
+                if (clip.delay_ms >= stock.reload_ms) continue;
+            }
+            played |= emit(clip);
+        }
+        if (played && used_stock) *used_stock = true;
+        return played;
     };
     const auto& fallback = extra_clips_[static_cast<unsigned>(cue)];
     if (cue >= Cue::jump) return emit(fallback);
@@ -1117,6 +1323,14 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
     if (cue == Cue::grid) {
         return emit({grid_hit});
     }
+    // Cancel the previous action once, before custom clips can return early.
+    // The delayed rows of a single reload must still play together.
+    if (!preload && action) {
+        if (position && remote_action_voices) {
+            for (const auto id : *remote_action_voices) mixer.stop_voice(id);
+            remote_action_voices->clear();
+        } else if (mix.gain > 0) mixer.stop(group);
+    }
     if (const auto* entry = av::custom_skins::find(skin);
         entry && entry->audio && entry->weapon == weapon) {
         const std::string dir = "custom-audio/" + std::string(skin) + "/";
@@ -1129,7 +1343,6 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
                 const bool tail = emit({dir + "Tail" + suffix, p.tail_gain});
                 if (emit({dir + "Trn" + suffix, p.shot_gain}) || tail) return true;
             } else if (cue == Cue::inspect && !position) {
-                if (!preload) mixer.stop(VoiceGroup::action);
                 const bool intro = emit({dir+"intro.wav", p.inspect_gain, p.intro_ms});
                 return emit({dir+"inspect.wav", p.inspect_gain, p.loop_ms}, 1.f, p.stop_ms) || intro;
             }
@@ -1174,9 +1387,9 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         const auto& bank = selected && !selected->kill_extension.empty() ? *selected : default_kills;
         return emit({kill_path(bank, (std::max(1u, stage) - 1) % 5), bank.kill_gain});
     }
-    if (!preload && action && mix.gain > 0) {
-        mixer.stop(group);
-    }
+    const bool default_skin = skin.empty() || skin == weapon || skin == "default" ||
+                              skin == "default-" + std::string(weapon);
+    if ((position || default_skin) && emit_stock()) return true;
     if (selected && selected->id == "arcane-sheriff") {
         const auto& clips = cue == Cue::equip ? arcane_equip_ :
                             cue == Cue::reload ? arcane_reload_ :
@@ -1208,7 +1421,7 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
             played |= emit({"media/champions-vandal/inspect.wav", .75f});
             played |= emit({"media/champions-vandal/inspect-music.wav", .32f});
         }
-        return played;
+        return played || emit_stock();
     }
     if (cue == Cue::equip) {
         // A registry skin that ships action sounds plays them before the built in weapon cases.
@@ -1223,8 +1436,11 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
                 return true;
             }
         }
-        if (const auto folder = rifle_folder(weapon, skin); !position && !folder.empty())
-            return emit({"media/" + folder + "/equip.wav", .8f});
+        if (const auto folder = rifle_folder(weapon, skin); !position && !folder.empty()) {
+            if (folder.starts_with("default-") && emit_stock()) return true;
+            return emit({"media/" + folder + "/equip.wav", .8f}) || emit_stock();
+        }
+        if (emit_stock()) return true;
         // no-jett-equip-v1: the stock equip clip is Jett's equip-weapon sound, so the player's own
         // guns without an equip clip stay silent (web parity); only remote actors use it.
         return (weapon == "headhunter" && emit({headhunter_equip})) ||
@@ -1243,7 +1459,7 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
             }
         }
         if (selected && selected->id == "prime-guardian") {
-            return emit({guardian_reload, 1.5f});
+            return emit({guardian_reload, 1.5f}) || emit_stock();
         }
         bool played = false;
         if (selected && selected->id == "primordium-vandal") {
@@ -1254,10 +1470,12 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
             }
         }
         if (!position && !played && !(selected && selected->id == "primordium-vandal")) {
-            if (const auto folder = rifle_folder(weapon, skin); !folder.empty())
-                return emit({"media/" + folder + "/" + action_file(folder, "reload"), .8f});
+            if (const auto folder = rifle_folder(weapon, skin); !folder.empty()) {
+                if (folder.starts_with("default-") && emit_stock()) return true;
+                return emit({"media/" + folder + "/" + action_file(folder, "reload"), .8f}) || emit_stock();
+            }
         }
-        return played || ((position || (weapon != "sheriff" && weapon != "guardian" && weapon != "ghost")) && stock_actions && stock_actions_enabled_ && emit(fallback));
+        return played || emit_stock() || ((position || (weapon != "sheriff" && weapon != "guardian" && weapon != "ghost")) && stock_actions && stock_actions_enabled_ && emit(fallback));
     }
     if (cue == Cue::alternate && weapon == "bucky") {
         selected = skins[std::size(skins) - 1];
@@ -1278,6 +1496,7 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         emit({fire_path(*selected, rotation_++ % selected->variants), selected->fire_gain})) {
         return true;
     }
+    if (emit_stock()) return true;
     // Upstream app/site/next/js/OkAdunfX.js:33 @ f74986c (playEnemyFire).
     const float gain = .5f * (cue == Cue::enemy ? .7f : 1);
     const float pitch = std::uniform_real_distribution(.97f, 1.03f)(random_);

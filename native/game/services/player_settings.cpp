@@ -43,6 +43,12 @@ void read_range(const json& doc, const char* key, T& value, T low, T high)
     }
 }
 
+float audio_gain(double value)
+{
+    return std::isfinite(value)
+        ? static_cast<float>(std::round(std::clamp(value, 0.0, 1.0) * 100.0) / 100.0) : 1.f;
+}
+
 void read_tracer_look(const json& doc, TracerLook& look)
 {
     read(doc, "enabled", look.enabled);
@@ -105,6 +111,44 @@ fs::path player_settings_path()
     return fs::path(appdata) / "AimVal" / "settings.json";
 }
 
+bool apply_host_audio_master(const json& audio, PlayerSettings& settings)
+{
+    if (!audio.is_object() || !audio.contains("volume") || !audio["volume"].is_number() ||
+        !std::isfinite(audio["volume"].get<double>())) return false;
+    const bool enabled = !audio.contains("enabled") || !audio["enabled"].is_boolean() ||
+                         audio["enabled"].get<bool>();
+    settings.volume = enabled ? audio_gain(audio["volume"].get<double>()) : 0.f;
+    if (audio.contains("hitSound") && audio["hitSound"].is_boolean())
+        settings.hit_sound = audio["hitSound"].get<bool>();
+    if (audio.contains("hitKit") && audio["hitKit"].is_string())
+        settings.hit_kit = audio["hitKit"].get<std::string>();
+    if (audio.contains("killSound") && audio["killSound"].is_boolean())
+        settings.kill_sound = audio["killSound"].get<bool>();
+    return true;
+}
+
+bool apply_host_audio_mix(const json& mix, PlayerSettings& settings)
+{
+    if (!mix.is_object()) return false;
+    const auto gain = [&](const char* key) -> std::optional<float> {
+        const auto it = mix.find(key);
+        if (it == mix.end() || !it->is_number() || !std::isfinite(it->get<double>()))
+            return std::nullopt;
+        return audio_gain(it->get<double>() / 100.0);
+    };
+    // Never migrate the old own-shot "gun" field into the shared world level. It remains
+    // stored untouched by the menu, but could have been zero while other sounds were audible.
+    if (const auto world = gain("world")) settings.world_volume = *world;
+    if (const auto kill = gain("kill")) settings.kill_volume = *kill; // training feedback
+    return true;
+}
+
+float game_world_gain(const PlayerSettings& settings, float legacy_sfx)
+{
+    // One world control, not the product of two historical controls.
+    return audio_gain(settings.world_volume.value_or(legacy_sfx));
+}
+
 PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
 {
     if (!fs::exists(path)) {
@@ -146,6 +190,12 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
         else if (it->is_null()) value.enemy_highlight_hex.reset();
     }
     read_range(doc, "volume", value.volume, 0.f, 1.f);
+    if (const auto world = doc.find("worldVolume"); world != doc.end() && world->is_number() &&
+        std::isfinite(world->get<double>()) && world->get<double>() >= 0.0 && world->get<double>() <= 1.0)
+        value.world_volume = audio_gain(world->get<double>());
+    read_range(doc, "killVolume", value.kill_volume, 0.f, 1.f);
+    value.volume = audio_gain(value.volume);
+    value.kill_volume = audio_gain(value.kill_volume);
     read_range(doc, "announcerVolume", value.announcer_volume, 0.f, 1.f);
     read(doc, "borderless", value.borderless);
     read(doc, "show_network_rtt", value.show_network_rtt);
@@ -237,6 +287,10 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     if (const auto video = doc.find("video"); video != doc.end() && video->is_object()) {
         read(*video, "ssao", value.ssao);
         read(*video, "map_vfx", value.map_vfx);
+        read(*video, "first_person_legs", value.first_person_legs);
+        read_range(*video, "legs_fov", value.legs_fov, 0, 120);
+        if (value.legs_fov < 80) value.legs_fov = 0;
+        read_range(*video, "legs_offset_cm", value.legs_offset_cm, 8, 24);
         read_range(*video, "map_vfx_density", value.map_vfx_density, 0.0f, 1.0f);
         std::string lamps;
         read(*video, "map_lamps", lamps);
@@ -333,6 +387,9 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
     json video_json{
         {"ssao", value.ssao},
         {"map_vfx", value.map_vfx},
+        {"first_person_legs", value.first_person_legs},
+        {"legs_fov", value.legs_fov},
+        {"legs_offset_cm", value.legs_offset_cm},
         {"map_vfx_density", value.map_vfx_density},
         {"map_lamps", value.few_map_lamps ? "few" : "all"},
         {"map_textures", value.flat_map_textures ? "flat" : "normal"},
@@ -405,7 +462,9 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
                            {"enemy", write_tracer_look(value.tracers.enemy, true)},
                            {"skins", std::move(tracer_skins_json)}}},
         {"headshotEffect", headshot_effect_name(value.headshot_effect)},
-        {"volume", value.volume}, {"rank", value.rank},
+        {"volume", audio_gain(value.volume)},
+        {"worldVolume", value.world_volume ? json(audio_gain(*value.world_volume)) : json(nullptr)},
+        {"killVolume", audio_gain(value.kill_volume)}, {"rank", value.rank},
         {"announcerVolume", value.announcer_volume},
         {"duelMap", value.duel_map}, {"duelWeapon", value.duel_weapon},
         {"duelBotRank", value.duel_bot_rank},

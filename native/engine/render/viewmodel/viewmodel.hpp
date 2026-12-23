@@ -28,6 +28,8 @@ struct ViewmodelInput {
     unsigned melee_combo{};
     bool melee_heavy{};
     bool melee_kunai{};
+    bool holoflare_alien{};       // visual grip at the interpolated frame
+    bool holoflare_event_alien{}; // grip at the start of the active montage
     bool melee_transform{};
     bool melee_from_kunai{};
     float fire_burst_span{}; // Time between the first and latest shot in the burst.
@@ -36,6 +38,7 @@ struct ViewmodelInput {
     bool fire_heavy{};
     float reload_seconds{-1};
     float equip_seconds{-1};
+    bool tourdeforce_initial_equip{}; // actual new acquisition; never ordinary slot reselect
     float inspect_seconds{-1};
     unsigned eliminations{};
     float elimination_seconds{-1};
@@ -71,6 +74,7 @@ struct ViewmodelInput {
     bool is_melee{};
     bool native_graph_frame{}; // Live controller input is available if the model has a graph.
     std::int64_t fire_tick{-1};
+    std::int64_t melee_inspect_tick{-1}; // Identifies a new inspect even between interpolated frames.
     // Capture aid: advances the locomotion state before the first frame so a screenshot shows the
     // settled walk, run or jump pose instead of a transition at weight zero.
     float warmup_seconds{};
@@ -82,6 +86,7 @@ struct ViewmodelInput {
     bool kayo_arms_enabled{true};
     // agent-kits-v1: hide gun while Reyna/Iso/Raze ability hands are busy.
     bool hidden{false};
+    bool streaming_arms{}; // Neutral hands while a different gun is still being prepared.
     // agent-kits-v1: 1P ability arm clips (reyna-kit, iso-kit, raze-kit).
     std::string ability_kit;
     std::string ability_clip;
@@ -103,8 +108,13 @@ struct ViewmodelInput {
     int bladestorm_knives{5};
     int bladestorm_throw_index{1};
     bool bladestorm_burst{false};
+    bool bladestorm_quick{};
+    float bladestorm_return{-1.f};
     // Vertical projection scale used for the HUD this frame. Zero keeps mesh-only alignment.
     float ads_hud_projection{};
+    bool empty_reload{};
+    bool reload_per_round{};
+    float reload_duration_seconds{-1.f};
 };
 
 class Viewmodel {
@@ -112,6 +122,8 @@ public:
     Viewmodel(ID3D11Device* device, const std::filesystem::path& pack,
               const std::filesystem::path& root, std::string_view id);
     ~Viewmodel();
+    [[nodiscard]] std::uint64_t estimated_cache_bytes() const noexcept;
+    [[nodiscard]] bool shows_player_arms(std::string_view expected) const noexcept;
     void prepare(ID3D11RenderTargetView* target, unsigned width, unsigned height);
 
     void prepare(const ViewmodelInput& input);

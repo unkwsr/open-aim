@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iostream>
 #include <set>
+#include <tuple>
 
 namespace {
 
@@ -104,8 +105,13 @@ TEST_CASE("Skin action folders match upstream")
             CHECK(bank.play(mixer, av::audio::Cue::reload, weapon, skin, 1, {}, {}, true));
         }
         for (const auto* weapon : {"sheriff", "guardian", "ghost"}) {
-            CHECK_FALSE(bank.play(mixer, av::audio::Cue::equip, weapon, "", 1, {}, {}, true, true));
-            CHECK_FALSE(bank.play(mixer, av::audio::Cue::reload, weapon, "", 1, {}, {}, true, true));
+            bool stock = false;
+            const auto equip = bank.play(mixer, av::audio::Cue::equip, weapon, "", 1, {}, {},
+                                         true, true, {}, &stock);
+            CHECK(equip == stock); // no legacy self-equip sound; actual local S0 is optional
+            const auto reload = bank.play(mixer, av::audio::Cue::reload, weapon, "", 1, {}, {},
+                                          true, true, {}, &stock);
+            CHECK(reload == stock);
         }
         for (const auto& [weapon, skin] : std::array{
                  std::pair{"vandal", "champions-vandal"},
@@ -1318,4 +1324,381 @@ TEST_CASE("Gun skins resolve fire variants and kill sequences 1..5")
             CHECK(bank.play(mixer, av::audio::Cue::kill, weapon, skin, stage));
         }
     }
+}
+
+TEST_CASE("Optional stock audio uses actual variants, aspect and action clocks without a fallback layer")
+{
+    using av::audio::Bank;
+    using av::audio::Cue;
+    using av::audio::GunfireAspect;
+    using av::audio::StockCueContext;
+    using av::audio::VoiceGroup;
+    const auto root = fs::temp_directory_path() /
+        ("aimval-stock-audio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto dir = root / "assets-local/content/audio/stock-s0";
+    fs::create_directories(dir / "clips");
+    fs::create_directories(root / "data/audio");
+    REQUIRE(fs::copy_file(test::root / "data/audio/duel-cues.json", root / "data/audio/duel-cues.json"));
+    REQUIRE(fs::copy_file(test::root / "data/audio/spatial-reference.json", root / "data/audio/spatial-reference.json"));
+    const auto clip = [&](const char* name, float gain, unsigned delay = 0u) {
+        const auto file = std::string(name) + ".wav";
+        std::vector<float> samples(Mixer::sample_rate * Mixer::channels / 20, .25f);
+        REQUIRE(av::audio::write_wave(dir / "clips" / file, samples));
+        return nlohmann::json{{"path", "stock-s0/clips/" + file}, {"gain", gain}, {"delay_ms", delay}};
+    };
+    const auto row = [](const nlohmann::json& item) { return nlohmann::json::array({item}); };
+    const auto timeline = [&](const nlohmann::json& item) { return nlohmann::json::array({row(item)}); };
+    const auto fire = timeline(clip("fire", .5f));
+    const auto alternate = timeline(clip("alt", .3f));
+    const auto last = timeline(clip("last", .7f));
+    const auto equip = timeline(clip("equip", .4f, 20));
+    const auto initial = timeline(clip("materialize", .6f, 400));
+    const auto inspect = timeline(clip("inspect", .3f, 20));
+    const auto reload = nlohmann::json::array({row(clip("reload-start", .5f, 0)),
+                                              row(clip("reload-middle", .5f, 400))});
+    const auto reload_empty = timeline(clip("reload-empty", .7f, 1000));
+    const auto shell = timeline(clip("shell", .5f, 200));
+    const auto toward = timeline(clip("toward", .6f));
+    const auto side = timeline(clip("side", .5f));
+    const auto away = timeline(clip("away", .2f));
+    const auto enemy = nlohmann::json{{"toward", toward}, {"beside", side}, {"away", away}};
+    nlohmann::json weapons = nlohmann::json::object();
+    for (const auto* id : {"vandal", "phantom", "classic", "ghost", "sheriff", "guardian",
+                          "operator", "warden", "bulldog", "spectre", "stinger", "bandit", "marshal",
+                          "outlaw", "ares", "odin", "bucky", "judge", "frenzy", "shorty", "headhunter",
+                          "tourdeforce"}) {
+        weapons[id] = {{"fire", fire}, {"alternate", alternate}, {"fire_last", last},
+                       {"equip", equip}, {"inspect", inspect}, {"reload", reload}, {"reload_ms", 1000},
+                       {"enemy", enemy}, {"enemy_equip", equip}, {"enemy_reload", reload},
+                       {"reload_empty", reload_empty}, {"reload_empty_ms", 2000},
+                       {"reload_1", shell}};
+    }
+    weapons["tourdeforce"]["equip_initial"] = initial;
+    // Marshal's authored closing movement and Foley continue beyond ammo readiness.
+    for (unsigned rounds = 1; rounds <= 5; ++rounds)
+        weapons["marshal"]["reload_" + std::to_string(rounds)] = nlohmann::json::array({
+            row(clip("marshal-start", .5f, 0)),
+            row(clip(("marshal-tail-" + std::to_string(rounds)).c_str(), .5f, rounds * 500 + 200))
+        });
+    // A missing second event must reject the whole cue and preserve the ordinary bank.
+    weapons["vandal"]["enemy_reload"][1][0]["path"] = "stock-s0/clips/absent.wav";
+    std::ofstream(dir / "manifest.json") << nlohmann::json{{"version", 1}, {"weapons", weapons}};
+    // The local S0 profile must not displace a skin's actual authored sound.
+    const std::vector<float> legacy_tone(Mixer::sample_rate * Mixer::channels / 20, .1f);
+    fs::create_directories(dir.parent_path() / "media/prime-vandal");
+    for (unsigned i = 1; i <= 5; ++i) REQUIRE(av::audio::write_wave(
+        dir.parent_path() / "media/prime-vandal" / ("fire" + std::to_string(i) + ".wav"), legacy_tone));
+    fs::create_directories(dir.parent_path() / "media/prime-guardian");
+    REQUIRE(av::audio::write_wave(dir.parent_path() / "media/prime-guardian/reload.wav", legacy_tone));
+    // A clip may be overridden without overriding the manifest. The flat index must retain
+    // FileLayers ordering and ordinary case-insensitive lookup for unexpectedly cased names.
+    const auto overlay = root / "data/overrides/stock-s0/clips";
+    fs::create_directories(overlay);
+    const std::vector<float> overlay_tone(Mixer::sample_rate * Mixer::channels / 20, .2f);
+    REQUIRE(av::audio::write_wave(overlay / "fire.wav", overlay_tone));
+#ifdef _WIN32
+    REQUIRE(av::audio::write_wave(overlay / "ALT.WAV", overlay_tone));
+#endif
+    Bank bank(root);
+    CHECK(bank.resolve("stock-s0/clips/fire.wav") == overlay / "fire.wav");
+    Mixer mixer(false);
+    mixer.volume(1);
+    bank.set_kill_volume(1);
+    for (const auto& [weapon, entry] : weapons.items()) {
+        for (const auto cue : {Cue::fire, Cue::alternate, Cue::equip, Cue::reload, Cue::inspect}) {
+            bool stock = false;
+            CHECK(bank.play(mixer, cue, weapon, "default", 1, {}, {}, true, false, {}, &stock));
+            CAPTURE(weapon);
+            CAPTURE(static_cast<unsigned>(cue));
+            CHECK(stock);
+        }
+    }
+    CHECK(bank.spatial_mix(Cue::equip, {}, {0, 0, -2}, false, "classic").gain == doctest::Approx(1));
+    CHECK(bank.spatial_mix(Cue::equip, {}, {0, 0, -8}, false, "classic").gain == 0);
+    CHECK(bank.spatial_mix(Cue::equip, {}, {0, 0, -2}, false, "melee").gain == 0);
+    const auto shoot = [&](Cue cue, StockCueContext ctx, std::optional<glm::vec3> position = {}) {
+        bool stock = false;
+        mixer.stop();
+        CHECK(bank.play(mixer, cue, "classic", "default", 1, position, {}, false, false, ctx, &stock));
+        CHECK(stock);
+        std::array<float, 4096> samples{};
+        REQUIRE(mixer.render(samples));
+        float peak = 0;
+        for (float v : samples) peak = std::max(peak, std::abs(v));
+        return peak;
+    };
+    CHECK(shoot(Cue::fire, {.last_shot = true}) > shoot(Cue::fire, {}));
+    CHECK(shoot(Cue::fire, {}) > shoot(Cue::alternate, {}));
+    CHECK(shoot(Cue::fire, {}) == doctest::Approx(.2f * .5f * .501187f * 1.4f).epsilon(.02));
+#ifdef _WIN32
+    CHECK(shoot(Cue::alternate, {}) == doctest::Approx(.2f * .3f * .501187f * 1.4f).epsilon(.02));
+#endif
+    CHECK(shoot(Cue::enemy, {.aspect = GunfireAspect::toward}, glm::vec3{0, 0, -1}) >
+          shoot(Cue::enemy, {.aspect = GunfireAspect::away}, glm::vec3{0, 0, -1}));
+    // One world bus controls own and enemy shots equally, not a local-fire-specific gain.
+    const auto world_levels = [&](float gain) {
+        mixer.channel_gains(gain, 1);
+        return std::pair{shoot(Cue::fire, {}),
+                         shoot(Cue::enemy, {.aspect = GunfireAspect::toward}, glm::vec3{0,0,-1})};
+    };
+    const auto full = world_levels(1);
+    const auto half = world_levels(.5f);
+    const auto muted = world_levels(0);
+    CHECK(half.first == doctest::Approx(full.first * .5f).epsilon(.02));
+    CHECK(half.second == doctest::Approx(full.second * .5f).epsilon(.02));
+    CHECK(muted.first == 0);
+    CHECK(muted.second == 0);
+    mixer.channel_gains(1, 1);
+
+    const auto block = [&](unsigned duration_ms) {
+        // The device pulls short callback blocks, so advance offline time the same way.
+        std::array<float, Mixer::sample_rate * Mixer::channels / 100> samples{};
+        bool heard = false;
+        for (unsigned ms = 0; ms < duration_ms; ms += 10) {
+            REQUIRE(mixer.render(samples));
+            heard |= std::ranges::any_of(samples, [](float v) { return std::abs(v) > .005f; });
+        }
+        return heard;
+    };
+    mixer.stop();
+    REQUIRE(bank.play(mixer, Cue::equip, "tourdeforce", "", 1, {}, {}, false, false,
+                      {.equip_initial = true}));
+    CHECK_FALSE(block(250));
+    CHECK(block(250));
+    mixer.stop();
+    REQUIRE(bank.play(mixer, Cue::equip, "tourdeforce", "", 1, {}, {}, false, false));
+    CHECK(block(120)); // later draws use ordinary equipment cue, not materialization
+    CHECK_FALSE(block(500));
+    mixer.stop();
+    REQUIRE(bank.play(mixer, Cue::reload, "classic", "", 1, {}, {}, false, false, {.reload_ms = 2000}));
+    CHECK(block(120)); // start
+    CHECK_FALSE(block(550)); // authored 400 ms event scaled to 800 ms
+    CHECK(block(240)); // second event
+    mixer.stop();
+    REQUIRE(bank.play(mixer, Cue::reload, "outlaw", "", 1, {}, {}, false, false,
+                      {.reload_empty = true, .reload_ms = 2000}));
+    CHECK_FALSE(block(500));
+    CHECK(block(600));
+    mixer.stop();
+    REQUIRE(bank.play(mixer, Cue::reload, "bucky", "", 1, {}, {}, false, false,
+                      {.reload_rounds = 1, .reload_ms = 500}));
+    CHECK_FALSE(block(100));
+    mixer.stop(VoiceGroup::action); // canceled reload must not play future event
+    CHECK_FALSE(block(400));
+    mixer.stop();
+    REQUIRE(bank.play(mixer, Cue::reload, "classic", "", 1, {}, {}, false, false, {.reload_ms = 1000}));
+    CHECK(block(100));
+    mixer.pause_reload();
+    CHECK_FALSE(block(500)); // remaining delay is preserved
+    mixer.resume_reload();
+    CHECK_FALSE(block(200));
+    CHECK(block(200));
+    mixer.stop();
+    bool stock = true;
+    CHECK_FALSE(bank.play(mixer, Cue::reload, "vandal", "", 1, glm::vec3{0,0,-1}, {},
+                          true, false, {}, &stock));
+    CHECK_FALSE(stock);
+    CHECK(bank.play(mixer, Cue::reload, "vandal", "", 1, glm::vec3{0,0,-1}, {},
+                    true, true, {}, &stock)); // legacy fallback still available
+    CHECK_FALSE(stock);
+    CHECK(bank.play(mixer, Cue::fire, "vandal", "prime-vandal", 1, {}, {},
+                    true, false, {}, &stock));
+    CHECK_FALSE(stock); // preserve actual known skin audio
+    CHECK(bank.play(mixer, Cue::fire, "vandal", "default-vandal", 1, {}, {},
+                    true, false, {}, &stock));
+    CHECK(stock); // own stock cue wins over default fallback
+    // Remote Foley ownership: starting or canceling one actor's delayed sequence must not
+    // interrupt the other actor's already scheduled closing sounds.
+    std::vector<std::uint64_t> actor_a, actor_b;
+    const auto remote_reload = [&](std::vector<std::uint64_t>& voices, glm::vec3 source) {
+        REQUIRE(bank.play(mixer, Cue::reload, "classic", "", 1, source, {}, false, false,
+                          {}, nullptr, &voices));
+        REQUIRE(voices.size() == 2);
+    };
+    remote_reload(actor_a, {-1, 0, -2});
+    const auto old_a = actor_a;
+    remote_reload(actor_b, {1, 0, -2});
+    CHECK(mixer.voice_active(old_a[1]));
+    CHECK(mixer.voice_active(actor_b[1]));
+    remote_reload(actor_a, {-1, 0, -2});
+    CHECK_FALSE(mixer.voice_active(old_a[1])); // same actor restart
+    CHECK(mixer.voice_active(actor_b[1]));
+    for (const auto id : actor_a) mixer.stop_voice(id); // death or shot interrupts its own reload
+    CHECK_FALSE(mixer.voice_active(actor_a[1]));
+    CHECK(mixer.voice_active(actor_b[1]));
+    mixer.stop(VoiceGroup::remote_action); // scene reset still clears both
+    CHECK_FALSE(mixer.voice_active(actor_b[1]));
+    // Use the real dispatcher, rather than calling Mixer::stop manually: ADS cuts the draw
+    // pose on its first positive simulation tick and an accepted inspect starts a new pose.
+    // Every delayed materialization event must be canceled, not only the most recent voice.
+    const auto verify_equip_cuts = [](const fs::path& audio_root, std::size_t rows) {
+        aimval::DrillAudio audio(audio_root, false);
+        PlayerState player{};
+        MovementPose pose{};
+        WeaponDefinition weapon{};
+        weapon.id = "tourdeforce";
+        weapon.runSpeed = 5.4;
+        WeaponState gun{};
+        const auto initial = [&](unsigned count) {
+            audio.reset_equip();
+            gun.adsAmount = 0;
+            gun.zoomLevel = 0;
+            const auto before = audio.mixer.last_voice();
+            audio.step(player, pose, weapon, gun, 0, false, count, false, false, false, true);
+            const auto after = audio.mixer.last_voice();
+            REQUIRE(after - before == rows);
+            for (auto id = before + 1; id <= after; ++id) CHECK(audio.mixer.voice_active(id));
+            return std::pair{before + 1, after};
+        };
+        auto [first, last] = initial(1);
+        gun.adsAmount = .01;
+        gun.zoomLevel = 1;
+        audio.step(player, pose, weapon, gun, 0, false, 1, false, false, false, true);
+        for (auto id = first; id <= last; ++id) CHECK_FALSE(audio.mixer.voice_active(id));
+        std::tie(first, last) = initial(2);
+        // Caller only issues this cue when the inspect becomes legal, on that same visual tick.
+        audio.gun_inspect("tourdeforce");
+        for (auto id = first; id <= last; ++id) CHECK_FALSE(audio.mixer.voice_active(id));
+        CHECK(audio.mixer.last_voice() > last);
+        CHECK(audio.mixer.voice_active(audio.mixer.last_voice()));
+    };
+    verify_equip_cuts(root, 1);
+    const Bank local(test::root);
+    if (const auto actual = local.resolve("stock-s0/manifest.json")) {
+        const auto data = av::read_json(*actual);
+        const auto rows = data.at("weapons").at("tourdeforce").at("equip_initial").size();
+        REQUIRE(rows > 1);
+        verify_equip_cuts(test::root, rows);
+    }
+    // Exercise the real dispatcher at the natural sim end and after every visual
+    // interrupt. The scheduled outro is retained until canceled, never restarted.
+    const auto verify_marshal_outro = [&](const fs::path& audio_root, const nlohmann::json& manifest) {
+        for (unsigned rounds = 1; rounds <= 5; ++rounds) {
+            for (unsigned cut = 0; cut != 8; ++cut) {
+                CAPTURE(rounds);
+                CAPTURE(cut);
+                aimval::DrillAudio audio(audio_root, false);
+                PlayerState player{};
+                MovementPose pose{};
+                WeaponDefinition weapon{};
+                weapon.id = "marshal";
+                weapon.runSpeed = 5.4;
+                weapon.reloadSeconds = 2.5;
+                WeaponState gun{};
+                gun.tick = 10;
+                audio.step(player, pose, weapon, gun, 0, false, 1);
+                const auto before = audio.mixer.last_voice();
+                gun.reloadDurationSeconds = rounds * .5;
+                gun.reloadEndTick = gun.tick + rounds * 64;
+                gun.reloadPerRound = true;
+                audio.step(player, pose, weapon, gun, 0, false, 1);
+                const auto rows = manifest.at("weapons").at("marshal").at("reload_" + std::to_string(rounds)).size();
+                REQUIRE(audio.mixer.last_voice() == before + rows);
+                const auto tail = audio.mixer.last_voice();
+                CHECK(audio.mixer.voice_active(tail));
+                std::vector<float> samples(Mixer::sample_rate * Mixer::channels / 100);
+                for (unsigned ms = 0; ms < rounds * 500; ms += 10) REQUIRE(audio.mixer.render(samples));
+                gun.tick = gun.reloadEndTick;
+                gun.reloadEndTick = 0;
+                gun.reloadDurationSeconds = 0;
+                audio.step(player, pose, weapon, gun, 0, false, 1);
+                CHECK(audio.mixer.voice_active(tail));
+                switch (cut) {
+                case 0: break; // uninterrupted natural finish
+                case 1: audio.step(player, pose, weapon, gun, 1, false, 1); break;
+                case 2: gun.adsAmount = .01; audio.step(player, pose, weapon, gun, 0, false, 1); break;
+                case 3: audio.gun_inspect("marshal"); break;
+                case 4: weapon.id = "bucky"; audio.step(player, pose, weapon, gun, 0, false, 2); break;
+                case 5: gun.reloadDurationSeconds = .5; gun.reloadEndTick = gun.tick + 64;
+                    audio.step(player, pose, weapon, gun, 0, false, 1); break;
+                case 6: audio.pause_round(); break;
+                case 7: audio.reset_equip(); break;
+                }
+                CHECK(audio.mixer.voice_active(tail) == (cut == 0));
+            }
+        }
+    };
+    verify_marshal_outro(root, nlohmann::json{{"weapons", weapons}});
+    if (const auto actual = local.resolve("stock-s0/manifest.json")) {
+        const auto data = av::read_json(*actual);
+        // A partial or pre-outro optional bank remains compatible with the new runtime.
+        if (data.contains("weapons") && data["weapons"].contains("marshal")) {
+            const auto& marshal = data["weapons"]["marshal"];
+            bool has_outros = true;
+            for (unsigned rounds = 1; rounds <= 5; ++rounds) {
+                const auto it = marshal.find("reload_" + std::to_string(rounds));
+                has_outros &= it != marshal.end() && it->is_array() && !it->empty() &&
+                    it->back().is_array() && !it->back().empty() &&
+                    it->back().front().value("delay_ms", 0u) > rounds * 500;
+            }
+            if (has_outros) verify_marshal_outro(test::root, data);
+        }
+    }
+    // Existence checks for references cover exposed bank clips, not every file in the import.
+    for (const auto& reference : bank.references()) {
+        if (reference.starts_with("stock-s0/")) {
+            REQUIRE(bank.resolve(reference));
+            CHECK(av::audio::decodes(*bank.resolve(reference)));
+        }
+    }
+    // All files in this uniquely named fixture were created by the test.
+    REQUIRE(fs::canonical(root).parent_path() == fs::canonical(fs::temp_directory_path()));
+    REQUIRE(root.filename().string().starts_with("aimval-stock-audio-"));
+    mixer.stop();
+    fs::remove_all(root);
+}
+
+TEST_CASE("Generated stock profiles resolve and decode every local weapon cue")
+{
+    using av::audio::Bank;
+    using av::audio::Cue;
+    using av::audio::GunfireAspect;
+    Bank bank(test::root);
+    const auto manifest = bank.resolve("stock-s0/manifest.json");
+    if (!manifest) return; // authenticated local assets are not Git contents
+    const auto data = av::read_json(*manifest);
+    REQUIRE(data.at("version") == 1);
+    REQUIRE(data.at("weapons").size() == 22);
+    std::set<std::string> seen;
+    const auto test_rows = [&](const nlohmann::json& rows) {
+        for (const auto& row : rows) for (const auto& clip : row) {
+            const auto path = clip.at("path").get<std::string>();
+            if (!seen.insert(path).second) continue;
+            const auto file = bank.resolve(path);
+            REQUIRE(file);
+            CHECK(av::audio::decodes(*file));
+        }
+    };
+    for (const auto& [weapon, entry] : data.at("weapons").items()) {
+        CAPTURE(weapon);
+        Mixer mixer;
+        const auto check = [&](Cue cue, av::audio::StockCueContext context = {},
+                               std::optional<glm::vec3> position = {}) {
+            bool stock = false;
+            CHECK(bank.play(mixer, cue, weapon, "default", 1, position, {}, true, false, context, &stock));
+            CHECK(stock);
+        };
+        check(Cue::fire);
+        check(Cue::equip);
+        check(Cue::inspect);
+        for (const auto aspect : {GunfireAspect::toward, GunfireAspect::beside, GunfireAspect::away}) {
+            check(Cue::enemy, {.aspect = aspect}, glm::vec3{0,0,-1});
+        }
+        if (entry.contains("reload")) check(Cue::reload);
+        if (entry.contains("reload_empty")) check(Cue::reload, {.reload_empty = true});
+        if (entry.contains("reload_1")) for (unsigned n = 1; n <= 5; ++n)
+            check(Cue::reload, {.reload_rounds = n});
+        if (entry.contains("alternate")) check(Cue::alternate);
+        if (entry.contains("fire_last")) check(Cue::fire, {.last_shot = true});
+        if (entry.contains("equip_initial")) check(Cue::equip, {.equip_initial = true});
+        if (entry.contains("enemy_reload")) check(Cue::reload, {}, glm::vec3{0,0,-1});
+        for (const auto& [name, content] : entry.items()) {
+            if (name == "enemy") {
+                for (const auto& [aspect, rows] : content.items()) test_rows(rows);
+            } else if (content.is_array()) test_rows(content);
+        }
+    }
+    const auto refs = bank.references();
+    for (const auto& path : seen) CHECK(std::ranges::find(refs, path) != refs.end());
+    CHECK(seen.size() >= 100); // do not silently accept a truncated asset install
 }

@@ -27,6 +27,15 @@ std::array<float, 3> death_camera_offset(float death_yaw, double path_age)
     };
 }
 
+bool death_body_visible(const std::array<float, 3>& origin, const std::array<float, 3>& eye) noexcept
+{
+    // At a rear wall the collision-limited camera may stay at the death eye
+    // indefinitely. Elapsed time alone is not evidence that the lens is clear.
+    constexpr float clearance = .60f;
+    const float dx = eye[0] - origin[0], dy = eye[1] - origin[1], dz = eye[2] - origin[2];
+    return dx * dx + dy * dy + dz * dz >= clearance * clearance;
+}
+
 av::MapCamera death_camera_pose(const DeathCameraInput& in)
 {
     constexpr double radians = std::numbers::pi / 180.0;

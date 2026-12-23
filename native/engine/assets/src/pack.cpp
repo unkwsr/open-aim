@@ -1,4 +1,5 @@
 #include "av/assets/pack.hpp"
+#include "av/core/asset_trace.hpp"
 
 #include "av/core/path_text.hpp"
 #include "av_pack_ffi.h"
@@ -456,12 +457,15 @@ Pack read_skin_pack(const std::filesystem::path& path)
 
 Pack read_pack(const std::filesystem::path& path)
 {
+    const auto start = av::asset_trace::now();
     PackGuard guard;
     AvError err{};
     const auto path_u8 = utf8_path(path);
     if (!av_pack_read(path_u8.c_str(), &guard.pack, &err)) {
         throw std::runtime_error(av::path_text(path) + ": " + take_error(err));
     }
+    if (av::asset_trace::enabled()) av::asset_trace::elapsed("pack.read-checksum-parse", start, av::path_text(path.filename()));
+    av::asset_trace::Span copy{"pack.materialize"};
     return from_ffi_pack(guard.pack);
 }
 

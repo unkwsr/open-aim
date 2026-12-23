@@ -127,12 +127,12 @@ ComPtr<ID3DBlob> compile(const char* source, std::size_t size, const char* entry
     return code;
 }
 
-ComPtr<ID3D11ShaderResourceView> load_map(ID3D11Device* device, const std::filesystem::path& file)
+ComPtr<ID3D11ShaderResourceView> upload_map(ID3D11Device* device, const av::assets::Texture& decoded)
 {
-    const auto bytes = av::assets::read_asset_bytes(file);
-    const auto decoded = av::assets::decode_image(bytes, file.filename().string(),
-                                                  av::assets::ImageUsage::linear);
+    if (decoded.mips.empty()) throw std::runtime_error("Missing smoke mip");
     const auto& mip = decoded.mips.front();
+    if (!mip.width || !mip.height || mip.width > 16384 || mip.height > 16384 ||
+        mip.bytes.size() != std::size_t(mip.width)*mip.height*4) throw std::runtime_error("Invalid smoke image");
     D3D11_TEXTURE2D_DESC desc{};
     desc.Width = mip.width;
     desc.Height = mip.height;
@@ -260,10 +260,26 @@ AbilityWorldFx::AbilityWorldFx(ID3D11Device* device, const std::filesystem::path
     depth.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO; // sprites: depthWrite false
     require(device->CreateDepthStencilState(&depth, &depth_read_), "sprite depth");
 
+    if (const auto local = av::FileLayers::upward(root).resolve("content/agents/jett-effects.pack")) {
+        try {
+            const auto pack = av::assets::read_pack(*local);
+            for (const auto& image : pack.images) {
+                if (image.name == "Wushu_4_PuffSmoke_TFX_Grayscale") puff_ = upload_map(device, image.texture);
+                if (image.name == "Wushu_4_WindShape_TFX") wind_ = upload_map(device, image.texture);
+            }
+            if (puff_ && wind_) { smoke_ready_ = true; return; }
+        } catch (const std::exception& e) {
+            av::log(av::LogLevel::warning, std::string("Local Cloudburst: ") + e.what());
+        }
+    }
     if (const auto dir = find_smoke_dir(root); !dir.empty()) {
         try {
-            puff_ = load_map(device, dir / "puff.png");
-            wind_ = load_map(device, dir / "wind.png");
+            const auto load = [&](const char* name) {
+                const auto bytes = av::assets::read_asset_bytes(dir / name);
+                return upload_map(device, av::assets::decode_image(bytes, name, av::assets::ImageUsage::linear));
+            };
+            puff_ = load("puff.png");
+            wind_ = load("wind.png");
             smoke_ready_ = true;
         } catch (const std::exception& e) {
             av::log(av::LogLevel::warning, std::string("Jett smoke maps unavailable: ") + e.what());
@@ -381,6 +397,7 @@ void AbilityWorldFx::draw_cloudburst(ID3D11DeviceContext* context, const float* 
     for (int i = 0; i < 3; ++i) {
         ball[i] += k * (-.28f * (&right.x)[i] - .22f * (&up.x)[i]);
     }
+    ball_center_ = av::sim::Vec3{ball[0], ball[1], ball[2]};
     bind_sphere();
     sphere(ball, .12f, 0, true);
 

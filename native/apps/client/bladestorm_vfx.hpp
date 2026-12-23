@@ -11,8 +11,16 @@
 #include <filesystem>
 #include <memory>
 #include <span>
+#include <string_view>
 
 namespace aimval {
+
+struct JettEffect {
+    std::string_view mesh, texture;
+    float time{}, side{}, scale{}, opacity{};
+    av::sim::Vec3 origin{};
+    bool world{};
+};
 
 struct BladeStormTrail {
     av::sim::Vec3 start{};
@@ -30,7 +38,7 @@ public:
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               ID3D11DepthStencilView* depth, unsigned width, unsigned height,
               const av::MapCamera& camera, std::span<const BladeStormTrail> trails,
-              double now);
+              double now, std::span<const JettEffect> effects = {});
 
     struct Impl;
 

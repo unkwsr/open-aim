@@ -153,6 +153,53 @@ TEST_CASE("Switch map loads the new map with the same drill config and fails cle
     CHECK(static_cast<bool>(current_map));
 }
 
+TEST_CASE("Switching through knife or pistol saves exactly the rounds already seated")
+{
+    const auto dir = source / "data/rulesets";
+    const auto weapons = WeaponRules::load(dir / "upstream-weapons.json", dir / "upstream.json");
+    const auto rules = DrillLoadoutRules::load(dir / "player-loadout.json");
+    const auto check = [&](const char* id, int initial, int tick, int expected) {
+        CAPTURE(id);
+        CAPTURE(tick);
+        const auto& gun = weapons.weapon(id);
+        auto state = equip_weapon(gun);
+        state.magazine = initial;
+        PlayerState player;
+        ShotRandom random(1);
+        WeaponInput input;
+        input.reload = true;
+        for (int i = 0; i < tick; ++i) {
+            CHECK_FALSE(step_weapon(state, gun, input, player, {}, random));
+            input.reload = false;
+        }
+        REQUIRE(state.reloadEndTick > state.tick);
+        for (int slot : {1, 2}) {
+            DrillLoadout loadout(weapons, rules, id);
+            const auto away = loadout.select(slot, state);
+            REQUIRE(away);
+            const auto back = loadout.select(0, away->state);
+            REQUIRE(back);
+            CHECK(back->state.magazine == expected);
+            CHECK(back->state.reloadRoundEndTick == 0);
+            CHECK(back->state.reloadEndTick == 0);
+        }
+    };
+    check("warden", 3, 135, 3);
+    check("warden", 3, 136, weapons.weapon("warden").magazineSize);
+    check("outlaw", 0, 330, 0);
+    check("outlaw", 0, 331, 1);
+    check("outlaw", 0, 333, 2);
+    check("outlaw", 1, 157, 1);
+    check("outlaw", 1, 158, 2);
+    check("marshal", 1, 39, 1);
+    check("marshal", 1, 40, 2);
+    check("marshal", 1, 104, 3);
+    // Bucky inserts on the end of each .5-second cycle; Marshal seats earlier.
+    check("bucky", 1, 63, 1);
+    check("bucky", 1, 64, 2);
+    check("bucky", 1, 128, 3);
+}
+
 TEST_CASE("Playfix drill loadout keeps both gun magazines across slot switches")
 {
     const auto rules_dir = source / "data/rulesets";
@@ -1320,6 +1367,86 @@ TEST_CASE("DrillSession angle aids advances RouteSession once per paused or runn
     CHECK(running.route_session()->total_budget_ms() == doctest::Approx(3.0));
 }
 
+TEST_CASE("Inspect pressed during a knife draw starts once on the ready tick")
+{
+    DrillSession session(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1);
+    PlayerSettings player;
+    player.binds = av::read_json(source / "data/input/default-binds.json");
+    Settings settings{};
+    const auto tap = [&](const char* action) {
+        const auto key = player.binds.at(action).at(0).get<unsigned>();
+        av::InputSample sample;
+        sample.edges = {{key, true, 0}, {key, false, 0}};
+        session.apply_input(sample, player, settings);
+        session.advance(tick_seconds, nullptr);
+    };
+    tap("equipMelee");
+    REQUIRE(session.weapon().id == "melee");
+    tap("inspect");
+    const auto ready = session.round().weapon_state().equipReadyTick;
+    const auto advance_to = [&](std::int64_t tick) {
+        const auto remaining = tick - session.round().weapon_state().tick;
+        REQUIRE(remaining > 0);
+        session.advance(remaining * tick_seconds, nullptr);
+        REQUIRE(session.round().weapon_state().tick == tick);
+    };
+    CHECK(session.weapon_view(1.).inspect_seconds < 0.f);
+    advance_to(ready - 1);
+    CHECK(session.weapon_view(1.).inspect_seconds < 0.f);
+    advance_to(ready);
+    CHECK(session.weapon_view(1.).inspect_seconds == doctest::Approx(0.));
+    advance_to(ready + 4);
+    CHECK(session.round().weapon_state().melee.tick == ready);
+
+    tap("equipSecondary");
+    tap("equipMelee");
+    tap("inspect");
+    tap("equipSecondary"); // switching cancels the buffered press
+    tap("equipMelee");
+    advance_to(session.round().weapon_state().equipReadyTick + 1);
+    CHECK(session.weapon_view(1.).inspect_seconds < 0.f);
+    tap("inspect");
+    CHECK(session.weapon_view(1.).inspect_seconds == doctest::Approx(0.));
+}
+
+TEST_CASE("Holoflare keeps its alien grip across inspect and a weapon swap")
+{
+    DrillSession session(source, {"aimval-arena", "", "", "", "melee", "arena.json"}, 1);
+    session.set_tracer_skins({"", "", "holoflare"});
+    PlayerSettings player;
+    player.binds = av::read_json(source / "data/input/default-binds.json");
+    Settings settings{};
+    const auto tap = [&](const char* action) {
+        const auto key = player.binds.at(action).at(0).get<unsigned>();
+        av::InputSample sample;
+        sample.edges = {{key, true, 0}, {key, false, 0}};
+        session.apply_input(sample, player, settings);
+        session.advance(av::sim::tick_seconds, nullptr);
+    };
+    tap("equipMelee");
+    session.advance(1., nullptr);
+    tap("fire");
+    REQUIRE(session.weapon_view(1.).fire_seconds >= 0);
+    CHECK_FALSE(session.weapon_view(1.).holoflare_alien);
+    session.advance(.25, nullptr);
+    CHECK(session.weapon_view(1.).holoflare_alien);
+    CHECK_FALSE(session.weapon_view(1.).holoflare_event_alien);
+    session.advance(.3, nullptr);
+    tap("inspect");
+    CHECK(session.weapon_view(1.).holoflare_event_alien);
+    tap("equipSecondary");
+    REQUIRE(session.weapon().id != "melee");
+    tap("equipMelee");
+    REQUIRE(session.weapon().id == "melee");
+    CHECK(session.weapon_view(1.).holoflare_alien);
+    session.advance(1., nullptr);
+    tap("ads"); // heavy swing, starting in alien grip
+    CHECK(session.weapon_view(1.).melee_heavy);
+    CHECK(session.weapon_view(1.).holoflare_event_alien);
+    session.advance(.25, nullptr);
+    CHECK_FALSE(session.weapon_view(1.).holoflare_alien);
+}
+
 TEST_CASE("Playfix DrillSession Naru Kami inspect hold switches form, swing count and resets on equip")
 {
     DrillSession session(source, {"aimval-arena", "", "", "", "melee", "arena.json"}, 1);
@@ -1917,6 +2044,64 @@ TEST_CASE("Auto-equip picks the strongest slot or skips melee when Headhunter is
     CHECK(plain == static_cast<int>(DrillWeaponSlot::melee));
     CHECK(run(true, false).second == static_cast<int>(DrillWeaponSlot::primary));
     CHECK(run(false, true).second == static_cast<int>(DrillWeaponSlot::primary));
+}
+
+TEST_CASE("Tour de Force appears on acquisition, not an ordinary slot return")
+{
+    PlayerSettings player;
+    player.binds = av::read_json(source / "data/input/default-binds.json");
+    Settings settings{};
+    settings.yaw_per_count = .07;
+    settings.pitch_limit = 89;
+    const auto tap = [&](DrillSession& session, const char* action) {
+        const auto code = player.binds.at(action).at(0).get<unsigned>();
+        av::InputSample down, up;
+        down.edges.push_back({code, true, 0});
+        up.edges.push_back({code, false, 0});
+        session.apply_input(down, player, settings);
+        session.advance(av::sim::tick_seconds, nullptr);
+        session.apply_input(up, player, settings);
+        session.advance(av::sim::tick_seconds, nullptr);
+    };
+    {
+        DrillSession session(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1, "jett");
+        REQUIRE(session.buy("tourdeforce"));
+        REQUIRE(session.weapon().id == "tourdeforce");
+        CHECK(session.weapon_view().tourdeforce_initial_equip);
+        const auto first_count = session.round().equip_count();
+        REQUIRE(session.buy("tourdeforce"));
+        CHECK(session.round().equip_count() == first_count);
+        tap(session, "reload");
+        CHECK(session.round().equip_count() == first_count);
+        tap(session, "equipMelee");
+        REQUIRE(session.weapon().id == "melee");
+        CHECK_FALSE(session.weapon_view().tourdeforce_initial_equip);
+        // Clicking an already carried weapon in the shop only selects it.
+        REQUIRE(session.buy("tourdeforce"));
+        session.advance(av::sim::tick_seconds, nullptr);
+        REQUIRE(session.weapon().id == "tourdeforce");
+        CHECK_FALSE(session.weapon_view().tourdeforce_initial_equip);
+        const auto ordinary_count = session.round().equip_count();
+        tap(session, "reload");
+        CHECK(session.round().equip_count() == ordinary_count);
+        CHECK_FALSE(session.weapon_view().tourdeforce_initial_equip);
+        REQUIRE(session.buy("vandal"));
+        REQUIRE(session.buy("tourdeforce"));
+        CHECK(session.weapon_view().tourdeforce_initial_equip);
+        CHECK(session.weapon_view().player_arms == "jett-player-arms");
+    }
+    {
+        DrillSession session(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1, "chamber");
+        tap(session, "ultimate");
+        REQUIRE(session.weapon().id == "tourdeforce");
+        CHECK(session.weapon_view().tourdeforce_initial_equip);
+        tap(session, "ultimate");
+        REQUIRE(session.weapon().id != "tourdeforce");
+        CHECK_FALSE(session.weapon_view().tourdeforce_initial_equip);
+        tap(session, "ultimate");
+        REQUIRE(session.weapon().id == "tourdeforce");
+        CHECK_FALSE(session.weapon_view().tourdeforce_initial_equip);
+    }
 }
 
 // equip-last-v1: VALORANT "Equip Last Used Weapon" swaps to the slot held before; Strongest goes to the

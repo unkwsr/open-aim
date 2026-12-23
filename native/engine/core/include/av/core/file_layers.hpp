@@ -22,6 +22,11 @@ public:
     [[nodiscard]] std::optional<std::filesystem::path> resolve(
         const std::filesystem::path& relative_path) const;
 
+    // Candidate paths in resolution order, including absent entries. Allows callers that must
+    // validate many flat assets to enumerate a directory once instead of stat'ing every file.
+    [[nodiscard]] std::vector<std::filesystem::path> candidates(
+        const std::filesystem::path& relative_path) const;
+
 private:
     std::vector<std::filesystem::path> roots_;
 };

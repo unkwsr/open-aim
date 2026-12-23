@@ -53,7 +53,7 @@ void step_cloudburst(CloudburstState&, const CloudburstRules&, bool unlimited,
 // port: app/site/next/js/CnrSARj_.js (Tailwind EP/IP/PP, Blade Storm YD, Chamber
 //       chamber-kit-v1, step order) @f74986c
 
-enum class AgentId : std::uint8_t { none, jett, neon, chamber, reyna, iso, raze, cypher };
+enum class AgentId : std::uint8_t { none, jett, neon, chamber, reyna, iso, raze, cypher, smonk };
 
 [[nodiscard]] AgentId agent_from_string(std::string_view id);
 [[nodiscard]] std::string_view agent_name(AgentId id);

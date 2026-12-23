@@ -8,7 +8,7 @@ namespace aimval {
 class DrillAudio {
 public:
     DrillAudio(const std::filesystem::path& root, bool playback, std::string skin = {});
-    void step(const av::sim::DrillRound& round, bool alternate);
+    void step(const av::sim::DrillRound& round, bool alternate, bool tourdeforce_initial_equip = false);
     // replay-controls-v1: after a Watch skip, take the round's counters as heard so the skipped shots,
     // kills, switches and bot foley do not all play at once.
     void skip_to(const av::sim::DrillRound& round);
@@ -25,11 +25,11 @@ public:
               const av::sim::WeaponDefinition&, const av::sim::WeaponState&,
               std::uint64_t shots, bool alternate = false, std::uint32_t swaps = 0,
               bool silent_movement = false, bool ability_weapon = false,
-              bool suppress_land = false);
+              bool suppress_land = false, bool tourdeforce_initial_equip = false);
     void preload(std::string_view weapon, std::string skin);
     void set_volume(float master, float effects);
     void set_feedback_sounds(bool hit_sound, bool kill_sound);
-    void set_mix(float gun, float kill) noexcept { bank_.set_mix(gun, kill); } // audio-mix-v1
+    void set_kill_volume(float kill) noexcept { bank_.set_kill_volume(kill); }
     void set_hit_kit(std::string_view kit) { hit_kit_ = kit; }
     // hit-kit-v1: the web hit kit sound for a target that is neither a dot nor a humanoid bot.
     void play_hit_kit();
@@ -38,7 +38,8 @@ public:
     void set_announcer_volume(float volume);
     bool announcer(std::string_view event);
     void listen(const av::sim::MovementPose&);
-    void positioned(av::audio::Cue, std::string_view weapon, av::sim::Vec3 source, bool occluded = false);
+    void positioned(av::audio::Cue, std::string_view weapon, av::sim::Vec3 source, bool occluded = false,
+                    std::vector<std::uint64_t>* remote_action_voices = nullptr);
     void enemy_fire(std::string_view weapon, av::sim::Vec3 source, av::sim::Vec3 direction,
                     bool occluded = false, bool drill = false);
     void round_cue(av::audio::Cue cue) { emit(cue, {}); }
@@ -50,6 +51,11 @@ public:
     void confirm_kill(std::string_view weapon, std::string_view skin, unsigned stage);
     std::size_t start_ambience(std::string_view map);
     void stop_ambience();
+    void pause_round()
+    {
+        if (reload_) mixer.pause_reload();
+        else { cancel_marshal_reload_foley(); mixer.stop(); }
+    }
     // A new online scene restarts the draw and footstep cadence.
     void reset_equip() noexcept;
     [[nodiscard]] const av::audio::Bank& bank() const noexcept { return bank_; }
@@ -100,9 +106,11 @@ private:
     void step_neon_foley(AbilityTracker& tracker, const av::sim::AbilityState&,
                          const av::sim::AbilityView&, const av::sim::PlayerState&,
                          std::uint64_t tick, const AbilitySpatial* spatial);
-    void emit(av::audio::Cue, std::string_view weapon, unsigned stage = 1);
+    void emit(av::audio::Cue, std::string_view weapon, unsigned stage = 1,
+              av::audio::StockCueContext stock = {});
     void play(av::audio::Cue, std::string_view weapon, std::string_view skin, unsigned stage,
-              std::optional<glm::vec3> source = {}, av::audio::SpatialMix mix = {});
+              std::optional<glm::vec3> source = {}, av::audio::SpatialMix mix = {},
+              av::audio::StockCueContext stock = {}, std::vector<std::uint64_t>* remote_action_voices = nullptr);
     void trace(std::string message) const;
     av::audio::Bank bank_;
     std::string skin_;
@@ -111,6 +119,7 @@ private:
         std::uint64_t tick{}, born{};
         double step_time{};
         bool airborne{}, reloading{};
+        std::vector<std::uint64_t> action_voices;
     };
     std::map<std::uint32_t, ActorFoley> actor_foley_;
     struct BotShieldSeen {
@@ -140,9 +149,13 @@ private:
     void follow_flash_voices(const av::sim::DrillRound& round, double now);
     std::uint64_t shots_{}, kills_{};
     std::int64_t reload_{};
+    bool short_reload_{}, stock_reload_{};
+    // Own stock Marshal's scheduled reload outro may outlive the gameplay reload.
+    std::uint64_t marshal_foley_first_{}, marshal_foley_last_{};
+    void cancel_marshal_reload_foley();
     std::int64_t melee_tick_{-1};
     std::uint64_t folder_inspect_voice_{};
-    bool equipped_{}, gun_inspecting_{};
+    bool equipped_{}, gun_inspecting_{}, stock_equip_{};
     std::uint32_t equip_count_{};
     bool airborne_{};
     double airborne_height_{}, step_time_{};

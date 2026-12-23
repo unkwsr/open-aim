@@ -11,16 +11,19 @@ cbuffer Scene : register(b0) {
 };
 cbuffer Actor : register(b1) {
     column_major float4x4 model;
-    column_major float4x4 bones[128];
+    column_major float4x4 bones[256];
     float4 actorOptions;
     float4 outlineRgb;
     float4 teamTint;
     float4 contact;
     float4 outlineParams;
+    uint4 headMask[2];
+    float4 bodyProjection;
 };
 Texture2D albedo : register(t0);
 Texture2D orm : register(t1);
 Texture2D teamMask : register(t2);
+Texture2D normalMap : register(t3);
 SamplerState atlas : register(s0);
 
 struct Vtx {
@@ -47,7 +50,23 @@ Pixel vs(Vtx input) {
     }
     Pixel output;
     output.world = mul(model, float4(p, 1)).xyz;
-    output.position = mul(float4(output.world, 1), viewProjection);
+    float3 projected = output.world;
+    if (actorOptions.y < 0) {
+        // The camera shares the full pose. Only make room for the lens above the waist.
+        float push = 1 - smoothstep(.11, .83, eye.y - output.world.y);
+        // Bind vertices are Z-up centimeters; model transforms +X to world forward.
+        // Stop below the waist: do not slide the feet onto the floor or through a wall.
+        float waist = bodyProjection.x * smoothstep(70., 145., input.position.z);
+        projected -= normalize(mul((float3x3)model, float3(1,0,0))) * (.61 * push + waist);
+    }
+    output.position = mul(float4(projected, 1), viewProjection);
+    if (actorOptions.y < 0) {
+        float z = max(.1, output.position.w);
+        output.position.xy *= -actorOptions.y * z / (z + max(0, contact.z));
+        // Hide the cut at the shoulders at any FOV without changing the foot depth.
+        float torso = smoothstep(110, 151, input.position.z);
+        output.position.y -= torso * max(0, output.position.y + 1.4 * output.position.w);
+    }
     output.depth = output.position.w;
     output.normal = mul((float3x3)model, n);
     output.uv = input.uv;
@@ -81,10 +100,12 @@ static const float outlineRamp[32] = {
 };
 
 float4 ps(Pixel input) : SV_TARGET {
+    if (actorOptions.y < 0 && distance(input.world, eye.xyz) < eye.w) discard;
     float4 albedoSample = albedo.Sample(atlas, input.uv);
     float3 base = albedoSample.rgb;
     float3 packed = orm.Sample(atlas, input.uv).rgb;
-    if (actorOptions.z > 0 && albedoSample.a < actorOptions.w) discard;
+    const bool localBody = contact.w < 0;
+    if (localBody ? albedoSample.a < .004 : (actorOptions.z > 0 && albedoSample.a < actorOptions.w)) discard;
     // bot-red-display-v1 (port: CnrSARj_.js __aimRdInject): grey body, the cyan lights go dark here
     // and red after tone mapping.
     float rdL = 0, rdLed = 0;
@@ -119,6 +140,15 @@ float4 ps(Pixel input) : SV_TARGET {
         }
     }
     float3 normal = normalize(input.normal);
+    if (localBody) {
+        float3 dp1 = ddx(input.world), dp2 = ddy(input.world);
+        float2 duv1 = ddx(input.uv), duv2 = ddy(input.uv);
+        float3 a = cross(dp2, normal), b = cross(normal, dp1);
+        float3 T = a*duv1.x + b*duv2.x, B = a*duv1.y + b*duv2.y;
+        float scale = rsqrt(max(1e-16, max(dot(T,T), dot(B,B))));
+        float3 nm = normalMap.Sample(atlas, input.uv).xyz * 2 - 1;
+        normal = normalize(normal * max(.001, nm.z) + (T*nm.x - B*nm.y)*scale);
+    }
     float diffuseT = saturate(dot(normal, sunDirection.xyz) * .5 + .5) * 32 - .5;
     int band = clamp((int)floor(diffuseT), 0, 30);
     float direct = lerp(lightRamp[band], lightRamp[band + 1],
@@ -138,20 +168,22 @@ float4 ps(Pixel input) : SV_TARGET {
     float3 reflected = reflect(-view, normal);
     float roughness = max(.0525, packed.g);
     float3 reflection = reflected.y >= 0
-        ? lerp(horizon, environmentSky.rgb, pow(reflected.y, .45))
+        ? lerp(horizon, environmentSky.rgb, pow(max(0, reflected.y), .45))
         : horizon * (1 - saturate(-reflected.y * 1.6));
     float sunAngle = acos(clamp(dot(reflected, sunDirection.xyz), -1, 1));
     float broad = saturate(1 - sunAngle / (.55 + roughness));
     float tight = saturate(1 - sunAngle / (.12 + roughness));
     reflection += environmentSun.rgb * (1.4 * broad * broad + 8 * tight * tight) *
                   (1 - roughness);
-    float3 specular = lerp(.12 * (1 - roughness), base, packed.b);
+    // Match the viewmodel dielectric F0 on local bodies. Preserve legacy and weapon shading.
+    float dielectric = localBody && contact.y > 0 ? .04 : .12 * (1 - roughness);
+    float3 specular = lerp(dielectric, base, packed.b);
     float3 color = base * (1 - packed.b) * packed.r *
                    (direct * sun.rgb + hemi * (.3 / 3.14159265));
     // Three.js applies the stylized .3 gain to hemisphere diffuse and adds the IBL
     // diffuse through RE_IndirectSpecular_Physical at its normal strength.
     color += environmentSky.w * packed.r * (indirect * base * (1 - packed.b) *
-             (1 - .12 * (1 - roughness)) + reflection * specular * (1 - .5 * roughness));
+             (1 - dielectric) + reflection * specular * (1 - .5 * roughness));
     if (teamTint.w > 0) {
         color += teamTint.rgb * max(emissiveMask * .55, accentMask * .22);
     }
@@ -172,6 +204,7 @@ float4 ps(Pixel input) : SV_TARGET {
     if (hdrOutline) {
         color += outlineRgb.rgb * saturate(alpha) * actorOptions.w;
     }
+    if (localBody && contact.w > -1.5) color += base * orm.Sample(atlas, input.uv).a;
     color = environmentSky.w > 0 || hdrOutline ? aces(color) : saturate(color);
     if (outlineParams.w > 0) color = lerp(color, float3(1, .018, .012) * (.8 + .9 * rdL), rdLed);
     if (actorOptions.x > 0 && !hdrOutline) {
@@ -179,7 +212,7 @@ float4 ps(Pixel input) : SV_TARGET {
             lerp(float3(1, .0109601, 0), float3(1, .838799, .00091), saturate(actorOptions.z));
         color = lerp(color, highlight, saturate(alpha));
     }
-    return float4(srgb(color), 1);
+    return float4(srgb(color), localBody ? albedoSample.a : 1);
 }
 
 float4 ps_face(Pixel input) : SV_TARGET {
@@ -215,7 +248,7 @@ float4 ps_face(Pixel input) : SV_TARGET {
 }
 
 // bot-tracking-glow-v1 (port: CnrSARj_.js __aimTrOlMaterial / __aimTrOlSplit): back faces pushed
-// 3.6/viewport out along the screen normal, flat cyan. outlineRgb = head-bone mask bits,
+// 3.6/viewport out along the screen normal, flat cyan. headMask = head-bone mask bits,
 // contact = (part 1 torso / 2 head, viewport w, h), teamTint = (colour, alpha).
 struct GlowPixel {
     float4 position : SV_POSITION;
@@ -225,12 +258,11 @@ GlowPixel vs_glow(Vtx input) {
     float3 p = 0;
     float3 n = 0;
     float h = 0;
-    const uint mask[4] = {asuint(outlineRgb.x), asuint(outlineRgb.y), asuint(outlineRgb.z), asuint(outlineRgb.w)};
     [unroll] for (uint i = 0; i < 4; ++i) {
         p += mul(bones[input.joints[i]], float4(input.position, 1)).xyz * input.weights[i];
         n += mul((float3x3)bones[input.joints[i]], input.normal) * input.weights[i];
         const uint j = input.joints[i];
-        if (input.weights[i] > 0 && ((mask[j >> 5] >> (j & 31)) & 1)) h += input.weights[i];
+        if (input.weights[i] > 0 && ((headMask[j >> 7][(j >> 5) & 3] >> (j & 31)) & 1)) h += input.weights[i];
     }
     float3 world = mul(model, float4(p, 1)).xyz;
     float3 worldNormal = mul((float3x3)model, n);
@@ -279,5 +311,44 @@ float4 ps_xray(Pixel input) : SV_TARGET {
         highlight = aces(highlight * actorOptions.w);
     }
     return float4(srgb(highlight), alpha);
+}
+
+// Full local rig rendered from the sun, then resolved once on the opaque scene.
+// t12..14 do not overlap the agent material slots.
+cbuffer PlayerShadow : register(b2) {
+    row_major float4x4 clipToLight;
+    float4 shadowScale; // inverse viewport, inverse map resolution, opacity
+};
+Texture2D<float> playerDepth : register(t12);
+Texture2D<float> sceneDepth : register(t13);
+Texture2DMS<float> sceneDepthMS : register(t14);
+SamplerComparisonState shadowCompare : register(s1);
+
+void ps_caster(Pixel input) {
+    clip(albedo.Sample(atlas, input.uv).a - .35);
+}
+float4 vs_shadow(uint id : SV_VertexID) : SV_Position {
+    return float4(id == 1 ? 3 : -1, id == 2 ? -3 : 1, 0, 1);
+}
+float4 resolveShadow(float2 pixel, float depth) {
+    if (depth >= 1) discard;
+    float2 ndc = pixel * shadowScale.xy * float2(2,-2) + float2(-1,1);
+    float4 light = mul(float4(ndc, depth, 1), clipToLight);
+    float3 coord = light.xyz / max(light.w, 1e-6);
+    if (any(abs(coord.xy) >= 1) || coord.z <= 0 || coord.z >= 1) discard;
+    float2 uv = coord.xy * float2(.5,-.5) + .5;
+    float amount = 0;
+    [unroll] for (int i=0; i<4; ++i) {
+        float2 delta = float2((i&1) ? .8 : -.8, (i&2) ? .8 : -.8);
+        amount += playerDepth.SampleCmpLevelZero(shadowCompare, uv + delta*shadowScale.z, coord.z - .0006);
+    }
+    float fade = 1 - smoothstep(.72, .99, coord.z);
+    return float4(.035, .045, .07, amount * (.25 * shadowScale.w) * fade);
+}
+float4 ps_shadow(float4 pos : SV_Position) : SV_Target {
+    return resolveShadow(pos.xy, sceneDepth.Load(int3(pos.xy, 0)));
+}
+float4 ps_shadow_ms(float4 pos : SV_Position) : SV_Target {
+    return resolveShadow(pos.xy, sceneDepthMS.Load(int2(pos.xy), 0));
 }
 )"

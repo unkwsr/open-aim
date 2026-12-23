@@ -31,6 +31,8 @@ public:
               unsigned delay_ms = 0, bool looping = false, double offset_seconds = 0,
               unsigned stop_after_ms = 0);
     void stop();
+    void pause_reload();
+    void resume_reload();
     void stop(VoiceGroup group);
     void fade(VoiceGroup group, unsigned milliseconds);
     void move(VoiceGroup group, glm::vec3 position, float gain);
@@ -39,6 +41,8 @@ public:
     [[nodiscard]] std::uint64_t last_voice() const;
     [[nodiscard]] bool voice_active(std::uint64_t id) const;
     bool move_voice(std::uint64_t voice, glm::vec3 position, float gain);
+    // Cancel one actor's delayed action without interrupting other actors.
+    void stop_voice(std::uint64_t voice);
     bool render(std::span<float> samples);
     [[nodiscard]] bool playback_device_open() const;
 

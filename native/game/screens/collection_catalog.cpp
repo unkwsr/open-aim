@@ -39,6 +39,7 @@ bool has_viewmodel_pack(const fs::path& data_root, std::string_view skin_id)
 CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
 {
     CollectionCatalog catalog;
+    const auto local = av::FileLayers::upward(data_root);
     const auto add_skin = [&](WeaponCollection& weapon, SkinItem item) {
         const auto asset = "aim-ui/collection/" + weapon.id + "--" + item.id;
         for (auto dir = data_root; !dir.empty(); dir = dir.parent_path()) {
@@ -55,7 +56,10 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
                 break;
             }
         }
-        item.has_pack = has_viewmodel_pack(data_root, item.id);
+        const auto id = item.id == "default"
+            ? (weapon.id == "melee" ? std::string("knife") : weapon.id) : item.id;
+        item.has_pack = has_viewmodel_pack(data_root, id) ||
+            (item.id == weapon.fallback_skin && local.resolve("content/aim-viewmodel/" + id + ".pack").has_value());
         weapon.skins.push_back(std::move(item));
     };
 

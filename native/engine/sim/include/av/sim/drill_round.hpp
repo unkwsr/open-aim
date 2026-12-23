@@ -49,6 +49,7 @@ struct DrillBot {
     bool razeLauncher = false;
     int razeGunClip = 0;
     double razeGunTime = 0;
+    std::uint64_t shotSerial = 0;
 };
 
 [[nodiscard]] inline DrillBodies::Pose bot_pose(const DrillBot& bot)

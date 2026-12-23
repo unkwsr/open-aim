@@ -24,6 +24,25 @@ BOOL WINAPI record_clip(const RECT* bounds)
 }
 }
 
+TEST_CASE("The shop consumes the first Escape even when taps finish between frames")
+{
+    av::WindowKeyPresses escape{VK_ESCAPE};
+    escape.observe(WM_KEYDOWN, VK_ESCAPE, 1);
+    escape.observe(WM_KEYDOWN, VK_ESCAPE, (LPARAM{1} << 30) | 2); // held, auto-repeat
+    escape.observe(WM_KEYUP, VK_ESCAPE, 0);
+    CHECK(escape.take()); // close shop
+    CHECK_FALSE(escape.take()); // same press cannot open pause
+    escape.observe(WM_KEYDOWN, 'B', 1);
+    escape.observe(WM_SYSKEYDOWN, VK_ESCAPE, 1); // Alt+Esc belongs to Windows
+    CHECK_FALSE(escape.take());
+    escape.observe(WM_KEYDOWN, VK_ESCAPE, 1);
+    escape.observe(WM_KEYUP, VK_ESCAPE, 0);
+    escape.observe(WM_KEYDOWN, VK_ESCAPE, 1);
+    CHECK(escape.take());
+    CHECK(escape.take()); // two independent presses, even in one pump
+    CHECK_FALSE(escape.take());
+}
+
 TEST_CASE("Raw input releases mouse clipping on focus loss and minimize")
 {
     av::detail::MouseClip clip;
@@ -38,6 +57,24 @@ TEST_CASE("Raw input releases mouse clipping on focus loss and minimize")
     clip.on_window_message(WM_SIZE, SIZE_MINIMIZED, record_clip);
     CHECK_FALSE(mouse_clipped);
     CHECK(clip_calls == 4);
+}
+
+TEST_CASE("Opening the shop preserves an up edge already drained this frame")
+{
+    av::RawInput input(nullptr); // No window or physical mouse input.
+    RAWINPUT mouse{};
+    mouse.header = {RIM_TYPEMOUSE, sizeof(RAWINPUT)};
+    const auto report = [&](USHORT flags) {
+        mouse.data.mouse.usButtonFlags = flags;
+        input.consume(std::as_bytes(std::span{&mouse, 1}), 1, 0);
+    };
+    report(RI_MOUSE_LEFT_BUTTON_DOWN);
+    input.begin_sample();
+    report(RI_MOUSE_LEFT_BUTTON_UP);
+    input.release_capture();
+    REQUIRE(input.sample().edges.size() == 1);
+    CHECK(input.sample().edges.front().key == VK_LBUTTON);
+    CHECK_FALSE(input.sample().edges.front().down);
 }
 
 TEST_CASE("Buffered raw input preserves 64-bit counts and timestamped edges")

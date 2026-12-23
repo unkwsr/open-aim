@@ -167,6 +167,30 @@ TEST_CASE("registry skin import plan tracks sources and Collection unlocks once 
     fs::remove_all(root, ignored);
 }
 
+TEST_CASE("Collection detects stock equipment packs without changing the catalog IDs")
+{
+    namespace fs = std::filesystem;
+    const auto root = fs::path(AV_TEST_SCRATCH) / "stock-collection-packs";
+    const auto assets = root / "assets-local";
+    const auto packs = root / "content";
+    fs::create_directories(assets / "content/aim-viewmodel");
+    fs::create_directories(packs / "viewmodels");
+    fs::create_directories(root / "data");
+    const ScopedEnv guard_assets("AIMVAL_ASSETS", assets.string());
+    const ScopedEnv guard_pack_root("AIMVAL_PACK_ROOT", packs.string());
+    std::ofstream(assets / "content/aim-viewmodel/default-vandal.pack") << "stock";
+    std::ofstream(assets / "content/aim-viewmodel/phantom.pack") << "stock";
+    std::ofstream(packs / "viewmodels/knife.pack") << "stock";
+    const auto catalog = aimval::CollectionCatalog::load(root / "data");
+    for (const auto* id : {"vandal", "phantom", "melee"}) {
+        const auto* weapon = catalog.find_weapon(id);
+        REQUIRE(weapon);
+        const auto item = std::ranges::find(weapon->skins, weapon->fallback_skin, &aimval::SkinItem::id);
+        REQUIRE(item != weapon->skins.end());
+        CHECK(item->has_pack);
+    }
+}
+
 namespace {
 
 struct SkinPlanDir {

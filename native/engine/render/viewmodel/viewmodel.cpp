@@ -1,3 +1,9 @@
+#include "av/core/reload_timing.hpp"
+#include "av/core/asset_flight.hpp"
+#include <xxhash.h>
+#include "stock_shader_cache.hpp"
+#include <deque>
+#include <tuple>
 #include "av/core/custom_skins.hpp"
 #include "skin_controller.hpp"
 #include "viewmodel.hpp"
@@ -9,6 +15,7 @@
 #include "procedural.hpp"
 #include "reflex_sight.hpp"
 #include "rig.hpp"
+#include "bandit_reload.hpp"
 #include "vandal_fx.hpp"
 #include "kogitsune_sim.hpp"
 #include "reaver_fx.hpp"
@@ -40,6 +47,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <ranges>
@@ -295,6 +303,7 @@ ComPtr<ID3DBlob> compile_source(const char* src, std::size_t len, const char* en
 {
     ComPtr<ID3DBlob> code;
     ComPtr<ID3DBlob> error;
+    asset_trace::Span timer{"shader.compile"};
     if (FAILED(D3DCompile(src, len, "viewmodel", nullptr, nullptr, entry,
                           profile, D3DCOMPILE_ENABLE_STRICTNESS, 0, &code, &error))) {
         throw std::runtime_error(error ? static_cast<const char*>(error->GetBufferPointer())
@@ -305,9 +314,35 @@ ComPtr<ID3DBlob> compile_source(const char* src, std::size_t len, const char* en
 
 #include "folder_mesh.inc"
 
-ComPtr<ID3DBlob> compile(const char* entry, const char* profile)
+struct ShaderSet {
+    ComPtr<ID3DBlob> vertex;
+    ComPtr<ID3D11VertexShader> vs;
+    ComPtr<ID3D11PixelShader> ps, emissive;
+};
+
+std::shared_ptr<ShaderSet> make_shaders(ID3D11Device* gpu, std::string_view source, bool stock)
 {
-    return compile_source(shader, sizeof(shader) - 1, entry, profile);
+    auto set = std::make_shared<ShaderSet>();
+    const auto stage = [&](const char* entry, const char* target, auto create) {
+        const auto path = stock ? vm::stock_cache::path(source, entry, target) : std::filesystem::path{};
+        auto code = vm::stock_cache::read(path);
+        const auto upload = [&](ID3DBlob* bytes) {
+            asset_trace::Span timer{"shader.create-cpu"};
+            return create(bytes->GetBufferPointer(), bytes->GetBufferSize());
+        };
+        if (code && SUCCEEDED(upload(code.Get()))) return code;
+        code = compile_source(source.data(), source.size(), entry, target);
+        require(upload(code.Get()), "Create viewmodel shader");
+        vm::stock_cache::write(path, code.Get());
+        return code;
+    };
+    set->vertex = stage("vs_main", "vs_5_0", [&](const void* p, SIZE_T n) {
+        return gpu->CreateVertexShader(p, n, nullptr, set->vs.ReleaseAndGetAddressOf()); });
+    stage("ps_main", "ps_5_0", [&](const void* p, SIZE_T n) {
+        return gpu->CreatePixelShader(p, n, nullptr, set->ps.ReleaseAndGetAddressOf()); });
+    stage("ps_emissive", "ps_5_0", [&](const void* p, SIZE_T n) {
+        return gpu->CreatePixelShader(p, n, nullptr, set->emissive.ReleaseAndGetAddressOf()); });
+    return set;
 }
 
 ComPtr<ID3D11Buffer> buffer(ID3D11Device* device, unsigned bytes, unsigned binding,
@@ -328,6 +363,8 @@ struct ViewTexture {
     ComPtr<ID3D11ShaderResourceView> legacy;
     ComPtr<ID3D11ShaderResourceView> mipped;
 
+    std::shared_ptr<const ViewTexture> owner;
+
     ID3D11ShaderResourceView* enhanced() const
     {
         return mipped ? mipped.Get() : legacy.Get();
@@ -339,26 +376,28 @@ float srgb_to_linear(float value)
     return value <= .04045f ? value / 12.92f : std::pow((value + .055f) / 1.055f, 2.4f);
 }
 
-ViewTexture upload(ID3D11Device* device, const assets::Texture& texture,
+ViewTexture create_texture(ID3D11Device* device, const assets::Texture& texture,
                    bool color, bool flip)
 {
     if (texture.format != assets::TextureFormat::rgba8 || texture.mips.empty()) {
         throw std::runtime_error("Expected RGBA8 viewmodel texture");
     }
-    assets::Texture chain = texture;
-    if (flip) {
-        for (auto& mip : chain.mips) {
-            const unsigned pitch = mip.width * 4;
-            std::vector<std::uint8_t> flipped(mip.bytes.size());
-            for (unsigned row = 0; row < mip.height; ++row) {
-                std::copy_n(mip.bytes.data() + (mip.height - 1 - row) * pitch, pitch,
-                            flipped.data() + row * pitch);
-            }
-            mip.bytes = std::move(flipped);
-        }
+    const auto mips_start = asset_trace::now();
+    std::deque<assets::TextureMip> generated; // references survive emplace_back
+    std::vector<const assets::TextureMip*> levels;
+    for (const auto& mip : texture.mips) {
+        if (!mip.width || !mip.height || mip.width > 16384 || mip.height > 16384 ||
+            mip.bytes.size() != std::size_t(mip.width) * mip.height * 4)
+            throw std::runtime_error("Invalid RGBA8 viewmodel mip");
+        if (!flip) { levels.push_back(&mip); continue; }
+        auto& dst = generated.emplace_back(assets::TextureMip{mip.width, mip.height, {}});
+        dst.bytes.resize(mip.bytes.size());
+        const auto pitch = std::size_t(mip.width) * 4;
+        for (unsigned y = 0; y < mip.height; ++y)
+            std::copy_n(mip.bytes.data() + (mip.height - 1 - y) * pitch, pitch, dst.bytes.data() + y * pitch);
+        levels.push_back(&dst);
     }
-    const bool build_mips = chain.mips.size() == 1 &&
-        (chain.mips.front().width > 1 || chain.mips.front().height > 1);
+    const bool build_mips = levels.size() == 1 && (levels[0]->width > 1 || levels[0]->height > 1);
     if (build_mips) {
         static const auto linear = [] {
             std::array<float, 256> values{};
@@ -367,8 +406,8 @@ ViewTexture upload(ID3D11Device* device, const assets::Texture& texture,
             }
             return values;
         }();
-        while (chain.mips.back().width > 1 || chain.mips.back().height > 1) {
-            const auto& src = chain.mips.back();
+        while (levels.back()->width > 1 || levels.back()->height > 1) {
+            const auto& src = *levels.back();
             assets::TextureMip dst{std::max(1u, src.width / 2), std::max(1u, src.height / 2), {}};
             dst.bytes.resize(std::size_t{dst.width} * dst.height * 4);
             for (unsigned y = 0; y < dst.height; ++y) {
@@ -399,24 +438,27 @@ ViewTexture upload(ID3D11Device* device, const assets::Texture& texture,
                     }
                 }
             }
-            chain.mips.push_back(std::move(dst));
+            levels.push_back(&generated.emplace_back(std::move(dst)));
         }
     }
     D3D11_TEXTURE2D_DESC desc{};
-    desc.Width = chain.mips.front().width;
-    desc.Height = chain.mips.front().height;
-    desc.MipLevels = static_cast<UINT>(chain.mips.size());
+    asset_trace::elapsed("texture.cpu-mips-flip", mips_start);
+    desc.Width = levels.front()->width;
+    desc.Height = levels.front()->height;
+    desc.MipLevels = static_cast<UINT>(levels.size());
     desc.ArraySize = desc.SampleDesc.Count = 1;
     desc.Format = color ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
     desc.Usage = D3D11_USAGE_IMMUTABLE;
     std::vector<D3D11_SUBRESOURCE_DATA> data;
-    data.reserve(chain.mips.size());
-    for (const auto& mip : chain.mips) {
-        data.push_back({mip.bytes.data(), mip.width * 4, 0});
+    data.reserve(levels.size());
+    for (const auto* mip : levels) {
+        data.push_back({mip->bytes.data(), mip->width * 4, 0});
     }
     ComPtr<ID3D11Texture2D> gpu;
+    const auto upload_start = asset_trace::now();
     require(device->CreateTexture2D(&desc, data.data(), &gpu), "Upload viewmodel texture");
+    asset_trace::elapsed("texture.create-cpu", upload_start);
     ViewTexture result;
     require(device->CreateShaderResourceView(gpu.Get(), nullptr, &result.mipped),
             "View viewmodel texture");
@@ -431,6 +473,24 @@ ViewTexture upload(ID3D11Device* device, const assets::Texture& texture,
         result.mipped.Reset();
     }
     return result;
+}
+
+ViewTexture upload(ID3D11Device* device, const assets::Texture& texture, bool color, bool flip)
+{
+    using Key = std::tuple<ID3D11Device*, assets::TextureFormat, bool, bool, bool,
+        std::vector<std::tuple<unsigned, unsigned, std::uint64_t, std::uint64_t>>>;
+    static AssetFlight<Key, ViewTexture> cache;
+    Key key{device, texture.format, texture.srgb, color, flip, {}};
+    auto& levels = std::get<5>(key);
+    levels.reserve(texture.mips.size());
+    for (const auto& mip : texture.mips) {
+        const auto digest = XXH3_128bits(mip.bytes.data(), mip.bytes.size());
+        levels.emplace_back(mip.width, mip.height, digest.low64, digest.high64);
+    }
+    auto shared = cache.get(key, [&] {
+        return std::make_shared<ViewTexture>(create_texture(device, texture, color, flip));
+    }, "texture");
+    return {shared->legacy, shared->mipped, shared};
 }
 
 glm::vec4 vector4(const json& spec)
@@ -781,7 +841,7 @@ const ViewTexture& texture_from(ID3D11Device* gpu, ViewTextures& textures,
         }
     }
     const auto key = has_name ? name + (color ? ":color" : ":linear")
-        : std::to_string(fallback[0]) + ":" + std::to_string(fallback[2]);
+        : std::format("#solid:{}:{}:{}:{}:{}", fallback[0], fallback[1], fallback[2], fallback[3], color);
     if (const auto it = textures.find(key); it != textures.end()) {
         return it->second;
     }
@@ -1580,6 +1640,8 @@ struct Viewmodel::Impl {
         std::vector<glm::mat4> sw;
         std::vector<glm::mat4> kit_aw;
         std::shared_ptr<const AgentKit> active_kit;
+        std::shared_ptr<const AgentKit> local_arms;
+        std::vector<glm::mat4> local_aw;
         glm::mat4 mount{1};
         glm::mat4 gun_mount{1};
         float ads{};
@@ -1629,7 +1691,8 @@ struct Viewmodel::Impl {
     };
 
     Impl(ID3D11Device* device, const std::filesystem::path& file,
-         const std::filesystem::path& root, std::string_view id, bool optional);
+         const std::filesystem::path& root, std::string_view id, bool optional,
+         bool* tried_local = nullptr, bool allow_local = true);
     void prepare(const ViewmodelInput& input);
     void load_kayo_arms();
     void load_player_arms(const std::string& name);
@@ -1639,6 +1702,8 @@ struct Viewmodel::Impl {
     void resize(unsigned width, unsigned height, unsigned samples);
 
     ComPtr<ID3D11Device> device;
+    std::shared_ptr<ShaderSet> shaders;
+    std::uint64_t cache_bytes = 256 * 1024;
     ComPtr<ID3D11VertexShader> vs;
     ComPtr<ID3D11PixelShader> ps;
     ComPtr<ID3D11PixelShader> emissive_ps;
@@ -1667,7 +1732,7 @@ struct Viewmodel::Impl {
     float ads_fire_additive{1.f}; // ads-fire-scale-v1: manifest adsFireAdditive
     float ads_pitch{};
     // headhunter-ads-v1: Headhunter ADS transition, flaps, and sight (DXHU7cEs.js __aimHH).
-    struct HeadhunterTransition {
+    struct AdsTransition {
         std::array<Pose, 2> start{};
         std::array<Pose, 2> end{};
         Pose last{};
@@ -1732,14 +1797,16 @@ struct Viewmodel::Impl {
                 last[i].rotation = dq;
                 bones[i].position = saved[i].position + dp;
                 bones[i].rotation = glm::normalize(saved[i].rotation * dq);
+                bones[i].scale = saved[i].scale;
             }
         }
     };
     bool is_headhunter{false};
     int hh_r_flap{-1};
     int hh_l_flap{-1};
-    HeadhunterTransition hh_arms_tr;
-    HeadhunterTransition hh_gun_tr;
+    AdsTransition chamber_arms_tr, chamber_gun_tr;
+    bool chamber_motion{};
+    bool tour_intro_ready{};
     std::unique_ptr<HeadhunterSight> hh_sight;
     std::unique_ptr<ReflexSight> reflex_sight;
     int reflex_bone{-1};
@@ -1790,6 +1857,14 @@ struct Viewmodel::Impl {
     glm::vec3 movement_pivot{};
     glm::vec3 punch_pivot{};
     bool scale_fire_to_interval{};
+    bool stock_s0{}, stock_pistol{}, stock_pump{}, marshal_outro{}, bandit_recovery{};
+    float per_round_end{-1.f}, per_round_draw{-1.f};
+    std::int64_t last_reload_shot{-1};
+    av::reload::Timing reload_timing{1, 1, 1};
+    bool show_reload_round{};
+    std::array<float, 2> magazine_window{};
+    std::array<float, 2> spare_window{}, reload_round_window{};
+    std::array<float, 2> arm_loop{}, gun_loop{};
     // odin-pins-v1: gun bones the fire clip must not move (DXHU7cEs.js gunIdlePins).
     std::vector<int> gun_idle_pins;
     int muzzle_bone_{-1};
@@ -1853,6 +1928,9 @@ struct Viewmodel::Impl {
     Rig gun;
     ArmIkRig ik;
     FpGraphState graph_state;
+    InspectRestart inspect_restart;
+    std::optional<AirCurve> air_jump, air_land;
+    float air_enable{};
     GunMotionTuning tuning;
     MeleeAirborneState melee_airborne;
     float breath_blend{0.f};
@@ -1865,6 +1943,9 @@ struct Viewmodel::Impl {
     std::unordered_map<std::string, Clip> clips;
     std::optional<FpGraph> graph;
     std::optional<FpGraph> locomotion;
+    std::optional<MeleeStride> melee_stride;
+    std::optional<StockStride> stock_stride;
+    StrideCycle stride;
     std::optional<SightData> sight;
     av::sight::OpenState sight_open;
     std::optional<MeleeMontage> melee_inspect;
@@ -1873,6 +1954,12 @@ struct Viewmodel::Impl {
     std::vector<MeleeMontage> melee_attacks;
     std::optional<MeleeMontage> melee_heavy;
     std::optional<NaruKami> naru;
+    struct Holoflare {
+        std::optional<PackedClip> arm_equip, gun_equip;
+        std::array<std::optional<MeleeMontage>, 3> attacks;
+        std::optional<MeleeMontage> heavy, inspect;
+    };
+    std::unique_ptr<Holoflare> holoflare;
     struct Champions2021State {
         bool mvp{};
         float inspect_duration{45.f};
@@ -1977,6 +2064,8 @@ struct Viewmodel::Impl {
     std::filesystem::path asset_root;
     std::unordered_map<std::string, std::shared_ptr<const AgentKit>> agent_kits;
     std::unordered_set<std::string> agent_kit_attempted;
+    std::optional<std::filesystem::path> jett_path;
+    std::shared_ptr<const AgentKit> local_player_arms;
     // agent-arms-v1: agent arms share the weapon arm rig (web __aimUsePlayerArms), only the mesh changes.
     struct PlayerArms {
         ComPtr<ID3D11Device> device;
@@ -1985,6 +2074,7 @@ struct Viewmodel::Impl {
     };
     bool agent_arms_allowed{true};
     std::string player_arms_name;
+    bool drew_selected_arms{}; // main pass only, reset before each draw
     std::shared_ptr<const PlayerArms> player_arms;
     std::unordered_map<std::string, std::shared_ptr<const PlayerArms>> player_arms_loaded;
     std::unordered_set<std::string> player_arms_failed;
@@ -2000,9 +2090,19 @@ void Viewmodel::Impl::load_player_arms(const std::string& name)
 {
     player_arms_name = name;
     player_arms.reset();
-    if (name.empty() || !agent_arms_allowed || player_arms_failed.contains(name)) {
+    local_player_arms.reset();
+    if (name.empty() || !agent_arms_allowed || player_arms_failed.contains(name) ||
+        (chamber_motion && name == "chamber-player-arms")) {
         return;
     }
+    if (name == "jett-player-arms" && jett_path) {
+        if (is_bladestorm) return;
+        const auto kit = load_agent_kit("jett-kit");
+        if (jett_path) local_player_arms = kit;
+    } else if (name.ends_with("-player-arms") && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz-") == name.npos) {
+        local_player_arms = load_agent_kit(name);
+    }
+    if (local_player_arms) return;
     if (const auto it = player_arms_loaded.find(name); it != player_arms_loaded.end()) {
         player_arms = it->second;
         return;
@@ -2074,6 +2174,40 @@ std::shared_ptr<const Viewmodel::Impl::AgentKit> Viewmodel::Impl::load_agent_kit
         return nullptr;
     }
     agent_kit_attempted.insert(key);
+    const bool body = key.ends_with("-player-arms");
+    const auto local = body ? FileLayers::upward(asset_root).resolve("content/aim-viewmodel/" + key + ".pack")
+                            : key == "jett-kit" ? jett_path : std::nullopt;
+    if (local) {
+        try {
+            // Share the GPU buffers across buy slots. Bone indices depend on the weapon's rig.
+            using Key = std::tuple<ID3D11Device*, std::filesystem::path, std::vector<std::string>>;
+            static AssetFlight<Key, const AgentKit> cache;
+            auto kit_resource = cache.get(Key{device.Get(), *local, arms.names}, [&] {
+                const auto imported = assets::read_pack(*local);
+                const std::string kit = "aim-viewmodel/" + key;
+                const auto data = parse(blob(imported, kit + ".json"));
+                const auto& spec = data.at("arms");
+                auto loaded = std::make_shared<AgentKit>();
+                loaded->device = device;
+                loaded->rig = read_rig(spec.at("skeleton"));
+                const auto mats = materials_from(device.Get(), loaded->textures, imported, spec,
+                                                 spec.value("overrides", json::array({json::object()})), true);
+                const auto& bytes = blob(imported, kit + ".bin").bytes;
+                loaded->mesh = mesh(device.Get(), data, bytes, "arms", loaded->rig, true, mats);
+                for (const auto& [name, clip] : data.at("anims").items()) {
+                    loaded->clips.emplace(name, read_clip(clip, section(data, bytes, name + ".anim"), loaded->rig));
+                }
+                loaded->bone_map = map_arm_bones(loaded->rig, arms);
+                return loaded;
+            }, "arms");
+            agent_kits.emplace(key, kit_resource);
+            return kit_resource;
+        } catch (const std::exception& e) {
+            av::log(LogLevel::warning, "Local " + key + " unavailable: " + e.what());
+            if (!body) jett_path.reset();
+        }
+    }
+    if (body) return nullptr;
     std::vector<std::filesystem::path> dirs{
         asset_root / "aim-viewmodel",
         pack_root(asset_root) / "aim-viewmodel",
@@ -2406,7 +2540,8 @@ void Viewmodel::Impl::load_kayo_arms()
 }
 
 Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
-                      const std::filesystem::path& root, std::string_view id, bool optional)
+                      const std::filesystem::path& root, std::string_view id, bool optional,
+                      bool* tried_local, bool allow_local)
     : device(gpu), asset_root(root)
 {
     // agent-arms-v1: web keeps Damascus Karambit's own arms for every agent.
@@ -2419,7 +2554,11 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     const bool material_fx = optional && custom && custom->has('s');
     if (material_fx) controller.load(*custom, shader);
     const bool sheets_fx = material_fx && !controller.sheets.empty();
-    auto pack = custom ? assets::read_skin_pack(file) : assets::read_pack(file);
+    if (allow_local) jett_path = FileLayers::upward(root).resolve("content/aim-viewmodel/jett-kit.pack");
+    const bool local_blades = !custom && id == "bladestorm" && jett_path.has_value();
+    if (tried_local) *tried_local = local_blades;
+    auto pack = local_blades ? assets::read_pack(*jett_path) :
+        custom ? assets::read_skin_pack(file) : assets::read_pack(file);
     if (custom && custom->has('D') && custom->has('P')) {
         auto delta = assets::read_skin_pack(custom->overlay / "viewmodel/override.pack");
         // Keep the base namespace so inherited clips and texture references still resolve.
@@ -2435,6 +2574,12 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         merge(pack.blobs, delta.blobs);
         merge(pack.images, delta.images);
     }
+    // Conservative weight: uploaded pixels plus mips, retained mesh/animation data and GPU buffers.
+    // Shared textures can be counted in more than one viewmodel; prefer early eviction over overflow.
+    for (const auto& im : pack.images)
+        for (const auto& level : im.texture.mips)
+            cache_bytes += level.bytes.size() * (im.texture.mips.size()==1 ? 4ULL : 3ULL) / 3;
+    for (const auto& b : pack.blobs) cache_bytes += 2ULL * b.bytes.size();
     auto manifest = parse(blob(pack, stem + ".json"));
     if (custom && manifest.contains("inspectTimeline")) {
         const auto& timeline = manifest.at("inspectTimeline");
@@ -2508,15 +2653,29 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         muzzle_bone_ = gun.index("MuzzlePoint");
     }
     is_headhunter = id == "headhunter";
+    chamber_motion = (is_headhunter || id == "tourdeforce") && manifest.contains("inspectMotion");
+    if (id == "tourdeforce" && manifest.contains("anims")) {
+        const auto& anims = manifest.at("anims");
+        // The stock pack already stores the original appearance pair under
+        // its legacy Reload keys, and FastEquip in the usual equip pack.
+        tour_intro_ready = anims.contains("armsReload") && anims.contains("gunReload") &&
+            anims.at("armsReload").value("source", std::string{}) == "FP_Deadeye_S0_X_Ultimate_Equip" &&
+            anims.at("gunReload").value("source", std::string{}) == "AB_Deadeye_S0_X_Ultimate_Equip";
+    }
+    if (chamber_motion) {
+        // A shop Tour de Force may be held by any agent; only its owner uses
+        // the embedded Deadeye hands. Keep Headhunter's existing mesh policy.
+        agent_arms_allowed = id == "tourdeforce";
+        if (clips.contains("armsAdsIn") && clips.contains("armsAdsOut")) {
+            chamber_arms_tr.init(clips.at("armsAdsIn"), clips.at("armsAdsOut"), arms.bind);
+        }
+        if (clips.contains("gunAdsIn") && clips.contains("gunAdsOut")) {
+            chamber_gun_tr.init(clips.at("gunAdsIn"), clips.at("gunAdsOut"), gun.bind);
+        }
+    }
     if (is_headhunter) {
         hh_r_flap = gun.index("R_flap");
         hh_l_flap = gun.index("L_flap");
-        if (clips.contains("armsAdsIn") && clips.contains("armsAdsOut")) {
-            hh_arms_tr.init(clips.at("armsAdsIn"), clips.at("armsAdsOut"), arms.bind);
-        }
-        if (clips.contains("gunAdsIn") && clips.contains("gunAdsOut")) {
-            hh_gun_tr.init(clips.at("gunAdsIn"), clips.at("gunAdsOut"), gun.bind);
-        }
         hh_sight = std::make_unique<HeadhunterSight>(device.Get(), root);
     }
     is_bladestorm = id == "bladestorm" || manifest.contains("bladeStormMotion");
@@ -2565,6 +2724,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     muzzle_local_offset_ = compute_silencer_muzzle_offset(
         manifest, payload, arms, gun, attach_bone, muzzle_bone_, camera, attachment);
     scale_fire_to_interval = manifest.value("scaleFireToInterval", false);
+    stock_s0 = !custom && manifest.value("s0", false);
     gun_idle_pins.clear();
     if (const auto pins = manifest.find("gunIdlePins"); pins != manifest.end() && pins->is_array()) {
         for (const auto& name : *pins) {
@@ -2587,7 +2747,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     // port: vandal-runtime.mjs standardVandalClip + DXHU7cEs.js activeClip (PR 44): Vandal packs
     // without vandalMotion take the clean vandal-s0.motions export for every clip whose source
     // matches (armsWalk also replaces the old Burst walk add).
-    if ((custom ? custom->weapon == "vandal" : graph_stem(id) == "viewmodel") && !manifest.contains("vandalMotion")) {
+    if (!stock_s0 && (custom ? custom->weapon == "vandal" : graph_stem(id) == "viewmodel") && !manifest.contains("vandalMotion")) {
         try {
             if (const auto standard = animation_pack(pack, FileLayers::from_content(root),
                                                      "aim-viewmodel/vandal-s0.motions")) {
@@ -2620,7 +2780,9 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
              (arm_src == "FP_Core_AK_S0_Reload" || arm_src == "FP_Core_AK_Lny26_Reload")) ||
             (gun_src == "GN_Core_AK_Edge2_Reload" && arm_src == "FP_Core_AK_Edge2_Reload");
         const json* motion = nullptr;
-        if (manifest.contains("vandalMotion") && manifest.at("vandalMotion").is_object())
+        if (chamber_motion)
+            motion = &manifest.at("inspectMotion");
+        else if (manifest.contains("vandalMotion") && manifest.at("vandalMotion").is_object())
             motion = &manifest.at("vandalMotion");
         else if (manifest.contains("kuronamiVandalMotion") && manifest.at("kuronamiVandalMotion").is_object())
             motion = &manifest.at("kuronamiVandalMotion");
@@ -2629,6 +2791,32 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         else if (standard_reload || id == "prime-guardian")
             reload_clip_seconds = 2.5f;
         sample_inspect_objects = motion && motion->value("animateInspectObjects", false);
+        if (stock_s0) {
+            reload_clip_seconds = manifest.value("reloadSeconds", -1.f);
+            reload_timing = av::reload::timing(id);
+            bandit_recovery = id == "bandit" && arm_src == "FP_Core_Compact_S0_Reload" &&
+                gun_src == "GN_Core_Compact_S0_Reload" && clips.contains("armsReload") &&
+                clips.contains("gunReload") && clips.at("armsReload").count == 153 && clips.at("gunReload").count == 153;
+            stock_pump = id == "bucky";
+            stock_pistol = id == "classic" || id == "shorty" || id == "frenzy" ||
+                id == "ghost" || id == "bandit" || id == "sheriff";
+            magazine_window = manifest.value("magazineWindow", std::array<float, 2>{});
+            spare_window = manifest.value("spareWindow", std::array<float, 2>{});
+            reload_round_window = manifest.value("reloadRoundWindow", std::array<float, 2>{});
+            if (const auto loops = manifest.find("reloadLoops"); loops != manifest.end() && loops->is_object()) {
+                arm_loop = loops->value("body", std::array<float, 2>{});
+                gun_loop = loops->value("gun", std::array<float, 2>{});
+            }
+            const auto valid_loop = [](const auto& range, float duration) {
+                return range[0] > 0.f && range[0] < range[1] && range[1] < duration;
+            };
+            marshal_outro = id == "marshal" && arm_src == "FP_Core_Leversniper_S0_Reload" &&
+                gun_src == "GN_Core_Leversniper_S0_Reload" && clips.contains("armsReload") &&
+                clips.contains("gunReload") && valid_loop(arm_loop, clips.at("armsReload").duration) &&
+                valid_loop(gun_loop, clips.at("gunReload").duration);
+            inspect_blend_in = inspect_blend_out = .15f;
+            sample_inspect_objects = clips.contains("gunInspect");
+        }
         if (custom && custom->weapon != "melee" && clips.contains("armsInspect")) {
             // Non-Vandal folder rigs can supply inspect tracks without a rifle-specific block.
             if (!motion) inspect_blend_in = inspect_blend_out = .12f;
@@ -2706,6 +2894,31 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     };
     graph = load_graph("ads", ".fpgraph.", false);
     locomotion = load_graph("locomotion", ".loco.", true);
+    // Only the stock models without their own airborne graph need the optional anchor curves.
+    // No character or gun pack is replaced; removing core-air.pack restores legacy motion.
+    if (allow_local && stock_s0 && !graph && id != "melee") {
+        for (const auto& candidate : {file.parent_path() / "core-air.pack",
+                                      file.parent_path().parent_path() / "aim-viewmodel/core-air.pack",
+                                      pack_root(root) / "aim-viewmodel/core-air.pack",
+                                      root / "content/aim-viewmodel/core-air.pack"}) {
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(candidate, ec)) continue;
+            try {
+                const auto p = assets::read_pack(candidate);
+                const auto doc = parse(blob(p, "core-air.json"));
+                if (doc.at("version") == 1) {
+                    const auto& curves = doc.at("curves");
+                    AirCurve jump(curves.at(stock_pistol ? "jump" : "rifleJump"));
+                    AirCurve land(curves.at(stock_pistol ? "land" : "rifleLand"));
+                    air_jump = std::move(jump);
+                    air_land = std::move(land);
+                }
+            } catch (const std::exception& e) {
+                av::log(LogLevel::warning, std::string("Ignoring optional core-air.pack: ") + e.what());
+            }
+            break;
+        }
+    }
     // Collection sights: pick the device for the skin, then load its manifest, mesh and maps.
     // port: app/site/aim-ads/reflex/gaia-runtime.mjs:13 and DXHU7cEs.js:32 @91eb5be
     {
@@ -2860,6 +3073,18 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         }
         equip_ready_seconds = equip->manifest.value("readySeconds", -1.f);
     }
+    if (id == "holoflare" && clips.contains("armsAlienIdle")) {
+        holoflare = std::make_unique<Holoflare>();
+        if (const auto alien = animation_pack(pack, layers, stem + ".equipalien")) {
+            for (const auto* channel : {"arms", "gun"}) {
+                if (!alien->manifest.contains(channel)) continue;
+                const bool hand = std::string_view(channel) == "arms";
+                (hand ? holoflare->arm_equip : holoflare->gun_equip) =
+                    read_packed_clip(alien->manifest, alien->bytes, channel, alien->manifest.at(channel),
+                                     hand ? arms : gun, false);
+            }
+        }
+    }
     // port: app/site/aim-viewmodel/naru-kami.mjs:10-27 @91eb5be
     if (const auto spec_it = manifest.find("naruKami");
         spec_it != manifest.end() && spec_it->is_object()) {
@@ -2965,6 +3190,14 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                                    : av::melee::motion_stem(id); !motion.empty()) {
         if (const auto source = animation_pack(pack, layers, "aim-viewmodel/" + motion)) {
             const auto& montages = source->manifest.value("montages", json::object());
+            if (const auto adds = source->manifest.find("additives"); adds != source->manifest.end() &&
+                adds->contains("walkAdd") && adds->contains("runAdd")) {
+                try {
+                    melee_stride.emplace(source->manifest, source->bytes, arms);
+                } catch (const std::exception& e) {
+                    av::log(LogLevel::warning, std::string("Skipping optional melee stride: ") + e.what());
+                }
+            }
             const auto load_montage = [&](const char* name, std::optional<MeleeMontage>& target) {
                 const auto found = montages.find(name);
                 if (found == montages.end()) return;
@@ -2994,6 +3227,12 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                 if (attack) melee_attacks.push_back(std::move(*attack));
             }
             load_montage("heavy", melee_heavy);
+            if (holoflare) {
+                for (std::size_t i = 0; i < holoflare->attacks.size(); ++i)
+                    load_montage(("alienAttack" + std::to_string(i + 1)).c_str(), holoflare->attacks[i]);
+                load_montage("alienHeavy", holoflare->heavy);
+                load_montage("alienInspect", holoflare->inspect);
+            }
             if (naru) {
                 // port: app/site/next/js/DXHU7cEs.js:14,109 and naru-kami.mjs:28-37 @91eb5be
                 load_montage("toKunai", naru->to_kunai);
@@ -3056,7 +3295,9 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         return materials_from(gpu, textures, pack, spec, overrides, is_arms);
     };
     const json default_material = json::array({json::object()});
-    const auto arm_materials = materials(manifest.at("arms"), default_material, true);
+    const auto& arm_spec = manifest.at("arms");
+    const auto arm_materials = materials(arm_spec, chamber_motion ? arm_spec.value("overrides", default_material)
+                                                               : default_material, true);
     auto gun_materials = materials(gun_spec, manifest.value("skinMaterials", default_material));
     if (material_fx && !sheets_fx) {
         for (unsigned i=0; i<gun_materials.size() && i<controller.layers; ++i)
@@ -3356,7 +3597,7 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     }
     for (const std::string part :
          {"gun", "magazine", "magazineSpare", "redDot", "scope", "silencer", "bullets",
-          "scopeGlass"}) {
+          "scopeGlass", "reloadRound"}) {
         if (manifest.contains(part) && manifest.at(part).is_object() &&
             manifest.at("offsets").contains(part + ".mesh")) {
             const auto& spec = manifest.at(part);
@@ -3654,20 +3895,23 @@ float4 ps_main(Pixel i) : SV_Target {
         }
     }
 
-    const auto make_shader = [&](const char* name, const char* target) {
-        return controller.program.empty() ? compile(name,target) :
-            compile_source(controller.program.data(),controller.program.size(),name,target);
-    };
-    const auto vertex = make_shader("vs_main", "vs_5_0");
-    const auto pixel = make_shader("ps_main", "ps_5_0");
-    const auto emissive_pixel = make_shader("ps_emissive", "ps_5_0");
-    require(gpu->CreateVertexShader(vertex->GetBufferPointer(), vertex->GetBufferSize(),
-                                   nullptr, &vs), "Create viewmodel vertex shader");
-    require(gpu->CreatePixelShader(pixel->GetBufferPointer(), pixel->GetBufferSize(),
-                                  nullptr, &ps), "Create viewmodel pixel shader");
-    require(gpu->CreatePixelShader(emissive_pixel->GetBufferPointer(),
-                                   emissive_pixel->GetBufferSize(), nullptr, &emissive_ps),
-            "Create viewmodel emissive shader");
+    if (stock_s0 && !is_headhunter && !locomotion) {
+        const auto walk = clips.find("armsWalk"), run = clips.find("armsRun");
+        if (walk != clips.end() && run != clips.end() &&
+            walk->second.duration > 0.f && run->second.duration > 0.f) {
+            stock_stride.emplace(walk->second, run->second, arms.bind);
+        }
+    }
+    if (controller.program.empty()) {
+        static AssetFlight<ID3D11Device*, ShaderSet> cache;
+        shaders = cache.get(gpu, [&] { return make_shaders(gpu, shader, true); }, "stock-shaders");
+    } else {
+        shaders = make_shaders(gpu, controller.program, false);
+    }
+    vs = shaders->vs;
+    ps = shaders->ps;
+    emissive_ps = shaders->emissive;
+    const auto& vertex = shaders->vertex;
     constexpr D3D11_INPUT_ELEMENT_DESC elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, position)},
         {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, normal)},
@@ -3787,9 +4031,20 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     // port: app/site/aim-viewmodel/naru-kami.mjs:24-27 (idle wrapper) @91eb5be
     if (naru && visual_kunai) {
         naru->kunai_idle.sample(0, false, a);
+    } else if (holoflare && input.holoflare_alien) {
+        sample("armsAlienIdle", 0, false, a);
     } else {
         sample("armsIdle", 0, false, a);
+        if (holoflare && input.grounded && input.moving < 1.f && clips.contains("armsIdleMotion")) {
+            Pose idle = a;
+            sample("armsIdleMotion", input.seconds, true, idle);
+            blend_pose(a, idle, 1.f - std::clamp(input.moving, 0.f, 1.f));
+        }
     }
+    const bool alien_draw = holoflare && input.holoflare_alien &&
+                            holoflare->arm_equip && holoflare->gun_equip;
+    const auto& draw_arms = alien_draw ? holoflare->arm_equip : arm_equip;
+    const auto& draw_gun = alien_draw ? holoflare->gun_equip : gun_equip;
     // Idle loops for skins that ship an animated idle (orb and turbine); one frame clips stay still.
     sample("gunIdle", input.seconds, true, g);
     const Pose idle_gun = g;
@@ -3833,20 +4088,24 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         };
         return seconds >= 0 && (active(arms_key) || active(gun_key));
     };
-    const bool is_melee = !is_bladestorm &&
+    const bool is_melee = !stock_s0 && !is_bladestorm && !chamber_motion &&
         (input.is_melee || (!input.native_graph_frame && !graph && !locomotion));
     const bool shot_since_equip = input.fire_seconds >= 0 && input.fire_seconds <= input.equip_seconds;
-    const bool inspect_since_equip = is_melee && input.inspect_seconds >= 0 &&
+    const bool inspect_since_equip = (is_melee || chamber_motion || (stock_s0 && clips.contains("armsInspect"))) && input.inspect_seconds >= 0 &&
         input.inspect_seconds <= input.equip_seconds;
+    const bool quick = is_bladestorm && input.bladestorm_quick && clips.contains("armsQuickEquip");
+    const bool tour_intro = tour_intro_ready && input.tourdeforce_initial_equip &&
+                            clips.contains("armsReload") && clips.contains("gunReload");
     const bool equip = input.equip_seconds >= 0 && !shot_since_equip && !inspect_since_equip &&
-        !equip_cut && (equipping(arm_equip) || equipping(gun_equip));
+        !equip_cut && (tour_intro ? playing("armsReload", "gunReload", input.equip_seconds)
+                      : quick ? playing("armsQuickEquip", "gunQuickEquip", input.equip_seconds)
+                             : equipping(draw_arms) || equipping(draw_gun));
     // ads-during-draw-v1: aiming cuts the draw clip at any time, not only after its ready time.
     const bool cut_now = equip && input.ads > 0.f;
     const bool reload = input.reload_seconds >= 0 &&
         ((clips.contains("armsReload") && clips.contains("gunReload")) ||
          playing("armsReload", "gunReload", input.reload_seconds));
     const auto inspect_clip = clips.find("armsInspect");
-    // Guns inspect only with a rifle motion block (DXHU7cEs.js kuronamiInspect = rifleMotion ? ...).
     const bool rifle_inspect = !is_melee && inspect_blend_in > 0.f;
     const float inspect_length = inspect_limit > 0.f ? inspect_limit :
         (inspect_clip == clips.end() ? 0.f : inspect_clip->second.duration);
@@ -3858,6 +4117,10 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const MeleeMontage* active_inspect = melee_inspect ? &*melee_inspect : nullptr;
     const std::vector<MeleeMontage>* active_attacks = &melee_attacks;
     const MeleeMontage* active_heavy = melee_heavy ? &*melee_heavy : nullptr;
+    if (holoflare && input.holoflare_event_alien) {
+        if (holoflare->inspect) active_inspect = &*holoflare->inspect;
+        if (holoflare->heavy) active_heavy = &*holoflare->heavy;
+    }
     if (naru) {
         if (input.melee_transform) {
             active_inspect = input.melee_kunai
@@ -3886,8 +4149,8 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         !is_melee && !equip && !reload && !inspect;
     if (native_frame && !ads_pose.empty()) blend_pose(a, ads_pose, ads);
     const bool first_frame = last_seconds < 0.f || input.seconds < last_seconds;
-    const float dt = !first_frame
-        ? std::min(0.1f, input.seconds - last_seconds) : 0.f;
+    const bool new_equip = input.equip_seconds >= 0.f && equip_at > last_seconds + .001f;
+    const float dt = graph_state.begin_frame(input.seconds, last_seconds, input.equip_seconds);
     last_seconds = input.seconds;
     const float raw_speed = std::hypot(input.forward_speed, input.right_speed);
     const float speed_mps = raw_speed > 1e-5f ? raw_speed : input.moving * input.run_speed;
@@ -3925,47 +4188,170 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const bool animated = input.seconds > 0 || input.moving > 0 || input.aim_yaw ||
         input.aim_pitch || !input.grounded || input.crouch_alpha > 0 ||
         graph_state.land_blend > 0;
-    const bool gun_firing = [&] {
-        const auto clip = clips.find(folder_actions && input.fire_heavy && clips.contains("gunFireAlt")
-            ? "gunFireAlt" : "gunFire");
-        return input.fire_seconds >= 0 && clip != clips.end() &&
-            input.fire_seconds < clip->second.duration;
-    }();
     const auto fire_time = [&](const char* key) {
         const auto clip = clips.find(key);
         return scale_fire_to_interval && input.fire_interval_seconds > 0.f && clip != clips.end()
             ? input.fire_seconds * clip->second.duration / input.fire_interval_seconds
             : input.fire_seconds;
     };
-    const bool alt_fire = (is_melee || folder_actions) && input.fire_heavy && clips.contains("armsFireAlt");
-    const char* arms_fire = alt_fire ? "armsFireAlt" : "armsFire";
-    const char* gun_fire = (alt_fire && !folder_actions) ||
-        (folder_actions && input.fire_heavy && clips.contains("gunFireAlt")) ? "gunFireAlt" : "gunFire";
+    const bool alt_fire = (stock_s0 || is_melee || folder_actions) && input.fire_heavy && clips.contains("armsFireAlt");
+    const bool zoom_fire = stock_s0 && input.muzzle_zoomed.value_or(ads > .5f) &&
+        clips.contains("armsFireZoomed");
+    const char* arms_fire = alt_fire ? "armsFireAlt" : zoom_fire ? "armsFireZoomed" : "armsFire";
+    const bool alt_gun = (alt_fire && !folder_actions && (!stock_s0 || clips.contains("gunFireAlt"))) ||
+        (folder_actions && input.fire_heavy && clips.contains("gunFireAlt"));
+    const char* gun_fire = alt_gun ? "gunFireAlt" :
+        zoom_fire && clips.contains("gunFireZoomed") ? "gunFireZoomed" : "gunFire";
+    const auto fire_clip = clips.find(gun_fire);
+    const bool gun_firing = input.fire_seconds >= 0 && fire_clip != clips.end() &&
+        input.fire_seconds < fire_clip->second.duration;
     const bool generic_swing = playing(arms_fire, gun_fire, input.fire_seconds);
     const auto* selected_melee = (input.melee_heavy || (folder_melee_active && input.fire_heavy)) ?
         active_heavy :
         (active_attacks->empty() ? nullptr :
             &(*active_attacks)[input.melee_combo % active_attacks->size()]);
+    if (holoflare && input.holoflare_event_alien && !input.melee_heavy) {
+        const auto& alien = holoflare->attacks[input.melee_combo % holoflare->attacks.size()];
+        if (alien) selected_melee = &*alien;
+    }
     const bool swing = generic_swing && !(folder_melee_active && selected_melee && !alt_fire);
     const bool melee_swinging = !reload && !equip && !alt_fire && !melee_inspecting && !phase_inspect &&
         is_melee && selected_melee && input.fire_seconds >= 0.f &&
         input.fire_seconds < selected_melee->duration;
-    hide_spare = !reload || cosmetic_reload;
+    const bool inspect_visible = is_melee && inspect && !equip && !reload && !(alt_fire && swing) &&
+        !input.hidden && input.ability_clip_weight <= 0.f;
+    if (first_frame || new_equip) stride = {};
+    if (melee_stride || stock_stride) {
+        const bool ordinary = !native_frame && !equip && !reload && !inspect && !melee_swinging &&
+            !swing && !gun_firing && !input.hidden && !input.melee_transform && ads <= 0.f &&
+            input.ability_clip_weight <= 0.f;
+        stride.advance(dt, std::min(moving, graph_state.move_blend), graph_state.run_blend,
+            graph_state.crouch_blend, melee_stride ? melee_stride->seconds(false) : stock_stride->seconds(false),
+            melee_stride ? melee_stride->seconds(true) : stock_stride->seconds(true), ordinary && input.grounded);
+    }
+    // A held Naru inspect starts an authored form transformation, not a second press.
+    const bool restarting = inspect_restart.begin(inspect_visible ? input.melee_inspect_tick : -1,
+        first_frame || new_equip || input.melee_transform);
+    // An inspect can start at gameplay ready while the decorative draw is still moving.
+    // Blend from that draw pose, not from idle; don't resurrect the draw after an attack.
+    constexpr float knife_draw_blend = .12f;
+    Pose inspect_draw_arms, inspect_draw_gun;
+    if (!restarting && is_melee && inspect && input.inspect_seconds >= 0.f &&
+        input.inspect_seconds < knife_draw_blend && !equip_cut &&
+        !(input.fire_seconds >= input.inspect_seconds && shot_since_equip)) {
+        const float at_draw = input.equip_seconds - input.inspect_seconds;
+        const auto capture = [&](const auto& clip, const Pose& base, Pose& from) {
+            if (clip && at_draw >= 0.f && at_draw * clip->rate < clip->tracks.duration) {
+                from = base;
+                apply_equip(from, *clip, at_draw);
+            }
+        };
+        capture(draw_arms, a, inspect_draw_arms);
+        capture(draw_gun, g, inspect_draw_gun);
+    }
+    // Default spare hidden unless an active magazine handoff or manifest spareWindow reveals it.
+    show_reload_round = false;
+    const auto round_visible = [&](float t, float duration) {
+        // Compare seconds directly so an exact seat event doesn't round down a frame.
+        return reload_round_window[1] <= reload_round_window[0] ||
+            (t >= duration * reload_round_window[0] && t < duration * reload_round_window[1]);
+    };
+    hide_spare = stock_s0 || !reload || cosmetic_reload;
     hide_magazine = false;
+    const bool per_round_outro = stock_pump || marshal_outro;
+    // Marshal seats the last round before the simulated reload ends; Bucky seats it at the end.
+    const float close_lead = marshal_outro ? float(av::reload::shell_interval - av::reload::shell_seat) : 0.f;
+    if (per_round_outro && reload && input.reload_per_round && input.reload_duration_seconds > 0.f) {
+        per_round_end = input.seconds + input.reload_duration_seconds - input.reload_seconds;
+        per_round_draw = equip_at;
+        last_reload_shot = input.fire_tick;
+    }
+    const float since_round_end = input.seconds - per_round_end;
+    const float since_last_seat = std::max(0.f, since_round_end + close_lead);
+    bool per_round_closing = false;
+    float closing_loco_weight = 1.f;
+    // A render hitch can skip the frame on which firing interrupted a Marshal
+    // insert. A new shot ID still retires that old closing pose.
+    const bool marshal_interrupted = marshal_outro && input.fire_tick > last_reload_shot;
+    if (per_round_outro && !reload && (since_round_end < -.02f || std::abs(equip_at - per_round_draw) > .02f ||
+        marshal_interrupted || equip || inspect || input.ads > 0.f || (input.fire_seconds >= 0.f && input.fire_seconds <= since_round_end + .02f)))
+        per_round_end = -1.f;
     if (reload) {
-        float reload_time = input.reload_seconds;
-        if (reload_clip_seconds > 0.f) {
-            if (const auto clip = clips.find("armsReload"); clip != clips.end())
-                reload_time = input.reload_seconds * clip->second.duration / reload_clip_seconds;
+        const bool empty = stock_s0 && input.empty_reload &&
+            clips.contains("armsReloadEmpty") && clips.contains("gunReloadEmpty");
+        const char* hands = empty ? "armsReloadEmpty" : "armsReload";
+        const char* mechanism = empty ? "gunReloadEmpty" : "gunReload";
+        float target_reload_s = stock_s0 && input.reload_duration_seconds > 0.f
+            ? input.reload_duration_seconds : reload_clip_seconds;
+        if (stock_s0 && clips.contains("gunReloadEmpty") && !empty &&
+            input.reload_duration_seconds <= 0.f) {
+            // Doublesniper partial reload (1 round left) is 2.3 s vs 3.8 s empty.
+            target_reload_s = 2.3f;
         }
-        sample("armsReload", reload_time, false, a);
-        sample("gunReload", reload_time, false, g);
+        const auto hand_clip = clips.find(hands);
+        const auto mech = clips.find(mechanism);
+        // Clip space and simulation share the active span. Keep notify windows
+        // in source space so trimming idle tails never shifts magazine visibility.
+        const auto timing = empty ? av::reload::timing("outlaw", true) : reload_timing;
+        float phase = target_reload_s > 0.f
+            ? std::clamp(input.reload_seconds / target_reload_s, 0.f, 1.f) *
+                float(timing.active_end) / float(timing.last) : 0.f;
+        if (bandit_recovery && !empty) phase = bandit_reload_phase(phase);
+        const auto track_time = [&](float duration, const std::array<float, 2>& loop) {
+            if (!(target_reload_s > 0.f)) return input.reload_seconds;
+            const auto [lo, hi] = loop;
+            if (!input.reload_per_round || !(lo > 0 && lo < hi && hi < duration))
+                return phase * duration;
+            constexpr float interval = float(av::reload::shell_interval);
+            constexpr float seat_at = float(av::reload::shell_seat);
+            const float seat = duration * float(timing.seat) / float(timing.last);
+            const float elapsed = std::clamp(input.reload_seconds, 0.f, target_reload_s);
+            if (stock_pump) {
+                // Intro: frames 0..30 at native speed; each subsequent 14..42
+                // loop lasts 0.5 s, and reaches frame 30 on every ammo commit.
+                if (elapsed <= interval) return seat * (elapsed / interval);
+                const float cycle = std::fmod(elapsed - interval, interval) / interval;
+                const float pos = seat + cycle * (hi - lo);
+                return pos < hi ? pos : lo + (pos - hi);
+            }
+            // Only the final Marshal insert enters the authored ending. The first
+            // 0.1875 s already belong to this clip, not to a sped-up finish.
+            if (marshal_outro && elapsed >= target_reload_s - close_lead)
+                return seat + (elapsed - (target_reload_s - close_lead));
+            const float start = interval * std::floor(elapsed / interval);
+            if (start >= target_reload_s) return duration;
+            const float age = elapsed - start;
+            if (age < seat_at)
+                return std::lerp(start > 0 ? lo : 0.f, seat, age / seat_at);
+            const bool last = start + interval >= target_reload_s;
+            return std::lerp(seat, last ? duration : hi, (age - seat_at) / (interval - seat_at));
+        };
+        const float reload_time = hand_clip != clips.end()
+            ? track_time(hand_clip->second.duration, arm_loop) : input.reload_seconds;
+        const float gun_time = stock_s0 && mech != clips.end()
+            ? track_time(mech->second.duration, gun_loop) : reload_time;
+        sample(hands, reload_time, false, a);
+        sample(mechanism, gun_time, false, g);
+        // Only a partial Outlaw uses Bullet3. The empty clip carries both
+        // incoming rounds on its chamber bones. Marshal reuses Bullet per loop.
+        show_reload_round = stock_s0 && !empty;
+        if (mech != clips.end() && reload_round_window[1] > reload_round_window[0])
+            show_reload_round = round_visible(gun_time, std::max(.001f, mech->second.duration));
+        if (stock_s0 && target_reload_s > 0.f) {
+            hide_magazine = magazine_window[1] > magazine_window[0] &&
+                phase >= magazine_window[0] && phase < magazine_window[1];
+            if (spare_window[1] > spare_window[0] && !cosmetic_reload)
+                hide_spare = !(phase >= spare_window[0] && phase < spare_window[1]);
+        }
         if (mag_main >= 0) {
             // The exported track parks the old magazine offscreen and teleports it back once the
-            // new one seats; keep the new one in the hand until then (frames 9..81).
-            const float frame = reload_time * mag_fps + 1e-6f;
+            // new one seats. Hide the old magazine as soon as Show-Hide_1PMagazine_State_C starts
+            // (frame 38.5 / 0.21839) so it never tilts out of the magwell beside the spare mag.
+            const float frame = gun_time * mag_fps + 1e-6f;
             const bool seated = frame >= 81.f;
-            hide_magazine = !(frame < 56.f || seated);
+            const float hide_start = stock_s0 && magazine_window[0] > 0.f
+                ? magazine_window[0] * 176.f : 56.f;
+            hide_magazine = frame >= hide_start && !seated;
             hide_spare = !(frame >= 9.f && !seated);
             const auto& rest = gun.bind[static_cast<std::size_t>(mag_main)];
             auto& spare = g[static_cast<std::size_t>(mag_spare)];
@@ -3980,12 +4366,36 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
                 g[static_cast<std::size_t>(mag_main)].rotation = rest.rotation;
             }
         }
+    } else if (per_round_outro && per_round_end >= 0.f && since_round_end >= -.02f &&
+               clips.contains("armsReload") && clips.contains("gunReload") &&
+               since_last_seat < clips.at("armsReload").duration * (1.f - float(reload_timing.seat) / reload_timing.last)) {
+        // The last shell is seated: gameplay is ready now. Let only idle display
+        // the authored closing motion at 1x; fire, inspect, swap and ADS preempt it.
+        const float u = float(reload_timing.seat) / reload_timing.last;
+        per_round_closing = true;
+        const float arm_duration = clips.at("armsReload").duration;
+        const float arm_time = u * arm_duration + since_last_seat;
+        sample("armsReload", arm_time, false, a);
+        const float gun_duration = clips.at("gunReload").duration;
+        const float gun_time = u * gun_duration + since_last_seat;
+        sample("gunReload", gun_time, false, g);
+        // Marshal's visible round follows its animated socket through the return.
+        show_reload_round = marshal_outro && round_visible(gun_time, gun_duration);
+        // Ease walking back over the final nine settled frames, not on the ammo event.
+        const float settle = std::clamp(1.f - (arm_duration - arm_time) / .15f, 0.f, 1.f);
+        closing_loco_weight = settle * settle * (3.f - 2.f * settle);
     } else if (equip) {
-        if (arm_equip) {
-            apply_equip(a, *arm_equip, input.equip_seconds);
+        if (tour_intro) {
+            sample("armsReload", input.equip_seconds, false, a);
+            sample("gunReload", input.equip_seconds, false, g);
+        } else if (quick) {
+            sample("armsQuickEquip", input.equip_seconds, false, a);
+            sample("gunQuickEquip", input.equip_seconds, false, g);
+        } else if (draw_arms) {
+            apply_equip(a, *draw_arms, input.equip_seconds);
         }
-        if (gun_equip) {
-            apply_equip(g, *gun_equip, input.equip_seconds);
+        if (!tour_intro && !quick && draw_gun) {
+            apply_equip(g, *draw_gun, input.equip_seconds);
         }
         if (cut_now) {
             equip_cut_arms = a;
@@ -4000,7 +4410,8 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         const auto& montage = melee_inspecting ? *active_inspect : *selected_melee;
         const float elapsed = melee_inspecting ? input.inspect_seconds : input.fire_seconds;
         const auto weight = av::melee::montage_weight(elapsed,
-            montage.duration, montage.blend_in, montage.blend_out, montage.looping);
+            montage.duration, melee_inspecting && restarting ? 0.f : montage.blend_in,
+            montage.blend_out, montage.looping);
         if (weight > 0.f) {
             const float sample_time = melee_inspecting
                 ? av::melee::montage_time(elapsed, montage.duration, montage.loop_start,
@@ -4028,12 +4439,32 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         const float weight = std::clamp(std::min(t / inspect_blend_in,
             (inspect_length - t) / inspect_blend_out), 0.f, 1.f);
         auto target = a;
+        // A buffered inspect can start before the visual draw clip has reached
+        // its idle tail. Crossfade from the drawn pose, not a frame of idle.
+        const float at_draw = input.equip_seconds - t;
+        if ((stock_s0 || tour_intro) && t < inspect_blend_in && at_draw >= 0.f) {
+            if (tour_intro && playing("armsReload", "gunReload", at_draw)) {
+                sample("armsReload", at_draw, false, a);
+                sample("gunReload", at_draw, false, g);
+            } else if (stock_s0) {
+                if (arm_equip && at_draw * arm_equip->rate < arm_equip->tracks.duration)
+                    apply_equip(a, *arm_equip, at_draw);
+                if (gun_equip && at_draw * gun_equip->rate < gun_equip->tracks.duration)
+                    apply_equip(g, *gun_equip, at_draw);
+            }
+        }
         // Blend only at the ends of the complete action. The intro plays once.
         const float sample_time = inspect_limit > 0.f && t > inspect_loop_start
             ? inspect_loop_start + std::fmod(t - inspect_loop_start, inspect_cycle - inspect_loop_start)
             : t;
         inspect_clip->second.sample(sample_time, false, target);
-        if (inspect_limit > 0.f || sample_inspect_objects) sample("gunInspect", sample_time, false, g);
+        if (chamber_motion || (stock_s0 && sample_inspect_objects)) {
+            auto gun_target = g;
+            sample("gunInspect", sample_time, false, gun_target);
+            blend_pose(g, gun_target, weight);
+        } else if (inspect_limit > 0.f || sample_inspect_objects) {
+            sample("gunInspect", sample_time, false, g);
+        }
         blend_pose(a, target, weight);
     } else if (inspect) {
         sample("armsInspect", input.inspect_seconds, false, a);
@@ -4062,9 +4493,13 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     } else if (animated) {
         if (native_frame) {
             apply_layers(*graph);
+        } else if (is_melee && melee_stride) {
+            melee_stride->apply(a, arms, stride, graph_state.run_blend);
+        } else if (stock_stride && ads <= 0.f && input.grounded && input.ability_clip_weight <= 0.f) {
+            stock_stride->apply(a, stride, graph_state.run_blend);
         } else if (!locomotion && moving > 0) {
             // port: app/site/next/js/DXHU7cEs.js:17 (fe, additive walk) @f74986c
-            const auto walk = clips.find("armsWalk");
+            const auto walk = clips.find(stock_s0 && moving > .75f && clips.contains("armsRun") ? "armsRun" : "armsWalk");
             if (walk != clips.end()) {
                 auto start = a;
                 auto current = a;
@@ -4079,10 +4514,17 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         }
     }
 
-    // DXHU7cEs.js:148,158 @91eb5be (bm, _t, bN). Reload and equip retain the loco layer.
-    if (!native_frame && locomotion && !is_melee && !inspect) {
+    if (!inspect_draw_arms.empty() || !inspect_draw_gun.empty()) {
+        const float u = input.inspect_seconds / knife_draw_blend;
+        const float keep = 1.f - u * u * (3.f - 2.f * u);
+        if (!inspect_draw_arms.empty()) blend_pose(a, inspect_draw_arms, keep);
+        if (!inspect_draw_gun.empty()) blend_pose(g, inspect_draw_gun, keep);
+    }
+    inspect_restart.finish(a, g, input.inspect_seconds, melee_inspecting ? active_inspect->blend_in : 0.f);
+    // Keep the authored two-hand grip through S0 magazine and handle contact.
+    if (!native_frame && locomotion && !is_melee && !inspect && !(stock_s0 && reload) && closing_loco_weight > 0.f) {
         locomotion->apply(a, arms, input.seconds, moving, 0.f, {}, &graph_state,
-                          1.f - .6f * fallback_envelope);
+                          (1.f - .6f * fallback_envelope) * closing_loco_weight);
     }
     if (equip_cut && equip_cut_u < 1.f && equip_cut_arms.size() == a.size() &&
         equip_cut_gun.size() == g.size()) {
@@ -4119,7 +4561,7 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
                 blend_pose(g, target_g, ads);
             }
         }
-        if (ads > 0.f) {
+        if (!chamber_motion && ads > 0.f) {
             if (hh_r_flap >= 0) {
                 g[static_cast<std::size_t>(hh_r_flap)].rotation =
                     glm::angleAxis(-0.45f * ads, glm::vec3{0.f, 0.f, 1.f}) *
@@ -4132,7 +4574,31 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
             }
         }
     }
+    if (chamber_motion && !reload && !equip && !inspect) {
+        if (chamber_arms_tr.ready)
+            chamber_arms_tr.apply(ads, input.seconds, clips.at("armsAdsIn"), clips.at("armsAdsOut"), a);
+        if (chamber_gun_tr.ready)
+            chamber_gun_tr.apply(ads, input.seconds, clips.at("gunAdsIn"), clips.at("gunAdsOut"), g);
+    }
     if (blade_motion) {
+        if (!equip && clips.contains("armsQuickEquip")) {
+            sample("armsXIdle", input.seconds, true, a);
+            sample("gunIdle", input.seconds, true, g);
+            const auto layer = [&](const char* arm, const char* prop, float t, float mix, bool loop) {
+                if (mix <= 0.f) return;
+                auto body = a, blades = g;
+                sample(arm, t, loop, body);
+                sample(prop, t, loop, blades);
+                blend_pose(a, body, mix);
+                blend_pose(g, blades, mix);
+            };
+            layer("armsXWalk", "gunXWalk", input.seconds, graph_state.move_blend, true);
+            layer("armsXRun", "gunXRun", input.seconds, graph_state.run_blend, true);
+            layer("armsXJump", "gunXJump", graph_state.jump_time, graph_state.jump_blend, false);
+            layer("armsXJumpland", "gunXJumpland", graph_state.land_time, graph_state.land_blend, false);
+            if (input.bladestorm_return >= 0)
+                layer("armsInstantEquip", "gunInstantEquip", input.bladestorm_return, 1.f, false);
+        }
         // jett-ult-v1: port DXHU7cEs.js blade-storm-montage-motion (applyBladeThrow).
         if (equip || input.seconds < blade_state.last_time ||
             (blade_state.last_time >= 0.f && input.seconds - blade_state.last_time > .2f)) {
@@ -4229,12 +4695,23 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     const auto clip_seconds = [](const std::optional<PackedClip>& clip) {
         return clip && clip->rate > 0.f ? clip->tracks.duration / clip->rate : 0.f;
     };
-    const float equip_duration = std::max(clip_seconds(arm_equip), clip_seconds(gun_equip));
+    const float equip_duration = tour_intro
+        ? std::max(clips.at("armsReload").duration, clips.at("gunReload").duration)
+        : std::max(clip_seconds(draw_arms), clip_seconds(draw_gun));
     const bool active_gunfire = !is_melee && input.fire_seconds >= 0.f &&
         (recoil.kick_alpha > 0.f || fallback_envelope > 0.f);
     EvaluatedPose pose;
-    pose.idle = !equip && !reload && !inspect && !swing && !(folder_melee_active && melee_swinging) && !gun_firing &&
+    pose.idle = !equip && !reload && !per_round_closing && !inspect && !swing && !(folder_melee_active && melee_swinging) && !gun_firing &&
         !melee_swinging && !active_gunfire;
+    if (air_jump && air_land) {
+        air_enable = !pose.idle ? 0.f : first_frame ? 1.f : std::min(1.f, air_enable + dt * 12.f);
+        const float weight = air_enable * (1.f - ads);
+        // Share one envelope during the air -> ground handover, not two full offsets.
+        const float land = std::clamp(graph_state.land_blend, 0.f, 1.f);
+        rig_motion = air_land->sample(graph_state.land_time, weight * land, movement_pivot) *
+            air_jump->sample(graph_state.jump_time, weight * graph_state.jump_blend * (1.f - land), movement_pivot) *
+            rig_motion;
+    }
     if (pose.idle && equip_duration > 0.f && input.equip_seconds >= equip_duration &&
         !shot_since_equip) {
         pose.post_equip_seconds = input.equip_seconds - equip_duration;
@@ -4391,6 +4868,12 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
     if (input.player_arms != player_arms_name) {
         load_player_arms(input.player_arms);
     }
+    if (local_player_arms && (!pose.active_kit || pose.active_kit->launcher_only) &&
+        !(input.kayo_arms_enabled && input.team_tint >= 0) && !is_bladestorm) {
+        const auto& kit = *local_player_arms;
+        pose.local_arms = local_player_arms;
+        pose.local_aw = kit.rig.world(remap_arm_pose(kit.rig, arms, a, kit.bone_map));
+    }
     if (input.kayo_arms_enabled && input.team_tint >= 0) {
         if (!kayo_load_attempted) {
             load_kayo_arms();
@@ -4459,8 +4942,11 @@ void Viewmodel::Impl::prepare(const ViewmodelInput& input)
         }
     }
     pose.gw = gun.world(g);
+    // Camera space is in metres here. Use the existing idle envelope so ADS,
+    // fire, reload, inspect, equip and the crouched pose keep their authored origin.
+    const float pistol_lift = stock_pistol ? .012f * breath_blend * (1.f - input.crouch_alpha) : 0.f;
     const auto offset = glm::translate(glm::mat4{1},
-        {ads_x * slot_ads, glm::mix(hip_y, ads_y, slot_ads), 0}) *
+        {ads_x * slot_ads, glm::mix(hip_y, ads_y, slot_ads) + pistol_lift, 0}) *
         glm::rotate(glm::mat4{1}, ads_pitch * slot_ads, {1.f, 0.f, 0.f});
     const auto melee_xform = is_melee
         ? glm::translate(glm::mat4{1}, {0.f, melee_airborne.lift(), 0.f}) *
@@ -4902,19 +5388,23 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             return;
         }
     }
-    const bool arms_only = active_kit && !kit_aw.empty() && active_kit->launcher_only;
+    const bool arms_only = input.streaming_arms || (active_kit && !kit_aw.empty() && active_kit->launcher_only);
     for (const auto& m : meshes) {
         if (arms_only && !m.arms) {
             continue;  // raze-hands-v1: hideGun during Raze clips.
         }
-        if ((hide_spare && m.part == "magazineSpare") || (hide_magazine && m.part == "magazine")) {
+        if ((!show_reload_round && m.part == "reloadRound") ||
+            (hide_spare && m.part == "magazineSpare") || (hide_magazine && m.part == "magazine")) {
             continue;
         }
         const bool use_kayo = m.arms && kayo_arms && input.kayo_arms_enabled &&
             input.team_tint >= 0 && !kaw.empty();
-        const auto& active_mesh = use_kayo ? kayo_arms->mesh : arms_mesh(m);
-        const auto& rig = use_kayo ? kayo_arms->rig : (m.arms ? arms : gun);
-        const auto& world = use_kayo ? kaw : (m.arms ? aw : gw);
+        const auto& active_mesh = m.arms && pose.local_arms ? pose.local_arms->mesh :
+            use_kayo ? kayo_arms->mesh : arms_mesh(m);
+        const auto& rig = m.arms && pose.local_arms ? pose.local_arms->rig :
+            use_kayo ? kayo_arms->rig : (m.arms ? arms : gun);
+        const auto& world = m.arms && pose.local_arms ? pose.local_aw :
+            use_kayo ? kaw : (m.arms ? aw : gw);
         const auto& origin = m.arms ? mount : gun_mount;
         for (std::size_t i = 0; i < world.size(); ++i) {
             cb.palette[i] = origin * world[i] * rig.inverse[i];
@@ -4956,7 +5446,18 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 input.valorant_lighting ? group.material.valorant_textures : group.material.textures;
             context->PSSetShaderResources(0, 6, bound_textures.data());
             context->DrawIndexed(group.count, group.first, 0);
+            if (m.arms && group.count && !input.hidden && !use_kayo &&
+                (pose.local_arms || player_arms || (is_bladestorm && player_arms_name == "jett-player-arms") ||
+                 (chamber_motion && player_arms_name == "chamber-player-arms")))
+                drew_selected_arms = true;
         }
+    }
+    if (input.streaming_arms) {
+        ID3D11ShaderResourceView* clear = nullptr;
+        context->PSSetShaderResources(6, 1, &clear);
+        context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+        context->OMSetDepthStencilState(nullptr, 0);
+        return; // No old weapon attachments, emissive geometry, sights or muzzle effects.
     }
     cb.skin_state = glm::vec4{0};
     if (evori_familiar && !arms_only && !input.hidden &&
@@ -5391,12 +5892,14 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             if (arms_only && !m.arms) {
                 continue;
             }
-            if ((hide_spare && m.part == "magazineSpare") || (hide_magazine && m.part == "magazine")) {
+            if ((!show_reload_round && m.part == "reloadRound") ||
+                (hide_spare && m.part == "magazineSpare") || (hide_magazine && m.part == "magazine")) {
                 continue;
             }
             const bool use_kayo = m.arms && kayo_arms && input.kayo_arms_enabled &&
                 input.team_tint >= 0 && !kaw.empty();
-            const auto& active_mesh = use_kayo ? kayo_arms->mesh : arms_mesh(m);
+            const auto& active_mesh = m.arms && pose.local_arms ? pose.local_arms->mesh :
+                use_kayo ? kayo_arms->mesh : arms_mesh(m);
             const auto has_emit = std::ranges::any_of(active_mesh.groups, [](const Group& g) {
                 return !g.material.transparent &&
                     (g.material.champions_source ||
@@ -5406,8 +5909,10 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             if (!has_emit) {
                 continue;
             }
-            const auto& rig = use_kayo ? kayo_arms->rig : (m.arms ? arms : gun);
-            const auto& world = use_kayo ? kaw : (m.arms ? aw : gw);
+            const auto& rig = m.arms && pose.local_arms ? pose.local_arms->rig :
+                use_kayo ? kayo_arms->rig : (m.arms ? arms : gun);
+            const auto& world = m.arms && pose.local_arms ? pose.local_aw :
+                use_kayo ? kaw : (m.arms ? aw : gw);
             const auto& origin = m.arms ? mount : gun_mount;
             for (std::size_t i = 0; i < world.size(); ++i) {
                 cb.palette[i] = origin * world[i] * rig.inverse[i];
@@ -5496,9 +6001,15 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
 Viewmodel::Viewmodel(ID3D11Device* device, const std::filesystem::path& pack,
                      const std::filesystem::path& root, std::string_view id)
 {
+    bool tried_local = false;
     try {
-        impl_ = std::make_unique<Impl>(device, pack, root, id, true);
+        impl_ = std::make_unique<Impl>(device, pack, root, id, true, &tried_local);
     } catch (const std::exception& e) {
+        if (tried_local) {
+            av::log(LogLevel::warning, std::string("Local Blade Storm unavailable; trying stock: ") + e.what());
+            impl_ = std::make_unique<Impl>(device, pack, root, id, true, nullptr, false);
+            return;
+        }
         const auto* custom = av::custom_skins::find(id);
         if (!custom || (custom->weapon != "melee" && custom->flags.find_first_of("smvrhg")==std::string::npos)) throw;
         av::log(LogLevel::warning, "Retrying " + std::string(id) + " without optional VFX: " + e.what());
@@ -5512,6 +6023,13 @@ void Viewmodel::prepare(const ViewmodelInput& input)
 {
     impl_->prepare(input);
 }
+
+bool Viewmodel::shows_player_arms(std::string_view expected) const noexcept
+{
+    return impl_->drew_selected_arms && !expected.empty() && expected == impl_->player_arms_name;
+}
+
+std::uint64_t Viewmodel::estimated_cache_bytes() const noexcept { return impl_->cache_bytes; }
 
 void Viewmodel::preload_agent(std::string_view player_arms, std::string_view ability_kit)
 {
@@ -5581,6 +6099,7 @@ void Viewmodel::prepare(ID3D11RenderTargetView* target, unsigned width, unsigned
 void Viewmodel::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                      unsigned width, unsigned height, const ViewmodelInput& input)
 {
+    impl_->drew_selected_arms = false;
     if (width && height) {
         impl_->draw(context, target, width, height, input);
     }

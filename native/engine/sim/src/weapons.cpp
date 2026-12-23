@@ -1,3 +1,4 @@
+#include "av/core/reload_timing.hpp"
 #include "weapon_model.hpp"
 #include "collision_math.hpp"
 
@@ -342,9 +343,37 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
     // knife wait for the draw after a switch or buy; ADS too (update_weapon_zoom).
     const bool equipping = state.tick < state.equipReadyTick;
     const bool finiteAmmo = input.limitedAmmo || model.knifeBurst;
+    const auto clear_reload = [&] {
+        state.reloadEndTick = 0;
+        state.reloadRoundEndTick = 0;
+        state.reloadDurationSeconds = 0;
+        state.reloadEmpty = false;
+        state.reloadPerRound = false;
+    };
+    const auto is_per_round_weapon = [](std::string_view id) {
+        return id == "marshal" || id == "bucky";
+    };
     const auto reload = [&] {
-        state.reloadEndTick = state.tick + std::max<std::int64_t>(1,
-            duration_ticks(weapon.reloadSeconds));
+        const bool empty = state.magazine <= 0;
+        const bool per_round = is_per_round_weapon(weapon.id);
+        double duration = weapon.reloadSeconds;
+        if (weapon.id == "outlaw") {
+            // Doublesniper break-action: partial (1 round left) = 2.3 s, empty (0 left) = 3.8 s.
+            duration = empty ? 3.8 : 2.3;
+        } else if (per_round && weapon.magazineSize > 0) {
+            const int missing = finiteAmmo ? std::max(0, weapon.magazineSize - state.magazine) : weapon.magazineSize;
+            const int rounds = missing > 0 ? missing : weapon.magazineSize;
+            duration = av::reload::shell_interval * rounds;
+        }
+        const auto cue = av::reload::timing(weapon.id, empty);
+        const double insert = per_round ? av::reload::first_shell(weapon.id) : duration * cue.seat / cue.active_end;
+        state.reloadRoundEndTick = state.tick + std::max<std::int64_t>(1, duration_ticks(insert));
+        // Re-entering ADS after a reload must not resume a cancelled burst.
+        state.burstRemaining = 0;
+        state.reloadDurationSeconds = duration;
+        state.reloadEmpty = empty;
+        state.reloadPerRound = per_round;
+        state.reloadEndTick = state.tick + std::max<std::int64_t>(1, duration_ticks(duration));
         state.zoomUnlockTick = state.reloadEndTick - 1;
         state.zoomLevel = 0;
     };
@@ -356,11 +385,29 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
         // The upstream reload request runs before incrementing the simulation tick.
         reload();
         --state.reloadEndTick;
+        if (state.reloadRoundEndTick > 0) --state.reloadRoundEndTick;
         --state.zoomUnlockTick;
     }
-    if (state.reloadEndTick != 0 && state.tick >= state.reloadEndTick) {
-        state.reloadEndTick = 0;
-        state.magazine = weapon.magazineSize;
+    if (state.reloadEndTick != 0) {
+        // A switch saves the live magazine only. Commit once on the insert tick,
+        // keeping recovery, ADS, sound and the next legal shot on the original clock.
+        if (state.reloadRoundEndTick && state.tick >= state.reloadRoundEndTick) {
+            const auto inserted = state.reloadRoundEndTick;
+            state.reloadRoundEndTick = 0;
+            if (state.reloadPerRound) {
+                if (state.magazine < weapon.magazineSize) ++state.magazine;
+                const auto next = inserted + duration_ticks(av::reload::shell_interval);
+                if (next <= state.reloadEndTick) state.reloadRoundEndTick = next;
+            } else if (weapon.id == "outlaw" && state.reloadEmpty && state.magazine == 0) {
+                state.magazine = 1;
+                const auto cue = av::reload::timing(weapon.id, true);
+                const auto start = state.reloadEndTick - duration_ticks(state.reloadDurationSeconds);
+                state.reloadRoundEndTick = start + duration_ticks(state.reloadDurationSeconds * cue.second / cue.active_end);
+            } else {
+                state.magazine = weapon.magazineSize;
+            }
+        }
+        if (state.tick >= state.reloadEndTick) clear_reload();
     }
     const bool ads = state.zoomLevel > 0;
     update_movement_error(state, model, input, player);
@@ -394,7 +441,9 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
     const bool newPress = trigger.semiAuto ? !state.firedThisPress || heldRefire
                                            : input.holdFire || !state.firedThisPress;
     std::optional<WeaponShot> result;
-    if (!input.blocked && !equipping && ready && (continueBurst || (firing && newPress))) {
+    if (!input.blocked && !equipping && ready &&
+        (!state.reloadEndTick || (state.reloadPerRound && (!finiteAmmo || state.magazine > 0)))
+        && (continueBurst || (firing && newPress))) {
         state.firedThisPress = true;
         state.burstRemaining = continueBurst ? state.burstRemaining - 1
             : burst ? model.burstShots - 1 : 0;
@@ -414,6 +463,11 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
             shotGap = std::max<std::int64_t>(1, static_cast<std::int64_t>(
                 std::ceil(state.lastFireAt + exactGap - 1e-6)) - state.tick);
         }
+        if (state.reloadEndTick != 0 && state.reloadPerRound && (!finiteAmmo || state.magazine > 0)) {
+            // Per-round reload (Leversniper / PumpShotgun) is interruptible by firing.
+            clear_reload();
+            state.zoomUnlockTick = 0;
+        }
         if (state.reloadEndTick == 0 && (!finiteAmmo || state.magazine > 0)) {
             result = make_shot(state, model, input, player.view, eye, shotGap * tick_seconds, random);
             // DXHU7cEs.js:114 and OkAdunfX.js:948 @91eb5be group the last 25 shot events.
@@ -427,6 +481,7 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
                 shots = {state.tick, state.tick, 0, 0};
             }
             shots.zoomed = ads; // muzzle-port-v1
+            if (weapon.id == "bucky") shots.heavy = input.alternate;
             shots.spread_degrees = static_cast<float>(result->spreadDegrees);
             shots.firing_degrees = static_cast<float>(result->firingDegrees);
             shots.recovery_seconds = static_cast<float>(sample_weapon_curve(

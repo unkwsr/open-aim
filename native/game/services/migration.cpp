@@ -4,6 +4,7 @@
 
 #include "player_data.hpp"
 #include "player_settings.hpp"
+#include "ui_locales.hpp"
 
 #include "av/core/json.hpp"
 
@@ -642,8 +643,7 @@ MigrationPreview preview_upstream_profile(const std::filesystem::path& profile,
             continue;
         }
         if (key == "aim-ui-lang") {
-            if (entry.value == "en" || entry.value == "ko" || entry.value == "ja" ||
-                entry.value == "zh") {
+            if (find_ui_locale(entry.value)) {
                 preview.ui["language"] = entry.value;
                 ++preview.recognized;
             } else {

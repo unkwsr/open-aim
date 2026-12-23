@@ -1,4 +1,5 @@
 #include "av/audio/bank.hpp"
+#include "av/core/custom_skins.hpp"
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
@@ -232,6 +233,87 @@ TEST_CASE("Equip and reload cues dispatch to a registry skin's action metadata")
     // The default Vandal uses its own upstream action clips when they are available.
     CHECK(bank.play(mixer, av::audio::Cue::equip, "vandal") == bank.resolve("media/default-vandal/equip.wav").has_value());
     CHECK(bank.play(mixer, av::audio::Cue::reload, "vandal") == bank.resolve("media/default-vandal/reload.wav").has_value());
+}
+
+TEST_CASE("Custom pistol and rifle reloads replace the previous action even on early return")
+{
+    const Sandbox sandbox;
+    fs::create_directories(sandbox.root / "audio");
+    tone(sandbox.root / "audio/reload.wav");
+    av::audio::Mixer mixer;
+    for (const auto* weapon : {"sheriff", "vandal"}) {
+        CAPTURE(weapon);
+        const auto id = std::string("test-reload-") + weapon;
+        auto& skin = av::custom_skins::catalog[id];
+        skin.folder = sandbox.root;
+        skin.weapon = weapon;
+        skin.audio = true;
+        av::audio::Bank bank(sandbox.root);
+        CHECK(bank.play(mixer, av::audio::Cue::reload, weapon, id));
+        const auto old = mixer.last_voice();
+        CHECK(mixer.voice_active(old));
+        CHECK(bank.play(mixer, av::audio::Cue::reload, weapon, id, 1, {}, {}, true));
+        CHECK(mixer.voice_active(old));
+        CHECK(bank.play(mixer, av::audio::Cue::reload, weapon, id));
+        CHECK_FALSE(mixer.voice_active(old));
+        const auto replacement = mixer.last_voice();
+        CHECK(mixer.voice_active(replacement));
+        // The menu pauses exactly this action. R must not leave the old voice
+        // behind, and resuming must continue rather than replace the new voice.
+        std::vector<float> slice((av::audio::Mixer::sample_rate / 50) * av::audio::Mixer::channels);
+        REQUIRE(mixer.render(slice));
+        CHECK(peak(slice) > 0);
+        mixer.pause_reload();
+        CHECK(mixer.voice_active(replacement));
+        // A stopped graph may return no PCM frames rather than a full silent block.
+        std::fill(slice.begin(), slice.end(), 0.f);
+        (void)mixer.render(slice);
+        CHECK(peak(slice) == 0);
+        mixer.resume_reload();
+        REQUIRE(mixer.render(slice));
+        CHECK(peak(slice) > 0);
+        CHECK(mixer.last_voice() == replacement);
+        CHECK_FALSE(mixer.voice_active(old));
+        av::custom_skins::catalog.erase(id);
+    }
+}
+
+TEST_CASE("Pause preserves the reload cursor and the remaining time before each row")
+{
+    const Sandbox sandbox(action_registry);
+    sandbox.files(2, 5);
+    sandbox.actions();
+    av::audio::Bank bank(sandbox.root);
+    av::audio::Mixer mixer;
+    const auto render = [&](unsigned ms) {
+        std::vector<float> samples(ms * av::audio::Mixer::sample_rate / 1000 * av::audio::Mixer::channels);
+        REQUIRE(mixer.render(samples));
+        return peak(samples);
+    };
+    REQUIRE(bank.play(mixer, av::audio::Cue::reload, "vandal", "local-test-one"));
+    const auto last = mixer.last_voice();
+    CHECK(render(50) > 0);
+    mixer.pause_reload();
+    CHECK(render(3000) == 0);
+    mixer.resume_reload();
+    CHECK(render(65) > 0);
+    CHECK(render(810) == 0); // A restarted 100 ms clip would still be audible here.
+    CHECK(render(25) == 0);
+    CHECK(render(75) > 0);
+
+    REQUIRE(bank.play(mixer, av::audio::Cue::reload, "vandal", "local-test-one"));
+    CHECK_FALSE(mixer.voice_active(last));
+
+    const auto new_last = mixer.last_voice();
+    REQUIRE(new_last == last + 3);
+
+    mixer.pause_reload();
+    mixer.stop();
+    mixer.resume_reload();
+
+    for (auto id = last + 1; id <= new_last; ++id) {
+        CHECK_FALSE(mixer.voice_active(id));
+    }
 }
 
 TEST_CASE("The Prelude to Chaos sounds resolve and decode when the assets layer is present")

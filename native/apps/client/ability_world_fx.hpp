@@ -23,6 +23,7 @@ public:
               unsigned width, unsigned height, const av::MapCamera&, double seconds,
               std::int64_t tick, const av::sim::AbilityState&, const av::sim::CloudburstRules&);
     void reset() { trail_.clear(); }
+    av::sim::Vec3 ball_center() const { return ball_center_; }
 
 private:
     struct SmokeConstants {
@@ -58,6 +59,7 @@ private:
     // Ball trail (OkAdunfX.js Lw=16 sprites, one every MF=0.12 m).
     std::deque<std::array<float, 3>> trail_;
     std::int64_t flight_since_{-1};
+    av::sim::Vec3 ball_center_{};
 };
 
 } // namespace aimval
