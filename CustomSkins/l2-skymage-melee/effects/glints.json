@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "bone": "Body_B_J",
+  "event": "always",
+  "delay": 0,
+  "duration": 5.7,
+  "fade": 0,
+  "clip": 5.7,
+  "loop": true,
+  "blend": "add",
+  "color": [
+    0.537,
+    0.7349,
+    1.0,
+    0.87
+  ]
+}

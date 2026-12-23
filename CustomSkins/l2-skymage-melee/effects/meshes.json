@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "meshes": [
+    "idle0",
+    "idle1",
+    "idle2",
+    "glow",
+    "edge",
+    "hilt5",
+    "hilt23",
+    "reform",
+    "glints",
+    "pathattack1",
+    "pathattack2",
+    "pathattack3",
+    "pathattack4",
+    "pathheavy",
+    "pathequip",
+    "pathinspect"
+  ]
+}

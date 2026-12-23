@@ -1,0 +1,255 @@
+{
+  "version": 1,
+  "id": "l2-skymage-melee",
+  "name": "Suit of Aeris",
+  "swatch": "#80c7ef",
+  "weapon": "melee",
+  "level": 2,
+  "modelLevel": 2,
+  "files": {
+    "audio/attack1.wav": {
+      "bytes": 446224,
+      "sha256": "c1f2cd63cc33e9bbfd548280fcaecc38c8863956e50c5ea2470a887fe612af16"
+    },
+    "audio/attack2.wav": {
+      "bytes": 441676,
+      "sha256": "8ac22d601ca5c316a9e6ecb7a6eebb120ae2fb055ec6069c5214d9398c2f09ab"
+    },
+    "audio/attack3.wav": {
+      "bytes": 514736,
+      "sha256": "22386b4f530282be90880061d141b323a3ff28a51eb371c02dda3db3b82f2f6d"
+    },
+    "audio/attack4.wav": {
+      "bytes": 522380,
+      "sha256": "7b026d56bd4539b5af81fa6b2916ee95da306c79c6ecce9d8b7f535c691ee1eb"
+    },
+    "audio/equip.wav": {
+      "bytes": 232508,
+      "sha256": "12a1a7b0802e1d5d9965a67b9ec981a29bbf488721fd02950f624c9a9c915636"
+    },
+    "audio/fire.wav": {
+      "bytes": 446224,
+      "sha256": "c1f2cd63cc33e9bbfd548280fcaecc38c8863956e50c5ea2470a887fe612af16"
+    },
+    "audio/heavy.wav": {
+      "bytes": 600044,
+      "sha256": "3b2455ae485f97f6708bff9051ff2bb2bcbd0b43c07467f15ec4edac693b78ae"
+    },
+    "audio/inspect.wav": {
+      "bytes": 1084224,
+      "sha256": "f33000631ff6d3e37faa1f9674d8944761f4fbb04b93aea168080c2c3c87f280"
+    },
+    "effects/controller.json": {
+      "bytes": 103,
+      "sha256": "63c2889910ca70217d94616163cbed0e80eb9f3608356ce4607ef288043a742e"
+    },
+    "effects/edge.bin": {
+      "bytes": 1768,
+      "sha256": "cafedfe0002fae8a3bed35afd626a93f6fbe382d9132899c9a08588007be5c2f"
+    },
+    "effects/edge.hlsl": {
+      "bytes": 901,
+      "sha256": "9845d6223e761b5ee0cc8fa7f12bb7dbc53f3120849664d53644ec0af5d0abbd"
+    },
+    "effects/edge.json": {
+      "bytes": 224,
+      "sha256": "c572ebc250aed759dde311565488cd5912886e8c834432fab6bf16f4f2d7b04c"
+    },
+    "effects/glints.bin": {
+      "bytes": 1768,
+      "sha256": "180147b6bd93e1ca6661b73a5e250ebede6f044ff9a889a92e612461dc9695b5"
+    },
+    "effects/glints.hlsl": {
+      "bytes": 1344,
+      "sha256": "3d6e2a5abe0977a5628ead6d10ee1233628a7e8a6abf262d48c09e1feb0ebc9f"
+    },
+    "effects/glints.json": {
+      "bytes": 231,
+      "sha256": "1ee1b1d9ca47828ef51e7b5ab4d98b6828d60a08b05f403239b0315a34cee98b"
+    },
+    "effects/glow.bin": {
+      "bytes": 5720,
+      "sha256": "339c1de6d5ac3eab6f4c537776bcfb43a8f4af6458e54ae0ebb81294c93a202f"
+    },
+    "effects/glow.hlsl": {
+      "bytes": 901,
+      "sha256": "9845d6223e761b5ee0cc8fa7f12bb7dbc53f3120849664d53644ec0af5d0abbd"
+    },
+    "effects/glow.json": {
+      "bytes": 224,
+      "sha256": "c11d6cf1c09b3af620f9e845c85d2211d693a67fee547ad99ad613d59d3beac5"
+    },
+    "effects/hilt23.bin": {
+      "bytes": 3896,
+      "sha256": "8b3b9e7eb5cd677d68a12155c484c72d00fd0827306df7a5391c806967ef066d"
+    },
+    "effects/hilt23.hlsl": {
+      "bytes": 2266,
+      "sha256": "3cadc33d1421ffbb1f769588e1ea41eb4f775fe6ce828bc65c6dae313a4dd22d"
+    },
+    "effects/hilt23.json": {
+      "bytes": 222,
+      "sha256": "424ee8a2b90489d3d444961a870c64f15d85396e462ef5e495af066bbc719eda"
+    },
+    "effects/hilt5.bin": {
+      "bytes": 704,
+      "sha256": "827ad3b927958bebff826049962c3f689d99833018151ea188a93ddbcd091198"
+    },
+    "effects/hilt5.hlsl": {
+      "bytes": 901,
+      "sha256": "9845d6223e761b5ee0cc8fa7f12bb7dbc53f3120849664d53644ec0af5d0abbd"
+    },
+    "effects/hilt5.json": {
+      "bytes": 224,
+      "sha256": "427dc39770bfa6982c81b5868cca21d87bd54a85e72e24588cc1b9bf23d28af8"
+    },
+    "effects/idle0.bin": {
+      "bytes": 15512,
+      "sha256": "2ea910c62301531d3704a3125d9939ed4bab064159da5e7e958429ab79f7cf17"
+    },
+    "effects/idle0.hlsl": {
+      "bytes": 931,
+      "sha256": "d7b4a0abcbdaf3717140d9b9907652cfbc64b8d8213efcdf9433287232d88540"
+    },
+    "effects/idle0.json": {
+      "bytes": 234,
+      "sha256": "26dbf10560b9f088066479c877153d0b8521c55506e3228754ef643becd5b69a"
+    },
+    "effects/idle1.bin": {
+      "bytes": 2688,
+      "sha256": "33478893c324930a31e9c4a3963253f350ebbe28befe3fd1700a840ddf017870"
+    },
+    "effects/idle1.hlsl": {
+      "bytes": 931,
+      "sha256": "150c1f200e3c16ab30e3030bde4435fd97a86924b82a81acab231c1c8c10862b"
+    },
+    "effects/idle1.json": {
+      "bytes": 234,
+      "sha256": "cfb74e0f78c92d94766e2cdf4ea3f49cb167dd475761f030ef5a019a58688c68"
+    },
+    "effects/idle2.bin": {
+      "bytes": 2064,
+      "sha256": "45633686d9f2b89b8f1145b4459c67a6dab91cabd21070be8e81c8d1bb888786"
+    },
+    "effects/idle2.hlsl": {
+      "bytes": 931,
+      "sha256": "150c1f200e3c16ab30e3030bde4435fd97a86924b82a81acab231c1c8c10862b"
+    },
+    "effects/idle2.json": {
+      "bytes": 235,
+      "sha256": "20151f6ee778b06500565f06740d761d2b6e9f73462cc538fe092a6f528c54d4"
+    },
+    "effects/meshes.json": {
+      "bytes": 303,
+      "sha256": "4aca98bc119f3d1996e8610e756e470b246c27b740e4dea0463b6172f544df52"
+    },
+    "effects/pathattack1.bin": {
+      "bytes": 1303584,
+      "sha256": "62ee19fa9acaa8dd15e4ff9e5f7d988b1716a0f5239386e8da3e5167acfbc73e"
+    },
+    "effects/pathattack1.hlsl": {
+      "bytes": 12782,
+      "sha256": "93a506ed67d8d92014116bb866192b3b3c2a7410a507b9bab78ab391664c2703"
+    },
+    "effects/pathattack1.json": {
+      "bytes": 235,
+      "sha256": "12cb6866e440ff90c21e84fb5d2ab2ddcc8c932456824947803f55e094a20308"
+    },
+    "effects/pathattack2.bin": {
+      "bytes": 1305248,
+      "sha256": "b08a622b11ef1ca7d60b6e7438fc87c42cca928cb21b8a23543dbf85fde787f1"
+    },
+    "effects/pathattack2.hlsl": {
+      "bytes": 12781,
+      "sha256": "e0cbc94d199c7a24c365d2cde43c27e847c76289e5206b52cceba56b64c0e34d"
+    },
+    "effects/pathattack2.json": {
+      "bytes": 233,
+      "sha256": "7d81a748155a17c95191e04f3d4158fa8dd403e19d7bff032cd406167e9f2803"
+    },
+    "effects/pathattack3.bin": {
+      "bytes": 1309336,
+      "sha256": "e28fa666ce1a1a663b4d991384139e8d94ce3a0ae5ae91440cf657181e7b4e70"
+    },
+    "effects/pathattack3.hlsl": {
+      "bytes": 12783,
+      "sha256": "ef7f08fa4045d9b8126a836da2246758cad47b17a8c196c570f7e3eec8ecb6f6"
+    },
+    "effects/pathattack3.json": {
+      "bytes": 263,
+      "sha256": "dfaa373b150c90e44686fe2f17421f121143ffe8d58ecd4acf56ec027119ac76"
+    },
+    "effects/pathattack4.bin": {
+      "bytes": 1310024,
+      "sha256": "0cd12bf1c80263c4331d62e06f34b8c3552a3f06b993420cf27f752a7a1b6f97"
+    },
+    "effects/pathattack4.hlsl": {
+      "bytes": 12781,
+      "sha256": "455c11a4c362df7edd6f650775b0e69f43d44ecf4f4ad89dc9c4dcef7aebab94"
+    },
+    "effects/pathattack4.json": {
+      "bytes": 233,
+      "sha256": "ab14b515eb16ea0bd57ebfa5eed28dbf49c8b8720e5f01188a19ff6eaa64da51"
+    },
+    "effects/pathequip.bin": {
+      "bytes": 1698176,
+      "sha256": "eed688339a2fa1bb6d6578d000df17bce2259545844033e6a34169ded6dbf91a"
+    },
+    "effects/pathequip.hlsl": {
+      "bytes": 12509,
+      "sha256": "2c2d16b6fb5776af253e988b6f85e4a4d0e9f249b7cbf2325ae77a4c1bcefe5c"
+    },
+    "effects/pathequip.json": {
+      "bytes": 262,
+      "sha256": "8629838501abc9f68f66d54bd902e85dfc2e79f40209456c8f8aa9aa3c3f4e38"
+    },
+    "effects/pathheavy.bin": {
+      "bytes": 1308304,
+      "sha256": "a82f5ce3410a9189a26a84f53a79d8f9996d109718a10a835194441ae4711890"
+    },
+    "effects/pathheavy.hlsl": {
+      "bytes": 14902,
+      "sha256": "cbf4e85e6bdcc59deb3fc347aad8cdde636ba1251a3a9d0b65aa305ebd84a127"
+    },
+    "effects/pathheavy.json": {
+      "bytes": 231,
+      "sha256": "82a549c5aa101acc4deb14b68297f75adf69e39ee313f5087940ed1037541bee"
+    },
+    "effects/pathinspect.bin": {
+      "bytes": 5551656,
+      "sha256": "7f427a21707e7f4317950ac475b83b6112b7264de482bbaba2c2865808b7c4d5"
+    },
+    "effects/pathinspect.hlsl": {
+      "bytes": 12512,
+      "sha256": "0ccfd561679250530c5540545964e46d9d0fca97b8f0ee5d576745eb11c6f961"
+    },
+    "effects/pathinspect.json": {
+      "bytes": 264,
+      "sha256": "fea8caf594ecf6d4bd66335027e77f77a080d472f2227646371bef1d8c0aa8ca"
+    },
+    "effects/reform.bin": {
+      "bytes": 184592,
+      "sha256": "67a72e5a8f82da81e63ecc03c7016d338cc3c29951970a3d96794f07efedf6c1"
+    },
+    "effects/reform.hlsl": {
+      "bytes": 770,
+      "sha256": "6a047204783a1ff945e006f9ea9af09a8e4876ed94c1b14e3c27715e6536cf2b"
+    },
+    "effects/reform.json": {
+      "bytes": 235,
+      "sha256": "5af31f4abbba14e50cea3e149323d51ecc8f894181d35d22eb4d8d828ef1af1f"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 14151,
+      "sha256": "765d647adcfccb11db17e82eab2645ba6d33a65efdcc6bc55607bf4c5b4f303d"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 137710,
+      "sha256": "1185a8c87486b05918e26e2bcc354a189bf8a0502bb15c14b1cdfedd3f765836"
+    },
+    "viewmodel/l2-skymage-melee.pack": {
+      "bytes": 21250452,
+      "sha256": "27ce0d5adecc5d9bc81559256b25c18b5adb6dccd5f609c1c5a11fa060b0451b"
+    }
+  }
+}

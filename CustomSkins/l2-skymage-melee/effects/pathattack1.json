@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "bone": "AerisAttack1",
+  "event": "fire",
+  "delay": 0,
+  "duration": 2.65,
+  "fade": 0,
+  "clip": 2.65,
+  "loop": false,
+  "blend": "alpha",
+  "color": [
+    0.537,
+    0.7349,
+    1.0,
+    1
+  ]
+}
