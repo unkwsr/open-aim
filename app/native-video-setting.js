@@ -37,6 +37,9 @@
     { id: "af", label: "Anisotropic filtering", hint: "Keeps floor and wall textures sharp at a glancing angle", def: 1, options: [[1, "Off"], [2, "2x"], [4, "4x"], [8, "8x"], [16, "16x"]] },
     { id: "ssao", label: "Ambient occlusion", hint: "Soft contact shadows in corners and under objects", def: true, options: onOff },
     { id: "mapVfx", label: "Map effects", hint: "Animated map effects such as water, fans and screens", def: true, options: onOff },
+    { id: "firstPersonLegs", label: "First-person legs", hint: "See your agent’s legs when looking down", def: true, options: onOff },
+    { id: "legsFov", label: "Leg field of view", hint: "Match the world camera or set a separate horizontal FOV", def: 0, options: [[0, "Match camera FOV"], ...[80, 90, 100, 110, 120].map(v => [v, v + "°"])] },
+    { id: "legsOffset", label: "Leg position", hint: "Distance from the camera back to your hips", def: 22, options: [8, 12, 16, 20, 22, 24].map(v => [v, v + " cm"]) },
     { id: "valorantLighting", label: "VALORANT lighting", hint: "VALORANT-style map and gun lighting", def: false, options: onOff },
   ];
 

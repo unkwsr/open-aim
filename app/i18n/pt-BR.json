@@ -4456,5 +4456,19 @@
   "Press to throw a cage. Look at it and press Use to turn it into a smoke that blocks sight both ways. 2 charges.": "Aperte para jogar uma gaiola. Olhe para ela e aperte Usar para virar uma fumaça que bloqueia a visão dos dois lados. 2 cargas.",
   "Press to take out the camera and fire to place it; press again to look through it and fire a tracking dart at bots.": "Aperte para pegar a câmera e atire para colocá-la; aperte de novo para ver por ela e atirar um dardo rastreador nos bots.",
   "Skip death animation": "Pular animação de morte",
-  "When you die, go straight to the results or the restart without the death camera": "Ao morrer, vai direto para os resultados ou o reinício, sem a câmera de morte"
+  "When you die, go straight to the results or the restart without the death camera": "Ao morrer, vai direto para os resultados ou o reinício, sem a câmera de morte",
+  "Camera FOV": "Campo de visão da câmera",
+  "Default 103°. Aiming down sights keeps the original zoom.": "O padrão é 103°. O zoom original é mantido ao mirar.",
+  "Body camera distance": "Distância da câmera ao corpo",
+  "Pull back from Jett’s body. Default 0 cm.": "Afasta a câmera do corpo da Jett. O padrão é 0 cm.",
+  "First-person legs": "Pernas em primeira pessoa",
+  "See your agent’s legs when looking down": "Mostra as pernas do agente ao olhar para baixo",
+  "Leg field of view": "Campo de visão das pernas",
+  "Match the world camera or set a separate horizontal FOV": "Usa o campo de visão da câmera do jogo ou define um campo de visão horizontal separado para as pernas",
+  "Match camera FOV": "Igual ao da câmera",
+  "Leg position": "Posição das pernas",
+  "Distance from the camera back to your hips": "Distância da câmera até o quadril do agente, para trás",
+  "{} cm": "{} cm",
+  "Game effects volume": "Volume dos efeitos do jogo",
+  "All native gameplay sounds, including your and enemy shots, footsteps and weapon actions": "Todos os sons do modo de jogo nativo, incluindo seus tiros, os tiros inimigos, passos e ações com armas"
 }

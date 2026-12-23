@@ -1,6 +1,7 @@
-// audio-mix-v1 (13 Dec 2026): Settings > Audio "Gun shot volume" and "Kill sound volume" under
-// Master volume, saved in localStorage al-audio-mix-v1 {gun, kill} (percent, 0-200, default 100).
-// The native engine reads the same key from the round's storage (host_settings.cpp).
+// Settings > Audio: one shared native gameplay-effects slider, plus training kill feedback.
+// Keep the original al-audio-mix-v1 object so existing gun values survive rollback, but
+// never map that own-shot level to the world bus. Native reads world and kill as 0..100.
+// The original Web controls are retained for the browser engine and its desktop fallback.
 // loudness-trims-v1: /media/loudness-trims.json (same table as native data/audio) evens out every
 // skin's gun shot and kill sequence; applied to the decoded sound once, the sliders at play time.
 // Web: skin folders only (media/<skin>/...); stock gun files are shared with enemy shots here.
@@ -8,13 +9,30 @@
   if (window.__aimAudioMix) return;
   window.__aimAudioMix = true;
   const KEY = "al-audio-mix-v1";
-  const clamp = (n, d) => { const v = Number(n); return Number.isFinite(v) ? Math.max(0, Math.min(200, Math.round(v))) : d; };
+  const nativeMode = () => {
+    try {
+      return !!window.__aimDesktop?.native && localStorage.getItem("aim-3d-engine-v1") === "native" &&
+        (!window.__aimDrillPreparation || window.__aimNativeEngine?.state?.() !== "web");
+    } catch { return false; }
+  };
+  const clamp = (n, d, max = 100) => {
+    const v = typeof n === "number" || (typeof n === "string" && n.trim()) ? Number(n) : NaN;
+    return Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : d;
+  };
+  const stored = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem(KEY) || "{}");
+      return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+    } catch { return {}; }
+  };
   const read = () => {
-    try { const v = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; return { gun: clamp(v.gun, 100), kill: clamp(v.kill, 100) }; }
-    catch { return { gun: 100, kill: 100 }; }
+    const v = stored();
+    return { world: typeof v.world === "number" ? clamp(v.world, 100) : 100,
+             gun: clamp(v.gun, 100, 200),
+             kill: typeof v.kill === "number" ? clamp(v.kill, 100, nativeMode() ? 100 : 200) : 100 };
   };
   let mix = read();
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mix)); } catch {} };
+  const save = (name, value) => { try { localStorage.setItem(KEY, JSON.stringify({ ...stored(), [name]: value })); } catch {} };
   window.addEventListener("storage", (e) => { if (e.key === KEY) { mix = read(); sync(); } });
 
   // ---- sound side ----
@@ -68,9 +86,9 @@
       let g = this.__aimMixGain;
       if (!g) {
         const k = this.buffer && kindOf.get(this.buffer);
-        if (k) {
+        if (k === "kill" || (k === "gun" && !nativeMode())) {
           g = this.__aimMixGain = this.context.createGain();
-          g.gain.value = (k === "kill" ? mix.kill : mix.gun) / 100;
+          g.gain.value = read()[k] / 100;
           connect.call(this, g);
         }
       }
@@ -80,46 +98,64 @@
   };
 
   // ---- settings rows (same look as the Master volume NumberField) ----
-  const ROWS = [
-    ["gun", "audioGunVolume", "Gun shot volume", "Your own gun shots. Every skin's shot is evened out to the same loudness; this sets them all"],
-    ["kill", "audioKillVolume", "Kill sound volume", "Kill sequence sounds (the 1st to 5th kill sounds of a skin), evened out to the same loudness"],
-  ];
+  const WORLD = ["world", "audioWorldVolume", "Game effects volume", "All native gameplay sounds, including your and enemy shots, footsteps and weapon actions"];
+  const GUN = ["gun", "audioGunVolume", "Gun shot volume", "Your own gun shots. Every skin's shot is evened out to the same loudness; this sets them all"];
+  const KILL = ["kill", "audioKillVolume", "Kill sound volume", "Kill sequence sounds (the 1st to 5th kill sounds of a skin), evened out to the same loudness"];
   const t = (s) => window.__aimLang?.t?.(s) ?? s;
-  function row(key, setting, label, hint, scope) {
+  function row(key, setting, label, hint, scope, limit, step) {
     const el = document.createElement("div");
     el.className = "al-number-field aim-audio-mix-row";
     el.dataset.setting = setting;
     el.dataset.focus = setting;
-    el.innerHTML = `<label><span></span><b></b></label><small></small><div><input type="range" min="0" max="200" step="5"><input type="number" min="0" max="200" step="5"><small>%</small></div>`;
+    el.innerHTML = `<label><span></span><b></b></label><small></small><div><input type="range" min="0" max="${limit}" step="${step}"><input type="number" min="0" max="${limit}" step="${step}"><small>%</small></div>`;
     el.querySelector("label span").textContent = t(label);
     el.querySelector(":scope > small").textContent = t(hint);
     const [range, num] = el.querySelectorAll("input");
-    const set = (v) => { mix = { ...mix, [key]: clamp(v, mix[key]) }; save(); sync(); };
+    const set = (v) => {
+      const value = clamp(v, read()[key], nativeMode() ? 100 : 200);
+      save(key, value);
+      mix = { ...read(), [key]: value };
+      sync();
+    };
     range.oninput = () => set(range.value);
-    num.onchange = () => set(num.value);
+    num.onchange = () => { set(num.value); num.value = String(mix[key]); };
     for (const node of [el, ...el.querySelectorAll("*")]) for (const a of scope) node.setAttribute(a, "");
     return el;
   }
   function sync() {
+    const native = nativeMode(), limit = native ? 100 : 200, step = native ? 1 : 5;
+    mix = read();
     for (const anchor of document.querySelectorAll('.al-number-field[data-setting="volume"]')) {
       const scope = [...anchor.attributes].filter((a) => a.name.startsWith("data-v-")).map((a) => a.name);
       let last = anchor;
-      for (const [key, setting, label, hint] of ROWS) {
+      // An engine may fall back to Web while the settings page remains mounted.
+      const hidden = native ? GUN : WORLD;
+      anchor.parentElement?.querySelector(`:scope > [data-setting="${hidden[1]}"]`)?.remove();
+      for (const [key, setting, label, hint] of [native ? WORLD : GUN, KILL]) {
         let el = anchor.parentElement?.querySelector(`:scope > [data-setting="${setting}"]`);
-        if (!el) { el = row(key, setting, label, hint, scope); last.after(el); }
+        if (!el) { el = row(key, setting, label, hint, scope, limit, step); last.after(el); }
         last = el;
         const v = mix[key];
         const [range, num] = el.querySelectorAll("input");
-        el.querySelector("label b").textContent = `${v} %`;
-        if (document.activeElement !== range) range.value = String(v);
-        if (document.activeElement !== num) num.value = String(v);
-        range.style.setProperty("--fill", `${v / 2}%`);
+        for (const input of [range, num]) {
+          if (input.max !== String(limit)) input.max = String(limit);
+          if (input.step !== String(step)) input.step = String(step);
+        }
+        const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+        text(el.querySelector("label span"), t(label));
+        text(el.querySelector(":scope > small"), t(hint));
+        text(el.querySelector("label b"), String(v) + " %");
+        if (document.activeElement !== range && range.value !== String(v)) range.value = String(v);
+        if (document.activeElement !== num && num.value !== String(v)) num.value = String(v);
+        const fill = String(v / limit * 100) + "%";
+        if (range.style.getPropertyValue("--fill") !== fill) range.style.setProperty("--fill", fill);
       }
     }
   }
   let queued = false;
   const later = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; sync(); }); };
   if (window.__aimWatchPage) window.__aimWatchPage(later, { childList: true, subtree: true });
+  window.addEventListener("aim-3d-engine-change", sync);
   document.addEventListener("click", () => setTimeout(sync, 30), true);
   sync();
 })();

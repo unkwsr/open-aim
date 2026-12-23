@@ -19,7 +19,7 @@ const UPSTREAM = (PACKAGED ? process.resourcesPath : path.resolve(__dirname, "..
 const NL = "\n";
 const BIG_VALUE = 20000; // localStorage values longer than this (history, caches) are not settings
 
-function register({ app, ipcMain, getWindow, itemFor, appId }) {
+function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
   // run-replay-v1 (16 Dec 2026): the engine writes each finished round's inputs here (runFile in "result");
   // main.js uploads a top-10 one. A "watch" load plays a downloaded run back instead of the player.
   const RUN_DIR = path.join(app.getPath("userData"), "runs");
@@ -217,10 +217,11 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
     for (const [k, v] of Object.entries(storage || {})) {
       if (typeof v === "string" && v.length <= BIG_VALUE) settings[k] = v;
     }
+    if (settings["aim-native-agent"] === "smonk") settings["aim-agent"] = "smonk";
     return settings;
   }
   // drill-locks-v1 (16 Dec 2026): a drill with rules.lockAgent plays that agent whatever the player picked.
-  const LOCK_AGENTS = new Set(["none", "jett", "neon", "chamber", "reyna", "iso", "raze", "cypher"]);
+  const LOCK_AGENTS = new Set(["none", "jett", "neon", "chamber", "reyna", "iso", "raze", "cypher", "smonk"]);
   let lockedAgent = null;
   let missingShown = false; // install-check-v1
   const withLock = (settings) => (lockedAgent ? { ...settings, "aim-agent": lockedAgent } : settings);
@@ -243,6 +244,16 @@ function register({ app, ipcMain, getWindow, itemFor, appId }) {
     await ensure();
     const code = String(brief?.shareCode || "");
     const known = code ? itemFor(code) : null;
+    // The host has already picked weapons and crouch. Only reselect unlocked appearances in native.
+    const shuffle = code && shuffleFor?.(code);
+    if (Array.isArray(shuffle?.groups)) {
+      doc.aimShuffle = {
+        agentCount: Number.isInteger(shuffle.agentCount) ? Math.max(0, Math.min(8, shuffle.agentCount)) : 0,
+        groups: shuffle.groups.filter(g => Array.isArray(g?.actors)).map(g => ({
+          actors: g.actors, keepLook: !!g.keepLook, keepWeapon: true,
+        })),
+      };
+    }
     const stamp = new Date().toISOString().slice(0, 19).replace("T", " ");
     const type = String(brief?.type || known?.type || "aim");
     const item = {

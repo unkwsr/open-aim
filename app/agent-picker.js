@@ -29,7 +29,22 @@
     { id: "cypher", name: "Cypher", role: "Sentinel", face: "/local/loading/faces/cypher.png",
       kit: [["cypherTrapwire", "Trapwire"], ["cypherCage", "Cyber Cage"], ["cypherSpycam", "Spycam"]] },
   ];
-  const read = () => { try { const v = localStorage.getItem("aim-agent"); return v === "neon" || v === "chamber" || v === "reyna" || v === "iso" || v === "raze" || v === "cypher" ? v : "jett"; } catch { return "jett"; } };
+  const nativeAgents = [...AGENTS, { id: "smonk", name: "Clove", role: "Controller",
+    face: "/local/loading/faces/clove.png", kit: [] }];
+  const roster = () => {
+    try {
+      return window.__aimDesktop?.native && localStorage.getItem("aim-3d-engine-v1") === "native" &&
+        (!window.__aimDrillPreparation || window.__aimNativeEngine?.state?.() !== "web") ? nativeAgents : AGENTS;
+    } catch { return AGENTS; }
+  };
+  const read = () => {
+    try {
+      const agents = roster();
+      if (agents === nativeAgents && localStorage.getItem("aim-native-agent") === "smonk") return "smonk";
+      const v = localStorage.getItem("aim-agent");
+      return AGENTS.some(a => a.id === v) ? v : "jett";
+    } catch { return "jett"; }
+  };
 
   const css = `
   .aim-agent-pick { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center;
@@ -61,6 +76,13 @@
     background: var(--es-panel, #10131a); border-left: 3px solid var(--es-red, #ff4655); color: var(--es-text, #f4f5f7);
     font-family: var(--es-head, "Bahnschrift", "Segoe UI", sans-serif); font-size: 14px; letter-spacing: .06em; text-transform: uppercase;
     padding: 9px 14px; transition: opacity .3s; }
+  .aim-agent-pick.native-roster .ap-panel { width: min(1120px, calc(100vw - 64px)); max-height: 92vh; overflow-y: auto; box-sizing: border-box; }
+  .aim-agent-pick.native-roster .ap-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .aim-agent-pick.native-roster .ap-card { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; }
+  .aim-agent-pick.native-roster .ap-face { width: 56px; height: 56px; }
+  .aim-agent-pick.native-roster .ap-badge { position: static; grid-column: 2; justify-self: start; }
+  @media (max-width: 1000px) { .aim-agent-pick.native-roster .ap-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .aim-agent-pick.native-roster .ap-list { grid-template-columns: 1fr; } }
   @media (max-width: 760px) { .aim-agent-pick .ap-list { grid-template-columns: 1fr 1fr; } }
   @media (max-width: 520px) { .aim-agent-pick .ap-list { grid-template-columns: 1fr; } }`;
 
@@ -97,7 +119,9 @@
     const panel = el("div", "ap-panel");
     const head = el("div", "ap-head"); head.append(el("b", "", "Pick your agent"), el("span", "", "Round restarts with your pick"));
     const list = el("div", "ap-list");
-    AGENTS.forEach((a, i) => {
+    const agents = roster();
+    root.classList.toggle("native-roster", agents === nativeAgents);
+    agents.forEach((a, i) => {
       const card = el("button", "ap-card" + (a.id === now ? " is-on" : "") + (i === focus ? " is-focus" : ""));
       card.type = "button";
       const face = el("img", "ap-face"); face.src = a.face; face.alt = ""; face.draggable = false;
@@ -112,16 +136,17 @@
       card.addEventListener("mouseenter", () => { focus = i; for (const [j, c] of [...list.children].entries()) c.classList.toggle("is-focus", j === i); });
       list.append(card);
     });
-    panel.append(head, list, el("div", "ap-foot", "1-6 or click to pick · arrows + Enter · N or Esc to close"));
+    const range = agents === nativeAgents ? "1–8" : "1-6";
+    panel.append(head, list, el("div", "ap-foot", range + " or click to pick · arrows + Enter · N or Esc to close"));
     root.append(panel);
   }
   const isOpen = () => !!root && !root.hidden;
   function open() {
     // drill-locks-v1 (16 Dec 2026): the drill's maker locked the agent (native-game-bridge.mjs sets the lock).
     const lock = window.__aimDrillLock?.agent;
-    if (lock) { const a = AGENTS.find((x) => x.id === lock); toast(lock === "none" ? "This drill has no agent" : `This drill is locked to ${a ? a.name : lock}`); return; }
+    if (lock) { const a = roster().find((x) => x.id === lock); toast(lock === "none" ? "This drill has no agent" : `This drill is locked to ${a ? a.name : lock}`); return; }
     if (!root) build();
-    focus = Math.max(0, AGENTS.findIndex((a) => a.id === read()));
+    focus = Math.max(0, roster().findIndex((a) => a.id === read()));
     render(); root.hidden = false;
   }
   function close() { if (root) root.hidden = true; }
@@ -133,9 +158,15 @@
   }
   function pick(id) {
     close();
-    const agent = AGENTS.find((a) => a.id === id);
+    const agent = roster().find((a) => a.id === id);
     if (!agent || id === read()) return;
-    try { localStorage.setItem("aim-agent", id); } catch {}
+    try {
+      if (id === "smonk") localStorage.setItem("aim-native-agent", id);
+      else {
+        if (roster() === nativeAgents) localStorage.removeItem("aim-native-agent");
+        localStorage.setItem("aim-agent", id);
+      }
+    } catch {}
     // The threaded game keeps its own copy of localStorage; send it the new value before restarting.
     try { window.__aimRefreshWorkerPreferences?.(); } catch {}
     const engine = window.__aimDrillPreparation?.engine;
@@ -163,24 +194,20 @@
       if (pickerKeys().includes(code) && !e.repeat && inGame()) { e.preventDefault(); e.stopImmediatePropagation(); open(); }
       return;
     }
-    const n = AGENTS.length;
+    const agents = roster(), n = agents.length;
+    focus = Math.max(0, Math.min(focus, n - 1));
+    const slot = /^(?:Digit|Numpad)([1-8])$/.exec(code);
     let used = true;
     if (pickerKeys().includes(code) || code === "Escape") close();
-    else if (code === "Digit1" || code === "Numpad1") pick(AGENTS[0].id);
-    else if (code === "Digit2" || code === "Numpad2") pick(AGENTS[1].id);
-    else if (code === "Digit3" || code === "Numpad3") pick(AGENTS[2].id);
-    else if (code === "Digit4" || code === "Numpad4") pick(AGENTS[3].id);
-    else if (code === "Digit5" || code === "Numpad5") pick(AGENTS[4].id);
-    else if (code === "Digit6" || code === "Numpad6") pick(AGENTS[5].id);
-    else if (code === "Digit7" || code === "Numpad7") pick(AGENTS[6].id);
+    else if (slot && Number(slot[1]) <= n) pick(agents[Number(slot[1]) - 1].id);
     else if (code === "ArrowLeft" || code === "ArrowUp") { focus = (focus + n - 1) % n; render(); }
     else if (code === "ArrowRight" || code === "ArrowDown") { focus = (focus + 1) % n; render(); }
-    else if (code === "Enter" || code === "NumpadEnter") pick(AGENTS[focus].id);
+    else if (code === "Enter" || code === "NumpadEnter") pick(agents[focus].id);
     else used = false;
     if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   window.addEventListener("keyup", (e) => {
-    if ([...pickerKeys(), "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7"].includes(e.code) && (isOpen() || pickerKeys().includes(e.code)) && !typing()) e.stopImmediatePropagation();
+    if ([...pickerKeys(), "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", ...(roster() === nativeAgents ? ["Digit8", "Numpad8"] : [])].includes(e.code) && (isOpen() || pickerKeys().includes(e.code)) && !typing()) e.stopImmediatePropagation();
   }, true);
   // Leaving the round closes it.
   document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement && isOpen() && !document.querySelector('[class*="al-pause"]')) close(); });
