@@ -2118,8 +2118,8 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
                                 const auto& mat = look->materials[look->materials_by_part[n]];
                                 ID3D11ShaderResourceView* maps[]{mat.albedo.Get(), mat.orm.Get(), nullptr, mat.normal.Get()};
                                 context->PSSetShaderResources(0, 4, maps);
-                                // The shadow caller already uses the two-sided caster state.
-                                if (!casting) context->RSSetState(surface.two_sided ? d.gun_raster.Get() : d.raster.Get());
+                                // The same solid surfaces cast shadows from either authored side.
+                                context->RSSetState(surface.two_sided ? d.gun_raster.Get() : d.raster.Get());
                                 context->DrawIndexed(surface.count, surface.first, 0);
                             };
                             // Solid pieces populate depth first. Thin authored VFX sheets
