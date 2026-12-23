@@ -11,6 +11,8 @@
   const GAUGE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18a9 9 0 1 1 16 0"/><path d="M12 14l4-5"/></svg>';
 
   const SENS_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>';
+  // sens-finder-v1: gauge with a needle for the Sens Finder calibration.
+  const FINDER_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1a10 10 0 1 1 14.2 0"/><path d="M12 14l3.6-5.6"/><circle cx="12" cy="14" r="1.6" fill="currentColor" stroke="none"/><path d="M9 6.2l.8 1.6M15 6.2l-.8 1.6M5.2 10.5l1.7.5M18.8 10.5l-1.7.5"/></svg>';
   const UPDATE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>';
   const BACKUP_ICON ='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v12H4z"/><path d="M3 4h18v3H3zM10 11h4"/></svg>';
 
@@ -316,6 +318,7 @@
 
     // Panels from player-tools.js.
     for (const [label, title, icon, toolMethod] of [
+      ["Sens finder", "Find your best sensitivity: a guided 4-minute flick + tracking calibration", FINDER_ICON, "openSensFinder"],
       ["Sens tools", "Sensitivity tools: eDPI, cm/360 and converter from other games", SENS_ICON, "openSens"],
       ["Backups", "Back up, restore, export or import your training data", BACKUP_ICON, "openBackups"],
     ]) {

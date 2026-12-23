@@ -233,5 +233,6 @@
     updateResults();
   }
 
-  window.__aimTools = { openBackups, openSens, close: closePanel };
+  // sens-finder-v1: the Sens Finder overlay (sens-finder.js) reads the trainer's sensitivity and applies the result through here.
+  window.__aimTools = { openBackups, openSens, openSensFinder: () => window.__aimSensFinder?.open(), close: closePanel, currentSens: currentTrainerSens, setSens: setTrainerSens };
 })();

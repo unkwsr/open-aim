@@ -176,6 +176,7 @@ with their own sounds, finishers and knife inspects.
 
 - **Import from VALORANT:** sens, ADS/scope multipliers, crosshair, binds
 - **Coming from another game?** Sens converter for CS2, Apex, OW2, CoD, Destiny 2
+- **Find your sensitivity:** Tools → Sens finder runs a ~4-minute flick + tracking calibration at several levels around your current sensitivity and recommends the best one
 - **FPS:** match your monitor, uncapped or your own cap
 - **Languages:** English, 한국어, 日本語, 中文
 - **After the round:** hit rate, a per-shot error graph and a replay of the whole round

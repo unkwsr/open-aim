@@ -174,6 +174,10 @@ const BUDDY_COLLECTION_JS = fs.readFileSync(path.join(__dirname, "buddy-collecti
 // aim-rush-bots-v1: BOTS < n > row under the rank badge on the Aim Rush Layout 1 / 2 cards (aim-rush-bots-ui.js).
 const AIM_RUSH_BOTS_JS = fs.readFileSync(path.join(__dirname, "aim-rush-bots-ui.js"), "utf-8");
 const PLAYER_TOOLS_JS = fs.readFileSync(path.join(__dirname, "player-tools.js"), "utf-8");
+// sens-finder-v1: Sens Finder (Tools > Sens finder), a guided flick + tracking calibration that recommends
+// a sensitivity (sens-finder-core.js holds the scoring, sens-finder.js the overlay).
+const SENS_FINDER_JS = ["sens-finder-core.js", "sens-finder.js"]
+  .map(name => fs.readFileSync(path.join(__dirname, name), "utf-8")).join("\n");
 
 // The Studio (studio/ folder, served at /studio/) replaces the site's own scenario editor:
 // /aim/studio redirects there. studio-launch.js lets the Studio start a drill in the lobby.
@@ -280,6 +284,7 @@ const UI_SCRIPTS = [
   ["HIT SOUND", HIT_SOUND_JS],
   ["ANGLE AIDS", ANGLE_AIDS_JS],
   ["PLAYER TOOLS", PLAYER_TOOLS_JS],
+  ["SENS FINDER", SENS_FINDER_JS],
   ["INTERFACE MODE", INTERFACE_MODE_JS],
   ["EXIT BUTTON", EXIT_BUTTON_JS],
   // Normal gameplay skips recording; the diagnostic launcher sets AIM_FRAME_LOG=1.
