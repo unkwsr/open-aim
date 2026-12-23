@@ -1,0 +1,13 @@
+{
+  "agent": "jett",
+  "source": "Characters/Wushu/S0",
+  "body": "3P/Models/TP_Wushu_S0_Skelmesh.psk",
+  "arms": "1P/Models/FP_Wushu_S0_Skelmesh.psk",
+  "prop": "Ability_X/1P/Models/AB_Wushu_S0_X_Staticmesh.pskx",
+  "markers": "Ability_X/1P/Models/AB_Wushu_S0_X_Skelmesh.psk",
+  "thirdMarkers": "Ability_X/3P/Models/ABTP_Wushu_S0_X_Skelmesh.psk",
+  "kit": "jett-kit",
+  "weapon": "bladestorm",
+  "core": ["IdlePose", "CrouchPose", "WalkN", "WalkE", "WalkS", "WalkW", "RunN", "RunS", "RunE", "RunW", "CrouchWalkN", "CrouchWalkE", "CrouchWalkS", "CrouchWalkW", "Jump", "Crouch_Jump", "Falling", "CrouchFalling", "JumpLand"],
+  "effects": {"C":["Swirl_Jett","TwistCylinder"],"Q":["WushuQ_1P_HandPathA","WushuQ_Hemisphere_PlanarUV"],"E":["JettDashSplinemeshesLEFT_01","JettDashSplinemeshesRIGHT_01"],"X":["Wushu_X_1p_FanOut","Wushu_X_1P_TwirlTrail","Wushu_X_3p_EquipShape_A","Wushu_X_3p_EquipShape"]}
+}
