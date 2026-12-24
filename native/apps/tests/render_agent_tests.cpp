@@ -3,6 +3,8 @@
 #endif
 
 #include "agents/agent_data.hpp"
+#include "agents/agent_motion.hpp"
+#include "agents/bandit_reload_exit.hpp"
 #include "agents/agent_renderer.hpp"
 #include "agents/kayo_face.hpp"
 #include "agents/kayo_tints.hpp"
@@ -19,6 +21,149 @@
 #include <cstdlib>
 #include <fstream>
 #include <wrl/client.h>
+
+TEST_CASE("A stationary sample blends the legs without setting the stride clock")
+{
+    using namespace av::agents;
+    const auto loco = Locomotion::load(std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/agents/bot-locomotion.json");
+    REQUIRE(loco.has_value());
+    constexpr auto legs = Locomotion::Layer::legs;
+    auto idle = loco->weights(legs, {0, 0}, 0);
+    REQUIRE_FALSE(idle.empty());
+    CHECK(loco->cycle_rate(legs, idle) == 0.);
+    auto moving = loco->weights(legs, {0, 297}, 0);
+    const auto stride = loco->cycle_rate(legs, moving);
+    REQUIRE(stride > 0.);
+    for (auto& sample : moving) sample.weight *= .5f;
+    for (auto sample : idle) { sample.weight *= .5f; moving.push_back(sample); }
+    CHECK(loco->cycle_rate(legs, moving) == doctest::Approx(stride));
+}
+
+TEST_CASE("Finishing a crouched reload releases only the spine into the live pose")
+{
+    using namespace av::agents;
+    const std::array<std::string, 4> names{"Pelvis", "L_Hand", "Spine4", "Spine1"};
+    ReloadPosture blend;
+    blend.bind(names);
+    Pose reload{}, crouch{};
+    reload.joints[0].translation.x = 100.f;
+    reload.joints[1].translation.x = 50.f;
+    reload.joints[2].rotation = glm::angleAxis(.4f, glm::vec3(1, 0, 0));
+    reload.joints[3].translation.x = 8.f;
+    blend.capture(reload, 2.);
+    auto pose = crouch;
+    blend.release(pose, 2.);
+    CHECK(pose.joints[3].translation.x == 8.f);
+    CHECK(pose.joints[0].translation.x == 0.f);
+    CHECK(pose.joints[1].translation.x == 0.f);
+    pose = crouch;
+    blend.release(pose, 2.06);
+    CHECK(pose.joints[3].translation.x == doctest::Approx(4.f));
+    CHECK(glm::angle(pose.joints[2].rotation) == doctest::Approx(.2f));
+    pose = crouch;
+    blend.release(pose, 2.13);
+    CHECK(pose.joints[3].translation.x == 0.f);
+    blend.capture(reload, 3.);
+    blend.reset(); // a new action has priority over the release
+    blend.release(pose, 3.01);
+    CHECK(pose.joints[3].translation.x == 0.f);
+}
+
+TEST_CASE("Standing upper actions carry the weapon's crouch pose without rotating a wrist")
+{
+    using namespace av::agents;
+    const std::array<std::string, 5> names{"Splitter", "Spine1", "Neck", "R_Hand", "R_WeaponPoint"};
+    Pose stand{}, low{}, reload{};
+    stand.joints[1].rotation = glm::angleAxis(.32f, glm::vec3(0, 0, 1));
+    low.joints[1].rotation = -glm::angleAxis(.7f, glm::vec3(1, 0, 0)) * stand.joints[1].rotation;
+    low.joints[2].rotation = glm::angleAxis(-.5f, glm::vec3(0, 1, 0));
+    low.joints[1].translation.z = 2.f;
+    low.joints[3].translation.x = 11.f;
+    reload.joints[1].rotation = glm::angleAxis(.15f, glm::vec3(0, 0, 1));
+    reload.joints[4].translation.x = 7.f;
+    ReloadPosture posture;
+    posture.bind(names);
+    posture.bases(stand, low);
+    auto adjusted = reload;
+    posture.apply(adjusted, 1.f);
+    CHECK(std::abs(glm::dot(adjusted.joints[1].rotation,
+                            glm::angleAxis(.7f, glm::vec3(1, 0, 0)) * reload.joints[1].rotation)) ==
+          doctest::Approx(1.f));
+    CHECK(adjusted.joints[1].translation.z == 2.f);
+    CHECK(adjusted.joints[3].translation.x == 0.f);
+    CHECK(adjusted.joints[4].translation.x == 7.f);
+    CHECK(adjusted.joints[0].translation == reload.joints[0].translation);
+    for (int hz : {60, 165}) {
+        double now = 0.;
+        ReloadPosture gate;
+        CHECK(gate.amount(0.f, now) == 0.f);
+        float w{};
+        for (int i = 0; i < hz / 6; ++i) w = gate.amount(1.f, now += 1. / hz);
+        CHECK(w > .95f);
+        const float after = gate.amount(0.f, now += 1. / hz);
+        CHECK(after < w);
+        CHECK(after > .6f);
+        CHECK(gate.amount(1.f, now += 1. / hz) > after);
+    }
+}
+
+TEST_CASE("The camera waist profile is selected only for verified actual meshes")
+{
+    using namespace av::self_body;
+    for (auto look : {"chamber", "cypher", "iso", "jett", "neon", "raze", "reyna", "smonk"}) {
+        CHECK(has_waist_profile(look, true));
+        CHECK_FALSE(has_waist_profile(look, false)); // unverified stock fallback
+    }
+    CHECK(has_waist_profile("sova", false));
+    CHECK_FALSE(has_waist_profile("sova", true));
+    for (auto look : {"kayo", "default", "unknown"}) {
+        CHECK_FALSE(has_waist_profile(look, true));
+        CHECK_FALSE(has_waist_profile(look, false));
+    }
+    CHECK(waist_offset(1.f) == 0.f);
+    CHECK(waist_offset(-std::numbers::pi_v<float> / 4) == doctest::Approx(0.f));
+    CHECK(waist_offset(-62.5f * std::numbers::pi_v<float> / 180.f) == doctest::Approx(.045f));
+    CHECK(waist_offset(-89.f * std::numbers::pi_v<float> / 180.f) == doctest::Approx(.09f));
+    CHECK(waist_offset(-std::numbers::pi_v<float> / 2) == doctest::Approx(.09f));
+}
+
+TEST_CASE("The camera body starts the falling clip at zero without restarting it each tick")
+{
+    av::self_body::AirClock clock;
+    CHECK(clock.sample(true, 0.).phase == 0);
+    clock.tick(true, false, 5.f, 1.);
+    CHECK(clock.sample(false, 1.1).phase == 1);
+    clock.tick(false, false, -.01f, 1.24);
+    CHECK(clock.sample(false, 1.24).phase == 2);
+    CHECK(clock.sample(false, 1.24).age == 0.);
+    clock.tick(false, false, -2.f, 1.30);
+    CHECK(clock.sample(false, 1.30).age == doctest::Approx(.06));
+    clock.tick(false, true, 0.f, 1.6);
+    CHECK(clock.sample(true, 1.6).phase == 3);
+    CHECK(clock.sample(true, 1.85).phase == 0);
+    clock.tick(true, false, -2.f, 2.); // stepped off a ledge
+    CHECK(clock.sample(false, 2.).phase == 2);
+    CHECK(clock.sample(false, 2.).age == 0.);
+}
+
+TEST_CASE("Agent inertia takes the shortest rotation and clears stale bones after a hitch")
+{
+    using namespace av::agents;
+    Inertializer blend;
+    Pose from{}, to{};
+    constexpr std::array<unsigned, 2> bones{255, 256};
+    from.joints[255].rotation = -to.joints[255].rotation;
+    blend.trigger(from, from, .016, to, .12f, bones);
+    CHECK_FALSE(blend.active());
+    from.joints[255].translation.x = 2.f;
+    blend.trigger(from, from, .016, to, .12f, bones);
+    REQUIRE(blend.active());
+    blend.apply(to, .06, bones);
+    CHECK(to.joints[255].translation.x == doctest::Approx(1.));
+    blend.apply(to, .25, bones);
+    CHECK_FALSE(blend.active());
+    CHECK(Inertializer::quintic_decay(-.1f, 400.f, .01f, .12f) == 0.f);
+}
 
 TEST_CASE("agent packs fall back to repo content when the launcher pack root has no agents")
 {
@@ -98,6 +243,30 @@ TEST_CASE("local upstream agent packs decode and share animated poses")
             CHECK(mesh.indices.size() > 0);
             CHECK(mesh.albedo.srgb);
             CHECK_FALSE(mesh.orm.srgb);
+            if (id == "jett" || id == "sova") {
+                const bool waist = av::self_body::has_waist_profile(id, false);
+                const auto legs = mesh_rig.self_body_indices(mesh, waist);
+                REQUIRE_FALSE(legs.empty());
+                CHECK(legs.size() % 3 == 0);
+                CHECK(legs.size() < mesh.indices.size());
+                if (waist) {
+                    // The profile only adds guarded triangles to the second index
+                    // range. The full body and its shadow still use the original.
+                    const auto previous = mesh_rig.self_body_indices(mesh, false);
+                    std::size_t next = 0;
+                    for (std::size_t i = 0; i + 2 < legs.size() && next < previous.size(); i += 3)
+                        if (std::equal(legs.begin() + i, legs.begin() + i + 3, previous.begin() + next)) next += 3;
+                    CHECK(next == previous.size());
+                    CHECK(legs.size() >= previous.size());
+                }
+                float lowest = 200.f;
+                for (auto i : legs) {
+                    const float z = mesh.vertices[i].position.z;
+                    lowest = std::min(lowest, z);
+                    CHECK(z <= 163.f);
+                }
+                CHECK(lowest < 5.f);
+            }
             ++models;
         }
     }
@@ -250,7 +419,7 @@ TEST_CASE("Agent enemy highlight selects exact color or yellow HDR source and ga
     CHECK(SUCCEEDED(xray_result));
 }
 
-TEST_CASE("Agent nextBotXray draws highlight silhouette behind occluder and keeps visible parts normal")
+TEST_CASE("Agent nextBotXray occlusion and local player shadow on scene depth")
 {
     using namespace av::agents;
     namespace fs = std::filesystem;
@@ -280,10 +449,13 @@ TEST_CASE("Agent nextBotXray draws highlight silhouette behind occluder and keep
     color_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
     REQUIRE(SUCCEEDED(device->CreateTexture2D(&color_desc, nullptr, &staging_tex)));
 
-    D3D11_TEXTURE2D_DESC depth_desc{size, size, 1, 1, DXGI_FORMAT_D32_FLOAT, {1, 0},
-                                    D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL};
+    D3D11_TEXTURE2D_DESC depth_desc{size, size, 1, 1, DXGI_FORMAT_R32_TYPELESS, {1, 0},
+        D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE};
     REQUIRE(SUCCEEDED(device->CreateTexture2D(&depth_desc, nullptr, &depth_tex)));
-    REQUIRE(SUCCEEDED(device->CreateDepthStencilView(depth_tex.Get(), nullptr, &dsv)));
+    D3D11_DEPTH_STENCIL_VIEW_DESC view{};
+    view.Format = DXGI_FORMAT_D32_FLOAT;
+    view.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+    REQUIRE(SUCCEEDED(device->CreateDepthStencilView(depth_tex.Get(), &view, &dsv)));
 
     // Minimal shader to draw an opaque wall covering the left half of the viewport (NDC x in [-1, 0]).
     constexpr char wall_shader[] = R"(
@@ -312,6 +484,48 @@ TEST_CASE("Agent nextBotXray draws highlight silhouette behind occluder and keep
     REQUIRE(renderer.available());
     const av::MapCamera camera{{0.f, 1.0f, 3.0f}, 0.f, 0.f};
     const av::MapEnvironment env{};
+
+    const auto read_pixels = [&] {
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        context->CopyResource(staging_tex.Get(), color_tex.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        REQUIRE(SUCCEEDED(context->Map(staging_tex.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+        std::vector<unsigned char> pixels(size * size * 4);
+        const auto* src = static_cast<const unsigned char*>(mapped.pData);
+        for (unsigned y = 0; y < size; ++y) {
+            std::memcpy(&pixels[y * size * 4], src + y * mapped.RowPitch, size * 4);
+        }
+        context->Unmap(staging_tex.Get(), 0);
+        return pixels;
+    };
+
+    // Isolate the projected shadow from the camera mesh by toggling only the caster.
+    // Looking straight down, a constant depth is a flat floor perpendicular to the view.
+    const auto floor_frame = [&](bool cast, float depth) {
+        const float white[]{1, 1, 1, 1};
+        context->ClearRenderTargetView(rtv.Get(), white);
+        context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, depth, 0);
+        const av::MapCamera above{{0.f, 3.f, 0.f}, 0.f, -1.57f};
+        Instance player{};
+        player.id = 2;
+        player.look = "default";
+        player.motion = "stand";
+        player.outline = false;
+        player.first_person = true;
+        player.local_player = cast;
+        renderer.draw(context.Get(), rtv.Get(), dsv.Get(), size, size, above, env, false, 1.0,
+                      {&player, 1});
+        return read_pixels();
+    };
+    constexpr float floor_depth = (1.f - .1f / 3.f) * 200.f / (200.f - .1f);
+    const auto lit = floor_frame(false, floor_depth);
+    const auto shaded = floor_frame(true, floor_depth);
+    unsigned darker = 0;
+    for (std::size_t i = 0; i < lit.size(); i += 4)
+        if (lit[i] == 255 && shaded[i] < 245) ++darker;
+    CHECK(darker > 0);
+    const auto sky = floor_frame(false, 1.f);
+    CHECK((sky == floor_frame(true, 1.f)));
 
     const auto render_frame = [&](bool xray, unsigned outline_color) {
         const float bg[]{0.f, 0.f, 0.f, 1.f};
@@ -343,17 +557,7 @@ TEST_CASE("Agent nextBotXray draws highlight silhouette behind occluder and keep
         renderer.draw(context.Get(), rtv.Get(), dsv.Get(), size, size, camera, env, false, 1.0,
                       {&bot, 1});
 
-        context->OMSetRenderTargets(0, nullptr, nullptr);
-        context->CopyResource(staging_tex.Get(), color_tex.Get());
-        D3D11_MAPPED_SUBRESOURCE mapped{};
-        REQUIRE(SUCCEEDED(context->Map(staging_tex.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
-        std::vector<unsigned char> pixels(size * size * 4);
-        const auto* src = static_cast<const unsigned char*>(mapped.pData);
-        for (unsigned y = 0; y < size; ++y) {
-            std::memcpy(&pixels[y * size * 4], src + y * mapped.RowPitch, size * 4);
-        }
-        context->Unmap(staging_tex.Get(), 0);
-        return pixels;
+        return read_pixels();
     };
 
     const auto baseline = render_frame(false, 0);
@@ -1053,4 +1257,249 @@ TEST_CASE("bot locomotion blends in with VALORANT's timings")
     MESSAGE("run N -> E: east weight after 50 ms " << east_weight);
     CHECK(east_weight > .3f);
     CHECK(east_weight < .9f);
+}
+
+TEST_CASE("Bandit third-person reload settles into idle without shortening its visual clock")
+{
+    using namespace av::agents;
+    constexpr double duration = 1.5;
+    CHECK(bandit_reload_exit_weight(duration - 1.304) == doctest::Approx(1));
+    CHECK(bandit_reload_exit_weight(.085) == doctest::Approx(1));
+    CHECK(bandit_reload_exit_weight(.0425) == doctest::Approx(.5));
+    CHECK(bandit_reload_exit_weight(0) == 0);
+    const auto path = std::filesystem::path(AV_TEST_SOURCE_ROOT) /
+        "assets-local/content/equipment/weapon-bandit.pack";
+    if (!std::filesystem::is_regular_file(path)) return;
+    const Rig rig(path);
+    REQUIRE(rig.has_clip("TP_reload"));
+    REQUIRE(rig.has_clip("GN_reload"));
+    REQUIRE(rig.reload_time() == doctest::Approx(duration));
+    const auto names = rig.names();
+    const auto joint = [&](std::string_view name) {
+        const auto it = std::ranges::find(names, name);
+        REQUIRE(it != names.end());
+        return static_cast<unsigned>(it - names.begin());
+    };
+    const auto hand = joint("L_Hand"), right = joint("R_Hand"), socket = joint("R_WeaponPoint");
+    const auto length = rig.duration("TP_reload");
+    auto idle = rig.rest();
+    rig.overlay(idle, "TP_idle", 0, Rig::Layer::upper, true);
+    std::array<glm::mat4, max_bones> rest{};
+    rig.matrices(idle, rest);
+    for (const int hz : {60, 165}) {
+        // The last rendered frame still belongs to the unchanged 1.5s gameplay span.
+        const auto age = (std::ceil(duration * hz) - 1.) / hz;
+        const double phase = age / duration;
+        auto raw = idle;
+        rig.overlay(raw, "TP_reload", phase * length, Rig::Layer::upper);
+        auto settled = rig.blend(idle, raw, bandit_reload_exit_weight(duration - age));
+        std::array<glm::mat4, max_bones> before{}, after{};
+        rig.matrices(raw, before);
+        rig.matrices(settled, after);
+        for (const auto i : {hand, right, socket}) {
+            const auto prior = glm::length(glm::vec3(before[i][3] - rest[i][3]));
+            const auto next = glm::length(glm::vec3(after[i][3] - rest[i][3]));
+            CAPTURE(hz); CAPTURE(i);
+            CHECK(std::isfinite(next));
+            CHECK(prior > 1.f); // the authored final pose alone has a visible mismatch
+            CHECK(next < .6f);
+            CHECK(next < prior * .18f);
+        }
+    }
+}
+
+TEST_CASE("Crouching through a reload carries both hands in the same grip frame")
+{
+    using namespace av::agents;
+    const auto dir = std::filesystem::path(AV_TEST_SOURCE_ROOT) / "assets-local/content/equipment";
+    for (auto file : {"weapon-outlaw.pack", "weapon-classic.pack"}) {
+        const auto path = dir / file;
+        if (!std::filesystem::is_regular_file(path)) { MESSAGE("Local rig not staged: " << file); continue; }
+        const Rig rig(path);
+        REQUIRE(rig.has_clip("TP_reload"));
+        const auto names = rig.names();
+        const auto joint = [&](std::string_view n) {
+            return unsigned(std::ranges::find(names, n) - names.begin());
+        };
+        const auto hand = joint("L_Hand"), socket = joint("R_WeaponPoint");
+        REQUIRE(hand < names.size());
+        REQUIRE(socket < names.size());
+        using Palette = std::array<glm::mat4, max_bones>;
+        const auto sample = [&](std::string_view clip, double t) {
+            auto pose = rig.rest();
+            rig.overlay(pose, clip, t, Rig::Layer::upper);
+            return pose;
+        };
+        Palette stand{}, low{};
+        rig.matrices(sample("TP_idle", 0.), stand);
+        rig.matrices(sample("TP_crouch", 0.), low);
+        const auto rotation = [](const glm::mat4& m) { return glm::normalize(glm::quat_cast(glm::mat3(m))); };
+        auto delta = glm::normalize(rotation(low[socket]) * glm::inverse(rotation(stand[socket])));
+        if (delta.w < 0.f) delta = -delta;
+        ReloadPosture posture;
+        posture.prepare(rig);
+        for (auto phase : {.1, .5, .95}) for (float weight : {.25f, .5f, 1.f}) {
+            INFO(file, " phase ", phase, " weight ", weight);
+            auto pose = sample("TP_reload", phase * rig.duration("TP_reload"));
+            Palette before{}, after{};
+            rig.matrices(pose, before);
+            posture.apply(pose, weight);
+            rig.matrices(pose, after);
+            const auto rel_before = glm::inverse(before[socket]) * before[hand];
+            const auto rel_after = glm::inverse(after[socket]) * after[hand];
+            CHECK(glm::length(glm::vec3(rel_after[3] - rel_before[3])) < .01f);
+            CHECK(std::abs(glm::dot(rotation(rel_before), rotation(rel_after))) > .99999f);
+            const auto want = glm::slerp(glm::quat(1,0,0,0), delta, weight) * rotation(before[socket]);
+            CHECK(std::abs(glm::dot(want, rotation(after[socket]))) > .99999f);
+        }
+    }
+}
+
+TEST_CASE("Knife navigation enters at partial visual speed and crosses walk/run without a step")
+{
+    using namespace av::agents;
+    CHECK(melee_navigation_weight(0.f, false) == 0.f);
+    CHECK(melee_navigation_weight(.287109f, false, 0.f) == 0.f);
+    CHECK(melee_navigation_weight(.287109f, false, 1.f) < .03f);
+    CHECK(melee_navigation_weight(.83f, false, .1667f) < .08f);
+    CHECK(melee_navigation_weight(2.8f, false) == 1.f);
+    CHECK(melee_navigation_weight(1.7f, true) == 1.f);
+    CHECK(melee_run_weight(2.8f) == 0.f);
+    CHECK(melee_run_weight(3.f) == 0.f);
+    CHECK(melee_run_weight(4.5f) == 1.f);
+    CHECK(std::abs(melee_run_weight(3.001f) - melee_run_weight(2.999f)) < .002f);
+}
+
+TEST_CASE("Only opted-in long swords fade the upper navigation out during crouch")
+{
+    using namespace av::agents;
+    for (float crouch : {0.f, .25f, .5f, 1.f}) CHECK(melee_crouch_navigation_weight(crouch, false) == 1.f);
+    CHECK(melee_crouch_navigation_weight(0.f, true) == 1.f);
+    CHECK(melee_crouch_navigation_weight(.25f, true) == .5f);
+    CHECK(melee_crouch_navigation_weight(.5f, true) == 0.f);
+    CHECK(melee_crouch_navigation_weight(1.f, true) == 0.f);
+    CHECK(melee_crouch_navigation_weight(.499f, true) < .001f);
+    CHECK(melee_crouch_navigation_weight(.001f, true) > .999f);
+}
+
+TEST_CASE("Melee locomotion preserves the authored S0 weapon axis across grips and strides")
+{
+    using namespace av::agents;
+    namespace fs = std::filesystem;
+    auto path = av::pack_root(AV_TEST_SOURCE_ROOT) / "equipment/weapon-melee.pack";
+    if (!fs::is_regular_file(path)) path = fs::path(AV_TEST_SOURCE_ROOT) / "assets-local/content/equipment/weapon-melee.pack";
+    if (!fs::is_regular_file(path)) { MESSAGE("Local melee rig not staged"); return; }
+    const Rig rig(path);
+    const auto mesh = rig.mesh(path);
+    REQUIRE_FALSE(mesh.vertices.empty());
+    const auto [heel, tip] = std::ranges::minmax_element(mesh.vertices, {}, [](const Vertex& v) { return v.position.z; });
+    REQUIRE(tip->position.z - heel->position.z > 20.f);
+    using Palette = std::array<glm::mat4, max_bones>;
+    Palette mechanism{};
+    rig.matrices(rig.rest(), mechanism);
+    const auto point = [&](const Vertex& v) {
+        glm::vec4 p(0.f);
+        for (unsigned i = 0; i < 4; ++i)
+            p += v.weights[i] * (mechanism[v.joints[i]] * mesh.inverse_bind[v.joints[i]] * glm::vec4(v.position, 1.f));
+        return p;
+    };
+    const auto h = point(*heel), t = point(*tip);
+    const auto stage_matrix = stage({}, 0.f, 1.f, -.02f);
+    const auto axis = [&](const Pose& pose) {
+        Palette bones{};
+        rig.matrices(pose, bones);
+        const auto mount = stage_matrix * bones[rig.weapon_bone()] * glm::mat4_cast(glm::quat(.5f, .5f, -.5f, .5f));
+        return glm::normalize(glm::vec3(mount * (t - h)));
+    };
+    constexpr std::array<std::string_view, 7> clips{
+        "TP_RunN", "TP_WalkN", "TP_CrouchWalkN", "TP_RunE", "TP_RunW", "TP_RunE", "TP_Jump"};
+    // Include a different grip's idle to check that the sampler itself never adds
+    // a reference delta on top of that pose; the selection checks below protect
+    // foreign authored grips from ever choosing the S0 fallback in this case.
+    for (std::string_view idle : {"TP_Idle", "TP_Aggressive_Idle", "TP_Fury_Idle"}) for (auto clip : clips) {
+        REQUIRE(rig.has_clip(idle));
+        REQUIRE(rig.has_clip(clip));
+        for (unsigned frame = 0; frame <= 10; ++frame) {
+            const double phase = frame / 10.;
+            INFO(idle, " / ", clip, " phase ", phase);
+            auto shown = rig.rest();
+            rig.overlay(shown, idle, 0., Rig::Layer::upper);
+            if (clip == "TP_CrouchWalkN") rig.overlay(shown, "TP_CrouchIdle", 0., Rig::Layer::upper);
+            const auto before = shown;
+            auto authored = shown;
+            rig.overlay(authored, clip, phase * rig.duration(clip), Rig::Layer::upper);
+            rig.melee_navigation(shown, clip, phase);
+            const auto actual_axis = axis(shown), authored_axis = axis(authored);
+            CHECK(glm::dot(actual_axis, authored_axis) > .99999f);
+            for (auto i : rig.animated()) {
+                CHECK(glm::length(shown.joints[i].translation - authored.joints[i].translation) < .001f);
+                CHECK(std::abs(glm::dot(glm::normalize(shown.joints[i].rotation),
+                                        glm::normalize(authored.joints[i].rotation))) > .99999f);
+                if (!rig.upper_joint(i)) CHECK(shown.joints[i].translation == before.joints[i].translation);
+            }
+        }
+    }
+    // Keep an actual S0 single-tick target on the authored idle side of the swing.
+    // The full Walk clip can invert the socket axis in a single frame when given
+    // even .287 m/s (one 128 Hz movement tick).
+    for (auto clip : {"WalkN", "WalkS", "WalkE", "WalkW"}) {
+        auto idle = rig.rest();
+        rig.overlay(idle, "TP_Idle", 0., Rig::Layer::upper);
+        auto moving = idle;
+        rig.melee_navigation(moving, rig.melee_navigation_clip("", clip, false), 0.);
+        auto tapped = rig.blend(idle, moving, melee_navigation_weight(.287109f, false, 1.f));
+        CHECK(glm::dot(axis(idle), axis(tapped)) > .995f);
+        auto held = rig.blend(idle, moving, melee_navigation_weight(2.8f, false, 1.f));
+        CHECK(glm::dot(axis(held), axis(moving)) > .99999f);
+    }
+    // Each exported family uses its own authored pose even when the static and
+    // animated suffixes are different. Stock keeps its original two-stage base.
+    for (std::string_view style : {"Aggressive", "Aggressive_Staff", "Fury", "Macaron", "Tactical"}) {
+        const auto prefix = "TP_" + std::string(style) + "_";
+        const auto idle = prefix + (style == "Tactical" ? "idle" : "Idle");
+        CHECK(rig.melee_body_clip(style, "idle") == idle);
+        CHECK(rig.melee_body_clip(style, "Idle") == idle);
+        CHECK(rig.melee_body_clip(style, "crouch") == prefix + "CrouchIdle");
+        CHECK(rig.melee_body_clip(style, "CrouchIdle") == prefix + "CrouchIdle");
+        for (auto action : {"equip", "EquipFast", "Attack01", "Attack02"}) {
+            const auto clip = rig.melee_body_clip(style, action);
+            CHECK(clip == prefix + action);
+            CHECK(rig.has_clip(clip));
+            CHECK(rig.melee_action_span(action, clip) == rig.duration(clip));
+        }
+        const auto alt = rig.melee_body_clip(style, "Alt_Attack");
+        REQUIRE(rig.has_clip(alt));
+        if (style == "Aggressive_Staff") {
+            CHECK(alt == prefix + "Attack02"); // No authored staff alternate.
+            CHECK(rig.melee_action_span("Alt_Attack", alt) == rig.duration("TP_Alt_Attack"));
+            CHECK(rig.melee_action_span("Attack02", alt) == rig.duration(alt));
+        } else {
+            CHECK(alt == prefix + "Alt_Attack");
+            CHECK(rig.melee_action_span("Alt_Attack", alt) == rig.duration(alt));
+        }
+    }
+    CHECK(rig.melee_body_clip("", "idle") == "TP_idle");
+    CHECK(rig.melee_body_clip("", "Idle") == "TP_Idle");
+    CHECK(rig.melee_body_clip("", "CrouchIdle") == "TP_CrouchIdle");
+    CHECK(rig.melee_body_clip("unknown", "Idle") == "TP_Idle");
+    CHECK(rig.melee_body_clip("unknown", "Alt_Attack") == "TP_Alt_Attack");
+    CHECK(rig.melee_navigation_clip("Tactical", "Jump", false) == "TP_Jump");
+    for (auto clip : {"RunN", "WalkN", "RunW", "RunE", "Jump"})
+        CHECK(rig.melee_navigation_clip("", clip, false) == "TP_" + std::string(clip));
+    CHECK(rig.melee_navigation_clip("Aggressive", "WalkN", false) == "TP_Aggressive_WalkN");
+    CHECK(rig.melee_navigation_clip("Aggressive", "RunS", false) == "TP_Aggressive_SprintS");
+    CHECK(rig.melee_navigation_clip("Aggressive", "Jump", false).empty());
+    for (auto grip : {"Fury", "Macaron", "Aggressive_Staff"}) {
+        CHECK(rig.melee_navigation_clip(grip, "RunN", false).empty());
+        CHECK(rig.melee_navigation_clip(grip, "CrouchWalkN", true).empty());
+    }
+    CHECK(rig.melee_navigation_clip("Tactical", "RunN", false) == "TP_RunN");
+    CHECK(rig.melee_navigation_clip("Tactical", "CrouchWalkN", true).empty());
+    CHECK(rig.melee_navigation_clip("Tactical", "Jump", true).empty());
+    CHECK(rig.melee_navigation_clip("unknown-style", "RunN", false) == "TP_RunN");
+    auto hold = rig.rest();
+    rig.overlay(hold, "TP_Fury_Idle", 0., Rig::Layer::upper);
+    const auto held_axis = axis(hold);
+    rig.melee_navigation(hold, rig.melee_navigation_clip("Fury", "RunN", false), .5);
+    CHECK(glm::dot(held_axis, axis(hold)) > .99999f);
 }

@@ -193,6 +193,10 @@ struct WeaponState {
     MeleeEvent melee;
     NaruKamiState naru;
     std::int64_t reloadEndTick = 0;
+    std::int64_t reloadRoundEndTick = 0; // next magazine or individual round insertion
+    double reloadDurationSeconds = 0;
+    bool reloadEmpty = false;
+    bool reloadPerRound = false;
     std::int64_t zoomUnlockTick = 0;
     std::int64_t equipReadyTick = 0; // Firing waits for this tick after an equip.
     int magazine = 0;

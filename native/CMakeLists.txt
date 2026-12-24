@@ -157,6 +157,7 @@ if(NOT AIMVAL_HEADLESS)
     aimval_module(render engine/render av_assets av_platform av_core)
     target_sources(av_render PRIVATE
         engine/render/agents/agent_data.cpp
+        engine/render/agents/agent_motion.cpp
         engine/render/agents/agent_renderer.cpp
         engine/render/agents/kayo_face.cpp
         engine/render/agents/kayo_tints.cpp
@@ -182,7 +183,7 @@ if(NOT AIMVAL_HEADLESS)
         engine/render/crosshair.cpp
     )
     target_include_directories(av_render PUBLIC engine/render)
-    target_link_libraries(av_render PRIVATE d3d11 dxgi d3dcompiler)
+    target_link_libraries(av_render PRIVATE d3d11 dxgi d3dcompiler xxHash::xxhash)
     aimval_module(latency engine/latency av_render av_core)
     add_subdirectory(engine/latency)
     aimval_module(ui engine/ui av_render av_input av_core)

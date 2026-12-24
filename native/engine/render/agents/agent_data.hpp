@@ -6,17 +6,24 @@
 
 #include <glm/gtc/quaternion.hpp>
 
+#include <array>
+#include <cstdint>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <set>
 #include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+#include <glm/vec2.hpp>
 
 namespace av::agents {
 
 [[nodiscard]] std::filesystem::path find_packs(const std::filesystem::path& root);
 
-constexpr unsigned max_bones = 128;
+constexpr unsigned max_bones = 256;
+using HeadMask = std::array<std::uint32_t, max_bones / 32>;
 
 struct Vertex {
     glm::vec3 position, normal;
@@ -29,7 +36,8 @@ struct Mesh {
     std::vector<Vertex> vertices;
     std::vector<std::uint16_t> indices;
     std::vector<glm::mat4> inverse_bind;
-    assets::Texture albedo, orm, mask;
+    assets::Texture albedo, orm, mask, normal;
+    unsigned blended_indices{};
     // Skin decals use a masked texture and can face either way.
     float alpha_cutoff{};
     bool double_sided{};
@@ -52,10 +60,37 @@ struct Pose {
 };
 
 class Rig {
+    template<class Pack> Mesh mesh_impl(Pack& pack) const;
 public:
     explicit Rig(const std::filesystem::path& file);
+    explicit Rig(const assets::Pack& pack);
+    [[nodiscard]] Mesh mesh(const assets::Pack& pack) const;
+    [[nodiscard]] Mesh mesh(assets::Pack&& pack) const;
+    void map_from(const Rig& shared);
+    [[nodiscard]] bool same_skeleton(const Rig& other) const
+    {
+        return names_ == other.names_ && parents_ == other.parents_;
+    }
+    [[nodiscard]] Pose remap(const Pose& shared, bool weapon_pose = false) const;
+    enum class Layer { full, upper, lower, locomotion, face, reaction, weapon_fire };
+    void face(Pose& pose, std::string_view action, double time, bool loop) const;
+    void overlay(Pose& pose, std::string_view name, double time, Layer layer, bool loop = false) const;
+    // ActorX stores absolute transforms, even for an authored UE local-space additive.
+    void local_additive(Pose& pose, std::string_view clip, std::string_view reference,
+                        double time, Layer layer, float weight) const;
+    // Samples the authored absolute ActorX navigation pose, on the shared stride clock.
+    void melee_navigation(Pose& pose, std::string_view clip, double phase) const;
+    // Resolve the same authored grip for the base pose and navigation layer, even
+    // when the export calls its static stance `idle` rather than `Idle`.
+    [[nodiscard]] std::string melee_body_clip(std::string_view style, std::string_view suffix) const;
+    [[nodiscard]] double melee_action_span(std::string_view suffix, std::string_view clip) const;
+    [[nodiscard]] std::string melee_navigation_clip(std::string_view style, std::string_view suffix,
+                                                    bool crouched) const;
+    [[nodiscard]] bool upper_joint(unsigned i) const { return i < equipment_start_ && accepts(Layer::upper, i); }
     [[nodiscard]] Mesh mesh(const std::filesystem::path& file) const;
+    [[nodiscard]] std::vector<std::uint16_t> self_body_indices(const Mesh&, bool waist_profile = false) const;
     [[nodiscard]] std::vector<Mesh> weapon(const std::filesystem::path& file) const;
+    [[nodiscard]] std::vector<Mesh> weapon(const assets::Pack& pack, const std::string& stem) const;
     [[nodiscard]] std::string clip(std::string_view motion, bool armed, bool ads) const;
     [[nodiscard]] Pose pose(std::string_view clip, double seconds, float crouch) const;
     [[nodiscard]] bool has_clip(std::string_view name) const { return clips_.contains(name); }
@@ -71,15 +106,19 @@ public:
     [[nodiscard]] Pose with_joints(std::span<const unsigned> bones, std::span<const glm::vec3> t,
                                    std::span<const glm::quat> q, float ground) const;
     void matrices(const Pose& pose, std::span<glm::mat4> out) const;
+    // Optional authored local scales apply to visual equipment only, never actor poses.
+    void equipment_matrices(const Pose& pose, std::span<glm::mat4> out,
+                            std::string_view clip, double phase, float weight = 1.f) const;
+    void plant_feet(std::span<glm::mat4> joints, float yaw_lag) const;
     void apply_pitch(std::span<glm::mat4> joints, float pitch) const;
     void align_head(const glm::mat4& model, std::span<glm::mat4> joints,
                     std::span<const HeadCapsule> volumes) const;
     [[nodiscard]] unsigned head() const { return head_; }
     // bot-tracking-outline-v2 (__aimTrOlSplit): bit i set when bone i is the Head bone or under it.
-    [[nodiscard]] std::array<std::uint32_t, 4> head_mask() const
+    [[nodiscard]] HeadMask head_mask() const
     {
-        std::array<std::uint32_t, 4> mask{};
-        for (std::size_t i = 0; i < parents_.size() && i < 128; ++i) {
+        HeadMask mask{};
+        for (std::size_t i = 0; i < parents_.size(); ++i) {
             for (int b = static_cast<int>(i); b >= 0 && b < static_cast<int>(parents_.size()); b = parents_[b]) {
                 if (static_cast<unsigned>(b) == head_) { mask[i >> 5] |= 1u << (i & 31); break; }
             }
@@ -87,14 +126,26 @@ public:
         return mask;
     }
     [[nodiscard]] unsigned weapon_bone() const { return weapon_bone_; }
+    [[nodiscard]] bool equipment_for(const Rig& body, std::string_view id) const;
+    [[nodiscard]] std::string_view equipment_id() const { return equipment_id_; }
+    [[nodiscard]] unsigned equipment_start() const { return equipment_start_; }
+    [[nodiscard]] int muzzle() const { return muzzle_; }
+    [[nodiscard]] double reload_time() const { return reload_time_; }
+    [[nodiscard]] int hidden_magazine(double phase) const
+    {
+        return phase >= magazine_window_[0] && phase < magazine_window_[1] ? magazine_ : -1;
+    }
+    [[nodiscard]] Pose rest() const { return bind_; }
     // bot-locomotion-v1: slot -> bone (the bones clips animate, in clip order).
     [[nodiscard]] std::span<const unsigned> animated() const { return animated_; }
     [[nodiscard]] std::span<const int> parents() const { return parents_; }
+    [[nodiscard]] std::span<const std::string> names() const { return names_; }
 
 private:
     struct Track {
         std::vector<unsigned> moving;
         std::vector<Joint> frames;
+        std::vector<glm::vec3> scales{};
     };
     struct Clip {
         unsigned frames;
@@ -104,21 +155,34 @@ private:
         const Track* track;
     };
 
+    [[nodiscard]] bool accepts(Layer layer, unsigned bone) const;
     Rig(const Rig&) = delete;
     Rig& operator=(const Rig&) = delete;
     [[nodiscard]] Pose sample(const Clip&, double seconds) const;
 
     std::vector<int> parents_;
+    std::vector<std::string> names_;
+    std::vector<std::pair<unsigned, unsigned>> shared_bones_;
+    std::vector<std::pair<unsigned, Joint>> corrections_;
     std::vector<unsigned> animated_;
     Pose bind_;
     std::vector<glm::mat4> inverse_bind_;
     std::map<std::string, std::vector<Joint>, std::less<>> bases_;
     std::map<std::string, Track, std::less<>> tracks_;
     std::map<std::string, Clip, std::less<>> clips_;
+    std::map<std::string, std::string, std::less<>> faces_;
     nlohmann::json fallback_;
     std::vector<std::byte> model_bytes_;
+    std::array<bool, max_bones> lower_body_{};
     unsigned head_{};
     unsigned weapon_bone_{};
+    std::string equipment_id_;
+    std::string fire_mode_;
+    unsigned equipment_start_{};
+    int muzzle_{-1};
+    double reload_time_{};
+    int magazine_{-1};
+    std::array<double, 2> magazine_window_{};
     std::array<float, max_bones> head_correction_{};
     struct PitchBone {
         unsigned index{};
@@ -139,10 +203,25 @@ struct LocomotionWeight {
     float weight{}, rate{1};
 };
 
+// Compact per-frame root-space feature vector for lightweight Motion / Pose Matching.
+struct MotionFeature {
+    glm::vec2 foot_l{};      // Left foot XY (actor horizontal plane, cm)
+    glm::vec2 foot_r{};      // Right foot XY (actor horizontal plane, cm)
+    glm::vec2 foot_l_vel{};  // Left foot velocity (cm/s)
+    glm::vec2 foot_r_vel{};  // Right foot velocity (cm/s)
+    glm::vec2 pelvis_vel{};  // Root / pelvis horizontal velocity (cm/s)
+    glm::vec2 traj_02{};     // Predicted displacement +0.2 s (cm, actor local)
+    glm::vec2 traj_04{};     // Predicted displacement +0.4 s (cm, actor local)
+    float crouch{};          // 0 = stand, 1 = crouch
+    unsigned clip{};
+    float phase{};           // [0, 1)
+};
+
 class Locomotion {
 public:
     enum class Layer { legs, upper };
     [[nodiscard]] static std::optional<Locomotion> load(const std::filesystem::path& file);
+    [[nodiscard]] static Locomotion from_json(const nlohmann::json& doc);
     // Weights for a local velocity in cm/s and a crouch amount (0 standing, 1 crouched).
     [[nodiscard]] std::vector<LocomotionWeight> weights(Layer layer, glm::vec2 local, float crouch) const;
     // Normalized cycles per second of a mix.
@@ -158,6 +237,7 @@ public:
                     std::span<const LocomotionWeight> sway, double phase, float crouch, float amount,
                     bool hand_ik = true) const;
     [[nodiscard]] std::size_t clip_count(Layer layer) const { return part(layer).clips.size(); }
+    [[nodiscard]] std::vector<MotionFeature> build_motion_features(const Rig& rig) const;
 
     // bot-blend-in-v6: VALORANT's blend timings, exported by the builder.
     // Blendspace input smoothing per axis (UE FFIRFilterTimeBased; type 0 linear, 1 average, 2 cubic) and the
@@ -178,6 +258,7 @@ public:
         return crouched ? part(layer).crouch_smooth : part(layer).stand_smooth;
     }
     // Normalized weights of one blendspace (stand or crouch) for a local velocity in cm/s.
+    void set_weights(Layer layer, bool crouched, glm::vec2 local, std::vector<LocomotionWeight>& out) const;
     [[nodiscard]] std::vector<LocomotionWeight> set_weights(Layer layer, bool crouched, glm::vec2 local) const;
 
 private:
@@ -206,7 +287,7 @@ private:
     static void add(const Set& set, glm::vec2 local, float scale, std::vector<LocomotionWeight>& out);
     // The weighted mix of a part's clips at a phase, per slot; false when nothing is weighted.
     bool mix(const Part& p, std::span<const LocomotionWeight> weights, double phase,
-             std::vector<glm::vec3>& t, std::vector<glm::quat>& q) const;
+             std::array<glm::vec3, max_bones>& t, std::array<glm::quat, max_bones>& q) const;
 
     struct UpperBody {
         bool loaded{};
@@ -238,7 +319,7 @@ public:
     void reset() { current_.clear(); }
 
 private:
-    std::vector<LocomotionWeight> current_;
+    std::vector<LocomotionWeight> current_, scratch_;
 };
 
 struct GaitState {

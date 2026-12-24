@@ -2,10 +2,12 @@
 #include <doctest/doctest.h>
 
 #include "av/core/assert.hpp"
+#include "av/core/asset_flight.hpp"
 #include "av/core/clock.hpp"
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
 #include "av/core/log.hpp"
+#include "av/core/melee_motion.hpp"
 #include "av/core/rng.hpp"
 #include "../client/overlay.hpp"
 
@@ -33,6 +35,68 @@ void write_fixture(const fs::path& path, std::string_view text)
     REQUIRE(file.good());
 }
 
+}
+
+TEST_CASE("Holoflare keeps the attack's starting grip and swaps its rest pose on the hit marker")
+{
+    av::melee::HoloflarePose form;
+    form.begin(1., false);
+    CHECK_FALSE(form.start_alien);
+    CHECK_FALSE(form.at(1.179));
+    CHECK(form.at(1.181));
+    CHECK_FALSE(form.start_alien); // still playing the standard attack
+    form.begin(1.5, true);
+    CHECK(form.start_alien);
+    CHECK(form.at(8.)); // inspecting doesn't flip, even after its clip ends
+    form.begin(9., false);
+    CHECK(form.start_alien);
+    CHECK_FALSE(form.at(9.181));
+    form.holster(9.2);
+    CHECK_FALSE(form.at(20.));
+
+    form.begin(21., false);
+    form.holster(21.1); // interrupted before impact: no late flip while put away
+    CHECK_FALSE(form.at(23.));
+    form.begin(24., false);
+    form.holster(24.2);
+    CHECK(form.at(26.)); // the alien draw starts in the grip that was put away
+}
+
+TEST_CASE("Asset cache shares live values, releases unused values and retries failed factories")
+{
+    av::AssetFlight<int, int> cache;
+    int calls{};
+    const auto make = [&] { return std::make_shared<int>(++calls); };
+    auto held = cache.get(1, make, "test");
+    CHECK(cache.get(1, make, "test") == held);
+    CHECK(calls == 1);
+    held.reset();
+    CHECK(*cache.get(1, make, "test") == 2);
+    const auto fail = []() -> std::shared_ptr<int> { throw std::runtime_error("bad"); };
+    CHECK_THROWS_AS(cache.get(2, fail, "test"), std::runtime_error);
+    CHECK(*cache.get(2, make, "test") == 3);
+}
+
+TEST_CASE("Loading one asset does not block unrelated keys or duplicate the original")
+{
+    av::AssetFlight<int, int> cache;
+    std::promise<void> entered, resume;
+    auto gate = resume.get_future().share();
+    auto first = std::async(std::launch::async, [&] {
+        return cache.get(1, [&] { entered.set_value(); gate.wait(); return std::make_shared<int>(1); }, "test");
+    });
+    entered.get_future().wait();
+    auto duplicate = std::async(std::launch::async, [&] {
+        return cache.get(1, [] { return std::make_shared<int>(9); }, "test");
+    });
+    auto other = std::async(std::launch::async, [&] {
+        return cache.get(2, [] { return std::make_shared<int>(2); }, "test");
+    });
+    const auto unrelated = other.wait_for(std::chrono::seconds(3));
+    resume.set_value(); // Always release the worker, even if the independence check failed.
+    CHECK(unrelated == std::future_status::ready);
+    CHECK(duplicate.get() == first.get());
+    CHECK(*other.get() == 2);
 }
 
 // port: app/site/aim-ui/frame-metrics.mjs:13-31 @91eb5be.

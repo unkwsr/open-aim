@@ -1,6 +1,10 @@
 #pragma once
 
 #include "client.hpp"
+#include "av/core/melee_motion.hpp"
+#include "av/core/self_body.hpp"
+#include "av/core/tour_de_force_presentation.hpp"
+#include "av/core/hit_animation.hpp"
 #include "drill_audio.hpp"
 #include "av/input/raw_input.hpp"
 #include "loadout_rules.hpp"
@@ -18,11 +22,37 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <random>
 
 namespace aimval {
+
+[[nodiscard]] inline std::string_view player_look(av::sim::AgentId agent)
+{
+    return av::sim::agent_name(agent == av::sim::AgentId::none ? av::sim::AgentId::jett : agent);
+}
+
+struct AgentParts {
+    std::string_view arms, kit;
+};
+
+[[nodiscard]] constexpr AgentParts agent_parts(av::sim::AgentId agent)
+{
+    using av::sim::AgentId;
+    switch (agent) {
+    case AgentId::jett: return {"jett-player-arms", "jett-kit"};
+    case AgentId::neon: return {"neon-player-arms", "neon-kit"};
+    case AgentId::chamber: return {"chamber-player-arms", ""};
+    case AgentId::reyna: return {"reyna-player-arms", "reyna-kit"};
+    case AgentId::iso: return {"iso-player-arms", "iso-kit"};
+    case AgentId::raze: return {"raze-player-arms", "raze-kit"};
+    case AgentId::cypher: return {"cypher-player-arms", "cypher-kit"};
+    case AgentId::smonk: return {"smonk-player-arms", ""};
+    default: return {"jett-player-arms", ""};
+    }
+}
 
 // bot-render-pose-v1 (port of aimval ff76063): pose of a drill bot at render time between its last
 // two ticks, like the camera. A jump over `teleport_m` is a respawn and keeps the current pose.
@@ -281,6 +311,8 @@ public:
     void confirm_hit(av::sim::Vec3 point, av::sim::HitZone zone,
                      std::optional<av::sim::Vec3> direction, bool human, double seconds,
                      std::uint32_t actor = 0);
+    void note_hurt(std::uint32_t actor, av::sim::HitZone zone, av::sim::Vec3 travel, double seconds);
+    [[nodiscard]] av::anim::HitCue recent_hurt(std::uint32_t actor, double seconds) const;
     void damage_from(av::sim::Vec3 origin, double seconds);
     // melee-hits-v1: OkAdunfX.js spawnKnife (melee-wall-v1): light swings alternate slash A/B.
     void add_knife_mark(av::sim::Vec3 point, av::sim::Vec3 normal, bool heavy, double seconds);
@@ -313,6 +345,9 @@ private:
     std::vector<DrillBloodImpact> blood_impacts_;
     std::uint64_t next_tracer_id_{1};
     std::uint64_t next_blood_impact_id_{1};
+    struct Hurt { std::uint32_t actor{}; double time{}; av::anim::HitCue cue; };
+    std::array<Hurt, 64> hurt_{};
+    std::uint64_t hurt_serial_{};
     std::uint64_t clear_epoch_{};
     HeadshotEffect headshot_effect_{HeadshotEffect::flash};
     std::string bullet_holes_{"game"};
@@ -406,6 +441,9 @@ public:
     [[nodiscard]] av::MapCamera camera(double fov, double alpha) const;
     [[nodiscard]] av::ViewmodelInput weapon_view() const;
     [[nodiscard]] av::ViewmodelInput weapon_view(double alpha) const;
+    [[nodiscard]] bool tourdeforce_initial_equip() const {
+        return tour_presentation_.initial(round_.weapon().id, round_.equip_count());
+    }
     void jett_neon_hands(av::ViewmodelInput& model, double seconds, double speed, bool grounded) const;
     [[nodiscard]] av::CrosshairInput crosshair(unsigned height) const;
     [[nodiscard]] SessionPresentation presentation() const;
@@ -499,6 +537,14 @@ public:
         return hidden_blocks_.empty() ? block_colors_ : visible_block_colors_;
     }
     [[nodiscard]] const av::sim::ProjectileWorld* camera_world() const { return &projectiles_; }
+    [[nodiscard]] av::sim::Vec3 body_feet(double alpha) const
+    {
+        return movement_.interpolate(previous_, round_.player(), std::clamp(alpha, 0., 1.)).feet;
+    }
+    [[nodiscard]] av::self_body::AirClock::Sample body_air() const
+    {
+        return body_air_.sample(round_.player().grounded, fx_time());
+    }
     [[nodiscard]] std::array<float, 3> local_feet() const
     {
         const auto& pos = round_.player().position;
@@ -611,9 +657,12 @@ private:
     [[nodiscard]] int auto_equip_slot(int from) const; // auto-equip-v1 rule for a returning gun
     double equip_start_{}, equip_ready_{};
     std::optional<double> inspect_start_;
+    std::optional<std::uint32_t> queued_inspect_; // bound to this equip generation
     std::uint32_t seen_equip_count_{}; // ability-equip-v1
+    av::TourDeForcePresentation tour_presentation_;
     // jett-neon-hands-v1: OkAdunfX.js dash/smoke records (web keeps them between frames too).
     struct JettHands {
+        double blade_equip = -1;
         double dashAt = -1;
         char dashDir = 'N';
         double smokeAt = -1;
@@ -625,6 +674,7 @@ private:
     std::array<std::string, 4> ability_keys_{"C", "Q", "E", "X"};
     DrillShotEffects shot_effects_;
     std::array<std::string, 3> tracer_skins_;
+    av::melee::HoloflarePose holoflare_, previous_holoflare_;
     float viewmodel_fov_{70};
     bool viewmodel_visible_{true};
     std::map<std::uint32_t, CombatParticipantReport> combat_participants_;
@@ -657,6 +707,7 @@ private:
     av::sim::WeaponState previous_weapon_;
     av::vm::AimSway aim_spring_;
     av::vm::LandingCameraShake land_shake_;
+    av::self_body::AirClock body_air_;
     std::optional<double> last_spring_yaw_, last_spring_pitch_;
     bool jump_{}, reload_{}, alternate_{}, inspect_{}, click_{}, release_fire_{}, ads_held_{}, zoom2_held_{};
     // ads-after-draw-v3: ADS held through a draw comes on when the new gun is ready; a toggle press during it waits.

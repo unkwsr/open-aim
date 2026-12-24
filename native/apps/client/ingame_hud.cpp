@@ -544,8 +544,8 @@ void IngameHud::load_sprites()
     (void)load_sprite("ui/hud/frames/armor_shield_fill.png", armor_shield_fill_);
     (void)load_sprite("ui/hud/frames/healthbar.png", healthbar_);
     (void)load_sprite("ui/hud/frames/armor_icon.png", armor_icon_);
-    static constexpr std::array<const char*, 9> portrait_names{
-        "jett", "neon", "chamber", "kayo", "bot", "reyna", "iso", "raze", "cypher"};
+    static constexpr std::array<const char*, 10> portrait_names{
+        "jett", "neon", "chamber", "kayo", "bot", "reyna", "iso", "raze", "cypher", "smonk"};
     for (std::size_t i = 0; i < portrait_names.size(); ++i) {
         if (!load_sprite(std::format("ui/hud/portraits/{}.png", portrait_names[i]),
                          portraits_[i]) && i >= 5) {
@@ -605,6 +605,7 @@ void IngameHud::load_sprites()
     (void)load_sprite("local/loading/faces/iso.png", minimap_faces_[4]);
     (void)load_sprite("local/loading/faces/raze.png", minimap_faces_[5]);
     (void)load_sprite("local/loading/faces/cypher.png", minimap_faces_[6]);
+    (void)load_sprite("local/loading/faces/smonk.png", minimap_faces_[7]);
     if (!ability_icons_[1][2].view) (void)load_sprite("local/neon-icons/sprint.png", ability_icons_[1][2]);
     if (!ability_icons_[2][1].view) (void)load_sprite("local/chamber-icons/headhunter.png", ability_icons_[2][1]);
     if (!ability_icons_[2][3].view) (void)load_sprite("local/chamber-icons/tourdeforce.png", ability_icons_[2][3]);
@@ -907,7 +908,7 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
             const auto& p = list[i];
             const float slot_cx = cx + dir * (bar_inner_x + (static_cast<float>(i) + 0.5f) * slot_pitch);
             const auto idx = static_cast<int>(p.kind);
-            if (idx >= 1 && idx <= 5) {
+            if (idx >= 1 && static_cast<std::size_t>(idx) <= portraits_.size()) {
                 const std::array<float, 4> ptint = p.alive
                     ? std::array<float, 4>{1.0f, 1.0f, 1.0f, 1.0f}
                     : std::array<float, 4>{0.42f, 0.44f, 0.48f, 0.55f};
@@ -1589,7 +1590,8 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                 : data.agent == av::sim::AgentId::reyna ? 3
                 : data.agent == av::sim::AgentId::iso ? 4
                 : data.agent == av::sim::AgentId::raze ? 5
-                : data.agent == av::sim::AgentId::cypher ? 6 : 0;
+                : data.agent == av::sim::AgentId::cypher ? 6
+                : data.agent == av::sim::AgentId::smonk ? 7 : 0;
             const Sprite* face = &minimap_faces_[static_cast<std::size_t>(face_index)];
             const auto kind = portrait_for_agent(data.agent == av::sim::AgentId::none
                                                      ? av::sim::AgentId::jett : data.agent);

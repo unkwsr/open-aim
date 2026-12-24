@@ -2,6 +2,7 @@
 
 #include "av/core/path_text.hpp"
 #include "av/core/custom_skins.hpp"
+#include "av/core/reload_timing.hpp"
 
 #include <random>
 #include "av/audio/ability_cues.hpp"
@@ -43,12 +44,25 @@ void DrillAudio::trace(std::string message) const
 }
 
 void DrillAudio::play(av::audio::Cue cue, std::string_view weapon, std::string_view skin,
-                      unsigned stage, std::optional<glm::vec3> source, av::audio::SpatialMix mix)
+                      unsigned stage, std::optional<glm::vec3> source, av::audio::SpatialMix mix,
+                      av::audio::StockCueContext stock, std::vector<std::uint64_t>* remote_action_voices)
 {
     const auto index = static_cast<unsigned>(cue);
     ++requested[index];
     if (source) ++remote_requested[index];
-    const bool started = bank_.play(mixer, cue, weapon, skin, stage, source, mix, false, true);
+    const bool marshal_reload = !source && cue == av::audio::Cue::reload && weapon == "marshal";
+    const auto previous_voice = marshal_reload ? mixer.last_voice() : 0;
+    bool used_stock = false;
+    const bool started = bank_.play(mixer, cue, weapon, skin, stage, source, mix, false, true,
+                                    stock, &used_stock, remote_action_voices);
+    if (!source && cue == av::audio::Cue::equip) stock_equip_ = used_stock;
+    else if (!source && (cue == av::audio::Cue::reload || cue == av::audio::Cue::inspect))
+        stock_equip_ = false;
+    if (!source && cue == av::audio::Cue::reload) stock_reload_ = used_stock;
+    if (marshal_reload && used_stock && mixer.last_voice() > previous_voice) {
+        marshal_foley_first_ = previous_voice + 1;
+        marshal_foley_last_ = mixer.last_voice();
+    }
     played[index] += started;
     if (trace_enabled_) {
         const auto p = source.value_or(listener_);
@@ -57,6 +71,13 @@ void DrillAudio::play(av::audio::Cue cue, std::string_view weapon, std::string_v
             source ? "remote" : "local", av::audio::cue_names[index], weapon,
             p.x, p.y, p.z, listener_.x, listener_.y, listener_.z, mix.gain, started));
     }
+}
+
+void DrillAudio::cancel_marshal_reload_foley()
+{
+    if (!marshal_foley_first_) return;
+    for (auto id = marshal_foley_first_; id <= marshal_foley_last_; ++id) mixer.stop_voice(id);
+    marshal_foley_first_ = marshal_foley_last_ = 0;
 }
 
 void DrillAudio::gun_inspect(std::string_view weapon)
@@ -72,8 +93,11 @@ void DrillAudio::gun_inspect(std::string_view weapon)
 
 }
 
-void DrillAudio::emit(av::audio::Cue cue, std::string_view weapon, unsigned stage)
+void DrillAudio::emit(av::audio::Cue cue, std::string_view weapon, unsigned stage,
+                      av::audio::StockCueContext stock)
 {
+    if (cue == av::audio::Cue::inspect || cue == av::audio::Cue::equip || cue == av::audio::Cue::reload)
+        cancel_marshal_reload_foley();
     if (cue == av::audio::Cue::inspect) gun_inspecting_ = true;
     if (cue == av::audio::Cue::equip || cue == av::audio::Cue::reload) {
         if (gun_inspecting_ && mixer.voice_active(folder_inspect_voice_))
@@ -82,14 +106,16 @@ void DrillAudio::emit(av::audio::Cue cue, std::string_view weapon, unsigned stag
         gun_inspecting_ = false;
     }
     const auto skin = skins_.find(weapon);
-    play(cue, weapon, skin != skins_.end() ? skin->second : skin_, stage);
+    play(cue, weapon, skin != skins_.end() ? skin->second : skin_, stage, {}, {}, stock);
 }
 
 void DrillAudio::positioned(av::audio::Cue cue, std::string_view weapon,
-                            av::sim::Vec3 source, bool occluded)
+                            av::sim::Vec3 source, bool occluded,
+                            std::vector<std::uint64_t>* remote_action_voices)
 {
     const auto point = position(source);
-    play(cue, weapon, {}, 1, point, bank_.spatial_mix(cue, listener_, point, occluded, weapon));
+    play(cue, weapon, {}, 1, point, bank_.spatial_mix(cue, listener_, point, occluded, weapon),
+         {}, remote_action_voices);
 }
 
 void DrillAudio::enemy_fire(std::string_view weapon, av::sim::Vec3 source,
@@ -105,7 +131,8 @@ void DrillAudio::enemy_fire(std::string_view weapon, av::sim::Vec3 source,
                           weapon, av::audio::gunfire_aspect_names[static_cast<unsigned>(aspect)],
                           mix.gain, mix.pitch));
     }
-    play(av::audio::Cue::enemy, weapon, {}, 1, point, mix);
+    play(av::audio::Cue::enemy, weapon, {}, 1, point, mix,
+         {.aspect = bank_.gunfire_aspect(listener_, point, shot)});
 }
 
 void DrillAudio::preload(std::string_view weapon, std::string skin)
@@ -274,12 +301,16 @@ void DrillAudio::stop_ambience()
 
 void DrillAudio::reset_equip() noexcept
 {
+    cancel_marshal_reload_foley();
     equipped_ = false;
+    stock_equip_ = false;
+    stock_reload_ = false;
     step_time_ = 0;
     reload_ = 0;
     melee_tick_ = -1;
     mixer.stop(av::audio::VoiceGroup::action);
     mixer.stop(av::audio::VoiceGroup::remote_action);
+    actor_foley_.clear();
     mixer.stop(av::audio::VoiceGroup::ability_loop);
     mixer.stop(av::audio::VoiceGroup::ability_slide);
     mixer.stop(av::audio::VoiceGroup::ability_air);
@@ -664,14 +695,23 @@ void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::Movemen
                       const av::sim::WeaponDefinition& definition,
                       const av::sim::WeaponState& gun, std::uint64_t shots, bool alternate,
                       std::uint32_t swaps, bool silent_movement, bool ability_weapon,
-                      bool suppress_land)
+                      bool suppress_land, bool tourdeforce_initial_equip)
 {
     using av::audio::Cue;
     listen(pose);
     const auto& weapon = definition.id;
     const bool first_equip = !std::exchange(equipped_, true);
     const bool swapped = swaps != equip_count_;
-    if ((first_equip || swapped) && !ability_weapon) emit(Cue::equip, weapon);
+    if (first_equip || swapped) {
+        cancel_marshal_reload_foley();
+        // Bladestorm has separate ability sounds and bypasses Bank::play(equip),
+        // which ordinarily cancels the previous local action's delayed Foley.
+        if (stock_equip_ || ability_weapon) mixer.stop(av::audio::VoiceGroup::action);
+        if (ability_weapon) gun_inspecting_ = false;
+        stock_equip_ = false;
+        if (!ability_weapon) emit(Cue::equip, weapon, 1,
+                                  {.equip_initial = weapon == "tourdeforce" && tourdeforce_initial_equip});
+    }
     if (first_equip) {
         airborne_ = !player.grounded;
         airborne_height_ = pose.feet.y;
@@ -711,16 +751,29 @@ void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::Movemen
         }
     }
     airborne_ = airborne;
-    if (gun_inspecting_ && (gun.adsAmount > 0 || gun.zoomLevel > 0)) {
+    if ((gun_inspecting_ || stock_equip_) && (gun.adsAmount > 0 || gun.zoomLevel > 0)) {
         mixer.stop(av::audio::VoiceGroup::action);
         gun_inspecting_ = false;
+        stock_equip_ = false;
     }
     const auto reload = gun.reloadEndTick;
+    if (!reload && (gun.adsAmount > 0 || gun.zoomLevel > 0)) cancel_marshal_reload_foley();
     if (reload && reload != reload_) {
-        emit(Cue::reload, weapon);
-    } else if (!reload && reload_ && !swapped &&
-               gun.tick < reload_ - static_cast<std::int64_t>(definition.reloadSeconds * .06 / av::sim::tick_seconds)) {
+        const auto duration = gun.reloadDurationSeconds;
+        emit(Cue::reload, weapon, 1, {
+            .reload_rounds = gun.reloadPerRound && duration > 0
+                ? static_cast<unsigned>(std::lround(duration / av::reload::shell_interval)) : 0u,
+            .reload_empty = gun.reloadEmpty,
+            .reload_ms = duration > 0 ? static_cast<unsigned>(std::lround(duration * 1000)) : 0u,
+        });
+        // Completion clears the sim duration before audio observes it.
+        // An exact S0 timeline can finish its closing Foley naturally. The legacy fixed
+        // full-mag clip still needs the old short-reload cut; early cancellation always stops both.
+        short_reload_ = !stock_reload_ && gun.reloadDurationSeconds > 0 &&
+                        gun.reloadDurationSeconds < definition.reloadSeconds;
+    } else if (!reload && reload_ && !swapped && (gun.tick < reload_ || short_reload_)) {
         mixer.stop(av::audio::VoiceGroup::action);
+        cancel_marshal_reload_foley();
     }
     reload_ = reload;
     if (first_equip || swapped) {
@@ -753,9 +806,12 @@ void DrillAudio::step(const av::sim::PlayerState& player, const av::sim::Movemen
         }
     }
     while (shots_ < shots) {
-        if (gun_inspecting_) mixer.stop(av::audio::VoiceGroup::action);
+        cancel_marshal_reload_foley();
+        if (gun_inspecting_ || stock_equip_) mixer.stop(av::audio::VoiceGroup::action);
         gun_inspecting_ = false;
-        if (!ability_weapon) emit(alternate ? Cue::alternate : Cue::fire, weapon);
+        stock_equip_ = false;
+        if (!ability_weapon) emit(alternate ? Cue::alternate : Cue::fire, weapon, 1,
+                                  {.last_shot = shots_ + 1 == shots && gun.magazine == 0});
         ++shots_;
     }
 }
@@ -972,16 +1028,19 @@ void DrillAudio::agent_flash_step(const av::sim::DrillRound& round, double now)
 
 void DrillAudio::skip_to(const av::sim::DrillRound& round)
 {
+    cancel_marshal_reload_foley();
     shots_ = round.result().shots;
     kills_ = round.result().kills;
     equip_count_ = round.equip_count();
+    for (auto& [id, foley] : actor_foley_)
+        for (const auto voice : foley.action_voices) mixer.stop_voice(voice);
     actor_foley_.clear();
     for (const auto& bot : round.bots())
         actor_foley_[bot.id] = {round.tick(), bot.bornTick, 0, bot.airborne, bot.reloading};
     for (const auto& bot : round.bots()) bot_shields_[bot.id] = {bot.bornTick, bot.isoShield};
 }
 
-void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
+void DrillAudio::step(const av::sim::DrillRound& round, bool alternate, bool tourdeforce_initial_equip)
 {
     using av::audio::Cue;
     using av::sim::BodyShape;
@@ -1016,7 +1075,7 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
         round.ability_state().highGear;
     step(round.player(), round.pose(), weapon, round.weapon_state(),
          result.shots, alternate, round.equip_count(), neon_foley_active,
-         round.ability_state().bladestormActive, neon_foley_active);
+         round.ability_state().bladestormActive, neon_foley_active, tourdeforce_initial_equip);
     const auto bot_for = [&](auto id) {
         return std::ranges::find(round.bots(), id, &av::sim::DrillBot::id);
     };
@@ -1061,13 +1120,15 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
         auto [entry, inserted] = actor_foley_.try_emplace(bot.id);
         auto& foley = entry->second;
         if (inserted || foley.born != bot.bornTick) {
+            for (const auto voice : foley.action_voices) mixer.stop_voice(voice);
             foley = {round.tick(), bot.bornTick, 0, bot.airborne, bot.reloading};
-            positioned(Cue::equip, equipped, source);
+            positioned(Cue::equip, equipped, source, false, &foley.action_voices);
         }
         if (foley.airborne != bot.airborne) {
             positioned(bot.airborne ? Cue::jump : Cue::land, equipped, source);
         }
-        if (bot.reloading && !foley.reloading) positioned(Cue::reload, equipped, source);
+        if (bot.reloading && !foley.reloading)
+            positioned(Cue::reload, equipped, source, false, &foley.action_voices);
         foley.tick = round.tick();
         foley.airborne = bot.airborne;
         foley.reloading = bot.reloading;
@@ -1077,7 +1138,11 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
             positioned(Cue::step, equipped, source);
         }
     }
-    std::erase_if(actor_foley_, [&](const auto& entry) { return entry.second.tick != round.tick(); });
+    std::erase_if(actor_foley_, [&](const auto& entry) {
+        if (entry.second.tick == round.tick()) return false;
+        for (const auto voice : entry.second.action_voices) mixer.stop_voice(voice);
+        return true;
+    });
     // bot-sounds-native-v1 (copycat-audio.mjs playCopycatSounds, aim-audio/raze-intercept.mjs): copycat
     // and COUNTER RAZE ULT bot ability sounds at the bot, enemy falloff. "x-N" picks variant N of "x".
     static std::mt19937 bot_random{std::random_device{}()};
@@ -1117,6 +1182,10 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate)
         if (bot != round.bots().end()) {
             const auto& equipped = bot->body->weapon;
             const auto weapon = equipped ? std::string_view(*equipped) : "vandal";
+            if (const auto foley = actor_foley_.find(bot->id); foley != actor_foley_.end()) {
+                for (const auto voice : foley->second.action_voices) mixer.stop_voice(voice);
+                foley->second.action_voices.clear();
+            }
             enemy_fire(weapon, shot.origin, shot.direction, false, true);
         }
     }

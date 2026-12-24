@@ -81,6 +81,7 @@ AgentId agent_from_string(std::string_view id)
     if (id == "iso") return AgentId::iso;
     if (id == "raze") return AgentId::raze;
     if (id == "cypher") return AgentId::cypher;
+    if (id == "smonk") return AgentId::smonk;
     return AgentId::none;
 }
 
@@ -94,6 +95,7 @@ std::string_view agent_name(AgentId id)
     case AgentId::iso: return "iso";
     case AgentId::raze: return "raze";
     case AgentId::cypher: return "cypher";
+    case AgentId::smonk: return "smonk";
     default: return "none";
     }
 }
@@ -447,7 +449,7 @@ AbilityStep ability_before_movement(AbilityState& state, const AbilityRules& rul
                                     double floorDistance, double weaponRunSpeed)
 {
     AbilityStep step;
-    if (!state.enabled || state.agent == AgentId::none) {
+    if (!state.enabled || state.agent == AgentId::none || state.agent == AgentId::smonk) {
         return step;
     }
     (void)weaponRunSpeed;
@@ -776,6 +778,7 @@ AbilityView ability_view(const AbilityState& state, const AbilityRules& rules,
 {
     AbilityView view;
     view.agent = state.agent;
+    if (state.agent == AgentId::smonk) return view;
     view.enabled = state.enabled;
     view.tailwindPrimed = state.tailwindPhase == 2;
     view.tailwindDashing = state.tailwindPhase == 3;

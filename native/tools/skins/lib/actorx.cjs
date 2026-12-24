@@ -10,10 +10,12 @@ const assert = require('node:assert/strict');
 function chunks(buffer) {
   const result = new Map();
   for (let at = 0; at < buffer.length;) {
+    assert(buffer.length - at >= 32, 'Truncated ActorX header');
     const name = buffer.toString('latin1', at, at + 20).split('\0')[0];
     const size = buffer.readInt32LE(at + 24);
     const count = buffer.readInt32LE(at + 28);
-    assert(size >= 0 && count >= 0 && at + 32 + size * count <= buffer.length, 'Corrupt chunk ' + name);
+    assert(size >= 0 && count >= 0 && (!count || size > 0) &&
+      size * count <= buffer.length - at - 32, 'Corrupt chunk ' + name);
     result.set(name, { size, count, at: at + 32 });
     at += 32 + size * count;
   }
@@ -50,6 +52,7 @@ function readPsa(file) {
   assert.equal(info.size, 168);
   const frames = buffer.readInt32LE(info.at + 164);
   const rate = buffer.readFloatLE(info.at + 152);
+  assert(frames > 0 && rate > 0 && Number.isFinite(rate) && bones.length);
   const keys = all.get('ANIMKEYS');
   const scales = all.get('SCALEKEYS');
   assert.equal(keys.size, 32);
@@ -69,6 +72,7 @@ function readPsa(file) {
     for (let i = 0; i < 4; i++) values[key * 10 + 3 + i] = q[i] / length;
     for (let i = 0; i < 3; i++) values[key * 10 + 7 + i] = buffer.readFloatLE(scales.at + key * 16 + i * 4);
   }
+  assert(values.every(Number.isFinite), 'Non-finite animation keys');
   return {
     name: path.basename(file, '.psa'), frames, rate, bones, values
   };
@@ -76,16 +80,39 @@ function readPsa(file) {
 
 // Reference skeleton from a PSK or PSKX. Same mirrored space and root W convention as the PSA keys.
 function readPskBones(file) {
-  const buffer = fs.readFileSync(file);
+  const buffer = Buffer.isBuffer(file) ? file : fs.readFileSync(file);
   const all = chunks(buffer);
-  assert(all.has('REFSKELT'), path.basename(file) + ' has no skeleton');
+  assert(all.has('REFSKELT'), 'Missing REFSKELT');
   const bones = readBones(buffer, all.get('REFSKELT'));
   for (const bone of bones) {
     if (bone.parent >= 0) bone.q[3] = -bone.q[3];
     const length = Math.hypot(...bone.q);
+    assert(length > 0 && Number.isFinite(length) && bone.t.every(Number.isFinite));
     bone.q = bone.q.map(value => value / length);
   }
   return bones;
 }
 
-module.exports = { readPsa, readPskBones, chunks };
+function readPsk(file) {
+  const buffer = Buffer.isBuffer(file) ? file : fs.readFileSync(file);
+  const all = chunks(buffer);
+  // Static PSKX exports can store sockets (including zero rotations) as REFSKELT.
+  const ref = all.get('REFSKELT');
+  const sockets = ref?.count && !all.get('RAWWEIGHTS')?.count &&
+    (Buffer.isBuffer(file) || path.extname(file).toLowerCase() === '.pskx');
+  const bones = ref?.count && !sockets ? readPskBones(buffer) : [];
+  const mesh = require('./actorx-mesh.cjs')(buffer, all, bones);
+  if (sockets) {
+    mesh.sockets = readBones(buffer, ref);
+    for (const point of mesh.sockets) {
+      assert(point.t.every(Number.isFinite), 'Invalid socket position');
+      // AK BulletPoint has no usable orientation. Never feed that NaN to a bone palette.
+      if (!(Math.hypot(...point.q) > 0) || !point.q.every(Number.isFinite)) point.q = null;
+    }
+  }
+  return mesh;
+}
+module.exports = { readPsa, readPskBones, readPsk, chunks };
+if (require.main === module) {
+  for (const file of process.argv.slice(2)) console.log(path.basename(file), readPsk(file).stats);
+}

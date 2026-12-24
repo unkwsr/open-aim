@@ -707,6 +707,7 @@ const stableJson = (value) => JSON.stringify(value, (_key, v) => v && typeof v =
   ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v);
 // drill-locks-v1 (16 Dec 2026): the agent a served drill locks (rules.lockAgent), code -> agent id.
 const servedLocks = new Map();
+const servedShuffles = new Map();
 function lockOf(scene) {
   try { const doc = typeof scene?.doc === "string" ? JSON.parse(scene.doc) : scene?.doc; return typeof doc?.rules?.lockAgent === "string" ? doc.rules.lockAgent : null; } catch { return null; }
 }
@@ -1249,6 +1250,9 @@ async function handle(req, res) {
       servedChanges.set(code, drillChanges(code, scene)); // score-gate-v1
       if (own && own.downloaded) servedCopies.set(code, own.scene); else servedCopies.delete(code); // score-gate-v2
       servedLocks.set(code, lockOf(scene)); // drill-locks-v1
+      // Remember the actual scene before shuffleScene removes its groups, including Studio and Workshop.
+      if (scene.aimShuffle) servedShuffles.set(code, scene.aimShuffle);
+      else servedShuffles.delete(code);
       sendJson(req, res, { code: "00000", data: drillTweaks.apply(enemyRank.sceneWithRank(drillShuffle.shuffleScene(scene, Math.random, code),enemyRanks[code], enemyRank.isHoldSite(scene, (trainingSet.items.find((i) => i.shareCode === code) || own?.item || {}).type), !!own && !own.downloaded), drillTweakPicks[code]), msg: "", local: true });
       return;
     }
@@ -2254,6 +2258,7 @@ app.whenReady().then(async () => {
   // native-round-v1 (bridge step 4): Video > 3D engine Native plays rounds in aimval-engine.exe (native-round.js).
   nativeRoundApi = require("./native-round").register({
     app, ipcMain, getWindow: () => mainWindow, appId: "local.aimtrainer.offline",
+    shuffleFor: (code) => servedShuffles.get(code),
     itemFor: (code) => trainingSet.items.find((i) => i.shareCode === code)
       || [...studio.all(), ...downloadedList()].find((e) => e && e.item && e.item.shareCode === code)?.item,
   });

@@ -685,6 +685,20 @@ TEST_CASE("Iso Double Tap focus, shield absorb, orb spawn and pop match iso-kit.
     CHECK(state.isoCharges == 1);
 }
 
+TEST_CASE("Smonk retains its identity without exposing another agent's abilities")
+{
+    AbilityState state;
+    state.agent = agent_from_string("smonk");
+    REQUIRE(state.agent == AgentId::smonk);
+    CHECK(agent_name(state.agent) == "smonk");
+    state.enabled = true;
+    state.bladestormActive = true;
+    const auto view = ability_view(state, loaded_rules(), 1);
+    CHECK(view.agent == AgentId::smonk);
+    CHECK_FALSE(view.enabled);
+    CHECK_FALSE(view.bladestormActive);
+}
+
 TEST_CASE("Raze Blast Pack, Showstopper rocket curve and ult cancel match raze-kit.mjs")
 {
     const auto rules = loaded_rules();

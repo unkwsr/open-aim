@@ -1,5 +1,6 @@
 #include "agent_data.hpp"
 #include "av/core/file_layers.hpp"
+#include "av/core/stock_guns.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -12,6 +13,7 @@
 #include <limits>
 #include <numbers>
 #include <stdexcept>
+#include <type_traits>
 
 namespace av::agents {
 
@@ -139,12 +141,14 @@ glm::quat nlerp(glm::quat a, glm::quat b, float t)
     return glm::normalize(a + ((glm::dot(a, b) < 0 ? -b : b) - a) * t);
 }
 
-assets::Texture image(assets::Pack& pack, std::string_view name,
+template<class Pack>
+assets::Texture image(Pack& pack, std::string_view name,
                       std::array<unsigned, 3> fallback, bool srgb)
 {
     const auto entry = std::ranges::find(pack.images, name, &assets::PackedImage::name);
     if (entry != pack.images.end()) {
-        return entry->texture;
+        if constexpr (std::is_const_v<Pack>) return entry->texture;
+        else return std::move(entry->texture);
     }
     return {assets::TextureFormat::rgba8, srgb, {{1, 1, {
         std::uint8_t(fallback[0]), std::uint8_t(fallback[1]), std::uint8_t(fallback[2]), 255}}}};
@@ -154,14 +158,29 @@ assets::Texture image(assets::Pack& pack, std::string_view name,
 
 // port: app/site/next/js/CnrSARj_.js (beautified 4529-4549, 5463-5487) @f74986c
 Rig::Rig(const std::filesystem::path& file)
+    : Rig(assets::read_pack(file)) {}
+
+Rig::Rig(const assets::Pack& pack)
 {
-    auto pack = assets::read_pack(file);
     const auto description = parse(blob(pack, "rig.json").bytes);
     model_bytes_ = blob(pack, "models.bin").bytes;
     const auto& bind = description.at("bind");
     parents_ = bind.at("parents").get<std::vector<int>>();
     animated_ = description.at("animated").get<std::vector<unsigned>>();
-    const auto names = description.at("names").get<std::vector<std::string>>();
+    names_ = description.at("names").get<std::vector<std::string>>();
+    const auto& names = names_;
+    if (description.contains("corrections")) {
+        for (const auto& [key, spec] : description.at("corrections").items()) {
+            const auto found = std::ranges::find(names, key);
+            require(found != names.end(), "Unknown retarget bone");
+            const auto offset = spec.at("offset").get<std::array<float, 3>>();
+            const auto basis = spec.at("basis").get<std::array<float, 9>>();
+            Joint delta{glm::make_vec3(offset.data()), glm::normalize(glm::quat_cast(glm::make_mat3(basis.data())))};
+            require(std::isfinite(glm::length(delta.translation)) && std::isfinite(glm::length(delta.rotation)),
+                    "Invalid retarget correction");
+            corrections_.emplace_back(static_cast<unsigned>(found - names.begin()), delta);
+        }
+    }
     const auto defaults = joints(base64(bind.at("t")), base64(bind.at("q")));
     const auto head = std::ranges::find(names, "Head");
     const auto weapon = std::ranges::find(names, "R_WeaponPoint");
@@ -180,6 +199,8 @@ Rig::Rig(const std::filesystem::path& file)
     require(neck >= 0 && parents_[neck] >= 0, "Invalid agent neck hierarchy");
     const auto chest = parents_[neck];
     for (unsigned i = 0; i < parents_.size(); ++i) {
+        lower_body_[i] = names[i] == "Pelvis" || names[i] == "L_Hip" || names[i] == "R_Hip" ||
+            (parents_[i] >= 0 && lower_body_[parents_[i]] && names[i] != "Spine1");
         head_correction_[i] = i == head_ ? 1.f : int(i) == neck ? 2.f / 3 : int(i) == chest
             ? 1.f / 3 : parents_[i] >= 0 ? head_correction_[parents_[i]] : 0;
     }
@@ -213,6 +234,17 @@ Rig::Rig(const std::filesystem::path& file)
         std::ranges::sort(pitch_bones_, {}, &PitchBone::index);
     }
     std::ranges::copy(defaults, bind_.joints.begin());
+    if (bind.contains("localT")) {
+        const auto t = bind.at("localT").get<std::vector<float>>();
+        const auto q = bind.at("localQ").get<std::vector<float>>();
+        require(t.size() == names.size() * 3 && q.size() == names.size() * 4, "Invalid local bind");
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            const auto v = glm::make_vec3(t.data() + 3*i);
+            const glm::quat r{q[4*i+3], q[4*i], q[4*i+1], q[4*i+2]};
+            require(std::isfinite(glm::length(v)) && std::abs(glm::length(r)-1.f) < .001f, "Invalid local joint");
+            bind_.joints[i] = {v, glm::normalize(r)};
+        }
+    }
     inverse_bind_.resize(parents_.size());
     matrices(bind_, inverse_bind_);
     for (auto& matrix : inverse_bind_) {
@@ -237,7 +269,33 @@ Rig::Rig(const std::filesystem::path& file)
             require(bone < animated_.size(), "Invalid agent track bone");
         }
         auto samples = joints(part(model_bytes_, track.at("t")), part(model_bytes_, track.at("q")));
-        tracks_.emplace(name, Track{std::move(moving), std::move(samples)});
+        const auto scale = track.value("tScale", 1.f);
+        require(scale > 0 && std::isfinite(scale), "Invalid agent translation scale");
+        if (scale != 1.f) for (auto& sample : samples) sample.translation /= scale;
+        std::vector<glm::vec3> scales;
+        if (track.contains("scale")) {
+            require(description.contains("equipment") && name.starts_with("GN_"),
+                    "Local scales are restricted to equipment tracks");
+            const auto start = description.at("equipment").at("start").get<unsigned>();
+            require(start > 0 && start < names_.size() && !moving.empty(), "Invalid equipment scale rig");
+            for (const auto slot : moving) {
+                const auto bone = animated_[slot];
+                require(bone >= start && names_[bone].starts_with("gun/"),
+                        "Equipment scale targets an actor joint");
+            }
+            const auto bytes = part(model_bytes_, track.at("scale"));
+            require(bytes.size() == samples.size() * 3 * sizeof(float), "Invalid equipment scale size");
+            scales.reserve(samples.size());
+            for (std::size_t i = 0; i < samples.size(); ++i) {
+                const glm::vec3 v(read<float>(bytes, i * 3), read<float>(bytes, i * 3 + 1),
+                                  read<float>(bytes, i * 3 + 2));
+                require(std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z) &&
+                        v.x >= 0.f && v.y >= 0.f && v.z >= 0.f &&
+                        v.x <= 16.f && v.y <= 16.f && v.z <= 16.f, "Invalid equipment local scale");
+                scales.push_back(v);
+            }
+        }
+        tracks_.emplace(name, Track{std::move(moving), std::move(samples), std::move(scales)});
     }
     for (const auto& [name, clip] : description.at("clips").items()) {
         const auto track_name = clip.value("track", std::string{});
@@ -247,8 +305,50 @@ Rig::Rig(const std::filesystem::path& file)
                 "Invalid agent track size");
         clips_.emplace(name, Clip{frames, clip.at("duration"), clip.at("ground"),
                                   &bases_.at(clip.at("base").get<std::string>()), track});
+        if (name.starts_with("TP_") && (name.find("Face") != name.npos || name.find("Idle_Fire") != name.npos)) {
+            const auto has = [&](std::string_view token) { return name.find(token) != name.npos; };
+            const bool ads = has("ADS") || has("Aim");
+            const auto action = has("Death") ? "death" : has("Hit") || has("React") ? "react" :
+                has("Melee") ? "melee" : has("Fir") ? (ads ? "adsFire" : "fire") : ads ? "ads" : "idle";
+            faces_.try_emplace(action, name);
+        }
     }
     fallback_ = {{"phoenix", description.at("phoenix")}, {"bot", description.at("bot")}};
+    if (description.contains("equipment")) {
+        const auto& spec = description.at("equipment");
+        equipment_id_ = spec.at("id").get<std::string>();
+        fire_mode_ = spec.value("fireMode", std::string{});
+        equipment_start_ = spec.at("start").get<unsigned>();
+        muzzle_ = spec.at("muzzle").get<int>();
+        reload_time_ = spec.at("reload").get<double>();
+        magazine_window_ = spec.at("magazineWindow").get<std::array<double, 2>>();
+        const auto mag = std::ranges::find(names, "gun/Magazine_Main");
+        if (mag != names.end()) magazine_ = static_cast<int>(mag - names.begin());
+        require(equipment_start_ > 0 && equipment_start_ < names.size() &&
+                magazine_window_[0] >= 0 && magazine_window_[0] <= magazine_window_[1] &&
+                magazine_window_[1] <= 1 &&
+                std::isfinite(reload_time_) && reload_time_ >= 0 &&
+                (muzzle_ == -1 || (muzzle_ >= int(equipment_start_) && muzzle_ < int(names.size()))),
+                "Invalid equipment layout");
+        for (unsigned i = equipment_start_; i < names.size(); ++i) {
+            require(names[i].starts_with("gun/") && (parents_[i] < 0 || parents_[i] >= int(equipment_start_)),
+                    "Invalid equipment parent");
+        }
+        for (const auto& [key, clip] : clips_) {
+            require(clip.track && clip.frames && clip.duration > 0 && std::isfinite(clip.duration),
+                    "Invalid equipment clip");
+            for (const auto slot : clip.track->moving)
+                require((animated_[slot] >= equipment_start_) == key.starts_with("GN_"),
+                        "Equipment clip crosses skeletons");
+        }
+    }
+}
+
+bool Rig::equipment_for(const Rig& body, std::string_view id) const
+{
+    return equipment_id_ == id && equipment_start_ == body.names_.size() && has_clip("TP_idle") &&
+        std::ranges::equal(body.names_, std::span(names_).first(equipment_start_)) &&
+        std::ranges::equal(body.parents_, std::span(parents_).first(equipment_start_));
 }
 
 // port: original/tools/patch-bot-ragdoll.cjs (register: MC[k]=c.base, go[k]={moving,t,q},
@@ -276,7 +376,15 @@ void Rig::add_clip(const std::string& name, const json& clip, float ground)
 // port: app/site/next/js/CnrSARj_.js (beautified 4514-4528, 5210-5228, 5036-5050) @f74986c
 Mesh Rig::mesh(const std::filesystem::path& file) const
 {
-    auto pack = assets::read_pack(file);
+    return mesh(assets::read_pack(file));
+}
+
+Mesh Rig::mesh(const assets::Pack& pack) const { return mesh_impl(pack); }
+Mesh Rig::mesh(assets::Pack&& pack) const { return mesh_impl(pack); }
+
+template<class Pack>
+Mesh Rig::mesh_impl(Pack& pack) const
+{
     const auto agent = parse(blob(pack, "mesh.json").bytes);
     Mesh result;
     Bytes pos, nrm, uv, joints, weights, indices;
@@ -334,6 +442,12 @@ Mesh Rig::mesh(const std::filesystem::path& file) const
     }
     result.albedo = image(pack, "albedo", agent.value("mean", std::array{80u, 67u, 63u}), true);
     result.orm = image(pack, "orm", {255, 204, 0}, false);
+    if (std::ranges::find(pack.images, "normal", &assets::PackedImage::name) != pack.images.end()) {
+        result.normal = image(pack, "normal", {128,128,255}, false);
+        result.blended_indices = agent.value("blendedIndices", 0u);
+        require(result.blended_indices <= result.indices.size() && result.blended_indices % 3 == 0,
+                "Invalid agent translucent range");
+    }
     if (std::ranges::find(pack.images, "mask", &assets::PackedImage::name) != pack.images.end()) {
         result.mask = image(pack, "mask", {0, 0, 0}, false);
     }
@@ -346,11 +460,52 @@ Mesh Rig::mesh(const std::filesystem::path& file) const
     return result;
 }
 
+// Keep the full vertex/palette data. Only the local camera draws this second index range.
+std::vector<std::uint16_t> Rig::self_body_indices(const Mesh& mesh, bool waist_profile) const
+{
+    std::array<bool, max_bones> hidden{};
+    for (unsigned i = 0; i < names_.size(); ++i) {
+        const std::string_view n = names_[i];
+        hidden[i] = (parents_[i] >= 0 && hidden[parents_[i]]) ||
+            n == "Neck" || n == "Head" || n == "Collar" || n == "RocketLauncher" ||
+            n.ends_with("_Clavicle") || n.ends_with("_Shoulder") || n.ends_with("_Armpit") ||
+            n.ends_with("_UpperArm") || n.ends_with("_Forearm") || n.ends_with("_Hand") ||
+            n.find("Shoulder_Twst") != n.npos || n.ends_with("_ShoulderPad");
+    }
+    const auto visible = [&](const Vertex& v) {
+        // Trim the upper collar in bind space, above Spine3. Keep blended waist seams.
+        if (v.position.z > 163.f) return false;
+        float excluded = 0;
+        for (int i = 0; i < 4; ++i)
+            if (hidden[v.joints[i]]) excluded += v.weights[i];
+        // The Three.js camera mesh discards a vertex at 100 cumulative hidden byte weights.
+        // Keep the taller collar and long-edge guards for local coats and accessories.
+        return waist_profile ? std::lround(255.f * excluded) < 100 : excluded <= .15f;
+    };
+    std::vector<std::uint16_t> indices;
+    indices.reserve(mesh.indices.size());
+    const auto edge = [](glm::vec3 a, glm::vec3 b) { return glm::dot(a-b, a-b) <= 625.f; };
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const auto* tri = mesh.indices.data() + i;
+        const auto& a = mesh.vertices[tri[0]];
+        const auto& b = mesh.vertices[tri[1]];
+        const auto& c = mesh.vertices[tri[2]];
+        if (visible(a) && visible(b) && visible(c) && edge(a.position, b.position) &&
+            edge(b.position, c.position) && edge(c.position, a.position))
+            indices.insert(indices.end(), tri, tri + 3);
+    }
+    return indices;
+}
+
 // port: app/site/next/js/CnrSARj_.js (beautified 5272-5350, 5848-5881) @f74986c
 std::vector<Mesh> Rig::weapon(const std::filesystem::path& file) const
 {
-    auto pack = assets::read_pack(file);
-    const auto description = parse(blob(pack, "mesh.json").bytes);
+    return weapon(assets::read_pack(file), "mesh");
+}
+
+std::vector<Mesh> Rig::weapon(const assets::Pack& pack, const std::string& stem) const
+{
+    const auto description = parse(blob(pack, stem + ".json").bytes);
     const auto& attach = description.at("attach");
     const auto q = attach.at("q").get<std::array<float, 4>>();
     const auto t = attach.at("t").get<std::array<float, 3>>();
@@ -358,7 +513,7 @@ std::vector<Mesh> Rig::weapon(const std::filesystem::path& file) const
     const glm::vec3 translation{t[0], t[1], t[2]};
     const bool bundled = !description.contains("parts");
     const auto parts = bundled ? json::array({description}) : description.at("parts");
-    const Bytes bytes = bundled ? Bytes(model_bytes_) : Bytes(blob(pack, "mesh.bin").bytes);
+    const Bytes bytes = bundled ? Bytes(model_bytes_) : Bytes(blob(pack, stem + ".bin").bytes);
     const auto pos_scale = description.value("posScale", 10.f);
     const auto uv_max = description.value("uvMax", 1.f);
     std::vector<Mesh> meshes;
@@ -391,7 +546,7 @@ std::vector<Mesh> Rig::weapon(const std::filesystem::path& file) const
             desc.at("texture").is_string() ? desc.at("texture").get<std::string>() : "";
         mesh.albedo = image(pack, name, name.empty() ? std::array{11u, 16u, 22u}
                                                      : std::array{30u, 30u, 30u}, true);
-        mesh.orm = image(pack, "orm", {255, 255, 0}, false);
+        mesh.orm = image(pack, stem == "mesh" ? "orm" : stem + "-orm", {255, 255, 0}, false);
         mesh.alpha_cutoff = desc.value("alphaCutoff", 0.f);
         mesh.double_sided = desc.value("doubleSided", false);
         mesh.mask = image(pack, "mask", {0, 0, 0}, false);
@@ -449,7 +604,8 @@ Pose Rig::sample(const Clip& clip, double seconds) const
         const auto index = static_cast<unsigned>(frame) % clip.frames;
         const auto next = (index + 1) % clip.frames;
         const auto fraction = static_cast<float>(frame - std::floor(frame));
-        const auto& [moving, samples] = *clip.track;
+        const auto& moving = clip.track->moving;
+        const auto& samples = clip.track->frames;
         for (unsigned i = 0; i < moving.size(); ++i) {
             const auto& a = samples[index * moving.size() + i];
             const auto& b = samples[next * moving.size() + i];
@@ -530,13 +686,306 @@ Pose Rig::blend(const Pose& from, Pose to, float amount) const
     return to;
 }
 
+void Rig::map_from(const Rig& shared)
+{
+    shared_bones_.clear();
+    for (unsigned i = 0; i < names_.size(); ++i) {
+        const auto it = std::ranges::find(shared.names_, names_[i]);
+        if (it != shared.names_.end()) {
+            const auto src = static_cast<unsigned>(it - shared.names_.begin());
+            const auto a = parents_[i], b = shared.parents_[src];
+            // Same-named accessories can live under different parents on different agents.
+            if ((a < 0 && b < 0) || (a >= 0 && b >= 0 && names_[a] == shared.names_[b]))
+                shared_bones_.emplace_back(i, src);
+        }
+    }
+}
+
+Pose Rig::remap(const Pose& shared, bool weapon_pose) const
+{
+    Pose result = bind_;
+    result.ground = shared.ground;
+    // Both rigs use the UE 3P frame. Keep the local bind for all unmapped attachments.
+    for (const auto& [dst, src] : shared_bones_) result.joints[dst] = shared.joints[src];
+    for (const auto& [i, delta] : corrections_) {
+        if (weapon_pose) {
+            // TP clips already position the socket in the animated palm. Applying the
+            // character's rest offset here a second time slides the grip out of the hand.
+            if (names_[i] == "R_WeaponPoint" || names_[i] == "L_WeaponPoint") continue;
+            if (names_[i] == "R_Shoulder" || names_[i] == "L_Shoulder") {
+                const auto hand = std::ranges::find(names_, names_[i][0] == 'R' ? "R_Hand" : "L_Hand");
+                if (hand != names_.end()) {
+                    const auto h = static_cast<unsigned>(hand - names_.begin());
+                    const int elbow = parents_[h];
+                    if (elbow >= 0 && parents_[elbow] == int(i)) {
+                        // Keep the wider shoulder, taper its displacement to zero at the wrist.
+                        // The offset is in clavicle space, so convert each half to its parent frame.
+                        auto& joints = result.joints;
+                        const auto half = glm::inverse(joints[i].rotation) * (.5f * delta.translation);
+                        joints[i].translation += delta.translation;
+                        joints[elbow].translation -= half;
+                        joints[h].translation -= glm::inverse(joints[elbow].rotation) * half;
+                        continue;
+                    }
+                }
+            }
+        }
+        result.joints[i].translation += delta.translation;
+        result.joints[i].rotation = delta.rotation * result.joints[i].rotation;
+    }
+    return result;
+}
+
+void Rig::face(Pose& pose, std::string_view action, double time, bool loop) const
+{
+    auto it = faces_.find(action);
+    if (it == faces_.end()) it = faces_.find("idle");
+    if (it != faces_.end()) overlay(pose, it->second, time, Layer::face, loop);
+}
+
+bool Rig::accepts(Layer layer, unsigned i) const
+{
+    // Splitter parents both Pelvis and Spine1. Only locomotion may move that shared anchor;
+    // a lower/upper ability or additive upper pose must not move the other branch.
+    if (layer == Layer::locomotion) return lower_body_[i] || names_[i] == "Splitter";
+    if (layer == Layer::lower) return lower_body_[i];
+    if (layer == Layer::upper) return !lower_body_[i] && names_[i] != "Root" &&
+        names_[i] != "Skeleton" && names_[i] != "Splitter";
+    return true;
+}
+
+void Rig::local_additive(Pose& pose, std::string_view name, std::string_view reference,
+                         double time, Layer layer, float weight) const
+{
+    const auto it = clips_.find(name), ref = clips_.find(reference);
+    if (it == clips_.end() || ref == clips_.end() || !it->second.track || !ref->second.track ||
+        !std::isfinite(time) || time < 0 || !std::isfinite(weight) || weight <= 0 ||
+        time > it->second.duration) return;
+    weight = std::min(weight, 1.f);
+    auto base = bind_, sample = bind_;
+    overlay(base, reference, 0., layer);
+    // Missing channels are neutral, not a request to return to the bind pose.
+    sample = base;
+    overlay(sample, name, time, layer);
+    for (auto k : it->second.track->moving) {
+        const auto i = animated_[k];
+        if (!accepts(layer, i)) continue;
+        const auto& a = base.joints[i];
+        const auto& b = sample.joints[i];
+        auto& dst = pose.joints[i];
+        dst.translation += weight * (b.translation - a.translation);
+        const auto delta = b.rotation * glm::inverse(a.rotation);
+        dst.rotation = glm::normalize(nlerp(glm::quat(1, 0, 0, 0), delta, weight) * dst.rotation);
+    }
+}
+
+void Rig::melee_navigation(Pose& pose, std::string_view name, double phase) const
+{
+    const auto it = clips_.find(name);
+    if (it == clips_.end() || !std::isfinite(phase)) return;
+    // The exported frames already contain the authored grip. For example, stock
+    // RunN/WalkN reference Tactical_IdlePose, not the ordinary TP_Idle beneath
+    // this layer. Subtracting that reference and adding the ordinary idle flips
+    // the weapon. Use the actual target; the renderer still smooths transitions.
+    overlay(pose, name, std::clamp(phase, 0., 1.) * it->second.duration, Layer::upper);
+}
+
+std::string Rig::melee_body_clip(std::string_view style, std::string_view suffix) const
+{
+    const auto stock = "TP_" + std::string(suffix);
+    if (style.empty()) return stock;
+    const auto prefix = "TP_" + std::string(style) + "_";
+    const auto idle = has_clip(prefix + "Idle") ? prefix + "Idle" : prefix + "idle";
+    if (!has_clip(idle)) return stock; // Unknown/unavailable grip: consistent stock fallback.
+    if (suffix == "Idle" || suffix == "idle") return idle;
+    if (suffix == "CrouchIdle" || suffix == "crouch") {
+        if (has_clip(prefix + "CrouchIdle")) return prefix + "CrouchIdle";
+        if (has_clip(prefix + "crouch")) return prefix + "crouch";
+        return idle;
+    }
+    const auto exact = prefix + std::string(suffix);
+    if (has_clip(exact)) return exact;
+    if (suffix == "EquipFast" && has_clip(prefix + "equip")) return prefix + "equip";
+    if (suffix.starts_with("Attack") && has_clip(prefix + "Attack01")) return prefix + "Attack01";
+    // The exported staff family has two attacks, but no authored alternate.
+    // Keep its grip instead of momentarily borrowing the ordinary knife's heavy pose.
+    if (style == "Aggressive_Staff" && suffix == "Alt_Attack" && has_clip(prefix + "Attack02"))
+        return prefix + "Attack02";
+    return stock;
+}
+
+double Rig::melee_action_span(std::string_view suffix, std::string_view clip) const
+{
+    // The staff's Attack02 is a visual proxy for its absent alternate, not a new
+    // gameplay action. Keep the former representation span and sample it normalized.
+    if (suffix == "Alt_Attack" && clip == "TP_Aggressive_Staff_Attack02" && has_clip("TP_Alt_Attack"))
+        return duration("TP_Alt_Attack");
+    return duration(clip);
+}
+
+std::string Rig::melee_navigation_clip(std::string_view style, std::string_view suffix, bool crouched) const
+{
+    const auto stock = "TP_" + std::string(suffix);
+    if (style.empty()) return stock;
+    const auto prefix = "TP_" + std::string(style) + "_";
+    const auto exact = prefix + std::string(suffix);
+    if (has_clip(exact)) return exact;
+    // Aggressive's backward run has an authored sprint sample but no RunS.
+    // Its stride is normalized by the caller, so keep the same grip family.
+    if (suffix.starts_with("Run")) {
+        const auto sprint = prefix + "Sprint" + std::string(suffix.substr(3));
+        if (has_clip(sprint)) return sprint;
+    }
+    // Do not replace an explicitly available foreign idle grip using stock
+    // absolute movement. The legs may still move while this upper pose is held.
+    // Stock standing navigation is authored on the Tactical_IdlePose reference.
+    // Other named grips without a matching clip retain their own resolved stance.
+    if (style == "Tactical" && !crouched) return stock;
+    if (has_clip(prefix + "Idle") || has_clip(prefix + "idle")) return {};
+    return stock;
+}
+
+void Rig::overlay(Pose& pose, std::string_view name, double time, Layer layer, bool loop) const
+{
+    const auto found = clips_.find(name);
+    if (found == clips_.end() || !(time >= 0) || !std::isfinite(time)) return;
+    const auto& clip = found->second;
+    if (!clip.track || !clip.frames || (!loop && time > clip.duration)) return;
+    if (layer == Layer::weapon_fire) {
+        if (fire_mode_.empty()) return overlay(pose, name, time, Layer::upper);
+        // ActorX exports absolute samples even for UE additive sequences. Reconstruct the
+        // delta against RefPoseSeq so firing never swaps out the current crouch or ADS grip.
+        auto reference = pose, fired = pose;
+        overlay(reference, has_clip("TP_reference") ? "TP_reference" : "TP_idle", 0., Layer::upper);
+        overlay(fired, name, time, Layer::upper);
+        const bool mesh = fire_mode_ == "AAT_RotationOffsetMeshSpace";
+        const glm::quat identity(1, 0, 0, 0);
+        std::array<glm::quat, max_bones> current, result;
+        for (unsigned i = 0; i < equipment_start_; ++i) {
+            const int parent = mesh ? parents_[i] : -1;
+            auto& base = reference.joints[i];
+            auto& shot = fired.joints[i];
+            auto& joint = pose.joints[i];
+            if (parent >= 0) {
+                base.rotation = reference.joints[parent].rotation * base.rotation;
+                shot.rotation = fired.joints[parent].rotation * shot.rotation;
+            }
+            current[i] = (parent >= 0 ? current[parent] : identity) * joint.rotation;
+            result[i] = glm::normalize(shot.rotation * glm::inverse(base.rotation) * current[i]);
+            joint.rotation = parent >= 0 ? glm::inverse(result[parent]) * result[i] : result[i];
+            joint.translation += shot.translation - base.translation;
+        }
+        return;
+    }
+    if (layer == Layer::reaction) {
+        const bool leg = name.starts_with("TP_Core_HitReact_Leg_");
+        const bool head = name.starts_with("TP_Core_HitReact_Head_");
+        const auto reference = leg ? "TP_Core_IdlePose" : "TP_Core_IdlePose_UB";
+        if (!has_clip(reference)) return;
+        auto base = bind_;
+        overlay(base, reference, 0., Layer::full);
+        auto react = base;
+        overlay(react, name, time, Layer::full);
+        // Apply mesh-space rotation, local-space translation. Preserve joints outside
+        // the region in local space, including IK, hands, props and cloth descendants.
+        std::array<glm::quat, max_bones> rest, sampled, before, after;
+        const glm::quat identity(1, 0, 0, 0);
+        for (std::size_t i = 0; i < parents_.size(); ++i) {
+            const auto p = parents_[i];
+            const auto& n = names_[i];
+            auto& dst = pose.joints[i];
+            rest[i] = (p < 0 ? identity : rest[p]) * base.joints[i].rotation;
+            sampled[i] = (p < 0 ? identity : sampled[p]) * react.joints[i].rotation;
+            before[i] = (p < 0 ? identity : before[p]) * dst.rotation;
+            const auto parent = p < 0 ? identity : after[p];
+            const bool deform_leg = lower_body_[i] && (n == "Pelvis" || n.ends_with("_Hip") ||
+                n.ends_with("_Knee") || n.ends_with("_Foot") || n.ends_with("_Toe"));
+            if ((leg && deform_leg) || (!leg && (n.starts_with("Spine") || (head && (n == "Neck" || n == "Head"))))) {
+                after[i] = glm::normalize(sampled[i] * glm::inverse(rest[i]) * before[i]);
+                dst.rotation = glm::normalize(glm::inverse(parent) * after[i]);
+                dst.translation += react.joints[i].translation - base.joints[i].translation;
+            } else after[i] = parent * dst.rotation;
+        }
+        return;
+    }
+    const auto& track = *clip.track;
+    const double t = clip.duration > 0 ? time / clip.duration : 0.;
+    const double frame = (loop ? t - std::floor(t) : std::min(t, 1.)) * (clip.frames - 1);
+    const auto a = static_cast<unsigned>(frame);
+    const auto b = std::min(a + 1, clip.frames - 1);
+    const auto u = static_cast<float>(frame - a);
+    for (std::size_t k = 0; k < track.moving.size(); ++k) {
+        const auto i = animated_[track.moving[k]];
+        if (!accepts(layer, i)) continue;
+        if (layer == Layer::face) {
+            int p = parents_[i];
+            while (p >= 0 && static_cast<unsigned>(p) != head_) p = parents_[p];
+            if (p < 0 || names_[i].find("Hair") != std::string::npos) continue;
+        }
+        const auto& x = track.frames[a * track.moving.size() + k];
+        const auto& y = track.frames[b * track.moving.size() + k];
+        pose.joints[i] = {glm::mix(x.translation, y.translation, u), nlerp(x.rotation, y.rotation, u)};
+    }
+}
+
 void Rig::matrices(const Pose& pose, std::span<glm::mat4> out) const
 {
+    require(out.size() >= parents_.size(), "Agent matrix palette too small");
     for (unsigned i = 0; i < parents_.size(); ++i) {
         const auto& joint = pose.joints[i];
         const auto transform = glm::translate(glm::mat4(1), joint.translation) *
                                glm::mat4_cast(joint.rotation);
         out[i] = parents_[i] >= 0 ? out[parents_[i]] * transform : transform;
+    }
+}
+
+void Rig::equipment_matrices(const Pose& pose, std::span<glm::mat4> out,
+                             std::string_view key, double phase, float weight) const
+{
+    // Keep the existing path exactly for old packs and all unit weight tracks.
+    matrices(pose, out);
+    if (!key.starts_with("GN_") || equipment_id_.empty() || !std::isfinite(phase) ||
+        !std::isfinite(weight) || weight <= 0.f) return;
+    const auto found = clips_.find(key);
+    if (found == clips_.end() || !found->second.track || !found->second.frames ||
+        found->second.track->scales.empty()) return;
+    const auto& clip = found->second;
+    const auto& track = *clip.track;
+    const double frame = std::clamp(phase, 0., 1.) * (clip.frames - 1);
+    const auto a = static_cast<unsigned>(frame);
+    const auto b = std::min(a + 1, clip.frames - 1);
+    const auto u = static_cast<float>(frame - a);
+    std::array<glm::vec3, max_bones> scale;
+    scale.fill(glm::vec3(1.f));
+    for (std::size_t k = 0; k < track.moving.size(); ++k) {
+        const auto i = animated_[track.moving[k]];
+        const auto sample = glm::mix(track.scales[a * track.moving.size() + k],
+                                     track.scales[b * track.moving.size() + k], u);
+        scale[i] = glm::mix(glm::vec3(1.f), sample, std::min(weight, 1.f));
+    }
+    // Only the gun palette is rebuilt: local scale is composed before parent
+    // transforms, so child fins inherit their authored motion and scaling.
+    for (unsigned i = equipment_start_; i < parents_.size(); ++i) {
+        const auto& joint = pose.joints[i];
+        const auto transform = glm::translate(glm::mat4(1), joint.translation) *
+                               glm::mat4_cast(joint.rotation) * glm::scale(glm::mat4(1), scale[i]);
+        out[i] = parents_[i] >= 0 ? out[parents_[i]] * transform : transform;
+    }
+}
+
+void Rig::plant_feet(std::span<glm::mat4> joints, float yaw_lag) const
+{
+    if (std::abs(yaw_lag) < 1e-4f || joints.size() < names_.size()) return;
+    // stage() reflects Y, so positive local Z rotation subtracts world yaw.
+    // Carry the upper body with the waist without rotating the aim or weapon socket.
+    const auto spine = std::ranges::find(names_, "Spine1");
+    if (spine == names_.end()) return;
+    const auto rotate = glm::rotate(glm::mat4(1), yaw_lag, glm::vec3(0, 0, 1));
+    const auto pivot = joints[spine - names_.begin()][3];
+    const auto shift = rotate * pivot - pivot;
+    for (std::size_t j = 0; j < names_.size(); ++j) {
+        if (lower_body_[j]) joints[j] = rotate * joints[j];
+        else joints[j][3] += shift;
     }
 }
 
@@ -612,7 +1061,11 @@ std::optional<Locomotion> Locomotion::load(const std::filesystem::path& file)
 {
     std::ifstream in(file, std::ios::binary);
     if (!in) return std::nullopt;
-    const auto doc = nlohmann::json::parse(in);
+    return from_json(nlohmann::json::parse(in));
+}
+
+Locomotion Locomotion::from_json(const nlohmann::json& doc)
+{
     const auto build = [](const nlohmann::json& j) {
         Part part;
         part.additive = j.value("additive", false);
@@ -771,11 +1224,17 @@ std::vector<LocomotionWeight> Locomotion::weights(Layer layer, glm::vec2 local, 
 
 std::vector<LocomotionWeight> Locomotion::set_weights(Layer layer, bool crouched, glm::vec2 local) const
 {
-    const auto& p = part(layer);
     std::vector<LocomotionWeight> out;
+    set_weights(layer, crouched, local, out);
+    return out;
+}
+
+void Locomotion::set_weights(Layer layer, bool crouched, glm::vec2 local, std::vector<LocomotionWeight>& out) const
+{
+    const auto& p = part(layer);
+    out.clear();
     add(crouched ? p.crouch : p.stand, local, 1, out);
     std::erase_if(out, [](const LocomotionWeight& w) { return w.weight <= 1e-4f; });
-    return out;
 }
 
 glm::vec2 BlendFilter::update(double now, glm::vec2 raw, const Locomotion::Smoothing& smoothing)
@@ -813,7 +1272,8 @@ std::span<const LocomotionWeight> SampleWeights::update(std::span<const Locomoti
         return current_;
     }
     const float step = speed > 0 ? speed * static_cast<float>(dt) : 1e9f;
-    std::vector<LocomotionWeight> next;
+    auto& next = scratch_;
+    next.clear();
     for (const auto& t : target) {
         const auto old = std::ranges::find(current_, t.clip, &LocomotionWeight::clip);
         const float from = old != current_.end() ? old->weight : 0.f;
@@ -825,7 +1285,7 @@ std::span<const LocomotionWeight> SampleWeights::update(std::span<const Locomoti
     }
     float total = 0;
     for (const auto& w : next) total += w.weight;
-    current_ = std::move(next);
+    current_.swap(next);
     if (total > 1e-6f) for (auto& w : current_) w.weight /= total;
     return current_;
 }
@@ -835,7 +1295,9 @@ double Locomotion::cycle_rate(Layer layer, std::span<const LocomotionWeight> wei
     const auto& p = part(layer);
     double rate = 0, total = 0;
     for (const auto& w : weights) {
-        if (p.clips[w.clip].frames == 0) continue;
+        // A loop repeats its first key at the end. A two-key idle pose
+        // contributes to the blend, but has no stride to advance.
+        if (p.clips[w.clip].frames <= 2) continue;
         rate += w.weight * w.rate / p.clips[w.clip].length;
         total += w.weight;
     }
@@ -843,17 +1305,20 @@ double Locomotion::cycle_rate(Layer layer, std::span<const LocomotionWeight> wei
 }
 
 bool Locomotion::mix(const Part& p, std::span<const LocomotionWeight> weights, double phase,
-                     std::vector<glm::vec3>& t, std::vector<glm::quat>& q) const
+                     std::array<glm::vec3, max_bones>& t, std::array<glm::quat, max_bones>& q) const
 {
     if (weights.empty() || p.slots.empty()) return false;
     const double u = phase - std::floor(phase);
     const auto n = p.slots.size();
-    t.assign(n, glm::vec3(0));
-    q.assign(n, glm::quat(0, 0, 0, 0));
-    std::vector<glm::quat> ref(n, glm::quat(1, 0, 0, 0));
+    if (n > max_bones || !std::isfinite(u)) return false;
+    std::fill_n(t.begin(), n, glm::vec3(0));
+    std::fill_n(q.begin(), n, glm::quat(0, 0, 0, 0));
+    std::array<glm::quat, max_bones> ref;
+    std::fill_n(ref.begin(), n, glm::quat(1, 0, 0, 0));
     float total = 0;
     bool first = true;
     for (const auto& w : weights) {
+        if (w.clip >= p.clips.size() || !std::isfinite(w.weight)) return false;
         const auto& clip = p.clips[w.clip];
         total += w.weight;
         if (clip.frames == 0) {
@@ -889,8 +1354,8 @@ void Locomotion::apply(Layer layer, Pose& pose, std::span<const unsigned> animat
 {
     const auto& p = part(layer);
     if (amount <= 0) return;
-    std::vector<glm::vec3> t;
-    std::vector<glm::quat> q;
+    std::array<glm::vec3, max_bones> t;
+    std::array<glm::quat, max_bones> q;
     if (!mix(p, weights, phase, t, q)) return;
     const float k = std::clamp(amount, 0.f, 1.f);
     for (std::size_t s = 0; s < p.slots.size(); ++s) {
@@ -934,6 +1399,73 @@ glm::quat between(glm::vec3 a, glm::vec3 b)
 
 } // namespace
 
+std::vector<MotionFeature> Locomotion::build_motion_features(const Rig& rig) const
+{
+    std::vector<MotionFeature> features;
+    const auto names = rig.names();
+    const auto animated = rig.animated();
+    const auto parents = rig.parents();
+    if (legs_.clips.empty() || legs_.slots.empty() || names.empty()) return {};
+    const auto find_bone = [&](std::string_view target) -> int {
+        const auto it = std::ranges::find(names, target);
+        return it != names.end() ? static_cast<int>(it - names.begin()) : -1;
+    };
+    const int foot_l = find_bone("L_Foot");
+    const int foot_r = find_bone("R_Foot");
+    if (foot_l < 0 || foot_r < 0) return {};
+
+    const auto sample_feet = [&](const Clip& clip, unsigned frame_idx, glm::vec2& fl, glm::vec2& fr) {
+        Pose pose = rig.rest();
+        const auto n = legs_.slots.size();
+        for (std::size_t s = 0; s < n; ++s) {
+            if (legs_.slots[s] < animated.size()) {
+                pose.joints[animated[legs_.slots[s]]] = clip.keys[frame_idx * n + s];
+            }
+        }
+        std::array<Space, max_bones> cs{};
+        for (std::size_t i = 0; i < parents.size() && i < max_bones; ++i) {
+            cs[i] = compose(parents[i] >= 0 ? cs[parents[i]] : Space{}, pose.joints[i]);
+        }
+        // Actor horizontal plane in UE 3P space is XY (cm); forward is +X, right is -Y.
+        fl = {cs[foot_l].p.x, cs[foot_l].p.y};
+        fr = {cs[foot_r].p.x, cs[foot_r].p.y};
+    };
+
+    const auto add_set = [&](const Set& set, float crouch) {
+        for (const auto& ring : set) {
+            for (const auto& s : ring.samples) {
+                if (s.clip >= legs_.clips.size()) continue;
+                const auto& clip = legs_.clips[s.clip];
+                if (clip.frames < 2 || !(clip.length > 0.0) || !(s.rate > 0.f) || !std::isfinite(s.rate)) continue;
+                const glm::vec2 local_vel{ring.radius * std::sin(s.angle), ring.radius * std::cos(s.angle)};
+                const float dt_frame = static_cast<float>(clip.length / (double(clip.frames - 1) * s.rate));
+                const unsigned step = std::max(1u, clip.frames / 12u);
+                for (unsigned f = 0; f < clip.frames - 1; f += step) {
+                    glm::vec2 fl{}, fr{}, fl_prev{}, fr_prev{};
+                    sample_feet(clip, f, fl, fr);
+                    const unsigned fp = f > 0 ? f - 1 : clip.frames - 2;
+                    sample_feet(clip, fp, fl_prev, fr_prev);
+                    MotionFeature feat{};
+                    feat.foot_l = fl;
+                    feat.foot_r = fr;
+                    feat.foot_l_vel = dt_frame > 1e-4f ? (fl - fl_prev) / dt_frame : glm::vec2{};
+                    feat.foot_r_vel = dt_frame > 1e-4f ? (fr - fr_prev) / dt_frame : glm::vec2{};
+                    feat.pelvis_vel = local_vel;
+                    feat.traj_02 = local_vel * 0.2f;
+                    feat.traj_04 = local_vel * 0.4f;
+                    feat.crouch = crouch;
+                    feat.clip = s.clip;
+                    feat.phase = float(f) / float(clip.frames - 1);
+                    features.push_back(feat);
+                }
+            }
+        }
+    };
+    add_set(legs_.stand, 0.f);
+    add_set(legs_.crouch, 1.f);
+    return features;
+}
+
 void Locomotion::upper_body(Pose& pose, std::span<const int> parents, std::span<const unsigned> animated,
                             std::span<const LocomotionWeight> sway, double phase, float crouch, float amount,
                             bool hand_ik) const
@@ -955,8 +1487,8 @@ void Locomotion::upper_body(Pose& pose, std::span<const int> parents, std::span<
     }
     // ApplyAdditive_6: still pose + NavAdd sway (only Splitter and MasterWeaponAim survive the graph).
     Pose added = still;
-    std::vector<glm::vec3> dt;
-    std::vector<glm::quat> dq;
+    std::array<glm::vec3, max_bones> dt;
+    std::array<glm::quat, max_bones> dq;
     if (mix(upper_, sway, phase, dt, dq)) {
         for (std::size_t s = 0; s < upper_.slots.size(); ++s) {
             if (upper_.slots[s] >= animated.size()) continue;
@@ -1193,12 +1725,7 @@ namespace {
 
 std::string_view base_weapon(std::string_view id)
 {
-    constexpr std::string_view known[] = {
-        "vandal", "phantom", "operator", "warden", "guardian", "bulldog", "spectre", "stinger",
-        "sheriff", "bandit", "ghost", "classic", "marshal", "outlaw", "ares", "odin",
-        "bucky", "judge", "frenzy", "shorty"
-    };
-    for (const auto weapon : known) {
+    for (const auto weapon : stock_guns) {
         if (!id.empty() && id.find(weapon) != id.npos) {
             return weapon;
         }

@@ -7,6 +7,9 @@
 #include "av/assets/image.hpp"
 #include "av/assets/pack.hpp"
 #include "av/core/log.hpp"
+#include "av/core/file_layers.hpp"
+#include <map>
+#include <nlohmann/json.hpp>
 
 #include <DirectXMath.h>
 #include <d3dcompiler.h>
@@ -92,6 +95,11 @@ Out vs(In input) {
     return o;
 }
 float4 ps(Out input) : SV_Target {
+    if (params.y > 0) {
+        float4 tex = wind.Sample(smp, input.uv + float2(0, params.z));
+        if (params.y == 2) return float4(tex.rgb, 1);
+        return float4(.42, .84, 1, saturate(tex.r * tex.a * input.fade));
+    }
     float mask = wind.Sample(smp, float2(input.uv.x, 1.0 - input.uv.y)).r;
     return float4(0.38, 0.73, 1.0, mask * input.fade * 0.42);
 }
@@ -117,6 +125,7 @@ struct alignas(16) SwirlConstants {
     float model[16];
     float params[4];
 };
+static_assert(sizeof(SwirlConstants) == 144 && sizeof(SwirlVertex) == 20);
 
 ComPtr<ID3DBlob> compile_shader(const char* source, const char* entry, const char* target)
 {
@@ -188,6 +197,12 @@ glm::quat quat_from_unit_vectors(const glm::vec3& from, const glm::vec3& to)
 } // namespace
 
 struct BladeStormVfx::Impl {
+    struct Mesh {
+        ComPtr<ID3D11Buffer> vertices, indices;
+        UINT count{};
+    };
+    std::map<std::string, Mesh, std::less<>> meshes;
+    std::map<std::string, ComPtr<ID3D11ShaderResourceView>, std::less<>> images;
     bool ready{false};
     ComPtr<ID3D11VertexShader> beam_vs, swirl_vs;
     ComPtr<ID3D11PixelShader> beam_ps, swirl_ps;
@@ -205,32 +220,76 @@ struct BladeStormVfx::Impl {
 BladeStormVfx::BladeStormVfx(ID3D11Device* device, const std::filesystem::path& root)
     : impl_(std::make_unique<Impl>())
 {
-    const auto tex_path = find_wind_texture(root);
-    if (tex_path.empty()) {
-        av::log(av::LogLevel::warning, "bladestorm-wind.png not found; Blade Storm trails off");
-        return;
+    const auto upload = [&](const av::assets::Texture& decoded) {
+        if (decoded.mips.empty()) throw std::runtime_error("Missing effect texture");
+        const auto& mip = decoded.mips.front();
+        if (!mip.width || !mip.height || mip.width > 16384 || mip.height > 16384 ||
+            mip.bytes.size() != std::size_t(mip.width)*mip.height*4) throw std::runtime_error("Invalid effect texture");
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = mip.width;
+        td.Height = mip.height;
+        td.MipLevels = 1;
+        td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_IMMUTABLE;
+        td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA init{};
+        init.pSysMem = mip.bytes.data();
+        init.SysMemPitch = mip.width * 4;
+        ComPtr<ID3D11Texture2D> tex;
+        ComPtr<ID3D11ShaderResourceView> view;
+        if (FAILED(device->CreateTexture2D(&td, &init, &tex)) ||
+            FAILED(device->CreateShaderResourceView(tex.Get(), nullptr, &view))) {
+            throw std::runtime_error("Create bladestorm wind texture failed");
+        }
+        return view;
+    };
+    if (const auto local = av::FileLayers::upward(root).resolve("content/agents/jett-effects.pack")) {
+        try {
+            const auto pack = av::assets::read_pack(*local);
+            const auto blob = [&](const char* name) -> const std::vector<std::byte>& {
+                for (const auto& b : pack.blobs) if (b.name == name) return b.bytes;
+                throw std::runtime_error("Missing Jett effect data");
+            };
+            const auto& bytes = blob("effects.json");
+            const auto* start = reinterpret_cast<const char*>(bytes.data());
+            const auto doc = nlohmann::json::parse(start, start + bytes.size());
+            const auto& data = blob("effects.bin");
+            for (const auto& [key, spec] : doc.at("meshes").items()) {
+                const auto vb = spec.at("vertices").get<std::array<UINT, 2>>();
+                const auto ib = spec.at("indices").get<std::array<UINT, 2>>();
+                if (!vb[1] || !ib[1] || vb[1] % sizeof(SwirlVertex) || ib[1] % 6 ||
+                    std::size_t(vb[0])+vb[1] > data.size() || std::size_t(ib[0])+ib[1] > data.size())
+                    throw std::runtime_error("Invalid Jett effect mesh range");
+                for (std::size_t k = 0; k < ib[1]; k+=2) {
+                    std::uint16_t index;
+                    std::memcpy(&index, data.data()+ib[0]+k, 2);
+                    if (index >= vb[1]/sizeof(SwirlVertex)) throw std::runtime_error("Invalid effect index");
+                }
+                auto& mesh = impl_->meshes[key];
+                const D3D11_BUFFER_DESC v{vb[1], D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER};
+                const D3D11_BUFFER_DESC i{ib[1], D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER};
+                const D3D11_SUBRESOURCE_DATA vertices{data.data()+vb[0]}, indices{data.data()+ib[0]};
+                if (FAILED(device->CreateBuffer(&v, &vertices, &mesh.vertices)) ||
+                    FAILED(device->CreateBuffer(&i, &indices, &mesh.indices)))
+                    throw std::runtime_error("Jett effect buffer allocation failed");
+                mesh.count = ib[1]/2;
+            }
+            for (const auto& image : pack.images) impl_->images.emplace(image.name, upload(image.texture));
+            impl_->wind_srv = impl_->images.at("Wushu_X_BladeTwirl_TFX");
+        } catch (const std::exception& e) {
+            impl_->meshes.clear();
+            impl_->images.clear();
+            av::log(av::LogLevel::warning, std::string("Local Jett effects: ") + e.what());
+        }
     }
-
-    const auto bytes = av::assets::read_asset_bytes(tex_path);
-    const auto decoded = av::assets::decode_image(bytes, tex_path.filename().string(),
-                                                  av::assets::ImageUsage::linear);
-    const auto& mip = decoded.mips.front();
-    D3D11_TEXTURE2D_DESC td{};
-    td.Width = mip.width;
-    td.Height = mip.height;
-    td.MipLevels = 1;
-    td.ArraySize = 1;
-    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_IMMUTABLE;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    D3D11_SUBRESOURCE_DATA init{};
-    init.pSysMem = mip.bytes.data();
-    init.SysMemPitch = mip.width * 4;
-    ComPtr<ID3D11Texture2D> tex;
-    if (FAILED(device->CreateTexture2D(&td, &init, &tex)) ||
-        FAILED(device->CreateShaderResourceView(tex.Get(), nullptr, &impl_->wind_srv))) {
-        throw std::runtime_error("Create bladestorm wind texture failed");
+    if (!impl_->wind_srv) {
+        const auto tex_path = find_wind_texture(root);
+        if (tex_path.empty()) return;
+        const auto bytes = av::assets::read_asset_bytes(tex_path);
+        impl_->wind_srv = upload(av::assets::decode_image(bytes, tex_path.filename().string(),
+                                                        av::assets::ImageUsage::linear));
     }
 
     {
@@ -361,9 +420,9 @@ bool BladeStormVfx::ready() const
 void BladeStormVfx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                          ID3D11DepthStencilView* depth, unsigned width, unsigned height,
                          const av::MapCamera& camera, std::span<const BladeStormTrail> trails,
-                         double now)
+                         double now, std::span<const JettEffect> effects)
 {
-    if (!impl_->ready || trails.empty() || width == 0 || height == 0) {
+    if (!impl_->ready || (trails.empty() && effects.empty()) || width == 0 || height == 0) {
         return;
     }
 
@@ -427,7 +486,7 @@ void BladeStormVfx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* t
         ++count;
     }
 
-    if (count == 0) {
+    if (count == 0 && (effects.empty() || impl_->meshes.empty())) {
         return;
     }
 
@@ -476,6 +535,7 @@ void BladeStormVfx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* t
         context->VSSetShader(impl_->swirl_vs.Get(), nullptr, 0);
         context->PSSetShader(impl_->swirl_ps.Get(), nullptr, 0);
         context->VSSetConstantBuffers(0, 1, impl_->swirl_cb.GetAddressOf());
+        context->PSSetConstantBuffers(0, 1, impl_->swirl_cb.GetAddressOf());
         for (int i = 0; i < count; ++i) {
             SwirlConstants sc{};
             std::memcpy(sc.view_projection, &vp, sizeof(sc.view_projection));
@@ -484,6 +544,51 @@ void BladeStormVfx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* t
             context->UpdateSubresource(impl_->swirl_cb.Get(), 0, nullptr, &sc, 0, 0);
             context->DrawIndexed(impl_->swirl_index_count, 0, 0);
         }
+        const auto draw_local = [&](std::string_view name, std::string_view texture, const XMMATRIX& transform,
+                                    float opacity, float scroll, bool solid) {
+            const auto m = impl_->meshes.find(name);
+            const auto image = impl_->images.find(texture);
+            if (m == impl_->meshes.end() || image == impl_->images.end()) return;
+            SwirlConstants sc{};
+            std::memcpy(sc.view_projection, &vp, sizeof(vp));
+            XMFLOAT4X4 matrix;
+            XMStoreFloat4x4(&matrix, transform);
+            std::memcpy(sc.model, &matrix, sizeof(matrix));
+            sc.params[0] = opacity;
+            sc.params[1] = solid ? 2.f : 1.f;
+            sc.params[2] = scroll;
+            context->UpdateSubresource(impl_->swirl_cb.Get(), 0, nullptr, &sc, 0, 0);
+            context->IASetVertexBuffers(0, 1, m->second.vertices.GetAddressOf(), &stride, &offset);
+            context->IASetIndexBuffer(m->second.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+            context->PSSetShaderResources(0, 1, image->second.GetAddressOf());
+            context->OMSetBlendState(solid ? nullptr : impl_->additive.Get(), nullptr, UINT_MAX);
+            context->DrawIndexed(m->second.count, 0, 0);
+        };
+        for (const auto& fx : effects) {
+            const glm::vec3 origin = fx.world ? glm::vec3(fx.origin) :
+                eye + .65f*fwd + fx.side*cam_right - .14f*cam_up;
+            const auto q = quat_from_unit_vectors({0,1,0}, fwd);
+            const auto m = XMMatrixScaling(fx.scale, fx.scale, fx.scale) *
+                XMMatrixRotationQuaternion(XMVectorSet(q.x,q.y,q.z,q.w)) *
+                XMMatrixTranslation(origin.x,origin.y,origin.z);
+            draw_local(fx.mesh, fx.texture, m, fx.opacity, fx.time, false);
+        }
+        // Visual travel only. Sim pellets determine the exact ray and impact point.
+        for (const auto& trail : trails) {
+            const glm::vec3 start(trail.start), delta = glm::vec3(trail.end) - start;
+            const float length = glm::length(delta);
+            const float t = static_cast<float>(now - trail.at);
+            const float life = std::clamp(length / 100.f, .035f, .18f);
+            if (length < .01f || t < 0.f || t >= life) continue;
+            const auto pos = start + delta * (t/life);
+            const auto q = quat_from_unit_vectors({1,0,0}, delta / length);
+            const auto m = XMMatrixScaling(.01f,.01f,.01f) *
+                XMMatrixRotationQuaternion(XMVectorSet(q.x,q.y,q.z,q.w)) *
+                XMMatrixTranslation(pos.x,pos.y,pos.z);
+            draw_local("blade", "blade", m, 1, 0, true);
+        }
+        context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+        context->OMSetDepthStencilState(nullptr, 0);
     }
 }
 

@@ -656,6 +656,12 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
                 agent.at("yaw"), agent.value("scale", 1.f), agent.value("crouch", 0.f),
                 look, motion, weapon, agent.value("ads", false), agent.value("outline", true)};
             instance->firing = agent.value("firing", false);
+            instance->reloading = agent.value("reloading", false);
+            instance->empty_reload = agent.value("empty_reload", false);
+            instance->equipping = agent.value("equipping", false);
+            instance->melee_alt = agent.value("melee_alt", false);
+            instance->melee_grip = agent.value("melee_grip", std::string{});
+            instance->weapon_seconds = agent_seconds;
             instance->hit = agent.value("hit", false);
             instance->dead = agent.value("dead", false);
             instance->face_vfx = agent.value("face_vfx", true);

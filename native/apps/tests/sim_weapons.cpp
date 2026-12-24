@@ -134,6 +134,84 @@ TEST_CASE("Melee combo window and per skin swing counts")
     }
 }
 
+TEST_CASE("Shell reload commits only loaded rounds and allows a shot on the first insert")
+{
+    for (const auto* id : {"bucky", "marshal"}) {
+        const auto& weapon = rules().weapon(id);
+        auto state = equip_weapon(weapon);
+        state.magazine = 0;
+        ShotRandom random(1);
+        PlayerState player;
+        WeaponInput input;
+        input.reload = true;
+        const auto step = [&] { return step_weapon(state, weapon, input, player, {}, random); };
+        CHECK_FALSE(step());
+        const int insert = weapon.id == "bucky" ? 64 : 40;
+        REQUIRE(state.reloadRoundEndTick == insert);
+        input.reload = false;
+        input.fire = true;
+        for (int i = 2; i < insert; ++i) CHECK_FALSE(step());
+        CHECK(state.magazine == 0);
+        REQUIRE(step());
+        CHECK(state.magazine == 0);
+        // Firing the last shell starts a fresh automatic empty reload.
+        CHECK(state.reloadRoundEndTick == state.tick + insert);
+        CHECK(state.reloadEndTick == state.tick + 320);
+        CHECK(state.reloadPerRound);
+
+        state = equip_weapon(weapon);
+        state.magazine = 2;
+        input.fire = false;
+        input.reload = true;
+        CHECK_FALSE(step());
+        input.reload = false;
+        input.fire = true;
+        REQUIRE(step());
+        CHECK(state.magazine == 1);
+        CHECK(state.reloadRoundEndTick == 0);
+        CHECK(state.reloadEndTick == 0);
+        CHECK_FALSE(state.reloadPerRound);
+    }
+}
+
+TEST_CASE("Outlaw inserts individual rounds without switching to the shorter clip")
+{
+    const auto& weapon = rules().weapon("outlaw");
+    for (int remaining : {0, 1}) {
+        auto state = equip_weapon(weapon);
+        state.magazine = remaining;
+        ShotRandom random(1);
+        PlayerState player;
+        WeaponInput input;
+        input.reload = true;
+        const auto step = [&] { return step_weapon(state, weapon, input, player, {}, random); };
+        CHECK_FALSE(step());
+        CHECK(state.reloadDurationSeconds == doctest::Approx(remaining ? 2.3 : 3.8));
+        CHECK(state.reloadEmpty == (remaining == 0));
+        const auto end = state.reloadEndTick;
+        REQUIRE(end > 1);
+        input.reload = false;
+        const int first = remaining ? 158 : 331;
+        REQUIRE(state.reloadRoundEndTick == first);
+        while (state.tick + 1 < first) CHECK_FALSE(step());
+        CHECK(state.magazine == remaining);
+        CHECK_FALSE(step());
+        CHECK(state.magazine == remaining + 1);
+        if (!remaining) {
+            REQUIRE(state.reloadRoundEndTick == 333);
+            CHECK_FALSE(step());
+            CHECK(state.magazine == 1);
+            CHECK_FALSE(step());
+            CHECK(state.reloadEmpty);
+        }
+        CHECK(state.magazine == 2);
+        CHECK(state.reloadRoundEndTick == 0);
+        CHECK(state.reloadEndTick == end);
+        while (state.tick < end) CHECK_FALSE(step());
+        CHECK(state.reloadEndTick == 0);
+    }
+}
+
 TEST_CASE("Weapon cadence, reload and burst use upstream tick intervals")
 {
     const auto& vandal = rules().weapon("vandal");
@@ -186,6 +264,31 @@ TEST_CASE("Weapon cadence, reload and burst use upstream tick intervals")
     CHECK(burst.viewmodel_burst.last_tick == 21);
     CHECK(burst.viewmodel_burst.interval_ticks == 10);
     CHECK(burst.viewmodel_burst.index == 2);
+}
+
+TEST_CASE("Bulldog does not resume a cancelled burst on the next ADS")
+{
+    const auto& gun = rules().weapon("bulldog");
+    auto state = equip_weapon(gun);
+    PlayerState player;
+    ShotRandom random(1);
+    WeaponInput input;
+    const auto step = [&] { return step_weapon(state, gun, input, player, {}, random); };
+    update_weapon_zoom(state, gun, 1);
+    input.fire = true;
+    REQUIRE(step());
+    REQUIRE(state.burstRemaining > 0);
+    input.fire = false;
+    input.reload = true;
+    REQUIRE_FALSE(step());
+    REQUIRE(state.reloadEndTick > state.tick);
+    CHECK(state.burstRemaining == 0);
+    input.reload = false;
+    const auto end = state.reloadEndTick;
+    while (state.tick < end) CHECK_FALSE(step());
+    update_weapon_zoom(state, gun, 1);
+    CHECK_FALSE(step());
+    CHECK(state.magazine == gun.magazineSize);
 }
 
 TEST_CASE("Vandal and Phantom keep their exact fire rate")

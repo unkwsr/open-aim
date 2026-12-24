@@ -119,7 +119,8 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
   // load-queue-v1: one native load at a time. An agent pick restarts the round while the page also prepares it;
   // two overlapping loads made the late "ready" flip a running round back to "ready", so T (restart) was ignored.
   let inflight = null, loadingDoc = null;
-  let heldWeapon = null; // pr52-skin-swap-v1: gun in hand (from "loadout")
+  let heldWeapon = null; // old hosts report the gun at purchase time only
+  let pausedWeapon; // new hosts report the current skin key, or null for a weapon without skins
   let state = "idle"; // idle | loading | ready | playing | paused
   let waiter = null; // { resolve, reject, report }
   let restartPending = false, restartHeld = false, restartWaiter = null; // restart-inplace-v1
@@ -283,6 +284,8 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
     if (m.type === "loading" && waiter) waiter.report?.("Loading map, bots and effects", Math.max(0, Math.min(1, m.progress || 0)));
     else if (m.type === "ready") { setNativeDeath(false); heldWeapon = null; if (state === "loading") state = "ready"; loadedDoc = loadingDoc ?? doc; waiter?.resolve(); waiter = null; showStartFrame(m.frame); }
     else if (m.type === "paused") {
+      pausedWeapon = m.skinWeapon === null || typeof m.skinWeapon === "string" ? m.skinWeapon : undefined;
+      if (pausedWeapon === null) heldWeapon = null;
       // restart-key-v1: the restart bind in the native round = web ga(): the page's restart handler
       // (playlists may replace it), else engine.restart(). The native window stays up meanwhile.
       if (state === "playing" && m.reason === "restart") {
@@ -487,15 +490,24 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
       if (state === "ready" || state === "paused") { api.quit(); state = "idle"; loadedDoc = null; }
     },
     buy(weapon) { return web ? web.engine.buy(weapon) : false; },
-    // pr52-skin-swap-v1: the pause menu "Change skin" picker (collection.js). Native applies the new
-    // skin when the round resumes (resume carries the storage, frame_loop reloads that gun).
+    // Prepare the selected skin during pause. Resume still carries the full saved settings.
+    // Hosts without the optional API retain the previous apply-on-resume behavior.
     async skinWeapon() {
       if (web) return web.engine.skinWeapon?.() ?? null;
-      return state === "paused" ? heldWeapon || doc?.rules?.weapon || "vandal" : null;
+      return state === "paused" ? (pausedWeapon !== undefined ? pausedWeapon : heldWeapon || doc?.rules?.weapon || "vandal") : null;
     },
     async refreshSkin(weapon) {
       if (web) return web.engine.refreshSkin?.(weapon) ?? false;
-      return state === "paused";
+      if (state !== "paused") return false;
+      if (!api.prepareSkin || pausedWeapon === undefined) return true;
+      const key = "es-" + weapon + "-skin";
+      const skin = localStorage.getItem(key);
+      const storage = { [key]: skin };
+      if (weapon === "vandal" && skin === "prelude-vandal") {
+        storage["es-prelude-chroma"] = localStorage.getItem("es-prelude-chroma") || "standard";
+      }
+      const ok = await api.prepareSkin(weapon, storage);
+      return ok === true && state === "paused";
     },
     finishReplay() { return web ? web.engine.finishReplay?.() ?? null : lastReplay; },
     releaseCursorWhenIdle() { if (web) return web.engine.releaseCursorWhenIdle?.(); },
@@ -518,6 +530,7 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
       off?.();
       if (!web && (state === "ready" || state === "paused")) api.quit();
       if (globalThis.__aimDrillPreparation?.engine === engine) delete globalThis.__aimDrillPreparation;
+      if (window.__aimNativeEngine?.engine === engine) delete window.__aimNativeEngine;
       canvas.remove();
       freezeImg.remove();
       freezeDim.remove();

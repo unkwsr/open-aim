@@ -370,6 +370,7 @@ void DrillShotEffects::clear()
     sync_bursts();
     blood_impacts_.clear();
     damage_.reset();
+    hurt_ = {};
     clear_epoch_ = next_effects_epoch.fetch_add(1);
 }
 
@@ -577,6 +578,7 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
                 if (bot->body->shape == BodyShape::sphere) return;
             }
         }
+        note_hurt(*hit.actor, *hit.zone, direction, seconds);
         confirm_hit(hit.point, *hit.zone, direction, human, seconds, *hit.actor);
     };
     const bool is_bladestorm = weapon == "bladestorm";
@@ -697,6 +699,24 @@ std::optional<float> DrillShotEffects::damage_angle(const av::MapCamera& camera,
 void DrillShotEffects::confirm_hit(Vec3 point, bool headshot, double seconds)
 {
     confirm_hit(point, headshot ? HitZone::head : HitZone::body, std::nullopt, true, seconds);
+}
+
+void DrillShotEffects::note_hurt(std::uint32_t actor, HitZone zone, Vec3 travel, double seconds)
+{
+    using av::anim::Region;
+    const auto region = zone == HitZone::head ? Region::head : zone == HitZone::legs ? Region::leg : Region::body;
+    const auto serial = ++hurt_serial_;
+    hurt_[serial % hurt_.size()] = {actor, seconds, {serial, region, float(-travel.x), float(-travel.z)}};
+}
+
+av::anim::HitCue DrillShotEffects::recent_hurt(std::uint32_t actor, double seconds) const
+{
+    for (std::size_t n = 0; n < hurt_.size() && n < hurt_serial_; ++n) {
+        const auto& hit = hurt_[(hurt_serial_ - n) % hurt_.size()];
+        if (!hit.cue.serial || seconds - hit.time > .20) break;
+        if (hit.actor == actor && seconds >= hit.time) return hit.cue;
+    }
+    return {};
 }
 
 void DrillShotEffects::confirm_hit(Vec3 point, HitZone zone, std::optional<Vec3> direction,
@@ -1067,6 +1087,7 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
     view_.pitch = previous_.view.pitch / radians;
     last_spring_yaw_ = view_.yaw;
     last_spring_pitch_ = view_.pitch;
+    tour_presentation_.purchase(round_.weapon().id, round_.equip_count());
 }
 
 void DrillSession::resume()
@@ -1079,6 +1100,7 @@ void DrillSession::resume()
     ability_edge_.fill(false);
     use_edge_ = false;
     pending_slot_.reset();
+    queued_inspect_.reset();
     inspect_start_.reset();
     intent_.inspectHeld = false;
     intent_.zoom = 0;
@@ -1155,9 +1177,6 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
             // Ability edges latch for the next simulation tick. A render frame can
             // advance zero or several ticks, so a press must not be lost or repeated.
             if (fresh_down) {
-                if (weapon().id == "melee" && bound("inspect", edge.key)) {
-                    inspect_start_ = fx_time();
-                }
                 ability_edge_[0] = ability_edge_[0] || bound("ability1", edge.key);
                 ability_edge_[1] = ability_edge_[1] || bound("ability2", edge.key);
                 ability_edge_[2] = ability_edge_[2] || bound("ability3", edge.key);
@@ -1318,6 +1337,7 @@ bool DrillSession::buy(const std::string& id)
     pending_slot_.reset();
     record_run_event("buy", {{"weapon", selection->weapon}});
     round_.equip(selection->weapon, selection->state, selection->readySeconds);
+    tour_presentation_.purchase(selection->weapon, round_.equip_count());
     equip_start_ = fx_time();
     equip_ready_ = equip_start_ + selection->readySeconds;
     seen_equip_count_ = round_.equip_count();
@@ -1485,13 +1505,22 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         }
         const auto& inspect_gun = round_.weapon_state();
         const bool gun = weapon().id != "melee";
-        if (input.inspect && gun && !input.fire && !input.reload &&
-            !input.alternate && !inspect_gun.reloadEndTick && !inspect_gun.zoomLevel &&
-            inspect_gun.adsAmount <= 0 && inspect_gun.tick >= inspect_gun.equipReadyTick) {
-            if (audio) audio->gun_inspect(weapon().id);
-            // port: OkAdunfX.js arcane-inspect (PR 44): the viewmodel plays armsInspect for packs
-            // with vandalMotion / kuronamiVandalMotion; other guns keep the sound only.
-            inspect_start_ = fx_time();
+        const bool can_inspect = !track_no_fire_ && !input.fire && !input.alternate &&
+            (!gun || (!input.reload && !inspect_gun.reloadEndTick && !inspect_gun.zoomLevel &&
+                      inspect_gun.adsAmount <= 0));
+        if (!can_inspect || queued_inspect_ != round_.equip_count()) queued_inspect_.reset();
+        if (can_inspect && input.inspect) queued_inspect_ = round_.equip_count();
+        if (!gun) input.inspect = false;
+        // The melee event is consumed by the upcoming step; gun visuals start on this tick.
+        const auto inspect_tick = inspect_gun.tick + (gun ? 0 : 1);
+        if (queued_inspect_ && inspect_tick >= inspect_gun.equipReadyTick) {
+            queued_inspect_.reset();
+            if (gun) {
+                if (audio) audio->gun_inspect(weapon().id);
+                inspect_start_ = fx_time();
+            } else {
+                input.inspect = true;
+            }
         }
         // kuronami-vandal-inspect: a reload, ADS or zoom drops the running gun inspect. Shots
         // after the inspect start end it in the viewmodel (fire_seconds <= inspect_seconds).
@@ -1552,6 +1581,17 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             run_record_["inputs"].push_back(encode_run_input(input));
         }
         round_.step(input);
+        previous_holoflare_ = holoflare_;
+        const auto& held = round_.weapon_state();
+        if (melee_skin != "holoflare") {
+            holoflare_ = previous_holoflare_ = {};
+        } else if (weapon().id != "melee" || held.melee.tick < 0) {
+            // Freeze the grip at the switch, not when the knife is drawn again.
+            holoflare_.holster(previous_weapon_.tick * tick_seconds);
+            previous_holoflare_ = holoflare_;
+        } else if (held.melee.tick == held.tick && held.melee.tick != previous_weapon_.melee.tick) {
+            holoflare_.begin(held.tick * tick_seconds, held.melee.inspect);
+        }
         if (playback_ && result().kills > kills) playback_kill_ticks_.push_back(playback_pos_);
         {
             // auto-equip-v1 (VALORANT EquipmentSetting_AutoEquipPrioritization / IgnoresMelee): when an
@@ -1602,7 +1642,9 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         // ability-equip-v1: ability guns (Chamber Headhunter / Tour de Force, Blade Storm) and putting
         // them away swap the gun inside the sim (equipCount); restart the equip clip like a slot switch.
         if (round_.equip_count() != seen_equip_count_) {
+            tour_presentation_.ability_equip(round_.abilities().abilityWeapon, round_.equip_count());
             seen_equip_count_ = round_.equip_count();
+            inspect_start_.reset();
             equip_start_ = fx_time();
             equip_ready_ = equip_start_ + round_.weapon().equipReadySeconds;
             ads_after_draw_ = ads_held_;
@@ -1638,6 +1680,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                 }
             }
         }
+        body_air_.tick(previous_.grounded, round_.player().grounded, float(round_.player().velocity.y), fx_time());
         if (!previous_.grounded && round_.player().grounded) {
             land_shake_.trigger(static_cast<float>(std::max(0.0, -previous_.velocity.y)));
         }
@@ -1652,6 +1695,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         // knife mark + surface sound on a wall (the body hit sound comes from round_.hits()).
         for (const auto& melee : round_.melee_hits()) {
             if (melee.actor) {
+                shot_effects_.note_hurt(*melee.actor, HitZone::body, melee.direction, fx_time());
                 shot_effects_.confirm_hit(melee.point, HitZone::body, std::nullopt, true,
                                           fx_time(), *melee.actor);
             } else if (melee.wall) {
@@ -1688,6 +1732,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         for (const auto& shot : round_.enemy_shots()) {
             if (shot.trace) shot_effects_.add_remote(*shot.trace, fx_time(), shot.id);
             if (!shot.hit || shot.damage <= 0) continue;
+            shot_effects_.note_hurt(0x7fffff01u, shot.zone, shot.direction, fx_time());
             shot_effects_.damage_from(shot.origin, fx_time());
             if (shot.healthAfter <= 0 && !player_death_.from) {
                 player_death_.region = shot.zone == HitZone::head ? "Headshot"
@@ -1742,7 +1787,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             }
         }
         if (audio) {
-            audio->step(round_, input.alternate);
+            audio->step(round_, input.alternate, tourdeforce_initial_equip());
         }
         tick_budget_ -= tick_seconds;
         if (result().fell) {
@@ -1882,6 +1927,7 @@ void set_viewmodel_fire(av::ViewmodelInput& view, const WeaponState& previous,
         const auto& event = current.melee.tick > render_tick ? previous.melee : current.melee;
         if (event.tick >= 0) {
             if (event.inspect) {
+                view.melee_inspect_tick = event.tick;
                 view.inspect_seconds = static_cast<float>((render_tick - event.tick) * tick_seconds);
                 view.melee_transform = event.transform;
                 view.melee_from_kunai = event.from == av::melee::NaruForm::kunai;
@@ -1938,17 +1984,8 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     model.fov_horizontal = viewmodel_fov_;
     const double seconds = std::lerp(previous_time_, fx_time(), interp);
     const auto av = round_.abilities();
-    // agent-arms-v1: port DXHU7cEs.js ao() playerArms pick. Raze/Iso/Reyna/Chamber/Neon wear their
-    // own arms; every other round wears Jett's (web default es-player-model = jett).
-    switch (av.agent) {
-    case av::sim::AgentId::neon: model.player_arms = "neon-player-arms"; break;
-    case av::sim::AgentId::chamber: model.player_arms = "chamber-player-arms"; break;
-    case av::sim::AgentId::reyna: model.player_arms = "reyna-player-arms"; break;
-    case av::sim::AgentId::iso: model.player_arms = "iso-player-arms"; break;
-    case av::sim::AgentId::raze: model.player_arms = "raze-player-arms"; break;
-    case av::sim::AgentId::cypher: model.player_arms = "cypher-player-arms"; break;
-    default: model.player_arms = "jett-player-arms"; break;
-    }
+    model.player_arms = agent_parts(av.agent).arms;
+    model.tourdeforce_initial_equip = tourdeforce_initial_equip();
     // agent-kits-v1: port DXHU7cEs.js __aimReynaClip / __aimIsoClip / __aimRazeClip.
     if (av.agent == av::sim::AgentId::reyna) {
         constexpr double inSec = 0.08, outSec = 0.15;
@@ -2100,9 +2137,20 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     model.is_melee = weapon().id == "melee";
     model.native_graph_frame = !model.is_melee;
     set_viewmodel_fire(model, previous_weapon_, gun, interp, weapon());
+    if (model.is_melee) {
+        const double render_tick = gun.tick - 1 + interp;
+        const auto& form = gun.melee.tick > render_tick ? previous_holoflare_ : holoflare_;
+        model.holoflare_alien = form.at(render_tick * tick_seconds);
+        model.holoflare_event_alien = form.start_alien;
+    }
     if (gun.reloadEndTick) {
+        const double total_reload = gun.reloadDurationSeconds > 0
+            ? gun.reloadDurationSeconds : weapon().reloadSeconds;
+        model.empty_reload = gun.reloadEmpty || gun.magazine == 0;
+        model.reload_per_round = gun.reloadPerRound;
+        model.reload_duration_seconds = static_cast<float>(total_reload);
         model.reload_seconds = static_cast<float>(std::max(0.0,
-            weapon().reloadSeconds - (gun.reloadEndTick - (gun.tick - 1 + interp)) * tick_seconds));
+            total_reload - (gun.reloadEndTick - (gun.tick - 1 + interp)) * tick_seconds));
     }
     // Upstream hands the viewmodel -recoilYaw, matching the spring's yaw sign.
     model.recoil_yaw = static_cast<float>(
@@ -2146,6 +2194,10 @@ void DrillSession::jett_neon_hands(av::ViewmodelInput& model, double seconds, do
     const auto loop = [](double t, double len) { return std::fmod(std::max(0.0, t), len); };
     if (st.agent == av::sim::AgentId::jett && st.enabled) {
         auto& J = jett_hands_;
+        if (st.bladestormActive) {
+            if (J.blade_equip < 0 || seconds < J.blade_equip) J.blade_equip = equip_start_;
+            model.bladestorm_quick = equip_start_ > J.blade_equip;
+        }
         if (st.tailwindPhase == 3) {
             const double at = static_cast<double>(st.tailwindSince) * tick_seconds;
             if (std::abs(J.dashAt - at) > 1e-6) {
@@ -2202,6 +2254,15 @@ void DrillSession::jett_neon_hands(av::ViewmodelInput& model, double seconds, do
                     : seconds < release ? Pick{J.smokeAt, "smokeLoop", loop(seconds - introEnd, loopLen), 1.0}
                     : Pick{J.smokeAt, "smokeOutro", seconds - release, 1.0};
             }
+        }
+        if (st.bladestormActive && !pick) {
+            const double after = std::max({J.dashAt >= 0 ? J.dashAt +
+                (J.dashDir == 'W' ? .85 : J.dashDir == 'E' ? .68333 : .66667) : -1.,
+                J.smokeReleased >= 0 ? std::max(J.smokeAt + .15, J.smokeReleased) + .5 : -1.,
+                updraftAt >= 0 ? updraftAt + .8333333 : -1.});
+            if (after > equip_start_ && seconds >= after && seconds - after < 1. &&
+                (model.fire_seconds < 0 || model.fire_seconds > seconds - after))
+                model.bladestorm_return = static_cast<float>(seconds - after);
         }
         if (pick) {
             // A shot or weapon draw after the cast ends the hand clip once it is "ready".

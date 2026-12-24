@@ -21,6 +21,20 @@ struct WindowOptions {
     bool hidden{};
 };
 
+// Observe fresh presses while dispatching messages normally, including taps released between frames.
+struct WindowKeyPresses {
+    unsigned key;
+    unsigned count{};
+    constexpr void observe(UINT message, WPARAM vk, LPARAM bits) noexcept {
+        if (message == WM_KEYDOWN && vk == key && !(bits & (LPARAM{1} << 30))) ++count;
+    }
+    constexpr bool take() noexcept {
+        if (!count) return false;
+        --count;
+        return true;
+    }
+};
+
 class Window {
 public:
     explicit Window(const WindowOptions& options);
@@ -29,7 +43,7 @@ public:
     Window& operator=(const Window&) = delete;
 
     [[nodiscard]] HWND handle() const noexcept { return handle_; }
-    [[nodiscard]] bool pump_messages();
+    [[nodiscard]] bool pump_messages(WindowKeyPresses* presses = nullptr);
     [[nodiscard]] bool focused() const noexcept;
 
 private:

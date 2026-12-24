@@ -19,6 +19,8 @@ struct Voice {
     ma_sound sound{};
     std::uint64_t serial{};
     VoiceGroup group{};
+    ma_uint64 start_ms{};
+    bool paused{};
     float gain = 1;
 
     void reset()
@@ -26,6 +28,8 @@ struct Voice {
         if (serial) {
             ma_sound_uninit(&sound);
             serial = 0;
+            paused = false;
+            start_ms = 0;
         }
     }
 };
@@ -193,7 +197,10 @@ bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,
     }
     if (delay_ms || stop_after_ms) {
         const auto now = ma_engine_get_time_in_milliseconds(engine);
-        if (delay_ms) ma_sound_set_start_time_in_milliseconds(sound, now + delay_ms);
+        if (delay_ms) {
+            voice.start_ms = now + delay_ms;
+            ma_sound_set_start_time_in_milliseconds(sound, voice.start_ms);
+        }
         if (stop_after_ms) ma_sound_set_stop_time_in_milliseconds(sound, now + stop_after_ms);
     }
     return ma_sound_start(sound) == MA_SUCCESS;
@@ -206,6 +213,37 @@ void Mixer::stop()
     }
     for (auto& voice : state_->ambience) {
         voice.reset();
+    }
+}
+
+void Mixer::pause_reload()
+{
+    if (!state_->ready) return;
+    stop(VoiceGroup::ambience);
+    const auto now = ma_engine_get_time_in_milliseconds(&state_->engine);
+    for (auto& voice : state_->voices) {
+        if (!voice.serial || voice.paused) continue;
+        if (voice.group != VoiceGroup::action || ma_sound_at_end(&voice.sound)) {
+            voice.reset();
+            continue;
+        }
+        // Stop preserves the PCM cursor. Pending rows need their remaining delay, too.
+        ma_sound_stop(&voice.sound);
+        voice.start_ms = voice.start_ms > now ? voice.start_ms - now : 0;
+        voice.paused = true;
+    }
+}
+
+void Mixer::resume_reload()
+{
+    if (!state_->ready) return;
+    const auto now = ma_engine_get_time_in_milliseconds(&state_->engine);
+    for (auto& voice : state_->voices) {
+        if (!voice.paused) continue;
+        voice.paused = false;
+        voice.start_ms += now;
+        ma_sound_set_start_time_in_milliseconds(&voice.sound, voice.start_ms);
+        if (ma_sound_start(&voice.sound) != MA_SUCCESS) voice.reset();
     }
 }
 
@@ -264,6 +302,17 @@ bool Mixer::move_voice(std::uint64_t id, glm::vec3 position, float gain)
         return true;
     }
     return false;
+}
+
+void Mixer::stop_voice(std::uint64_t id)
+{
+    if (!id) return;
+    for (auto& voice : state_->voices) {
+        if (voice.serial == id) {
+            voice.reset();
+            return;
+        }
+    }
 }
 
 bool Mixer::render(std::span<float> samples)

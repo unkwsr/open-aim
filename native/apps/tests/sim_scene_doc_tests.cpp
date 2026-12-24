@@ -247,6 +247,19 @@ TEST_CASE("Scene doc round trips the agent and abilities overrides")
     CHECK_FALSE(*reloaded.rules.abilities);
 }
 
+TEST_CASE("Scene agent overrides accept the native roster and reject unknown IDs")
+{
+    auto file = fixture();
+    auto& agent = file["scene"]["doc"]["rules"]["agent"];
+    for (const auto* id : {"jett", "neon", "chamber", "reyna", "iso", "raze", "cypher", "smonk", "none"}) {
+        agent = id;
+        const auto drill = av::sim::parse_drill(file, "agent-override.json");
+        CHECK(drill.doc.rules.agent == id);
+    }
+    agent = "unknown";
+    CHECK_THROWS(av::sim::parse_drill(file, "agent-override.json"));
+}
+
 TEST_CASE("Scene doc may be stored as a JSON string")
 {
     auto file = fixture();

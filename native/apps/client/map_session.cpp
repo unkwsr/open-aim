@@ -4,6 +4,7 @@
 #include "map_session.hpp"
 
 #include "av/core/file_layers.hpp"
+#include "av/core/stock_guns.hpp"
 #include "av/core/json.hpp"
 #include "av/core/clock.hpp"
 #include "av/input/raw_input.hpp"
@@ -182,6 +183,12 @@ fs::path viewmodel_pack(const fs::path& root, const std::wstring& id)
         if (fs::is_regular_file(candidate)) {
             return candidate;
         }
+    }
+    const auto base = id == L"default-vandal" ? std::string("vandal") : fs::path(id).string();
+    if (id == L"headhunter" || id == L"tourdeforce" ||
+        std::ranges::any_of(av::stock_guns, [&](auto gun) { return gun == base; })) {
+        const auto local = fs::path("content/aim-viewmodel") / (name + L".pack");
+        if (auto file = av::FileLayers::upward(root).resolve(local)) return *file;
     }
     for (auto dir = root; !dir.empty(); dir = dir.parent_path()) {
         const auto candidate = av::pack_root(dir) / "viewmodels" / (name + L".pack");

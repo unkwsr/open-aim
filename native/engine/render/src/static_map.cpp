@@ -1429,7 +1429,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     const bool intermediate = w != width || h != height || (video.samples > 1 && output_samples == 1);
     const bool draw_effects = video.map_vfx && video.map_vfx_density > 0 && !m.vfx->emitters.empty();
     m.target.reset(m.device.Get(), w, h, intermediate ? video.samples : output_samples,
-                   intermediate, draw_effects);
+                   intermediate, draw_effects || bool(opaque));
     ID3D11RenderTargetView* render_target = m.target.rtv ? m.target.rtv.Get() : output;
     const Float4 clear = extend(environment.sky, 1);
 

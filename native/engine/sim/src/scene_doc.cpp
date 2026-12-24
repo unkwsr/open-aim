@@ -1,6 +1,7 @@
 #include "av/sim/scene_doc.hpp"
 
 #include "av/core/json.hpp"
+#include "av/sim/abilities.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1283,8 +1284,8 @@ SceneRules parse_rules(const json& value, std::string_view drill)
     }
     if (const auto* agent = optional_member(object, "agent")) {
         const auto value = require_string(*agent, drill, path + ".agent");
-        if (value != "jett" && value != "neon" && value != "chamber") {
-            fail(drill, path + ".agent", "unknown agent (jett, neon or chamber)");
+        if (agent_from_string(value) == AgentId::none && value != "none") {
+            fail(drill, path + ".agent", "unknown agent");
         }
         rules.agent = value;
     }

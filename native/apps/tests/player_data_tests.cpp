@@ -498,6 +498,25 @@ TEST_CASE("Snappy blocks decompress literals and copies")
     CHECK_THROWS(aimval::snappy_decompress("\x05\x1c", 5));
 }
 
+TEST_CASE("Language migration accepts Russian and Brazilian Portuguese but not unknown codes")
+{
+    const auto profile = scratch("migration-language");
+    const auto db = profile / "Local Storage/leveldb";
+    std::filesystem::create_directories(db);
+    const auto root = scratch("migration-language-target");
+    for (auto code : {"ru", "pt-BR", "unknown"}) {
+        std::string log;
+        append_batch(log, 1, {{storage_key("aim-ui-lang"), value(code)}});
+        write_text(db / "000001.log", log);
+        const auto preview = aimval::preview_upstream_profile(profile, root);
+        if (std::string_view(code) == "unknown") {
+            CHECK_FALSE(preview.ui.contains("language"));
+        } else {
+            CHECK(preview.ui.at("language") == code);
+        }
+    }
+}
+
 TEST_CASE("LevelDB log and table storage decode into entries")
 {
     const auto directory = scratch("leveldb");

@@ -4021,6 +4021,7 @@
  "Variant": "バリエーション",
  "MVP": "MVP",
  "1-6 or click to pick · arrows + Enter · N or Esc to close": "1〜6 かクリックで選択 · 矢印キー + Enter · N か Esc で閉じる",
+ "1-8 or click to pick · arrows + Enter · N or Esc to close": "1〜8 かクリックで選択 · 矢印キー + Enter · N か Esc で閉じる",
  "BOT TRACKING": "ボットトラッキング",
  "BOT TRACKING 360": "ボットトラッキング 360",
  "AIR TRACKING": "エアトラッキング",
@@ -4590,5 +4591,19 @@
  "Press to throw a cage. Look at it and press Use to turn it into a smoke that blocks sight both ways. 2 charges.": "押してケージを投げます。ケージを見て「使用」キーを押すと、双方の視界を遮るスモークになります。2チャージ。",
  "Press to take out the camera and fire to place it; press again to look through it and fire a tracking dart at bots.": "押してカメラを取り出し、撃って設置します。もう一度押すとカメラ視点になり、ボットに追跡ダートを撃てます。",
  "Skip death animation": "デス演出をスキップ",
- "When you die, go straight to the results or the restart without the death camera": "倒されたらデスカメラなしで、すぐに結果画面かリスタートに進みます"
+ "When you die, go straight to the results or the restart without the death camera": "倒されたらデスカメラなしで、すぐに結果画面かリスタートに進みます",
+ "Camera FOV": "カメラの視野角",
+ "Default 103°. Aiming down sights keeps the original zoom.": "初期値は103°です。照準時のズーム倍率は変わりません。",
+ "Body camera distance": "身体からのカメラ距離",
+ "Pull back from Jett’s body. Default 0 cm.": "カメラをジェットの身体から後方に離します。初期値は0 cmです。",
+ "First-person legs": "一人称視点の脚",
+ "See your agent’s legs when looking down": "下を向いたときにエージェントの脚を表示します",
+ "Leg field of view": "脚の視野角",
+ "Match the world camera or set a separate horizontal FOV": "ゲームカメラの視野角に合わせるか、脚の水平視野角を個別に設定します",
+ "Match camera FOV": "カメラの視野角に合わせる",
+ "Leg position": "脚の位置",
+ "Distance from the camera back to your hips": "カメラから後方の腰までの距離",
+ "{} cm": "{} cm",
+ "Game effects volume": "ゲーム効果音の音量",
+ "All native gameplay sounds, including your and enemy shots, footsteps and weapon actions": "ネイティブのゲームプレイ音すべて（自分と敵の銃声、足音、武器の操作）"
 }

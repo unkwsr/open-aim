@@ -1,4 +1,5 @@
 #include "player_settings.hpp"
+#include "ui_preferences.hpp"
 #include "crouch_toggle.hpp"
 #include "scroll_input.hpp"
 #include "valorant_import.hpp"
@@ -11,6 +12,76 @@
 
 namespace fs = std::filesystem;
 using namespace aimval;
+
+TEST_CASE("UI preferences preserve every shipped language and fall back on unknown codes")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "ui-language/settings.ui.json";
+    fs::create_directories(path.parent_path());
+    for (auto code : {"en", "ko", "ja", "zh", "ru", "pt-BR", "unknown"}) {
+        UiPreferences ui;
+        ui.language = code;
+        save_ui_preferences(path, ui);
+        const auto expected = std::string_view(code) == "unknown" ? "en" : code;
+        CHECK(load_ui_preferences(path).language == expected);
+    }
+}
+
+TEST_CASE("Audio preferences keep master and shared world percentages, not legacy own-shot muting")
+{
+    PlayerSettings settings{};
+    const auto legacy = nlohmann::json{{"gun", 10}, {"kill", 145}, {"other", true}};
+    const auto saved = legacy;
+    REQUIRE(apply_host_audio_mix(legacy, settings));
+    CHECK(game_world_gain(settings) == doctest::Approx(1));
+    CHECK(settings.kill_volume == doctest::Approx(1));
+    CHECK(legacy == saved);
+    REQUIRE(apply_host_audio_mix({{"gun", 0}, {"world", 37.4}, {"kill", 1}}, settings));
+    CHECK(game_world_gain(settings) == doctest::Approx(.37));
+    CHECK(game_world_gain(settings, 0) == doctest::Approx(.37)); // host explicit overrides old native SFX
+    CHECK(settings.kill_volume == doctest::Approx(.01));
+    REQUIRE(apply_host_audio_mix({{"world", 0}, {"kill", 73}}, settings));
+    CHECK(game_world_gain(settings, .25f) == doctest::Approx(0));
+    CHECK(settings.kill_volume == doctest::Approx(.73));
+    REQUIRE(apply_host_audio_mix({{"gun", 0}, {"world", "bad"}, {"kill", nullptr}}, settings));
+    CHECK(game_world_gain(settings) == doctest::Approx(0)); // invalid layer does not erase explicit baseline
+    CHECK(settings.kill_volume == doctest::Approx(.73));
+    REQUIRE(apply_host_audio_mix({{"world", 42}}, settings));
+    CHECK(game_world_gain(settings) == doctest::Approx(.42));
+    CHECK(settings.kill_volume == doctest::Approx(.73)); // absent host kill preserves native feedback
+    CHECK_FALSE(apply_host_audio_mix(nlohmann::json::array(), settings));
+
+    REQUIRE(apply_host_audio_master({{"volume", .374}, {"enabled", true}, {"hitSound", false},
+                                     {"killSound", true}}, settings));
+    CHECK(settings.volume == doctest::Approx(.37));
+    CHECK_FALSE(settings.hit_sound);
+    CHECK(settings.kill_sound);
+    REQUIRE(apply_host_audio_master({{"volume", .37}, {"enabled", false}}, settings));
+    CHECK(settings.volume == doctest::Approx(0));
+    CHECK_FALSE(apply_host_audio_master({{"volume", "none"}}, settings));
+    CHECK(settings.volume == doctest::Approx(0));
+
+    const auto path = fs::path(AV_TEST_SCRATCH) / "audio-percent/settings.json";
+    fs::create_directories(path.parent_path());
+    std::ofstream(path) << R"({"volume":0.53,"gunVolume":0.1})";
+    auto loaded = load_player_settings(path, {});
+    CHECK(loaded.volume == doctest::Approx(.53));
+    CHECK_FALSE(loaded.world_volume.has_value());
+    CHECK(game_world_gain(loaded) == doctest::Approx(1)); // old own-shot level is not a world level
+    CHECK(game_world_gain(loaded, .25f) == doctest::Approx(.25));
+    CHECK(game_world_gain(loaded, 0) == doctest::Approx(0));
+    REQUIRE(apply_host_audio_mix({{"gun", 10}}, loaded)); // old web config cannot erase native SFX
+    CHECK(game_world_gain(loaded, .25f) == doctest::Approx(.25));
+    save_player_settings(path, loaded);
+    CHECK_FALSE(load_player_settings(path, {}).world_volume.has_value());
+    loaded.world_volume = .374f;
+    loaded.kill_volume = .019f;
+    loaded.volume = .57f;
+    save_player_settings(path, loaded);
+    loaded = load_player_settings(path, {});
+    CHECK(game_world_gain(loaded, .25f) == doctest::Approx(.37));
+    CHECK(loaded.kill_volume == doctest::Approx(.02));
+    CHECK(loaded.volume == doctest::Approx(.57));
+}
 
 TEST_CASE("Sky background migrates once and persists upstream choices")
 {

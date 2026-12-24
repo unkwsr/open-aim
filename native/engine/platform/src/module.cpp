@@ -120,7 +120,7 @@ Window::~Window()
     DestroyWindow(handle_);
 }
 
-bool Window::pump_messages()
+bool Window::pump_messages(WindowKeyPresses* presses)
 {
     MSG message{};
     // Leave WM_INPUT in the queue for the buffered read.
@@ -129,6 +129,8 @@ bool Window::pump_messages()
         if (message.message == WM_QUIT) {
             return false;
         }
+        if (presses && message.hwnd == handle_)
+            presses->observe(message.message, message.wParam, message.lParam);
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }

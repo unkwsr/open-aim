@@ -1051,11 +1051,14 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         const auto samples = av::target_samples(target);
         if (!arena_depth_ || width != arena_width_ || height != arena_height_ || samples != arena_samples_) {
             arena_samples_ = samples;
-            const D3D11_TEXTURE2D_DESC desc{width, height, 1, 1, DXGI_FORMAT_D32_FLOAT,
-                {samples, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL};
+            const D3D11_TEXTURE2D_DESC desc{width, height, 1, 1, DXGI_FORMAT_R32_TYPELESS,
+                {samples, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE};
             ComPtr<ID3D11Texture2D> texture;
             require(device_->CreateTexture2D(&desc, nullptr, &texture), "Create arena depth");
-            require(device_->CreateDepthStencilView(texture.Get(), nullptr,
+            D3D11_DEPTH_STENCIL_VIEW_DESC dsv{};
+            dsv.Format = DXGI_FORMAT_D32_FLOAT;
+            dsv.ViewDimension = samples > 1 ? D3D11_DSV_DIMENSION_TEXTURE2DMS : D3D11_DSV_DIMENSION_TEXTURE2D;
+            require(device_->CreateDepthStencilView(texture.Get(), &dsv,
                 arena_depth_.ReleaseAndGetAddressOf()), "Create arena depth view");
             arena_width_ = width;
             arena_height_ = height;

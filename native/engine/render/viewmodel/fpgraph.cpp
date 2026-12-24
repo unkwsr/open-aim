@@ -1,5 +1,6 @@
 #include "fpgraph.hpp"
 
+#include <functional>
 #include <numeric>
 
 namespace av::vm {
@@ -311,6 +312,77 @@ float step_towards(float current, float target, float dt, float duration)
 
 }
 
+AirCurve::AirCurve(const json& curve) : hz_(curve.at("hz").get<float>())
+{
+    const auto& keys = curve.at("keys");
+    if (!std::isfinite(hz_) || hz_ <= 0.f || hz_ > 240.f || !keys.is_array() ||
+        keys.empty() || keys.size() > 1024) throw std::invalid_argument("Invalid air clip");
+    keys_.reserve(keys.size());
+    for (const auto& k : keys) {
+        const auto v = k.get<std::array<float, 7>>();
+        glm::vec3 p(v[0], v[1], v[2]);
+        glm::quat q(v[6], v[3], v[4], v[5]);
+        if (!std::isfinite(glm::length(p)) || glm::length(p) > 30.f ||
+            !std::isfinite(glm::length(q)) || std::abs(glm::length(q) - 1.f) > .002f)
+            throw std::invalid_argument("Invalid air key");
+        keys_.push_back({p, glm::normalize(q)});
+    }
+}
+glm::mat4 AirCurve::sample(float seconds, float weight, glm::vec3 pivot) const noexcept
+{
+    if (!(weight > 0) || !std::isfinite(seconds)) return glm::mat4(1);
+    weight = std::min(weight, 1.f);
+    const float t = std::clamp(seconds * hz_, 0.f, float(keys_.size() - 1));
+    const auto i = static_cast<std::size_t>(t);
+    const auto& a = keys_[i];
+    const auto& b = keys_[std::min(i + 1, keys_.size() - 1)];
+    const float u = t - float(i);
+    const auto q = nlerp(glm::quat(1, 0, 0, 0), nlerp(a.rotation, b.rotation, u), weight);
+    glm::mat4 transform = glm::mat4_cast(q);
+    transform[3] = glm::vec4(weight * glm::mix(a.offset, b.offset, u) + pivot - q * pivot, 1.f);
+    return transform;
+}
+
+bool InspectRestart::begin(std::int64_t tick, bool reset)
+{
+    if (reset || tick < 0 || previous_tick_ < 0) {
+        restarting_ = false;
+    } else if (tick != previous_tick_) {
+        // Swap, not copy: this is the result of the previous blend, even after three quick presses.
+        from_arms_.swap(shown_arms_);
+        from_prop_.swap(shown_prop_);
+        restarting_ = true;
+    }
+    previous_tick_ = tick;
+    return restarting_;
+}
+
+void InspectRestart::finish(Pose& arms, Pose& prop, float elapsed, float blend_in)
+{
+    if (previous_tick_ < 0) return;
+    if (restarting_) {
+        // Zero-blend clips cut straight to frame zero normally; only bridge that cut on a restart.
+        const float span = blend_in > 0.f ? blend_in : .12f;
+        const float keep = 1.f - std::clamp(elapsed / span, 0.f, 1.f);
+        if (keep > 0.f) {
+            blend_pose(arms, from_arms_, keep);
+            blend_pose(prop, from_prop_, keep);
+        }
+    }
+    shown_arms_ = arms;
+    shown_prop_ = prop;
+}
+
+float FpGraphState::begin_frame(float seconds, float previous, float equip_age)
+{
+    const bool first = previous < 0.f || seconds < previous;
+    const float elapsed = seconds - previous;
+    // A render hitch isn't a new equip. Clear a stale cached graph only if the
+    // current equip actually began after this model was last drawn.
+    if (first || (elapsed > .25f && equip_age >= 0.f && equip_age < elapsed)) *this = {};
+    return first ? 0.f : std::min(.1f, elapsed);
+}
+
 void FpGraphState::update(float dt, float speed_mps, float run_speed_mps, bool grounded,
                           float crouch_alpha)
 {
@@ -341,11 +413,115 @@ void FpGraphState::update(float dt, float speed_mps, float run_speed_mps, bool g
             land_time += clamped_dt;
         }
         jump_blend = step_towards(jump_blend, 0.0f, clamped_dt, 0.1f);
-        const bool keep_land = !was_grounded || (land_time < 0.3f && speed_mps < 1.5f);
+        const bool keep_land = !was_grounded || (land_blend > 0.f && land_time < 0.3f && speed_mps < 1.5f);
         land_blend = step_towards(land_blend, keep_land ? 1.0f : 0.0f, clamped_dt,
                                   keep_land ? 0.1f : 0.5f);
     }
     was_grounded = grounded;
+}
+
+void StrideCycle::advance(float dt, float movement, float run, float crouch, float walk_seconds,
+                          float run_seconds, bool ground_locomotion)
+{
+    if (!ground_locomotion) { weight = 0.f; return; }
+    dt = std::clamp(dt, 0.f, .1f);
+    // When there's no crouch clip use a quieter/slower walk, matching the
+    // ratio between the game's crouched and walking speeds. Never change movement itself.
+    const float gain = std::lerp(1.f, .35f / .6f, crouch);
+    weight = step_towards(weight, movement * gain, dt, .12f);
+    if (weight <= 0.f) { phase = 0.f; return; }
+    const float hz = std::lerp(1.f / std::max(.05f, walk_seconds),
+                               1.f / std::max(.05f, run_seconds), run);
+    phase = std::fmod(phase + dt * hz * gain, 1.f);
+}
+
+StockStride::StockStride(const Clip& walk, const Clip& run, const Pose& rest)
+    : walk_{walk, rest, rest}, run_{run, rest, rest}
+{
+    walk.sample(0.f, true, walk_.first);
+    run.sample(0.f, true, run_.first);
+    walk_.now = walk_.first;
+    run_.now = run_.first;
+}
+
+void StockStride::apply(Pose& pose, const StrideCycle& cycle, float run)
+{
+    if (!(cycle.weight > 0.f)) return;
+    if (run < 1.f) walk_.clip.sample(cycle.phase * seconds(false), true, walk_.now);
+    if (run > 0.f) run_.clip.sample(cycle.phase * seconds(true), true, run_.now);
+    for (std::size_t i = 0; i < pose.size(); ++i) {
+        const auto rotation = [i](const Track& t) { return glm::conjugate(t.first[i].rotation) * t.now[i].rotation; };
+        const auto shift = [i](const Track& t) { return t.now[i].position - t.first[i].position; };
+        const auto q = run <= 0.f ? rotation(walk_) : run >= 1.f ? rotation(run_) :
+            glm::slerp(rotation(walk_), rotation(run_), run);
+        pose[i].position += glm::mix(shift(walk_), shift(run_), run) * cycle.weight;
+        pose[i].rotation *= glm::slerp(glm::quat{1, 0, 0, 0}, q, cycle.weight);
+    }
+}
+
+MeleeStride::MeleeStride(const json& manifest, std::span<const std::byte> bytes, const Rig& rig)
+    : delta_(rig.bind.size()), other_(rig.bind.size()), base_world_(rig.bind.size()),
+      result_world_(rig.bind.size())
+{
+    const auto load = [&](const char* key) {
+        const auto& spec = manifest.at("additives").at(key);
+        // This is the sparse component-space encoding used by the knife exporter.
+        // Keep the existing raw walk fallback on unrelated custom animation formats.
+        if (spec.value("space", "") == "local" || spec.value("format", "") == "trs32" ||
+            !spec.value("scaleBones", json::array()).empty())
+            throw std::invalid_argument("Unsupported melee stride encoding");
+        Track track{read_packed_clip(manifest, bytes, key, spec,
+                                     rig, true), std::vector<std::uint8_t>(rig.bind.size())};
+        for (const auto& channel : {std::cref(track.clip.tracks.bones), std::cref(track.clip.held_bones)})
+            for (int id : channel.get()) if (id >= 0) track.tracked[static_cast<std::size_t>(id)] = 1;
+        if (!(std::isfinite(track.clip.tracks.duration) && track.clip.tracks.duration > 0.f &&
+              std::isfinite(track.clip.rate) && track.clip.rate > 0.f) ||
+            std::ranges::none_of(track.tracked, [](auto v) { return v != 0; }))
+            throw std::invalid_argument("Invalid melee stride duration");
+        return track;
+    };
+    walk_ = load("walkAdd");
+    run_ = load("runAdd");
+}
+
+float MeleeStride::seconds(bool run) const noexcept
+{
+    const auto& c = (run ? run_ : walk_).clip;
+    return c.tracks.duration / c.rate;
+}
+
+void MeleeStride::sample(Pose& pose, const Rig& rig, const Track& track, float phase, float weight)
+{
+    track.clip.sample(phase * track.clip.tracks.duration, delta_);
+    // Melee packs store component-space rotation deltas for a sparse bone set.
+    // Untracked children inherit the animated parent. Treating them as keyed
+    // identities would undo Holoflare's single root track at the next bone.
+    for (std::size_t i = 0; i < pose.size(); ++i) {
+        auto& b = pose[i];
+        const int parent = rig.parents[i];
+        base_world_[i] = parent < 0 ? b.rotation : base_world_[parent] * b.rotation;
+        if (!track.tracked[i]) {
+            result_world_[i] = parent < 0 ? b.rotation : result_world_[parent] * b.rotation;
+            continue;
+        }
+        const auto& d = delta_[i];
+        result_world_[i] = nlerp(glm::quat(1, 0, 0, 0), d.rotation, weight) * base_world_[i];
+        b.rotation = parent < 0 ? result_world_[i] : glm::conjugate(result_world_[parent]) * result_world_[i];
+        b.position += d.position * weight;
+    }
+}
+
+void MeleeStride::apply(Pose& pose, const Rig& rig, const StrideCycle& cycle, float run)
+{
+    if (!(cycle.weight > 0.f)) return;
+    if (run <= 0.f || run >= 1.f) {
+        sample(pose, rig, run <= 0.f ? walk_ : run_, cycle.phase, cycle.weight);
+        return;
+    }
+    other_ = pose;
+    sample(pose, rig, walk_, cycle.phase, cycle.weight);
+    sample(other_, rig, run_, cycle.phase, cycle.weight);
+    blend_pose(pose, other_, run);
 }
 
 void FpGraph::apply(Pose& pose, const Rig& rig, float seconds, float moving, float ads,

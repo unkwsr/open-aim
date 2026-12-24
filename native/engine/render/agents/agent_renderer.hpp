@@ -1,6 +1,8 @@
 #pragma once
 
 #include "head_capsule.hpp"
+#include "av/core/self_body.hpp"
+#include "av/core/hit_animation.hpp"
 #include "av/render/static_map.hpp"
 
 #include <glm/vec2.hpp>
@@ -87,6 +89,22 @@ struct Instance {
     double death_seconds{-1};
     // Equipped skin id for a remote player. Only an exact local 3P pack is used.
     std::string_view skin;
+    bool first_person{};
+    float legs_projection{1.f};
+    double health{};
+    std::string cast;
+    float cast_seconds{}, blade_seconds{-1};
+    int blade_count{5}, blade_index{1};
+    bool blade_burst{}, blades_active{}, quick_equip{};
+    std::uint64_t shot_serial{};
+    bool melee_alt{}, empty_reload{};
+    std::string melee_grip;
+    double weapon_seconds{-1};
+    bool local_player{}; // shared pose for camera body, preview and sun shadow
+    float self_distance{self_body::distance_cm * .01f};
+    float reload_duration{};
+    std::int64_t reload_end{};
+    av::anim::HitCue hurt;
 };
 
 // One clip of app/site/local/bot-death-clips.json, registered in the rig under `key`.

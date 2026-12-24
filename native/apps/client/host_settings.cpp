@@ -537,39 +537,15 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
     }
 
     if (const auto* v = text(storage, "al-audio-settings-v1")) {
-        if (const auto audio = object(*v); audio && audio->contains("volume") &&
-            (*audio)["volume"].is_number()) {
-            const bool enabled = audio->value("enabled", true);
-            settings.volume = enabled
-                ? static_cast<float>(std::clamp((*audio)["volume"].get<double>(), 0.0, 1.0)) : 0.f;
-            if (audio->contains("hitSound") && (*audio)["hitSound"].is_boolean()) {
-                settings.hit_sound = (*audio)["hitSound"].get<bool>();
-            }
-            if (audio->contains("hitKit") && (*audio)["hitKit"].is_string()) {
-                settings.hit_kit = (*audio)["hitKit"].get<std::string>();
-            }
-            if (audio->contains("killSound") && (*audio)["killSound"].is_boolean()) {
-                settings.kill_sound = (*audio)["killSound"].get<bool>();
-            }
+        if (const auto audio = object(*v); audio && apply_host_audio_master(*audio, settings))
             ok("al-audio-settings-v1");
-        } else {
-            bad("al-audio-settings-v1");
-        }
+        else bad("al-audio-settings-v1");
     }
 
-    // audio-mix-v1: Settings > Audio "Gun shot volume" / "Kill sound volume" (audio-mix.js).
     if (const auto* v = text(storage, "al-audio-mix-v1")) {
-        if (const auto mix = object(*v)) {
-            const auto read = [&](const char* key, float& out) {
-                if (mix->contains(key) && (*mix)[key].is_number())
-                    out = static_cast<float>(std::clamp((*mix)[key].get<double>(), 0.0, 200.0) / 100.0);
-            };
-            read("gun", settings.gun_volume);
-            read("kill", settings.kill_volume);
+        if (const auto mix = object(*v); mix && apply_host_audio_mix(*mix, settings))
             ok("al-audio-mix-v1");
-        } else {
-            bad("al-audio-mix-v1");
-        }
+        else bad("al-audio-mix-v1");
     }
 
     if (const auto* v = text(storage, "aim-agent"); v && !v->empty() && v->size() <= 32) {
@@ -733,6 +709,9 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             pick("display", {0, 1, 2}, settings.display_mode); // display-mode-v1
             on("ssao", settings.ssao);
             on("mapVfx", settings.map_vfx);
+            on("firstPersonLegs", settings.first_person_legs);
+            pick("legsFov", {0, 80, 90, 100, 110, 120}, settings.legs_fov);
+            pick("legsOffset", {8, 12, 16, 20, av::self_body::distance_cm, 24}, settings.legs_offset_cm);
             on("valorantLighting", settings.valorant_lighting);
             ok("aim-native-video-v1");
         } else {

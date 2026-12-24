@@ -632,7 +632,8 @@ struct DrillRound::State {
         const bool kitEnabled = (ability.agent == AgentId::chamber
             || ability.agent == AgentId::reyna || ability.agent == AgentId::iso
             || ability.agent == AgentId::raze || ability.agent == AgentId::cypher) ? !melee : sceneOptIn;
-        ability.enabled = !noAgent && abilityRules.enabled && scene.abilities.value_or(true) && kitEnabled;
+        ability.enabled = !noAgent && ability.agent != AgentId::smonk && abilityRules.enabled &&
+                          scene.abilities.value_or(true) && kitEnabled;
         ability.tailwindCharges = abilityRules.jett.tailwind.maxCharges;
         ability.updraftCharges = abilityRules.jett.updraft.maxCharges;
         ability.blades = abilityRules.jett.bladestormKnives;
@@ -1024,6 +1025,10 @@ struct DrillRound::State {
         state.zoomDuration = 0;
         state.zoomUnlockTick = 0;
         state.reloadEndTick = 0;
+        state.reloadRoundEndTick = 0;
+        state.reloadDurationSeconds = 0;
+        state.reloadEmpty = false;
+        state.reloadPerRound = false;
         state.burstRemaining = 0;
         state.firedThisPress = false;
         if (weapon->id == "melee") state.viewmodel_burst = {};
@@ -1230,6 +1235,10 @@ struct DrillRound::State {
                 if (w.config.value("ammo", false) && drill.doc.rules.limitedAmmo.value_or(false)) {
                     gun.magazine = weapon->magazineSize;
                     gun.reloadEndTick = 0;
+                    gun.reloadRoundEndTick = 0;
+                    gun.reloadDurationSeconds = 0;
+                    gun.reloadEmpty = false;
+                    gun.reloadPerRound = false;
                 }
             }
         }
@@ -1810,6 +1819,7 @@ struct DrillRound::State {
             if (!bot.view.alive) {
                 continue;
             }
+            ++bot.view.shotSerial;
             const auto& botWeapon = weapons.weapon(bot.actor->body.weapon.value_or("vandal"));
             
             // port: app/site/next/js/CnrSARj_.js (beautified 3163-3180, 12030-12311, openVaim 1.5.0)

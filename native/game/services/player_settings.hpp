@@ -1,5 +1,6 @@
 #pragma once
 
+#include "av/core/self_body.hpp"
 #include "video_settings.hpp"
 #include "tracer_settings.hpp"
 
@@ -79,6 +80,9 @@ struct PlayerSettings {
     bool skybox{true};
     bool ssao{true};
     bool map_vfx{true};
+    bool first_person_legs{true};
+    int legs_fov{}; // 0 follows the world camera.
+    int legs_offset_cm{av::self_body::distance_cm};
     float map_vfx_density{1};
     // openVaim 1.5.0 potato split, see video_settings.hpp.
     bool few_map_lamps{false};
@@ -152,8 +156,8 @@ struct PlayerSettings {
     TracerSettings tracers;
     HeadshotEffect headshot_effect{HeadshotEffect::flash};
     float volume{1};
-    // audio-mix-v1: al-audio-mix-v1 gun / kill (percent / 100, 0..2) for your shots and kill sequences.
-    float gun_volume{1};
+    // Unified world level; never attenuate own shots independently of enemy/footstep cues.
+    std::optional<float> world_volume; // absent: use the legacy native SFX preference
     float kill_volume{1};
     float announcer_volume{1};
     int rank{};
@@ -299,6 +303,10 @@ std::filesystem::path player_settings_path();
 PlayerSettings load_player_settings(const std::filesystem::path&, PlayerSettings defaults);
 void save_player_settings(const std::filesystem::path&, const PlayerSettings&);
 void save_player_json(const std::filesystem::path&, const nlohmann::json&);
+// Shared codecs for the desktop host's two Audio localStorage objects.
+bool apply_host_audio_master(const nlohmann::json&, PlayerSettings&);
+bool apply_host_audio_mix(const nlohmann::json&, PlayerSettings&);
+[[nodiscard]] float game_world_gain(const PlayerSettings&, float legacy_sfx = 1.f);
 
 // physical-keys-v1: what is printed on the key in the player's layout (av::key_print, set by the client); 0 = use the name below.
 inline char (*hud_key_print)(unsigned) noexcept = nullptr;

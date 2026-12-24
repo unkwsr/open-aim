@@ -63,6 +63,8 @@ public:
     RawInput& operator=(const RawInput&) = delete;
 
     const InputSample& drain(bool capture);
+    // Hand the cursor to an overlay without clearing releases already read in this frame.
+    void release_capture() { set_capture(false); }
 
     // VALORANT's Raw Input Buffer setting (patch 3.07). On reads every pending report with
     // GetRawInputBuffer, off reads one WM_INPUT message at a time with GetRawInputData. Both

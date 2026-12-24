@@ -10,6 +10,26 @@ namespace av::melee {
 
 enum class NaruForm : std::uint8_t { katana, kunai };
 
+// Holoflare's montage plays in the starting grip. Its return pose changes at
+// the authored impact marker, even on a miss. An inspect never switches grip.
+struct HoloflarePose {
+    static constexpr double hit_seconds = .18000000715255737; // holoflare.motions.json, light and heavy
+    bool start_alien{};
+    double switch_at{-1.};
+
+    [[nodiscard]] bool at(double seconds) const noexcept {
+        return start_alien != (switch_at >= 0. && seconds >= switch_at);
+    }
+    void begin(double seconds, bool inspect) noexcept {
+        start_alien = at(seconds);
+        switch_at = inspect ? -1. : seconds + hit_seconds;
+    }
+    void holster(double seconds) noexcept {
+        start_alien = at(seconds);
+        switch_at = -1.;
+    }
+};
+
 // port: app/site/next/js/OkAdunfX.js:948 (/^naru-kami/ match) @91eb5be
 [[nodiscard]] inline bool is_naru_kami(std::string_view id) noexcept
 {

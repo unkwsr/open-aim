@@ -1,5 +1,9 @@
 ﻿find_package(doctest CONFIG REQUIRED)
 
+add_executable(aimval_shop_stream_tests shop_stream_test.cpp)
+target_link_libraries(aimval_shop_stream_tests PRIVATE av_core)
+add_test(NAME aimval_shop_stream_tests COMMAND aimval_shop_stream_tests)
+
 add_executable(aimval_tests
     core_tests.cpp
     sim_collision.cpp
@@ -49,8 +53,15 @@ if(NOT AIMVAL_HEADLESS)
         latency_tests.cpp
         render_free_camera_tests.cpp
         render_pvs_tests.cpp
+        render_ability_equipment_tests.cpp
         render_agent_tests.cpp
+        render_skin_material_tests.cpp
+        render_skin_catalog_tests.cpp
+        render_planted_turn_tests.cpp
         render_agent_combat_tests.cpp
+        render_air_motion_tests.cpp
+        render_melee_inspect_tests.cpp
+        render_stride_tests.cpp
         render_viewmodel_tests.cpp
         render_viewmodel_crosshair_tests.cpp
         render_vfx_tests.cpp
