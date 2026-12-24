@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "bone": "Magazine_Main",
+  "event": "reload",
+  "duration": 1.05,
+  "delay": 0.31,
+  "clip": 1.05,
+  "fade": 0.18,
+  "color": [
+    0.99,
+    0.004,
+    0.151,
+    1
+  ],
+  "blend": "alpha"
+}

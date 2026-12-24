@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "meshes": [
+    "unfurl",
+    "wisps",
+    "surge",
+    "awakening",
+    "sweep",
+    "pulse",
+    "regrow",
+    "bloom",
+    "drift",
+    "scatter",
+    "return",
+    "flick",
+    "afterimage",
+    "retract"
+  ]
+}

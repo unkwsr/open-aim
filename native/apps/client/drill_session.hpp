@@ -188,6 +188,9 @@ struct DrillTracer {
     bool contrail_hit{};
     // bot-tracer-3p-v1: web aim-tracers/bot-3p.mjs streak alpha, < 0 = not a bot streak.
     float bot_alpha{-1};
+    // Optional player beam tint in display RGB. Zero keeps the native beam.
+    std::uint32_t beam_rgb{};
+
 };
 
 struct DrillDecal {

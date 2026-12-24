@@ -1221,8 +1221,13 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                 const double k = u <= 0 ? 0 : std::pow(10 * u, .8);
                 const double a = std::clamp(k * t * tracer.beam_alpha, 0., 1.);
                 const auto mapped = tracer1p::ue_filmic(hdr * (t * a));
-                const Vec3 color{tracer1p::to_srgb(mapped.x), tracer1p::to_srgb(mapped.y),
+                Vec3 color{tracer1p::to_srgb(mapped.x), tracer1p::to_srgb(mapped.y),
                                  tracer1p::to_srgb(mapped.z)};
+                if (const auto rgb = tracer.beam_rgb) {
+                    // Preserve the native intensity cycle and falloff across the beam.
+                    const Vec3 tint{double(rgb >> 16), double((rgb >> 8) & 255), double(rgb & 255)};
+                    color = tint * (std::max({color.x, color.y, color.z}) / 255.);
+                }
                 const auto p = from + (tracer.end - from) * u + side * (1 - 2 * v);
                 beam_mesh_.push_back({{float(p.x), float(p.y), float(p.z)},
                                       {float(color.x), float(color.y), float(color.z), float(a)}});
