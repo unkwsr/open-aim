@@ -613,7 +613,8 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
         }
     }
     const auto earned = [&](std::string_view id) {
-        return (id == "radiant" && has_radiant) || (id == "immortal" && has_immortal);
+        return id == "midnight" || id == "midnight-original" || id == "midnight-red" ||
+            id == "midnight-purple" || id == "midnight-purple-aura" || (id == "radiant" && has_radiant) || (id == "immortal" && has_immortal);
     };
     for (const std::string_view weapon : {"classic", "ghost", "sheriff", "spectre", "stinger",
              "bulldog", "marshal", "outlaw", "bucky", "judge", "ares", "odin", "guardian",

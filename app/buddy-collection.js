@@ -57,7 +57,52 @@
   const ALL_BUDDIES = ["radiant", "immortal"];
   if (TEST_UNLOCK_ALL) { try { localStorage.setItem(UNLOCKS_KEY, JSON.stringify(ALL_BUDDIES)); } catch {} }
   const unlocked = () => { try { const v = JSON.parse(localStorage.getItem(UNLOCKS_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
-  const isUnlocked = id => id === "none" || unlocked().includes(id);
+  // midnight-variants: swatches like the gun skins. The saved buddy id carries the variation.
+  const VARIANTS = [
+    { id: "midnight", label: "Misumiiin's", swatch: "#c3cbd9" },
+    { id: "midnight-original", label: "Original", swatch: "#2f6bd8" },
+    { id: "midnight-red", label: "Red", swatch: "#d93445" },
+    { id: "midnight-purple", label: "Purple", swatch: "#9a55ea" },
+    { id: "midnight-purple-aura", label: "Purple Aura", swatch: "#4c2882" },
+  ];
+  const familyOf = id => VARIANTS.some(v => v.id === id) ? "midnight" : id;
+  const lastVariant = () => { try { const v = localStorage.getItem("es-midnight-variant"); return familyOf(v) === "midnight" ? v : "midnight"; } catch { return "midnight"; } };
+  // Sinistre Regular by Collletttivo (SIL OFL 1.1; see /fonts/Sinistre-OFL-LICENSE.txt).
+  try { document.fonts.add(new FontFace("MidnightSinistre", 'url("/fonts/Sinistre-Regular.woff2")', { weight: "400" })); } catch {}
+  const ensureMidnightStyle = () => {
+    if (document.getElementById("midnight-jade-credit-style")) return;
+    const style = document.createElement("style");
+    style.id = "midnight-jade-credit-style";
+    style.textContent = `
+      .mj-silver {
+        font-family: MidnightSinistre, Georgia, serif;
+        font-weight: 400;
+        display: inline-block;
+        background: linear-gradient(180deg, #ffffff 0%, #eef3fb 26%, #b6c2d4 52%, #f4f8ff 72%, #cfd9e8 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        filter: drop-shadow(0 0 2px rgba(255,255,255,.8)) drop-shadow(0 0 6px rgba(215,228,255,.55)) drop-shadow(0 0 12px rgba(180,205,255,.35));
+      }
+      .mj-title { text-transform: none; font-size: 1.15em; line-height: 1.15; letter-spacing: 0.04em; padding: .06em .12em; }
+      .mj-author { font-size: 1.65em; line-height: 1.05; letter-spacing: 0.04em; padding: .04em .1em; }
+      .mj-author-link { position: relative; display: inline-block; text-decoration: none; cursor: pointer; vertical-align: -0.06em; margin-left: .08em; outline: none; transition: filter .16s ease; }
+      .mj-author-link::after {
+        content: "?"; position: absolute; top: -5px; right: -12px; width: 15px; height: 15px;
+        display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+        font-family: system-ui, -apple-system, sans-serif; font-size: 10px; font-weight: 700; line-height: 1;
+        color: #eef3fb; background: rgba(20,26,38,.92); border: 1px solid rgba(220,232,255,.65);
+        border-radius: 50%; box-shadow: 0 0 8px rgba(200,220,255,.55); opacity: 0;
+        transform: translate(-2px, 3px) scale(.78); transition: opacity .16s ease, transform .16s ease; pointer-events: none;
+      }
+      .mj-author-link:hover::after, .mj-author-link:focus-visible::after { opacity: 1; transform: translate(0, 0) scale(1); }
+      .mj-author-link:hover { filter: brightness(1.14) drop-shadow(0 0 5px rgba(215,230,255,.5)); }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+  };
+  const escHtml = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const FREE_BUDDIES = new Set(VARIANTS.map(v => v.id));
+  const isUnlocked = id => id === "none" || FREE_BUDDIES.has(id) || unlocked().includes(id);
   let status = null, statusAt = 0;
   function refreshStatus(rerender) {
     const api = window.__aimDesktop?.workshop;
@@ -131,9 +176,9 @@
     }
     const w = WEAPONS.find(x => x.id === state.weapon) || WEAPONS[0];
     const on = buddyOf(w.id);
-    const cur = buddies.find(b => b.id === on) || NONE;
+    const cur = buddies.find(b => b.id === familyOf(on)) || NONE;
     const tile = b => {
-      const sel = b.id === on, locked = !isUnlocked(b.id);
+      const sel = b.id === familyOf(on), locked = !isUnlocked(b.id);
       const img = b.id === "none" ? "" : `<img alt="" draggable="false" loading="lazy" decoding="async" src="/aim-viewmodel/gun-buddy-${b.id}-icon.png" onerror="this.remove()">`;
       return `<button type="button" role="radio" aria-checked="${sel}" class="es-col-tile es-buddy-tile${sel ? " is-on is-eq" : ""}${locked ? " is-locked" : ""}" data-buddy="${b.id}"${locked ? ` title="${GOAL[b.id] || "Locked"}"` : ""}>${img}<span>${b.name}</span>${locked ? '<i class="es-buddy-lock">Locked</i>' : ""}</button>`;
     };
@@ -152,9 +197,18 @@
     };
     host.querySelector(".es-col-head").innerHTML = `<span class="es-col-kicker">${kicker}</span><h1>${w.label} Buddy</h1><p>${cur.name} · applied the next time you start a round</p>`;
     const earnedNote = id => { const e = status?.earned?.find(x => x.id === id); return e ? `Earned: #${e.place}, season ${e.season + 1}` : ""; };
-    host.querySelector(".es-col-info").innerHTML = `<b>${cur.name}</b><small>${cur.id === "none" ? "Pick a gun below, then a buddy." : earnedNote(cur.id) || "Pick a gun below, then a buddy."}</small>`
-      + (cur.id !== "none" ? `<button type="button" class="es-col-equip es-buddy-all" data-buddy-all="${cur.id}">Use ${cur.name} on all guns</button>` : "")
-      + `<div class="es-buddy-goal"><b>How to earn</b><span>Top 10 at season end: Immortal</span><span>#1 at season end: Radiant</span><span>Ranked boards with ${status?.season?.minPlayers || 30}+ players only</span><em>${standing()}</em></div>`;
+    const curNote = cur.id === "none" ? "Pick a gun below, then a buddy." : cur.description || earnedNote(cur.id) || "Pick a gun below, then a buddy.";
+    if (cur.id === "midnight") ensureMidnightStyle();
+    const titleHtml = cur.id === "midnight" ? `<span class="mj-silver mj-title">${escHtml(cur.name)}</span>` : escHtml(cur.name);
+    const noteHtml = cur.id !== "midnight"
+      ? escHtml(curNote)
+      : escHtml(curNote).replace("\n", "<br>").replace("xyllenn", '<a class="mj-author-link" href="https://github.com/xyllenn" target="_blank" rel="noopener noreferrer" title="github.com/xyllenn"><span class="mj-silver mj-author">xyllenn</span></a>');
+    const variant = VARIANTS.find(v => v.id === on);
+    const swatches = cur.id !== "midnight" || !variant ? "" : `<small>Variant · ${variant.label}</small><div class="es-col-swatches" role="radiogroup" aria-label="Variant">${VARIANTS.map(v => `<button type="button" role="radio" aria-checked="${v.id === on}" class="${v.id === on ? "is-on" : ""}" data-buddy-variant="${v.id}" aria-label="${v.label}" title="${v.label}" style="--sw:${v.swatch}"></button>`).join("")}</div>`;
+    const goalBox = cur.id === "midnight" ? "" : `<div class="es-buddy-goal"><b>How to earn</b><span>Top 10 at season end: Immortal</span><span>#1 at season end: Radiant</span><span>Ranked boards with ${status?.season?.minPlayers || 30}+ players only</span><em>${standing()}</em></div>`;
+    host.querySelector(".es-col-info").innerHTML = `<b>${titleHtml}</b><small>${noteHtml}</small>` + swatches
+      + (cur.id !== "none" ? `<button type="button" class="es-col-equip es-buddy-all" data-buddy-all="${on}">Use ${cur.name} on all guns</button>` : "")
+      + goalBox;
     host.querySelector(".es-col-strip").innerHTML = `${tabs}
       <div class="es-col-tabs es-buddy-guns" role="tablist" aria-label="Gun">${WEAPONS.map(x => `<button type="button" role="tab" aria-selected="${x.id === w.id}" class="${x.id === w.id ? "is-on" : ""}" data-buddy-weapon="${x.id}">${x.label}</button>`).join("")}</div>
       <div class="es-col-row" role="radiogroup" aria-label="Buddy">${buddies.map(tile).join("")}</div>`;
@@ -172,7 +226,11 @@
       for (const w of WEAPONS) equip(w.id, t.dataset.buddyAll);
       rerender(); return true;
     }
-    if (t.dataset.buddy) { equip(state.weapon, t.dataset.buddy); rerender(); return true; }
+    if (t.dataset.buddyVariant) {
+      try { localStorage.setItem("es-midnight-variant", t.dataset.buddyVariant); } catch {}
+      equip(state.weapon, t.dataset.buddyVariant); rerender(); return true;
+    }
+    if (t.dataset.buddy) { equip(state.weapon, t.dataset.buddy === "midnight" ? lastVariant() : t.dataset.buddy); rerender(); return true; }
     return false;
   }
 

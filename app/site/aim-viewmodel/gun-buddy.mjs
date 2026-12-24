@@ -159,6 +159,11 @@ const SWAY = { freq: 1.6, swing: .06, spin: 1.0 };
 const packCache = new Map();
 export function loadBuddy(id) {
   if (!id || id === 'none') return Promise.resolve(null);
+  // All variations share one model; red and purple are recoloured in build().
+  if (id.startsWith('midnight-')) {
+    const recolor = id === 'midnight-red' ? [0.9, 0.03, 0.06] : id.startsWith('midnight-purple') ? [0.36, 0.06, 0.85] : null;
+    return loadBuddy('midnight').then(pack => pack && { ...pack, recolor });
+  }
   if (!packCache.has(id)) {
     packCache.set(id, (async () => {
       const stem = 'gun-buddy-' + id;
@@ -174,12 +179,13 @@ export function loadBuddy(id) {
 
 // selected buddy id for a weapon ('none' = no buddy); default 'radiant' until one is chosen.
 // buddy-seasons-v1: only buddies earned on the Leaderboards ("es-buddy-unlocks", buddy-collection.js) are shown.
+const FREE_BUDDIES = new Set(['midnight', 'midnight-original', 'midnight-red', 'midnight-purple', 'midnight-purple-aura']);
 function buddyFor(weapon) {
   let saved = null, have = [];
   try { saved = localStorage.getItem('es-gun-buddy-' + weapon); } catch {}
   try { const v = JSON.parse(localStorage.getItem('es-buddy-unlocks') || '[]'); if (Array.isArray(v)) have = v; } catch {}
   if (saved === 'none') return 'none';
-  if (saved && have.includes(saved)) return saved;
+  if (saved && (FREE_BUDDIES.has(saved) || have.includes(saved))) return saved;
   return have.includes('radiant') ? 'radiant' : have.includes('immortal') ? 'immortal' : 'none';
 }
 
@@ -191,7 +197,7 @@ function texture(loader, file, srgb, owned) {
   return t;
 }
 
-export function build({ data, bin }, envMap, owned) {
+export function build({ data, bin, recolor }, envMap, owned) {
   const sk = data.skeleton, bones = sk.names.map((name, i) => {
     const b = new Bone(); b.name = 'buddy:' + name;
     b.position.fromArray(sk.t, i * 3); b.quaternion.fromArray(sk.q, i * 4); return b;
@@ -241,6 +247,17 @@ export function build({ data, bin }, envMap, owned) {
     if (slot.tint) m.color.setRGB(...slot.tint);
     m.name = 'buddy:body'; return m;
   });
+  if (recolor) for (const mat of materials) {
+    // keep the texture's light and shade, replace its colour
+    const rgb = recolor.map(v => v.toFixed(3)).join(', ');
+    mat.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+        `#include <map_fragment>
+        diffuseColor.rgb = vec3(${rgb}) * (dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * 2.2 + 0.08);`);
+    };
+    mat.customProgramCacheKey = () => 'midnight-' + rgb;
+    mat.emissive?.setRGB(recolor[0] * 0.12, recolor[1] * 0.12, recolor[2] * 0.12);
+  }
   owned.push(...materials);
 
   const mesh = new SkinnedMesh(geometry, materials);

@@ -1,0 +1,249 @@
+{
+    "id": "midnight",
+    "name": "Midnight Jade",
+    "note": "Midnight Jade gift gun buddy (charm) from xyllenn. Baked PBR + reactive HeartState shader.",
+    "attach": {
+        "bone": "Gun_Buddy"
+    },
+    "skeleton": {
+        "names": [
+            "Skeleton",
+            "Root",
+            "Ring1"
+        ],
+        "parents": [
+            -1,
+            0,
+            1
+        ],
+        "t": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            -3.4486055
+        ],
+        "q": [
+            -0.49999997,
+            -0.49999997,
+            -0.5,
+            -0.50000006,
+            -0.5,
+            -0.5,
+            -0.5,
+            0.5,
+            0,
+            0,
+            0,
+            1
+        ]
+    },
+    "midnightMeta": {
+        "crystalZMin": -5.432,
+        "crystalZMax": -1.9394,
+        "heartCenter": [
+            0.2392,
+            -0.1612,
+            -3.235
+        ]
+    },
+    "mesh": {
+        "verts": 17517,
+        "tris": 18336,
+        "tangentOffset": 810696,
+        "groups": [
+            {
+                "start": 0,
+                "count": 42912,
+                "materialIndex": 0
+            },
+            {
+                "start": 42912,
+                "count": 2160,
+                "materialIndex": 1
+            },
+            {
+                "start": 45072,
+                "count": 3264,
+                "materialIndex": 2
+            },
+            {
+                "start": 48336,
+                "count": 132,
+                "materialIndex": 3
+            },
+            {
+                "start": 48468,
+                "count": 1560,
+                "materialIndex": 4
+            },
+            {
+                "start": 50028,
+                "count": 1020,
+                "materialIndex": 5
+            },
+            {
+                "start": 51048,
+                "count": 180,
+                "materialIndex": 6
+            },
+            {
+                "start": 51228,
+                "count": 3780,
+                "materialIndex": 7
+            }
+        ]
+    },
+    "offsets": {
+        "mesh": [
+            0,
+            810696
+        ]
+    },
+    "materials": [
+        {
+            "type": "pbr",
+            "name": "buddy:midnight_clasp",
+            "part": "clasp",
+            "color": "gun-buddy-midnight-m0-color.png",
+            "normal": "gun-buddy-midnight-m0-normal.png",
+            "orm": "gun-buddy-midnight-m0-orm.png",
+            "roughness": 1.0,
+            "metalness": 1.0,
+            "envMapIntensity": 1.8,
+            "emissive": "gun-buddy-midnight-ref-emissive.png",
+            "emissiveFactor": [
+                1,
+                1,
+                1
+            ]
+        },
+        {
+            "type": "pbr",
+            "name": "buddy:midnight_bezel",
+            "part": "bezel",
+            "color": "gun-buddy-midnight-m1-color.png",
+            "normal": "gun-buddy-midnight-m1-normal.png",
+            "orm": "gun-buddy-midnight-m1-orm.png",
+            "roughness": 1.0,
+            "metalness": 1.0,
+            "envMapIntensity": 1.9,
+            "emissive": "gun-buddy-midnight-ref-emissive.png",
+            "emissiveFactor": [
+                1,
+                1,
+                1
+            ]
+        },
+        {
+            "type": "pbr",
+            "name": "buddy:midnight_heart_bezel",
+            "part": "heart_bezel",
+            "color": "gun-buddy-midnight-m1-color.png",
+            "normal": "gun-buddy-midnight-m1-normal.png",
+            "orm": "gun-buddy-midnight-m1-orm.png",
+            "roughness": 1.0,
+            "metalness": 1.0,
+            "envMapIntensity": 1.9,
+            "emissive": "gun-buddy-midnight-ref-emissive.png",
+            "emissiveFactor": [
+                1,
+                1,
+                1
+            ]
+        },
+        {
+            "type": "pbr",
+            "name": "buddy:midnight_waves",
+            "part": "waves",
+            "color": "gun-buddy-midnight-m3-color.png",
+            "normal": "gun-buddy-midnight-m3-normal.png",
+            "orm": "gun-buddy-midnight-m3-orm.png",
+            "roughness": 0.1,
+            "metalness": 0.0,
+            "envMapIntensity": 1.6,
+            "emissive": "gun-buddy-midnight-waves-emissive.png",
+            "emissiveFactor": [
+                1,
+                1,
+                1
+            ]
+        },
+        {
+            "type": "pbr",
+            "name": "buddy:midnight_crystal",
+            "part": "crystal",
+            "color": "gun-buddy-midnight-m2-color.png",
+            "normal": "gun-buddy-midnight-m2-normal.png",
+            "orm": "gun-buddy-midnight-m2-orm.png",
+            "roughness": 1.0,
+            "metalness": 1.0,
+            "envMapIntensity": 2.4,
+            "emissive": "gun-buddy-midnight-waves-emissive.png",
+            "emissiveFactor": [
+                1,
+                1,
+                1
+            ]
+        },
+        {
+            "type": "pbr",
+            "name": "buddy:midnight_chevron",
+            "part": "chevron",
+            "color": "gun-buddy-midnight-m2-color.png",
+            "normal": "gun-buddy-midnight-m2-normal.png",
+            "orm": "gun-buddy-midnight-m2-orm.png",
+            "roughness": 1.0,
+            "metalness": 1.0,
+            "envMapIntensity": 2.4,
+            "emissive": "gun-buddy-midnight-ref-emissive.png",
+            "emissiveFactor": [
+                1,
+                1,
+                1
+            ]
+        },
+        {
+            "type": "pbr",
+            "name": "buddy:midnight_glass",
+            "part": "glass",
+            "color": "gun-buddy-midnight-m4-color.png",
+            "normal": "gun-buddy-midnight-m4-normal.png",
+            "orm": "gun-buddy-midnight-m4-orm.png",
+            "roughness": 0.04,
+            "metalness": 0.0,
+            "envMapIntensity": 2.6,
+            "alphaMode": "BLEND",
+            "alphaCutoff": 0.0,
+            "emissive": "gun-buddy-midnight-waves-emissive.png",
+            "emissiveFactor": [
+                1,
+                1,
+                1
+            ]
+        },
+        {
+            "type": "pbr",
+            "name": "buddy:midnight_shards",
+            "part": "shards",
+            "color": "gun-buddy-midnight-m4-color.png",
+            "normal": "gun-buddy-midnight-m4-normal.png",
+            "orm": "gun-buddy-midnight-m4-orm.png",
+            "roughness": 0.12,
+            "metalness": 0.15,
+            "envMapIntensity": 2.4,
+            "emissive": "gun-buddy-midnight-waves-emissive.png",
+            "emissiveFactor": [
+                1,
+                1,
+                1
+            ],
+            "alphaMode": "BLEND",
+            "alphaCutoff": 0
+        }
+    ]
+}

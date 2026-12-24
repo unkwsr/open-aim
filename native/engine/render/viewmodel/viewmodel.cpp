@@ -930,8 +930,9 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
         const auto explicit_emissive = settings.contains("emissiveFromBase")
             ? color
             : optional_string(maps, "emissiveMap",
-                optional_bool(settings, "emissiveTexture", true)
-                    ? optional_string(spec, "emissiveTexture") : "");
+                optional_string(settings, "emissiveMap",
+                    optional_bool(settings, "emissiveTexture", true)
+                        ? optional_string(spec, "emissiveTexture") : ""));
         const auto aem = optional_string(maps, "aoMap");
         const auto kuronami = optional_string(settings, "kuronamiMaps");
         mat.kuronami.x = kuronami == "standard-steel" ? 1.f
@@ -1931,6 +1932,11 @@ struct Viewmodel::Impl {
     std::vector<glm::vec3> buddy_gun_positions;
     std::vector<std::filesystem::path> buddy_pack_dirs;
     std::string buddy_id;
+    // midnight-variants: -1 not Midnight Jade, 0 misumiiin, 1 original, 2 red, 3 purple, 4 purple aura
+    int midnight_style{-1};
+    std::vector<float> midnight_part_ids;
+    glm::vec2 midnight_z_range{-5.4f, 0.1f};
+    glm::vec3 midnight_heart_center{0.f, 0.f, -2.5f};
     std::optional<GunBuddy> buddy;
     std::optional<GunBuddyMount> buddy_mount;
     void load_buddy(const std::string& id);
@@ -2162,6 +2168,23 @@ std::shared_ptr<const Viewmodel::Impl::AgentKit> Viewmodel::Impl::load_agent_kit
 void Viewmodel::Impl::load_buddy(const std::string& id)
 {
     buddy_id = id;
+    midnight_style = id == "midnight" ? 0
+        : id == "midnight-original" ? 1
+        : id == "midnight-red" ? 2
+        : id == "midnight-purple" ? 3
+        : id == "midnight-purple-aura" ? 4 : -1;
+    // Testing aid until the menu offers the variations.
+    if (midnight_style == 0) {
+        if (const char* env = std::getenv("AIMVAL_MIDNIGHT_STYLE")) {
+            const std::string_view v(env);
+            midnight_style = v == "original" ? 1 : v == "red" ? 2 : v == "purple" ? 3 : v == "purple-aura" ? 4 : 0;
+        }
+    }
+    // All variations share the one Midnight Jade pack.
+    const std::string asset_id = midnight_style >= 0 ? std::string("midnight") : id;
+    midnight_part_ids.clear();
+    midnight_z_range = {-5.4f, 0.1f};
+    midnight_heart_center = {0.f, 0.f, -2.5f};
     buddy.reset();
     buddy_mount.reset();
     if (id.empty() || id == "none" || buddy_socket < 0) {
@@ -2170,7 +2193,7 @@ void Viewmodel::Impl::load_buddy(const std::string& id)
     std::optional<assets::Pack> pack;
     std::error_code error;
     for (const auto& dir : buddy_pack_dirs) {
-        const auto candidate = dir / (id + ".pack");
+        const auto candidate = dir / (asset_id + ".pack");
         if (std::filesystem::is_regular_file(candidate, error)) {
             pack = assets::read_pack(candidate);
             break;
@@ -2181,7 +2204,7 @@ void Viewmodel::Impl::load_buddy(const std::string& id)
         return;
     }
     try {
-        const auto stem = "aim-viewmodel/gun-buddy-" + id;
+        const auto stem = "aim-viewmodel/gun-buddy-" + asset_id;
         auto data = parse(blob(*pack, stem + ".json"));
         const auto& bin = blob(*pack, stem + ".bin").bytes;
         // The buddy export lists only the mesh start ("mesh": [0]); section() needs [start, size].
@@ -2202,17 +2225,52 @@ void Viewmodel::Impl::load_buddy(const std::string& id)
                     {"materialMaps", {{"alphaMap", map}}}, {"alphaCutoff", .4f},
                     {"baseColorFactor", color}, {"roughness", .4f}, {"metalness", .6f}});
             } else {
-                // The MRS texture packs metal/rough/spec, so web binds it only as rough/metal maps.
-                overrides.push_back({{"name", "buddy:body"}, {"colorMap", slot.value("color", std::string{})},
+                // midnight-locket-v2: honor per-slot roughness/metalness/emissive/alphaMode when authored.
+                json mat = {{"name", slot.value("name", std::string{"buddy:body"})},
+                    {"colorMap", slot.value("color", std::string{})},
                     {"normalMap", slot.value("normal", std::string{})},
-                    {"ormMap", slot.value("orm", std::string{})}, {"baseColorFactor", color},
-                    {"roughness", .3f}, {"metalness", .3f}, {"envMapIntensity", 1.5f}});
+                    {"ormMap", slot.value("orm", std::string{})},
+                    {"baseColorFactor", color},
+                    {"roughness", slot.value("roughness", .3f)},
+                    {"metalness", slot.value("metalness", .3f)},
+                    {"envMapIntensity", slot.value("envMapIntensity", 1.5f)}};
+                if (const auto em = slot.value("emissive", std::string{}); !em.empty()) {
+                    mat["emissiveMap"] = em; mat["materialMaps"] = {{"emissiveMap", em}};
+                    mat["emissiveFactor"] = slot.value("emissiveFactor", json::array({1.f, 1.f, 1.f}));
+                }
+                if (slot.contains("alphaMode")) {
+                    mat["alphaMode"] = slot.at("alphaMode");
+                }
+                if (slot.contains("alphaCutoff")) {
+                    mat["alphaCutoff"] = slot.at("alphaCutoff");
+                }
+                overrides.push_back(std::move(mat));
+                if (asset_id == "midnight") {
+                    const auto part = slot.value("part", std::string{"clasp"});
+                    float pid = 0.f;
+                    if (part == "bezel") pid = 1.f;
+                    else if (part == "crystal") pid = 2.f;
+                    else if (part == "waves") pid = 3.f;
+                    else if (part == "glass") pid = 4.f;
+                    else if (part == "shards") pid = 5.f;
+                    else if (part == "heart_bezel") pid = 6.f;
+                    else if (part == "chevron") pid = 7.f;
+                    midnight_part_ids.push_back(pid);
+                }
             }
         }
         auto& b = buddy.emplace();
         b.rig = read_rig(data.at("skeleton"));
         const auto mats = materials_from(device.Get(), b.textures, *pack, json::object(), overrides);
         b.mesh = mesh(device.Get(), data, bin, "mesh", b.rig, false, mats);
+        if (asset_id == "midnight" && data.contains("midnightMeta") && data.at("midnightMeta").is_object()) {
+            const auto& mm = data.at("midnightMeta");
+            midnight_z_range = {mm.value("crystalZMin", -5.4f), mm.value("crystalZMax", 0.1f)};
+            if (mm.contains("heartCenter") && mm.at("heartCenter").is_array() && mm.at("heartCenter").size() >= 3) {
+                midnight_heart_center = {mm.at("heartCenter").at(0).get<float>(),
+                    mm.at("heartCenter").at(1).get<float>(), mm.at("heartCenter").at(2).get<float>()};
+            }
+        }
 
         // ATTACH: 90 degree twist around the socket's vertical axis so the coin faces the camera.
         const glm::quat attach_q = quaternion({0.f, 0.f, -0.70710678f, 0.70710678f});
@@ -5025,12 +5083,110 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         const glm::mat4 parent_world = parent >= 0 && static_cast<std::size_t>(parent) < gw.size()
             ? gw[static_cast<std::size_t>(parent)] : glm::mat4{1};
         const glm::mat4 mount_origin = gun_mount * parent_world * buddy_socket_local * bd.offset;
-        const auto draw_mesh_groups = [&](const Mesh& m) {
+        // midnight-locket-v2: 1=25% red, 2=50%, 3=75%, 4=100% red, 5=explode, 6+=black forever
+        static const bool midnight_loop = std::getenv("AIMVAL_MIDNIGHT_LOOP") != nullptr &&
+            std::string_view(std::getenv("AIMVAL_MIDNIGHT_LOOP")) != "0";
+        auto eval_curve = [](float f, const std::array<float, 18>& vals) -> float {
+            static constexpr std::array<float, 18> knots{1,24,48,60,75,90,105,120,135,146,147,160,180,204,205,220,240,264};
+            if (f <= knots.front()) return vals.front();
+            if (f >= knots.back()) return vals.back();
+            for (std::size_t k = 0; k + 1 < knots.size(); ++k) {
+                if (f <= knots[k + 1]) {
+                    if (k == 9 || k == 13) return vals[k];
+                    const float u = (f - knots[k]) / (knots[k + 1] - knots[k]);
+                    return vals[k] + (vals[k + 1] - vals[k]) * u;
+                }
+            }
+            return vals.back();
+        };
+        static constexpr std::array<float, 18> kFill{-4.4f,-4.4f,-1.732f,-1.452f,-0.343f,0.113f,0.92f,3.816f,4.2f,4.2f,4.2f,4.2f,4.2f,4.2f,4.2f,4.2f,4.2f,4.2f};
+        static constexpr std::array<float, 18> kStreak{0,0,0,0,0,0,0.913f,0,0,0,0,0,0,0,0,0,0,0};
+        static constexpr std::array<float, 18> kCrack{0,0,0,0,0,0.005f,0.45f,0.807f,0.95f,1,1,1,1,1,1,1,1,1};
+        static constexpr std::array<float, 18> kGlow{1,1,1,1,1,1,1,1,1.543f,1.5f,1,1,1,1,1,1,1,1};
+        static constexpr std::array<float, 18> kObs{0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1};
+        static constexpr std::array<float, 18> kCore{0,0,0,0,0,0,0,0,0,0,0,0,0,0,1.5f,0.789f,1.191f,0.752f};
+        static constexpr std::array<float, 18> kBoil{1,1.098f,1.264f,1.3f,1.55f,1.734f,1.978f,2.575f,3.127f,3.4f,3.392f,3.025f,1.903f,1.002f,1,1,1,1};
+        static constexpr std::array<float, 18> kTime{0.022f,0.582f,1.352f,1.997f,2.952f,4.073f,5.656f,7.632f,9.824f,11.407f,11.567f,13.521f,15.622f,16.557f,16.577f,16.877f,17.277f,17.757f};
+
+        float mn_frame = 1.f;
+        float mn_fill = -4.4f, mn_streak = 0.f, mn_crack = 0.f, mn_glow = 1.f;
+        float mn_obs = 0.f, mn_core = 0.f, mn_boil = 1.f, mn_time = input.seconds * 1.4f;
+        float mn_shatter_u = 0.f, mn_crimson_flash = 0.f, mn_rebirth_flash = 0.f;
+
+        // Red is always the full kill-4 red; original never reacts; purple is always purple.
+        if (midnight_style >= 3) {
+            mn_frame = 220.f;
+            mn_fill = 4.2f;
+            mn_obs = 1.f;
+            mn_core = 0.95f + 0.30f * std::sin(input.seconds * 2.4f);
+        } else if (midnight_style == 2) {
+            mn_frame = 136.f;
+            mn_fill = 4.2f;
+            mn_crack = 0.95f;
+            mn_glow = 1.54f;
+            mn_boil = 3.15f;
+        } else if (midnight_style == 0) {
+            const bool timeline_mode = (midnight_loop ||
+                (input.eliminations == 0 && input.inspect_seconds >= 0.f && input.inspect_seconds < 11.5f));
+            if (timeline_mode) {
+                mn_frame = midnight_loop
+                    ? (1.f + std::fmod(std::max(0.f, input.seconds) * 24.f, 264.f))
+                    : std::min(264.f, 1.f + input.inspect_seconds * 24.f);
+                mn_fill   = eval_curve(mn_frame, kFill);
+                mn_streak = eval_curve(mn_frame, kStreak);
+                mn_crack  = eval_curve(mn_frame, kCrack);
+                mn_glow   = eval_curve(mn_frame, kGlow);
+                mn_obs    = eval_curve(mn_frame, kObs);
+                mn_core   = eval_curve(mn_frame, kCore);
+                mn_boil   = eval_curve(mn_frame, kBoil);
+                mn_time   = eval_curve(mn_frame, kTime);
+                mn_shatter_u = (mn_frame >= 147.f && mn_frame < 205.f) ? std::clamp((mn_frame - 147.f) / 57.f, 0.f, 1.f) : 0.f;
+                mn_crimson_flash = (mn_frame >= 147.f && mn_frame < 157.f) ? (1.f - (mn_frame - 147.f) / 10.f) : 0.f;
+                mn_rebirth_flash = (mn_frame >= 205.f && mn_frame < 216.f) ? (1.f - (mn_frame - 205.f) / 11.f) : 0.f;
+            } else if (input.eliminations >= 1 && input.eliminations <= 4) {
+                const float dt = input.elimination_seconds >= 0.f ? input.elimination_seconds : 1.f;
+                const float ease = std::clamp(dt / 0.45f, 0.f, 1.f);
+                const float smooth = ease * ease * (3.f - 2.f * ease);
+                static constexpr std::array<float, 5> kKillFill{-4.4f, -1.75f, -0.35f, 0.95f, 4.20f};
+                const auto kidx = static_cast<std::size_t>(input.eliminations);
+                mn_frame = 40.f + static_cast<float>(input.eliminations) * 24.f;
+                mn_fill = kKillFill[kidx - 1] + (kKillFill[kidx] - kKillFill[kidx - 1]) * smooth;
+                static constexpr std::array<float, 4> kKillCrack{0.0f, 0.14f, 0.55f, 0.95f};
+                static constexpr std::array<float, 4> kKillGlow{1.0f, 1.12f, 1.30f, 1.54f};
+                static constexpr std::array<float, 4> kKillBoil{1.25f, 1.65f, 2.30f, 3.15f};
+                const auto idx = static_cast<std::size_t>(input.eliminations - 1);
+                mn_crack = kKillCrack[idx];
+                mn_glow  = kKillGlow[idx];
+                mn_boil  = kKillBoil[idx];
+                mn_streak = (input.eliminations == 3 && dt < 0.7f) ? (1.f - dt / 0.7f) * 0.9f : 0.f;
+            } else if (input.eliminations == 5) {
+                // 5th kill: explodes and stays shattered until 6th kill
+                const float dt = input.elimination_seconds >= 0.f ? input.elimination_seconds : 3.f;
+                mn_frame = std::min(204.f, 147.f + dt * 24.f);
+                mn_fill = 4.2f;
+                mn_crack = 1.f;
+                mn_glow = 1.5f;
+                mn_boil = 3.2f;
+                mn_shatter_u = std::clamp(dt / 2.35f, 0.f, 1.f);
+                mn_crimson_flash = dt < 0.42f ? (1.f - dt / 0.42f) : 0.f;
+            } else if (input.eliminations >= 6) {
+                // 6th kill+: comes back and turns glossy black obsidian forever
+                const float dt = input.elimination_seconds >= 0.f ? input.elimination_seconds : 2.f;
+                mn_frame = 220.f;
+                mn_fill = 4.2f;
+                mn_obs = 1.f;
+                mn_core = 0.95f + 0.30f * std::sin(input.seconds * 2.4f);
+                mn_boil = 1.f;
+                mn_rebirth_flash = (input.eliminations == 6 && dt < 0.55f) ? (1.f - dt / 0.55f) : 0.f;
+            }
+        }
+        const auto draw_mesh_groups = [&](const Mesh& m, bool is_midnight) {
             const UINT stride = sizeof(Vertex);
             const UINT offset = 0;
             context->IASetVertexBuffers(0, 1, m.vertices.GetAddressOf(), &stride, &offset);
             context->IASetIndexBuffer(m.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
-            for (const auto& group : m.groups) {
+            for (std::size_t gi = 0; gi < m.groups.size(); ++gi) {
+                const auto& group = m.groups[gi];
                 const auto transparent = group.material.transparent;
                 context->RSSetState(raster.Get());
                 context->OMSetBlendState(transparent ? (group.material.additive ? additive_blend.Get() : blend.Get()) : nullptr, nullptr, UINT_MAX);
@@ -5046,6 +5202,16 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 cb.iridescence = group.material.iridescence;
                 apply_skin_shader_constants(group);
                 apply_arm_tint_and_mask(m, group);
+                if (is_midnight) {
+                    const float pid = gi < midnight_part_ids.size() ? midnight_part_ids[gi] : 0.f;
+                    cb.skin_state = {-1.f, pid, mn_frame, input.seconds};
+                    cb.skin_action = {mn_fill, mn_crack, mn_glow, mn_obs};
+                    cb.skin_times = {mn_streak, mn_core, mn_boil, mn_time};
+                    cb.skin_event = {midnight_z_range.x, midnight_z_range.y, mn_shatter_u, mn_rebirth_flash};
+                    cb.skin_shots = {midnight_heart_center.x, midnight_heart_center.y, midnight_heart_center.z, mn_crimson_flash};
+                } else {
+                    cb.skin_state = glm::vec4{0};
+                }
                 context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
                 const auto& bound_textures =
                     input.valorant_lighting ? group.material.valorant_textures : group.material.textures;
@@ -5066,7 +5232,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             for (std::size_t i = 0; i < mworld.size(); ++i) {
                 cb.palette[i] = socket_world * mworld[i] * bm.rig.inverse[i];
             }
-            draw_mesh_groups(bm.mesh);
+            draw_mesh_groups(bm.mesh, false);
             const int ring = bm.rig.index("Ring");
             origin = ring >= 0 && static_cast<std::size_t>(ring) < mworld.size()
                 ? socket_world * mworld[static_cast<std::size_t>(ring)]
@@ -5077,14 +5243,28 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         const float el = input.seconds;
         bpose[0].rotation = bpose[0].rotation *
             glm::angleAxis(std::sin(el * 1.6f) * .06f, glm::vec3{1, 0, 0});
-        if (bpose.size() > 2) {
+        if (bpose.size() > 2 && midnight_style < 0) {
             bpose[2].rotation = bpose[2].rotation * glm::angleAxis(el, glm::vec3{0, 0, 1});
         }
         const auto bworld = bd.rig.world(bpose);
         for (std::size_t i = 0; i < bworld.size(); ++i) {
             cb.palette[i] = origin * bworld[i] * bd.rig.inverse[i];
         }
-        draw_mesh_groups(bd.mesh);
+        draw_mesh_groups(bd.mesh, midnight_style >= 0);
+        // midnight-aura-v1: black smoke behind the charm once it turns (6th kill onward)
+        if ((midnight_style == 0 || midnight_style == 4) && mn_obs > 0.5f) {
+            context->OMSetBlendState(blend.Get(), nullptr, UINT_MAX);
+            context->OMSetDepthStencilState(model_depth(true), 1);
+            cb.skin_state = {-2.f, mn_rebirth_flash, 0.f, input.seconds};
+            cb.skin_shots = {midnight_heart_center.x, midnight_heart_center.y, midnight_heart_center.z, 0.f};
+            context->UpdateSubresource(constants.Get(), 0, nullptr, &cb, 0, 0);
+            context->Draw(6, 0);
+        }
+        cb.skin_state = glm::vec4{0};
+        cb.skin_action = glm::vec4{0};
+        cb.skin_times = glm::vec4{0};
+        cb.skin_event = glm::vec4{0};
+        cb.skin_shots = glm::vec4{-1.f};
     }
     // Collection sights: the device hangs off the gun's Reflex socket and folds with ADS.
     // port: app/site/next/js/DXHU7cEs.js:35,182 and device-runtime.mjs:4 @91eb5be
