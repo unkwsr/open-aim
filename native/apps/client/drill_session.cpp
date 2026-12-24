@@ -471,6 +471,16 @@ struct BeamClass {
     int skip;   // roundsBetweenTracers (hip fire)
 };
 
+// Use the full selection ID: all four finishes share the same model pack.
+constexpr std::uint32_t rose_beam_color(std::string_view skin)
+{
+    if (skin == "l4-rose-vandal") return 0xff1540;
+    if (skin == "l4-rose-vandal--v1") return 0xffa638;
+    if (skin == "l4-rose-vandal--v2") return 0x19ffcd;
+    if (skin == "l4-rose-vandal--v3") return 0xb66aff;
+    return 0;
+}
+
 std::optional<BeamClass> beam_class(std::string_view weapon)
 {
     if (weapon == "classic") return BeamClass{.1f, false, 0};
@@ -583,9 +593,16 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
     const bool is_tour = weapon == "tourdeforce";
     const bool draw_tracer = !pellets.empty() &&
         (is_bladestorm || is_tour || tracer_selected(false, std::string(weapon)));
+    const auto tint = draw_tracer && weapon == "vandal" ? rose_beam_color(skin) : 0u;
     std::optional<TracerLook> look;
     if (draw_tracer && tracer_settings_.custom && !is_bladestorm && !is_tour) {
         look = tracer_settings_.player_look(skin);
+        if (tint) {
+            constexpr char hex[] = "0123456789abcdef";
+            look->color = "#000000";
+            for (unsigned i = 0; i < 6; ++i)
+                look->color[1 + i] = hex[(tint >> (20 - i * 4)) & 15];
+        }
     }
     // tracer1p-v1: Original tracers draw VALORANT's first-person beam. The web picks the
     // brightness from floor(recoil stability) % 4; native has no stability value, so the shot
@@ -640,6 +657,7 @@ void DrillShotEffects::add(std::span<const PelletResult> pellets, ViewAngles aim
             } else if (beam) {
                 tr.beam_alpha = beam_start_alpha(tick * 64 + pellet_idx) * beam_intensity;
                 tr.beam_forward = beam->forward;
+                tr.beam_rgb = tint;
             }
             add_tracer(std::move(tr));
         }

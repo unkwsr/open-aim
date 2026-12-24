@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "name": "Gold",
+  "swatch": "#dbb96e",
+  "files": {
+    "effects/afterimage.tint.json": {
+      "bytes": 60,
+      "sha256": "9cfaeb850d88a5e8e391dc239120f6275315dcf04a1771eab13c01c92db824ea"
+    },
+    "effects/awakening.tint.json": {
+      "bytes": 60,
+      "sha256": "9cfaeb850d88a5e8e391dc239120f6275315dcf04a1771eab13c01c92db824ea"
+    },
+    "effects/bloom.tint.json": {
+      "bytes": 60,
+      "sha256": "9cfaeb850d88a5e8e391dc239120f6275315dcf04a1771eab13c01c92db824ea"
+    },
+    "effects/drift.tint.json": {
+      "bytes": 60,
+      "sha256": "9cfaeb850d88a5e8e391dc239120f6275315dcf04a1771eab13c01c92db824ea"
+    },
+    "effects/flash.hlsl": {
+      "bytes": 1203,
+      "sha256": "1ab42af0a6521a83f8827a5644ad4d125658d37e0fb909ec250db21e8b52c3ce"
+    },
+    "effects/flick.tint.json": {
+      "bytes": 60,
+      "sha256": "9cfaeb850d88a5e8e391dc239120f6275315dcf04a1771eab13c01c92db824ea"
+    },
+    "effects/pulse.tint.json": {
+      "bytes": 60,
+      "sha256": "9cfaeb850d88a5e8e391dc239120f6275315dcf04a1771eab13c01c92db824ea"
+    },
+    "effects/regrow.tint.json": {
+      "bytes": 60,
+      "sha256": "9cfaeb850d88a5e8e391dc239120f6275315dcf04a1771eab13c01c92db824ea"
+    },
+    "effects/retract.tint.json": {
+      "bytes": 60,
+      "sha256": "9cfaeb850d88a5e8e391dc239120f6275315dcf04a1771eab13c01c92db824ea"
+    },
+    "effects/return.tint.json": {
+      "bytes": 60,
+      "sha256": "9cfaeb850d88a5e8e391dc239120f6275315dcf04a1771eab13c01c92db824ea"
+    },
+    "effects/scatter.tint.json": {
+      "bytes": 60,
+      "sha256": "9cfaeb850d88a5e8e391dc239120f6275315dcf04a1771eab13c01c92db824ea"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 12192,
+      "sha256": "276df21968a321e6231f781b1f54b4213e9d89e388a7327f28536a8284eee496"
+    },
+    "effects/surge.tint.json": {
+      "bytes": 60,
+      "sha256": "9cfaeb850d88a5e8e391dc239120f6275315dcf04a1771eab13c01c92db824ea"
+    },
+    "effects/sweep.tint.json": {
+      "bytes": 60,
+      "sha256": "9cfaeb850d88a5e8e391dc239120f6275315dcf04a1771eab13c01c92db824ea"
+    },
+    "effects/unfurl.tint.json": {
+      "bytes": 60,
+      "sha256": "9cfaeb850d88a5e8e391dc239120f6275315dcf04a1771eab13c01c92db824ea"
+    },
+    "effects/wisps.tint.json": {
+      "bytes": 60,
+      "sha256": "9cfaeb850d88a5e8e391dc239120f6275315dcf04a1771eab13c01c92db824ea"
+    },
+    "sight/overlay.png": {
+      "bytes": 13807,
+      "sha256": "634dc1556bea4fb7df948ffa4566f15d998f83a3c0f87798f506544b2274fea1"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 126461,
+      "sha256": "16529d832494e3e7b71edbc14cc3911a57e507bbd4e169db57f8ee424bfa9a18"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 11634817,
+      "sha256": "d30460f18d52020371797b035ba96475b5582019bbb542f399fe1036b595d8ef"
+    }
+  }
+}

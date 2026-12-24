@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "name": "Purple Shear",
+  "swatch": "#b378d9",
+  "files": {
+    "effects/afterimage.tint.json": {
+      "bytes": 62,
+      "sha256": "edf5f5e48c9eea0d293efce672ed48d533ab4de74db2f0edf8c9a9b63e9de5c6"
+    },
+    "effects/awakening.tint.json": {
+      "bytes": 62,
+      "sha256": "edf5f5e48c9eea0d293efce672ed48d533ab4de74db2f0edf8c9a9b63e9de5c6"
+    },
+    "effects/bloom.tint.json": {
+      "bytes": 62,
+      "sha256": "edf5f5e48c9eea0d293efce672ed48d533ab4de74db2f0edf8c9a9b63e9de5c6"
+    },
+    "effects/drift.tint.json": {
+      "bytes": 62,
+      "sha256": "edf5f5e48c9eea0d293efce672ed48d533ab4de74db2f0edf8c9a9b63e9de5c6"
+    },
+    "effects/flash.hlsl": {
+      "bytes": 1204,
+      "sha256": "3171c933f5250b14296c95705c7ac70adcbb9829e9c0839b20c602d651e49f47"
+    },
+    "effects/flick.tint.json": {
+      "bytes": 62,
+      "sha256": "edf5f5e48c9eea0d293efce672ed48d533ab4de74db2f0edf8c9a9b63e9de5c6"
+    },
+    "effects/pulse.tint.json": {
+      "bytes": 62,
+      "sha256": "edf5f5e48c9eea0d293efce672ed48d533ab4de74db2f0edf8c9a9b63e9de5c6"
+    },
+    "effects/regrow.tint.json": {
+      "bytes": 62,
+      "sha256": "edf5f5e48c9eea0d293efce672ed48d533ab4de74db2f0edf8c9a9b63e9de5c6"
+    },
+    "effects/retract.tint.json": {
+      "bytes": 62,
+      "sha256": "edf5f5e48c9eea0d293efce672ed48d533ab4de74db2f0edf8c9a9b63e9de5c6"
+    },
+    "effects/return.tint.json": {
+      "bytes": 62,
+      "sha256": "edf5f5e48c9eea0d293efce672ed48d533ab4de74db2f0edf8c9a9b63e9de5c6"
+    },
+    "effects/scatter.tint.json": {
+      "bytes": 62,
+      "sha256": "edf5f5e48c9eea0d293efce672ed48d533ab4de74db2f0edf8c9a9b63e9de5c6"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 12194,
+      "sha256": "d93d98ea864235ca648d126cae9fcf1c03247fb611c7c41d7b3684b702c4f2e4"
+    },
+    "effects/surge.tint.json": {
+      "bytes": 62,
+      "sha256": "edf5f5e48c9eea0d293efce672ed48d533ab4de74db2f0edf8c9a9b63e9de5c6"
+    },
+    "effects/sweep.tint.json": {
+      "bytes": 62,
+      "sha256": "edf5f5e48c9eea0d293efce672ed48d533ab4de74db2f0edf8c9a9b63e9de5c6"
+    },
+    "effects/unfurl.tint.json": {
+      "bytes": 62,
+      "sha256": "edf5f5e48c9eea0d293efce672ed48d533ab4de74db2f0edf8c9a9b63e9de5c6"
+    },
+    "effects/wisps.tint.json": {
+      "bytes": 62,
+      "sha256": "edf5f5e48c9eea0d293efce672ed48d533ab4de74db2f0edf8c9a9b63e9de5c6"
+    },
+    "sight/overlay.png": {
+      "bytes": 13751,
+      "sha256": "b90773b66321c67098684d0bf3d1ba447fd4afa0fe216e24853298302d45e201"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 137480,
+      "sha256": "5038dec403dbc3e14798b7e42d19e39fc0f626a4cd157957e10844ff428edb33"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 11139024,
+      "sha256": "fd6b9e3c5af353545b6d92e6d4dc702ebb8786bb30de39a27c68e2021294a98d"
+    }
+  }
+}

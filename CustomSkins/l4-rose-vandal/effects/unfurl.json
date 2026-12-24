@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "bone": "Root",
+  "event": "equip",
+  "duration": 0.86,
+  "delay": 0,
+  "clip": 0.86,
+  "fade": 0,
+  "color": [
+    0.99,
+    0.004,
+    0.151,
+    1
+  ],
+  "blend": "alpha"
+}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "material": {
+    "event": "inspect",
+    "duration": 4.167,
+    "layers": 4,
+    "sightLayer": 5
+  },
+  "flash": {
+    "textures": [
+      "rose0.png",
+      "rose1.png",
+      "rose2.png",
+      "rose3.png",
+      "rose0.png",
+      "rose1.png"
+    ],
+    "life": [
+      0.096,
+      0.092
+    ],
+    "span": [
+      218,
+      104,
+      244,
+      98
+    ]
+  }
+}
