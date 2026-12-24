@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "meshes": [
+    "corona",
+    "ignite",
+    "reveal",
+    "surge",
+    "drawtrail",
+    "cut",
+    "returncut",
+    "crosscut",
+    "thrust",
+    "spintrail"
+  ]
+}

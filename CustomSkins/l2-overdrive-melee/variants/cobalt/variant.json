@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "name": "Cobalt",
+  "swatch": "#225cff",
+  "files": {
+    "effects/corona.tint.json": {
+      "bytes": 64,
+      "sha256": "5fd4ae8a44fb5885895298f6e14122e515d0c2bd871870fa5a149a159c68232d"
+    },
+    "effects/crosscut.tint.json": {
+      "bytes": 64,
+      "sha256": "5fd4ae8a44fb5885895298f6e14122e515d0c2bd871870fa5a149a159c68232d"
+    },
+    "effects/cut.tint.json": {
+      "bytes": 64,
+      "sha256": "5fd4ae8a44fb5885895298f6e14122e515d0c2bd871870fa5a149a159c68232d"
+    },
+    "effects/drawtrail.tint.json": {
+      "bytes": 64,
+      "sha256": "5fd4ae8a44fb5885895298f6e14122e515d0c2bd871870fa5a149a159c68232d"
+    },
+    "effects/ignite.tint.json": {
+      "bytes": 64,
+      "sha256": "5fd4ae8a44fb5885895298f6e14122e515d0c2bd871870fa5a149a159c68232d"
+    },
+    "effects/returncut.tint.json": {
+      "bytes": 64,
+      "sha256": "5fd4ae8a44fb5885895298f6e14122e515d0c2bd871870fa5a149a159c68232d"
+    },
+    "effects/reveal.tint.json": {
+      "bytes": 64,
+      "sha256": "5fd4ae8a44fb5885895298f6e14122e515d0c2bd871870fa5a149a159c68232d"
+    },
+    "effects/spintrail.tint.json": {
+      "bytes": 64,
+      "sha256": "5fd4ae8a44fb5885895298f6e14122e515d0c2bd871870fa5a149a159c68232d"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 4233,
+      "sha256": "1a59ae8b9a6fbfab6729fa2a44a2c3abaec6f82832bd625e09817c6eb44f5541"
+    },
+    "effects/surge.tint.json": {
+      "bytes": 64,
+      "sha256": "5fd4ae8a44fb5885895298f6e14122e515d0c2bd871870fa5a149a159c68232d"
+    },
+    "effects/thrust.tint.json": {
+      "bytes": 64,
+      "sha256": "5fd4ae8a44fb5885895298f6e14122e515d0c2bd871870fa5a149a159c68232d"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 355660,
+      "sha256": "12c06d17e4b3f0e8089f2c23bedf2a1d7b62ddbc62fc88c4429e5e1d6662b36c"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 3613,
+      "sha256": "32a70b7f104511481b2536e902ac40c34cf65dd44b11a89574e577de7091ecc4"
+    }
+  }
+}

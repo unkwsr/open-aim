@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "name": "Bubblegum",
+  "swatch": "#ff71be",
+  "files": {
+    "effects/corona.tint.json": {
+      "bytes": 64,
+      "sha256": "a696f409394d588b02ab6bdce408534827e2fa3fc5699e60813e4ec216e50a85"
+    },
+    "effects/crosscut.tint.json": {
+      "bytes": 64,
+      "sha256": "a696f409394d588b02ab6bdce408534827e2fa3fc5699e60813e4ec216e50a85"
+    },
+    "effects/cut.tint.json": {
+      "bytes": 64,
+      "sha256": "a696f409394d588b02ab6bdce408534827e2fa3fc5699e60813e4ec216e50a85"
+    },
+    "effects/drawtrail.tint.json": {
+      "bytes": 64,
+      "sha256": "a696f409394d588b02ab6bdce408534827e2fa3fc5699e60813e4ec216e50a85"
+    },
+    "effects/ignite.tint.json": {
+      "bytes": 64,
+      "sha256": "a696f409394d588b02ab6bdce408534827e2fa3fc5699e60813e4ec216e50a85"
+    },
+    "effects/returncut.tint.json": {
+      "bytes": 64,
+      "sha256": "a696f409394d588b02ab6bdce408534827e2fa3fc5699e60813e4ec216e50a85"
+    },
+    "effects/reveal.tint.json": {
+      "bytes": 64,
+      "sha256": "a696f409394d588b02ab6bdce408534827e2fa3fc5699e60813e4ec216e50a85"
+    },
+    "effects/spintrail.tint.json": {
+      "bytes": 64,
+      "sha256": "a696f409394d588b02ab6bdce408534827e2fa3fc5699e60813e4ec216e50a85"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 4233,
+      "sha256": "e7370b448bb707daf980c9c3ac9281fab71e297b6664f902411c20837367f83a"
+    },
+    "effects/surge.tint.json": {
+      "bytes": 64,
+      "sha256": "a696f409394d588b02ab6bdce408534827e2fa3fc5699e60813e4ec216e50a85"
+    },
+    "effects/thrust.tint.json": {
+      "bytes": 64,
+      "sha256": "a696f409394d588b02ab6bdce408534827e2fa3fc5699e60813e4ec216e50a85"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 362517,
+      "sha256": "14883401ce0de3408231bd0e40fe995cfd751d031eafd15cfc0131b005713d57"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 3612,
+      "sha256": "e4cae0d6b0ffe48732b79e7953218e2f77b4593a5260c79fd1d554b934e8c7ad"
+    }
+  }
+}

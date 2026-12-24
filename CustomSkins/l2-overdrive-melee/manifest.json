@@ -1,0 +1,183 @@
+{
+  "version": 1,
+  "id": "l2-overdrive-melee",
+  "name": "Overdrive Blade",
+  "weapon": "melee",
+  "swatch": "#e92819",
+  "level": 2,
+  "modelLevel": 2,
+  "files": {
+    "audio/attack1.wav": {
+      "bytes": 149984,
+      "sha256": "0273710298f7dcb03ee28dd27bfdbb9677a2010409332db19ca9360208c7d755"
+    },
+    "audio/attack2.wav": {
+      "bytes": 149984,
+      "sha256": "5161f739802be9d0da64183ca641bfbac6e4a6ff77ba3cf8d3f7df67e4866331"
+    },
+    "audio/attack3.wav": {
+      "bytes": 149984,
+      "sha256": "35f17b2ae646394c973206c5186cf4b461ea8677310850684ee4300e03ab2280"
+    },
+    "audio/attack4.wav": {
+      "bytes": 149984,
+      "sha256": "cdc6a7c66b352c58a455210a0dce88f6b87e133bf410a8414110ddaf365f5d18"
+    },
+    "audio/equip.wav": {
+      "bytes": 234656,
+      "sha256": "1748708d7df3b2705d0c787e314e3651a9fbbc674e167543b6bf7f7728faafbf"
+    },
+    "audio/fire.wav": {
+      "bytes": 149984,
+      "sha256": "0273710298f7dcb03ee28dd27bfdbb9677a2010409332db19ca9360208c7d755"
+    },
+    "audio/heavy.wav": {
+      "bytes": 364604,
+      "sha256": "80127503d622e9bf501e1ef663ae52eda588da8d36fd903ea68cbcb35169f09b"
+    },
+    "audio/inspect.wav": {
+      "bytes": 893804,
+      "sha256": "9b10e9a9bf36bda91e54ff9831faa385322ffd756b73f7814dc0af1cbd5a017c"
+    },
+    "effects/controller.json": {
+      "bytes": 124,
+      "sha256": "cfc133ffee20782b233b49455aa911388cd608c2a90a184fa1e36c8f61d873b3"
+    },
+    "effects/corona.bin": {
+      "bytes": 47808,
+      "sha256": "ede9752fd6f026cf42f3b933c29eb43050ce2756bbfca9c66399f38663a31ad7"
+    },
+    "effects/corona.hlsl": {
+      "bytes": 2611,
+      "sha256": "eff50f8ce83eebc2d7d2af98eebd693e583324448901987751a54bbe4ea959a9"
+    },
+    "effects/corona.json": {
+      "bytes": 194,
+      "sha256": "bc83476c43cf284beb73b80ad42b43b8a58e5bf4255a3b5b40a094873a52f56e"
+    },
+    "effects/crosscut.bin": {
+      "bytes": 9200,
+      "sha256": "9f1ac95131c31d2948b98f0eb9a9ba2495626703ff2342c5af1b6df21916c4b0"
+    },
+    "effects/crosscut.hlsl": {
+      "bytes": 2415,
+      "sha256": "35af65ebc1cb741ce940b10f9f543dafee9e35155a9d15005eb2a9277d63699c"
+    },
+    "effects/crosscut.json": {
+      "bytes": 207,
+      "sha256": "9b082bfe1659bdaea4d82a297fffd4553d83ecab1abf901ca7a9c8a050ec583d"
+    },
+    "effects/cut.bin": {
+      "bytes": 8016,
+      "sha256": "45cd90689b5c4a2a3106336c4bfd8c00bdf49ebf73447aa0610ccf0c3f4b27e4"
+    },
+    "effects/cut.hlsl": {
+      "bytes": 2415,
+      "sha256": "35af65ebc1cb741ce940b10f9f543dafee9e35155a9d15005eb2a9277d63699c"
+    },
+    "effects/cut.json": {
+      "bytes": 207,
+      "sha256": "8cf05faf682d5c1f874ad4f11745c1558a38b4febac3395288e09608ab0a9469"
+    },
+    "effects/drawtrail.bin": {
+      "bytes": 12152,
+      "sha256": "2be8faa9f428d40b95f18074805a17a49273bf89b4456d84413a3eaf8889c774"
+    },
+    "effects/drawtrail.hlsl": {
+      "bytes": 2415,
+      "sha256": "35af65ebc1cb741ce940b10f9f543dafee9e35155a9d15005eb2a9277d63699c"
+    },
+    "effects/drawtrail.json": {
+      "bytes": 206,
+      "sha256": "f38f084a0d21ad01bf47189b101a339cd6b3a8352eaf2859eb38c7c2c2d5f961"
+    },
+    "effects/ignite.bin": {
+      "bytes": 47808,
+      "sha256": "ede9752fd6f026cf42f3b933c29eb43050ce2756bbfca9c66399f38663a31ad7"
+    },
+    "effects/ignite.hlsl": {
+      "bytes": 2611,
+      "sha256": "3185e8796240f7c92ecd43351bde80993befb0d763218a7c6d1464ae93c5fa3d"
+    },
+    "effects/ignite.json": {
+      "bytes": 202,
+      "sha256": "d79b688f261cd4c2a2fc38b7db35d1ad3d2d91d51a0483cb23ec00dadffc3d48"
+    },
+    "effects/meshes.json": {
+      "bytes": 184,
+      "sha256": "aefccd0b5085ab2d723937523a28402ec60bc14ca4b75df5f189783bc28c7a16"
+    },
+    "effects/returncut.bin": {
+      "bytes": 6960,
+      "sha256": "b5c71b4cac642785888a1f57a22e66cd5a311c4afcd410aa76cda7351b928771"
+    },
+    "effects/returncut.hlsl": {
+      "bytes": 2415,
+      "sha256": "35af65ebc1cb741ce940b10f9f543dafee9e35155a9d15005eb2a9277d63699c"
+    },
+    "effects/returncut.json": {
+      "bytes": 207,
+      "sha256": "11038425d5f195ff794233b98300eda9d237704b39f4d7f26fb5605822ee34df"
+    },
+    "effects/reveal.bin": {
+      "bytes": 47808,
+      "sha256": "ede9752fd6f026cf42f3b933c29eb43050ce2756bbfca9c66399f38663a31ad7"
+    },
+    "effects/reveal.hlsl": {
+      "bytes": 2611,
+      "sha256": "b33187cd7d551b070fd188c365959da32dd437b777c65c368c0b8f6b29161fd0"
+    },
+    "effects/reveal.json": {
+      "bytes": 203,
+      "sha256": "a525c840ab3f052e10629b7766ff3cd4323ff4484e91ae7f23b90705f555d67e"
+    },
+    "effects/spintrail.bin": {
+      "bytes": 44008,
+      "sha256": "baa16e33119f4e41364ecc07b6ea61338e2debc99cd6c3e62d8c795b6d811e67"
+    },
+    "effects/spintrail.hlsl": {
+      "bytes": 2415,
+      "sha256": "35af65ebc1cb741ce940b10f9f543dafee9e35155a9d15005eb2a9277d63699c"
+    },
+    "effects/spintrail.json": {
+      "bytes": 210,
+      "sha256": "6a607ae477ca9fd7ce0b59108bcf0edee40772da04b33e14c54cbfd4a4c520ce"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 4233,
+      "sha256": "0d568de544a9b4fa34ec6205d22a0131a4b595d73eb545771ab4d5de6919ef41"
+    },
+    "effects/surge.bin": {
+      "bytes": 47808,
+      "sha256": "ede9752fd6f026cf42f3b933c29eb43050ce2756bbfca9c66399f38663a31ad7"
+    },
+    "effects/surge.hlsl": {
+      "bytes": 2611,
+      "sha256": "deb7e9dba2fdac80da8b44eb3c81dde7d8b39f16fb51d587f5295853c709d4dc"
+    },
+    "effects/surge.json": {
+      "bytes": 202,
+      "sha256": "72bc8e5510c9b570c0a5b29bcc00d39239961361e8f0cb3f400406545080129d"
+    },
+    "effects/thrust.bin": {
+      "bytes": 22384,
+      "sha256": "4a8ac18f4155fb6e99d76c3e93e8d4f8a996ed00cf52d8f381b9451c5495bb6d"
+    },
+    "effects/thrust.hlsl": {
+      "bytes": 2415,
+      "sha256": "35af65ebc1cb741ce940b10f9f543dafee9e35155a9d15005eb2a9277d63699c"
+    },
+    "effects/thrust.json": {
+      "bytes": 204,
+      "sha256": "e623f6c076d5c40c0f1a743ef86cb6b8c8dc8cbb06c7d9951b8183bf9860f31a"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 358169,
+      "sha256": "00c954e23ae79323409df9c4f0d84552eb28635878a6d37dbe5247a5ed9b23b3"
+    },
+    "viewmodel/l2-overdrive-melee.pack": {
+      "bytes": 1413136,
+      "sha256": "47d5d406a25727c38fb94a06aa3b046d0fa1a1c3c18209f1e7779258e590ea2f"
+    }
+  }
+}
