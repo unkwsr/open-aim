@@ -39,6 +39,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <filesystem>
 #include <numbers>
@@ -51,7 +52,9 @@
 #include <mutex>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <sstream>
+#include <thread>
 #include <unordered_map>
 
 namespace av {
@@ -320,6 +323,63 @@ struct ShaderSet {
     ComPtr<ID3D11PixelShader> ps, emissive;
 };
 
+// skin-shader-cache-v1 (24 Dec 2026): a custom skin's own surface makes its pixel shader a 10 s compile. The cache
+// key is a hash of the whole expanded source (no includes or defines), so it is as safe for these as for stock guns.
+// Whoever needs a shader that is being compiled waits for that one instead of compiling it again.
+ComPtr<ID3DBlob> cached_shader(std::string_view source, const char* entry, const char* target)
+{
+    const auto path = vm::stock_cache::path(source, entry, target);
+    static auto& guard = *new std::mutex;
+    static auto& busy = *new std::map<std::filesystem::path, std::weak_ptr<std::mutex>>;
+    std::shared_ptr<std::mutex> turn;
+    {
+        std::lock_guard lock(guard);
+        turn = busy[path].lock();
+        if (!turn) busy[path] = turn = std::make_shared<std::mutex>();
+    }
+    std::lock_guard lock(*turn);
+    if (auto code = vm::stock_cache::read(path)) return code;
+    auto code = compile_source(source.data(), source.size(), entry, target);
+    vm::stock_cache::write(path, code.Get());
+    return code;
+}
+
+// Compiles the other colours of a custom skin once, on up to three low-priority threads (one on a small CPU), so
+// changing the colour in a paused round does not wait for them.
+void warm_skin_family(const custom_skins::Skin& skin, const char* base)
+{
+    const auto family = skin.has('D') ? skin.base_id : skin.folder.filename().string();
+    static auto& guard = *new std::mutex;
+    static auto& warmed = *new std::set<std::string>;
+    {
+        std::lock_guard lock(guard);
+        if (!warmed.insert(family).second) return;
+    }
+    auto todo = std::make_shared<std::vector<std::string>>();
+    for (const auto& [id, other] : custom_skins::catalog)
+        if (other.base_id == family && other.has('s')) todo->push_back(id);
+    const auto next = std::make_shared<std::atomic<std::size_t>>(0);
+    const unsigned workers = std::clamp(std::thread::hardware_concurrency() / 4, 1u, 3u);
+    try {
+        for (unsigned n = 0; n < std::min<std::size_t>(workers, todo->size()); ++n)
+            std::thread([todo, next, base] {
+                SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+                for (std::size_t i; (i = (*next)++) < todo->size();) {
+                    const auto& id = (*todo)[i];
+                    try {
+                        custom_skins::Controller controller;
+                        controller.load(*custom_skins::find(id), base);
+                        cached_shader(controller.program, "ps_main", "ps_5_0");
+                        cached_shader(controller.program, "ps_emissive", "ps_5_0");
+                        cached_shader(controller.program, "vs_main", "vs_5_0");
+                    } catch (const std::exception& error) {
+                        av::log(LogLevel::warning, "Skin shader " + id + ": " + error.what());
+                    }
+                }
+            }).detach();
+    } catch (const std::exception&) { /* Only a head start. */ }
+}
+
 std::shared_ptr<ShaderSet> make_shaders(ID3D11Device* gpu, std::string_view source, bool stock)
 {
     auto set = std::make_shared<ShaderSet>();
@@ -331,9 +391,9 @@ std::shared_ptr<ShaderSet> make_shaders(ID3D11Device* gpu, std::string_view sour
             return create(bytes->GetBufferPointer(), bytes->GetBufferSize());
         };
         if (code && SUCCEEDED(upload(code.Get()))) return code;
-        code = compile_source(source.data(), source.size(), entry, target);
+        code = stock ? compile_source(source.data(), source.size(), entry, target) : cached_shader(source, entry, target);
         require(upload(code.Get()), "Create viewmodel shader");
-        vm::stock_cache::write(path, code.Get());
+        if (stock) vm::stock_cache::write(path, code.Get());
         return code;
     };
     set->vertex = stage("vs_main", "vs_5_0", [&](const void* p, SIZE_T n) {
@@ -3965,6 +4025,7 @@ float4 ps_main(Pixel i) : SV_Target {
         shaders = cache.get(gpu, [&] { return make_shaders(gpu, shader, true); }, "stock-shaders");
     } else {
         shaders = make_shaders(gpu, controller.program, false);
+        if (const auto* own = custom_skins::find(id)) warm_skin_family(*own, shader); // skin-shader-cache-v1
     }
     vs = shaders->vs;
     ps = shaders->ps;
