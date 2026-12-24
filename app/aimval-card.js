@@ -19,9 +19,28 @@
       ["Community servers", "Join a public server from the list, or run your own on Windows, Linux, Docker or a game panel. Servers use UDP port 7000."],
       ["Solo Duels", "Fight a bot that shoots back, ranked from Iron to Radiant."],
     ].map(([title, text]) => `<div class="es-tool-row"><div><b>${title}</b><span>${text}</span></div></div>`).join("")}</div>
-      <p class="es-tool-note">AIMVAL is a separate free app for Windows 10 and 11.</p>
-      <div class="es-tool-actions"><button type="button" class="es-tool-primary" data-page="">Get AIMVAL</button><button type="button" data-page="hosting/">Hosting guide</button></div>`;
+      <p class="es-tool-note">AIMVAL is a separate free app for Windows 10 and 11. AIMVAL can share matching game files with openVaim so they are not downloaded or stored twice.</p>
+      <div class="es-tool-actions"><button type="button" class="es-tool-primary">Get AIMVAL</button><button type="button" data-page="hosting/">Hosting guide</button></div>`;
     for (const button of body.querySelectorAll("[data-page]")) button.addEventListener("click", () => window.open(SITE + button.dataset.page)); // opens in the browser
+    // aimval-install-v1: on Windows the desktop app downloads and opens the setup; otherwise the website.
+    const get = body.querySelector(".es-tool-primary");
+    let install = window.__aimDesktop?.aimval?.install;
+    if (install) get.textContent = "Install AIMVAL";
+    get.addEventListener("click", async () => {
+      if (!install) return void window.open(SITE);
+      get.disabled = true;
+      get.textContent = "Downloading...";
+      panel.querySelector(".es-tool-x").focus(); // a disabled button drops focus, and Escape needs it
+      try {
+        await install();
+        get.textContent = "Setup opened";
+      } catch {
+        install = null;
+        get.disabled = false;
+        get.textContent = "Get AIMVAL";
+        get.parentElement.insertAdjacentHTML("beforebegin", '<p class="es-tool-status is-bad" role="alert">AIMVAL could not be installed from here, so get it from the website.</p>');
+      }
+    });
   }
 
   async function startClips(dock) {

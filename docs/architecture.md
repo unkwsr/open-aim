@@ -20,7 +20,9 @@
 │    └─ 2D map editor + 3D preview (three.js)                │
 │                                                            │
 │  Pages cannot load anything from the internet, except the  │
-│  AIMVAL card's clips (AIMVAL_CLIPS in main.js).            │
+│  AIMVAL card's clips (AIMVAL_CLIPS in main.js). The app    │
+│  itself downloads updates, game files and skins, and on    │
+│  Install AIMVAL, AIMVAL's setup (both from GitHub).        │
 └────────────────────────────────────────────────────────────┘
 ```
 
@@ -29,7 +31,7 @@
 | File | Job |
 | --- | --- |
 | `main.js` | Starts the server, opens the window, blocks the internet, injects styles and scripts |
-| `preload.js` | Small bridge between the page and the app (fullscreen, backups) |
+| `preload.js` | Small bridge between the page and the app (fullscreen, backups, Install AIMVAL) |
 | `backups.js` | Backs up player data at every launch (last 10 kept), restore, export, import |
 | `theme-esports.css` | The esports look: colors, type, motion, glass |
 | `ui.css` | Compact pause and results menus |
@@ -41,6 +43,7 @@
 | `smooth-scroll.js` | Mouse-wheel steps glide (~150 ms) in the lobby and menus instead of jumping; touchpads, zoom and aiming are left alone |
 | `player-tools.js` | Backups and Sens tools panels |
 | `aimval-card.js` | AIMVAL card at the lobby's top right: gameplay clips, info panel, collapse tab |
+| `aimval-install.js` | Windows: on Install AIMVAL, downloads `AimValSetup.exe` from the latest `xBambooz/aimval` GitHub release, checks its SHA-256 and opens it |
 | `studio/` | The Studio: `studio.js` (editor UI), `drill.js` (turns a layout into a playable drill), `map-data.js` (map outlines), `view3d.js` (3D preview), `detailed-map.js` (Detailed view: the game's real map, rewrapped for the Studio's three.js), `vendor/` (three.js, MIT) |
 | `studio-store.js` | Saves your Studio drills so they show up in the lobby |
 | `studio-launch.js` | Starts a Studio drill in the game and brings you back to the Studio after |

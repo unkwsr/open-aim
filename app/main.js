@@ -2255,6 +2255,7 @@ app.whenReady().then(async () => {
   gameFilesWindow.close();
   // In-app updater (from 1.3.0): checks GitHub releases in the installed app only.
   require(process.platform === "darwin" ? "./mac-update" : "./release-updates").register(() => mainWindow);
+  if (process.platform === "win32") require("./aimval-install").register(() => mainWindow); // aimval-install-v1
   // native-round-v1 (bridge step 4): Video > 3D engine Native plays rounds in aimval-engine.exe (native-round.js).
   nativeRoundApi = require("./native-round").register({
     app, ipcMain, getWindow: () => mainWindow, appId: "local.aimtrainer.offline",

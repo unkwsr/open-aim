@@ -54,6 +54,17 @@ function stallWatch(ms = STALL_MS) {
   return { signal: stall.signal, kick, stop: () => clearTimeout(timer) };
 }
 
+// Bounds a response body as it arrives.
+async function readLimited(body, limit, onChunk) {
+  const chunks = []; let size = 0;
+  for await (const chunk of body) {
+    onChunk?.(); size += chunk.length;
+    if (size > limit) throw new Error("The release response is too large.");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 function createUpdater(options) {
   const { currentVersion, userData, installDirectory, supported, notify = () => {},
     fetchImpl = globalThis.fetch, now = Date.now, launch = launchInstaller, quit = () => {},
@@ -120,13 +131,7 @@ function createUpdater(options) {
           if (!response.ok) throw new Error(response.status === 403 || response.status === 429
             ? "GitHub is limiting update checks. Please try again later." : "Could not check GitHub for updates.");
           // Bound the API response as well as the installer download.
-          const chunks = []; let size = 0;
-          for await (const chunk of response.body) {
-            size += chunk.length;
-            if (size > 1024 * 1024) throw new Error("The release response is too large.");
-            chunks.push(chunk);
-          }
-          release = parseRelease(JSON.parse(Buffer.concat(chunks).toString("utf8")), currentVersion, source);
+          release = parseRelease(JSON.parse((await readLimited(response.body, 1024 * 1024)).toString("utf8")), currentVersion, source);
         }
         rememberPending(release ? release.version : null);
         return update({ status: release ? "available" : "latest", release: release ? { version: release.version, name: release.name, notes: release.notes } : null });
@@ -260,10 +265,11 @@ function installerArguments(directory) {
   return ["/S", "--updated", "--force-run", "/D=" + directory];
 }
 function launchInstaller(file, directory) {
+  return launchDetached(file, installerArguments(directory), { windowsHide: true, windowsVerbatimArguments: true });
+}
+function launchDetached(file, args, options) {
   return new Promise((resolve, reject) => {
-    const child = spawn(file, installerArguments(directory), {
-      detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true,
-    });
+    const child = spawn(file, args, { detached: true, stdio: "ignore", ...options });
     child.once("error", reject);
     child.once("spawn", () => { child.unref(); resolve(); });
   });
@@ -336,4 +342,4 @@ function register(getWindow) {
   return updater;
 }
 
-module.exports = { createUpdater, parseRelease, newer, installerArguments, validateDirectory, register, launchPatchHelper };
+module.exports = { createUpdater, parseRelease, newer, installerArguments, validateDirectory, register, launchPatchHelper, launchDetached, readLimited, stallWatch };
