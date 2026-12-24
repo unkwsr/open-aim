@@ -2,7 +2,6 @@
 
 #include "av/core/file_layers.hpp"
 #include "av/core/json.hpp"
-#include "av_pack_ffi.h"
 
 #include <fstream>
 #include <iostream>
@@ -23,11 +22,6 @@ bool has_viewmodel_sources(const av::FileLayers& layers, const std::string& id)
     bin_path += ".bin";
     return layers.resolve(json_path).has_value() && layers.resolve(bin_path).has_value();
 }
-
-struct PlanGuard {
-    AvPack pack{};
-    ~PlanGuard() { av_pack_free(&pack); }
-};
 
 } // namespace
 
@@ -55,34 +49,67 @@ SkinImportPlan plan_registry_skins(const fs::path& data_root, const fs::path& pa
     const std::string raw((std::istreambuf_iterator<char>(input)),
                           std::istreambuf_iterator<char>());
 
-    PlanGuard guard;
-    AvError err{};
-    if (!av_skin_plan_validate(reinterpret_cast<const std::uint8_t*>(raw.data()), raw.size(),
-                               &guard.pack, &err)) {
-        const std::string msg = err.message ? err.message : "unknown error";
-        av_error_free(&err);
-        std::cerr << "Skipping skin registry " << registry_path.string() << ": " << msg << '\n';
+    nlohmann::json doc;
+    try {
+        doc = nlohmann::json::parse(raw);
+    } catch (const std::exception& e) {
+        std::cerr << "Skipping skin registry " << registry_path.string()
+                  << ": invalid skin registry json: " << e.what() << '\n';
         return plan;
     }
 
-    if (guard.pack.blob_count == 0 || !guard.pack.blobs[0].data) {
+    if (!doc.is_object() || !doc.contains("skins") || !doc["skins"].is_array()) {
+        std::cerr << "Skipping skin registry " << registry_path.string()
+                  << ": missing skins array\n";
         return plan;
     }
 
-    const std::string_view validated_json(
-        reinterpret_cast<const char*>(guard.pack.blobs[0].data),
-        guard.pack.blobs[0].data_len);
-    const auto doc = nlohmann::json::parse(validated_json);
     const auto layers = av::FileLayers::from_content(data_root);
+    const auto& skins = doc["skins"];
 
-    for (const auto& entry : doc["families"]) {
+    for (std::size_t entry_idx = 0; entry_idx < skins.size(); ++entry_idx) {
+        const auto& entry = skins[entry_idx];
+        if (!entry.is_object() ||
+            !entry.contains("family") || !entry["family"].is_string() ||
+            !entry.contains("weapon") || !entry["weapon"].is_string() ||
+            !entry.contains("variants") || !entry["variants"].is_array() ||
+            (entry.contains("name") && !entry["name"].is_null() && !entry["name"].is_string())) {
+            std::cerr << "Skipping skin registry entry skins[" << entry_idx
+                      << "]: invalid family, weapon, name or variants\n";
+            continue;
+        }
+
+        const auto family = entry["family"].get<std::string>();
+        const auto weapon = entry["weapon"].get<std::string>();
+        if (family.empty() || weapon.empty()) {
+            std::cerr << "Skipping skin registry entry skins[" << entry_idx
+                      << "]: invalid family, weapon or name\n";
+            continue;
+        }
+
+        const auto name = (entry.contains("name") && entry["name"].is_string())
+            ? entry["name"].get<std::string>()
+            : std::string{};
+
         SkinFamilyPlan family_plan;
-        family_plan.family = entry["family"].get<std::string>();
-        family_plan.weapon = entry["weapon"].get<std::string>();
-        family_plan.name = entry["name"].get<std::string>();
+        family_plan.family = family;
+        family_plan.weapon = weapon;
+        family_plan.name = name;
 
-        for (const auto& id_val : entry["variants"]) {
-            const auto id = id_val.get<std::string>();
+        const auto& variants = entry["variants"];
+        for (std::size_t var_idx = 0; var_idx < variants.size(); ++var_idx) {
+            const auto& var_val = variants[var_idx];
+            if (!var_val.is_object() || !var_val.contains("id") || !var_val["id"].is_string()) {
+                std::cerr << "Skipping skin registry entry skins[" << entry_idx
+                          << "].variants[" << var_idx << "]: invalid id\n";
+                continue;
+            }
+            const auto id = var_val["id"].get<std::string>();
+            if (!valid_id(id)) {
+                std::cerr << "Skipping skin registry entry skins[" << entry_idx
+                          << "].variants[" << var_idx << "]: invalid id\n";
+                continue;
+            }
             const bool pack_exists =
                 fs::is_regular_file(pack_root / "viewmodels" / (id + ".pack"), ec);
             const bool sources_available = has_viewmodel_sources(layers, id);
