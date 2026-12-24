@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "bone": "Trail_heavy",
+  "event": "fire",
+  "delay": 0,
+  "duration": 2.0,
+  "clip": 0,
+  "fade": 0.03,
+  "blend": "add",
+  "color": [
+    1.0,
+    0.234895,
+    0.003303,
+    1
+  ]
+}

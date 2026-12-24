@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "name": "Onyx",
+  "swatch": "#302e33",
+  "files": {
+    "effects/corona.tint.json": {
+      "bytes": 64,
+      "sha256": "62661da34adc87270798e6d21bfea5a0ac294f7114fb72e57e9d7533a54f88a4"
+    },
+    "effects/crosscut.tint.json": {
+      "bytes": 64,
+      "sha256": "62661da34adc87270798e6d21bfea5a0ac294f7114fb72e57e9d7533a54f88a4"
+    },
+    "effects/cut.tint.json": {
+      "bytes": 64,
+      "sha256": "62661da34adc87270798e6d21bfea5a0ac294f7114fb72e57e9d7533a54f88a4"
+    },
+    "effects/drawtrail.tint.json": {
+      "bytes": 64,
+      "sha256": "62661da34adc87270798e6d21bfea5a0ac294f7114fb72e57e9d7533a54f88a4"
+    },
+    "effects/ignite.tint.json": {
+      "bytes": 64,
+      "sha256": "62661da34adc87270798e6d21bfea5a0ac294f7114fb72e57e9d7533a54f88a4"
+    },
+    "effects/returncut.tint.json": {
+      "bytes": 64,
+      "sha256": "62661da34adc87270798e6d21bfea5a0ac294f7114fb72e57e9d7533a54f88a4"
+    },
+    "effects/reveal.tint.json": {
+      "bytes": 64,
+      "sha256": "62661da34adc87270798e6d21bfea5a0ac294f7114fb72e57e9d7533a54f88a4"
+    },
+    "effects/spintrail.tint.json": {
+      "bytes": 64,
+      "sha256": "62661da34adc87270798e6d21bfea5a0ac294f7114fb72e57e9d7533a54f88a4"
+    },
+    "effects/surface.hlsl": {
+      "bytes": 4233,
+      "sha256": "8edf92c22fd75b9f6468c57d00f9001505d289aa90bf4983977c48de61dea0a4"
+    },
+    "effects/surge.tint.json": {
+      "bytes": 64,
+      "sha256": "62661da34adc87270798e6d21bfea5a0ac294f7114fb72e57e9d7533a54f88a4"
+    },
+    "effects/thrust.tint.json": {
+      "bytes": 64,
+      "sha256": "62661da34adc87270798e6d21bfea5a0ac294f7114fb72e57e9d7533a54f88a4"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 350688,
+      "sha256": "8dfba142ca0d5ec4f24558565fc1ce59c909e2c7c1021492b269a1c9a7e59c2a"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 404362,
+      "sha256": "8fc1b59891fe9cc749ab913699d33449d53be19040cd5bfcf24cdf4f3365a18e"
+    }
+  }
+}

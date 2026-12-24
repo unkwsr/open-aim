@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "material": {
+    "event": "equip",
+    "duration": 1.28,
+    "layers": 19,
+    "fireDecay": 1.32
+  }
+}
