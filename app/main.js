@@ -173,6 +173,7 @@ const KEY_LAYOUT_JS = fs.readFileSync(path.join(__dirname, "key-layout.js"), "ut
 const BUDDY_COLLECTION_JS = fs.readFileSync(path.join(__dirname, "buddy-collection.js"), "utf-8");
 // aim-rush-bots-v1: BOTS < n > row under the rank badge on the Aim Rush Layout 1 / 2 cards (aim-rush-bots-ui.js).
 const AIM_RUSH_BOTS_JS = fs.readFileSync(path.join(__dirname, "aim-rush-bots-ui.js"), "utf-8");
+const AIMVAL_CARD_JS = fs.readFileSync(path.join(__dirname, "aimval-card.js"), "utf-8"); // aimval-card-v1
 const PLAYER_TOOLS_JS = fs.readFileSync(path.join(__dirname, "player-tools.js"), "utf-8");
 
 // The Studio (studio/ folder, served at /studio/) replaces the site's own scenario editor:
@@ -290,6 +291,7 @@ const UI_SCRIPTS = [
   ...(app.isPackaged ? [] : [["DETAILED PERFORMANCE", "import('/local/performance-meter.mjs').catch(error => console.error('Performance meter:', error));"]]),
   ["VIDEO SETTINGS", VIDEO_SETTINGS_JS],
   ["LOBBY BAR", LOBBY_BAR_JS],
+  ["AIMVAL CARD", AIMVAL_CARD_JS],
   ["COLLECTION", COLLECTION_JS],
   ["LEADERBOARDS", LEADERBOARDS_JS],
   ["TARGET WORKSHOP", TARGET_WORKSHOP_JS],
@@ -404,6 +406,8 @@ const SHOT_LOOP_TO = 'xe.kind==="shot"&&(window.__aimShot?.(xe),Kt.push(xe.tick*
 
 // The runtime translator (dictionary wrapper) was retired in batch 111 (6 Nov 2026): every served screen is direct
 // English in code and data; see previews/direct-english/batch-111-translator-retire/README.md.
+// aimval-card-v1: the lobby card's clip list and clips, the only internet addresses a page may load.
+const AIMVAL_CLIPS = /^https:\/\/bambooz\.dev\/aimval\/clips(\.json|\/[a-f0-9]{64}\.mp4)$/;
 const ALWAYS_ALLOWED = new Set(["devtools:", "data:", "blob:", "about:", "chrome-extension:", "chrome:"]);
 
 // Extra scenarios (training-set.json, built by tools/make_training_set.py) are added to
@@ -2209,7 +2213,7 @@ app.whenReady().then(async () => {
     try {
       protocol = new URL(details.url).protocol;
     } catch {}
-    const allowed = ALWAYS_ALLOWED.has(protocol) || isLocal(details.url);
+    const allowed = ALWAYS_ALLOWED.has(protocol) || isLocal(details.url) || AIMVAL_CLIPS.test(details.url);
     if (!allowed) console.log(`BLOCKED: ${details.url.slice(0, 120)}`);
     callback({ cancel: !allowed });
   });
@@ -2255,6 +2259,7 @@ app.whenReady().then(async () => {
   gameFilesWindow.close();
   // In-app updater (from 1.3.0): checks GitHub releases in the installed app only.
   require(process.platform === "darwin" ? "./mac-update" : "./release-updates").register(() => mainWindow);
+  if (process.platform === "win32") require("./aimval-install").register(() => mainWindow); // aimval-install-v1
   // native-round-v1 (bridge step 4): Video > 3D engine Native plays rounds in aimval-engine.exe (native-round.js).
   nativeRoundApi = require("./native-round").register({
     app, ipcMain, getWindow: () => mainWindow, appId: "local.aimtrainer.offline",

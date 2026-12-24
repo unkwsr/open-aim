@@ -169,7 +169,7 @@
   }
 
   function syncDiscordContact() {
-    if (!document.querySelector(".hall-bottombar") || document.querySelector(".es-discord-dock")) return;
+    if (!document.querySelector(".hall-bottombar") || document.querySelector(".es-discord-dock:not(.aimval-dock)")) return;
     const link = document.createElement("a");
     link.className = "es-discord-panel";
     // discord-server-v1 (14 Nov 2026): the openVaim Discord server (permanent invite) instead of @xwvu's profile.

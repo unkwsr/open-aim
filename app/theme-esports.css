@@ -337,6 +337,22 @@ html[data-aim-local]:not(#es) body .es-discord-panel > strong { font: 800 19px/1
 html[data-aim-local]:not(#es) body .es-discord-panel-action { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--es-line-2); color: var(--es-soft); font: 800 12px var(--es-head); letter-spacing: .04em; }
 html[data-aim-local]:not(#es) body .es-discord-panel-action span { color: var(--es-red-2); font-size: 16px; }
 body.al-training-active .es-discord-dock { display: none !important; }
+/* aimval-card-v1 (aimval-card.js): the same dock at the top right, with a clip above the text */
+html[data-aim-local]:not(#es) body .aimval-dock { top: 84px; bottom: auto; }
+html[data-aim-local]:not(#es) body .aimval-dock.is-collapsed .es-discord-toggle { height: 38px; }
+html[data-aim-local]:not(#es) body .aimval-dock.is-collapsed .es-discord-toggle-arrow { display: none; }
+html[data-aim-local]:not(#es) body .aimval-card { position: relative; }
+html[data-aim-local]:not(#es) body .aimval-clip { display: block; height: 1px; margin: -16px -18px 0; }
+html[data-aim-local]:not(#es) body .has-clip .aimval-clip { height: auto; aspect-ratio: 16 / 9; }
+html[data-aim-local]:not(#es) body .aimval-clip video { display: block; width: 100%; height: 100%; object-fit: cover; }
+html[data-aim-local]:not(#es) body .aimval-logo { display: flex; align-items: center; gap: 4px; }
+html[data-aim-local]:not(#es) body .aimval-logo img:first-child { width: 30px; height: 30px; }
+html[data-aim-local]:not(#es) body .aimval-logo img:last-child { width: 82px; height: 18px; }
+html[data-aim-local]:not(#es) body .aimval-pause { position: absolute; top: 11px; right: 8px; display: none; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--es-text); background: none; filter: drop-shadow(0 1px 2px #000); border: 0; cursor: pointer; }
+html[data-aim-local]:not(#es) body .aimval-pause:is(:hover, :focus-visible) { color: var(--es-red-2); }
+html[data-aim-local]:not(#es) body .has-clip .aimval-pause { display: grid; }
+html[data-aim-local]:not(#es) body .aimval-pause svg { width: 18px; height: 18px; }
+html[data-aim-local]:not(#es) body .aimval-pause:not(.is-paused) .is-play, html[data-aim-local]:not(#es) body .aimval-pause.is-paused .is-pause { display: none; }
 /* kofi-support-v1: plain text link under the Discord panel, same width, no box of its own */
 html[data-aim-local]:not(#es) body .es-discord-stack { display: grid; gap: 6px; }
 html[data-aim-local]:not(#es) body .es-kofi-link { display: flex; justify-content: space-between; align-items: center; padding: 4px 18px; color: var(--es-muted); font: 700 12px var(--es-head); letter-spacing: .04em; text-decoration: none; }

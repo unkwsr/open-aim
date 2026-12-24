@@ -62,6 +62,8 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     choose: () => ipcRenderer.invoke("aim:valorant:choose", dialogLocale()),
     setVsync: on => ipcRenderer.invoke("aim:valorant:vsync", on),
   },
+  // aimval-install-v1 (aimval-card.js): download and open AIMVAL's Windows setup (aimval-install.js).
+  aimval: process.platform === "win32" ? { install: () => ipcRenderer.invoke("aim:aimval:install") } : undefined,
   fullscreen: () => ipcRenderer.send("aim:fullscreen"),
   // native-round-v1 (native-round.js / native-round-ui.js): rounds in the native engine.
   native: {
