@@ -78,5 +78,9 @@
   {"id":"singularity-vandal-all-red","weapon":"vandal","name":"Singularity Vandal","family":"singularity-vandal-all","variant":"Red","swatch":"#9b4d49"},
   {"id":"singularity-vandal-all-white","weapon":"vandal","name":"Singularity Vandal","family":"singularity-vandal-all","variant":"White","swatch":"#dbd8ba"},
   {"id":"singularity-vandal-all-blue","weapon":"vandal","name":"Singularity Vandal","family":"singularity-vandal-all","variant":"Blue","swatch":"#667380"},
-  {"id":"arcane-vandal-standard","weapon":"vandal","name":"Arcane Vandal","family":"arcane-vandal","variant":"Standard","swatch":"#9aa8bc"}
+  {"id":"arcane-vandal-standard","weapon":"vandal","name":"Arcane Vandal","family":"arcane-vandal","variant":"Standard","swatch":"#9aa8bc"},
+  {"id":"popmonz-phantom-standard","weapon":"phantom","name":"Popmonz Phantom","family":"popmonz-phantom","variant":"Standard","swatch":"#a6686e"},
+  {"id":"popmonz-phantom-orange","weapon":"phantom","name":"Popmonz Phantom","family":"popmonz-phantom","variant":"Orange","swatch":"#d79165"},
+  {"id":"popmonz-phantom-purple","weapon":"phantom","name":"Popmonz Phantom","family":"popmonz-phantom","variant":"Purple","swatch":"#6e699a"},
+  {"id":"popmonz-phantom-pink","weapon":"phantom","name":"Popmonz Phantom","family":"popmonz-phantom","variant":"Pink","swatch":"#bc8caf"}
 ]
