@@ -69,5 +69,9 @@
   {"id":"prime-warden-standard","weapon":"warden","name":"Prime Warden","family":"prime-warden","variant":"Standard","swatch":"#f0eab4"},
   {"id":"prime-warden-orange","weapon":"warden","name":"Prime Warden","family":"prime-warden","variant":"Orange","swatch":"#fc9d75"},
   {"id":"prime-warden-cyan","weapon":"warden","name":"Prime Warden","family":"prime-warden","variant":"Cyan","swatch":"#2fdfe6"},
-  {"id":"prime-warden-yellow","weapon":"warden","name":"Prime Warden","family":"prime-warden","variant":"Yellow","swatch":"#f1f67b"}
+  {"id":"prime-warden-yellow","weapon":"warden","name":"Prime Warden","family":"prime-warden","variant":"Yellow","swatch":"#f1f67b"},
+  {"id":"gaias-vengeance-vandal-all-standard","weapon":"vandal","name":"Gaia's Vengeance Vandal","family":"gaias-vengeance-vandal-all","variant":"Standard","swatch":"#cab4bc"},
+  {"id":"gaias-vengeance-vandal-all-blue","weapon":"vandal","name":"Gaia's Vengeance Vandal","family":"gaias-vengeance-vandal-all","variant":"Blue","swatch":"#867a61"},
+  {"id":"gaias-vengeance-vandal-all-green","weapon":"vandal","name":"Gaia's Vengeance Vandal","family":"gaias-vengeance-vandal-all","variant":"Green","swatch":"#728261"},
+  {"id":"gaias-vengeance-vandal-all-orange","weapon":"vandal","name":"Gaia's Vengeance Vandal","family":"gaias-vengeance-vandal-all","variant":"Orange","swatch":"#946c46"}
 ]
