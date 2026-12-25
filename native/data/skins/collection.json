@@ -77,5 +77,6 @@
   {"id":"singularity-vandal-all-standard","weapon":"vandal","name":"Singularity Vandal","family":"singularity-vandal-all","variant":"Standard","swatch":"#7d727f"},
   {"id":"singularity-vandal-all-red","weapon":"vandal","name":"Singularity Vandal","family":"singularity-vandal-all","variant":"Red","swatch":"#9b4d49"},
   {"id":"singularity-vandal-all-white","weapon":"vandal","name":"Singularity Vandal","family":"singularity-vandal-all","variant":"White","swatch":"#dbd8ba"},
-  {"id":"singularity-vandal-all-blue","weapon":"vandal","name":"Singularity Vandal","family":"singularity-vandal-all","variant":"Blue","swatch":"#667380"}
+  {"id":"singularity-vandal-all-blue","weapon":"vandal","name":"Singularity Vandal","family":"singularity-vandal-all","variant":"Blue","swatch":"#667380"},
+  {"id":"arcane-vandal-standard","weapon":"vandal","name":"Arcane Vandal","family":"arcane-vandal","variant":"Standard","swatch":"#9aa8bc"}
 ]
