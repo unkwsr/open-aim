@@ -330,7 +330,7 @@ float curve_at(const std::vector<glm::vec2>& points, float t)
     for (std::size_t i = 1; i < points.size(); ++i) {
         if (t <= points[i].x) {
             const float span = points[i].x - points[i - 1].x;
-            const float mix = span > 1e-6f ? (t - points[i - 1].x) / span : 0.f;
+            const float mix = span > 0.f ? (t - points[i - 1].x) / span : 0.f;
             return glm::mix(points[i - 1].y, points[i].y, mix);
         }
     }
@@ -346,7 +346,7 @@ glm::vec4 numbers_at(const std::vector<std::array<float, 5>>& points, float t)
         if (t > points[i][0]) continue;
         if (!i) return row(0);
         const float span = points[i][0] - points[i - 1][0];
-        return glm::mix(row(i - 1), row(i), span > 1e-6f ? (t - points[i - 1][0]) / span : 1.f);
+        return glm::mix(row(i - 1), row(i), span > 0.f ? (t - points[i - 1][0]) / span : 1.f);
     }
     return row(points.size() - 1);
 }
@@ -360,7 +360,7 @@ glm::vec2 offset_at(const std::vector<glm::vec3>& points, float t)
         if (t <= points[i].x) {
             const float span = points[i].x - points[i - 1].x;
             const auto at = glm::mix(points[i - 1], points[i],
-                                     span > 1e-6f ? (t - points[i - 1].x) / span : 0.f);
+                                     span > 0.f ? (t - points[i - 1].x) / span : 0.f);
             return {at.y, at.z};
         }
     }

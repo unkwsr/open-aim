@@ -624,12 +624,14 @@ private:
             break;
         }
         case Live::view_axes: {
+            // Directions only: `world` also turns meters into centimeters, the game's own rows are of length 1.
+            const glm::mat3 axes = glm::mat3{world} / 100.f;
             glm::mat3x4 rows{0.f};
-            for (int i = 0; i < 3; ++i) rows[i] = {world[0][i], world[1][i], -world[2][i], 0.f};
+            for (int i = 0; i < 3; ++i) rows[i] = {axes[0][i], axes[1][i], -axes[2][i], 0.f};
             put(rows);
             break;
         }
-        case Live::view_to_world: put(glm::mat3x4{glm::vec4{glm::vec3{world[0]}, 0}, glm::vec4{glm::vec3{world[1]}, 0}, glm::vec4{-glm::vec3{world[2]}, 0}}); break;
+        case Live::view_to_world: put(glm::mat3x4{glm::vec4{glm::vec3{world[0]} / 100.f, 0}, glm::vec4{glm::vec3{world[1]} / 100.f, 0}, glm::vec4{-glm::vec3{world[2]} / 100.f, 0}}); break;
         case Live::ambient_sh: { // the shader takes .886227 of it
             glm::mat3x4 rows{0.f};
             for (int i = 0; i < 3; ++i) rows[i].x = frame.ambient[i] / .886227f;
