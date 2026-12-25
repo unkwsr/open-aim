@@ -3787,6 +3787,9 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
             auto open_pose = gun.bind;
             if (const auto clip = clips.find("sightOpen"); clip != clips.end()) {
                 clip->second.sample(clip->second.duration, false, open_pose);
+                // Many sights share one opening clip, which holds the standard aim point. This sight's own
+                // may be higher (Arcane Vandal), and no clip moves it.
+                open_pose[static_cast<std::size_t>(target)] = gun.bind[static_cast<std::size_t>(target)];
             }
             sight_matrix = gun.world(open_pose)[static_cast<std::size_t>(target)];
             sight_local = glm::vec3(sight_matrix[3]);
