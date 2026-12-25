@@ -1822,6 +1822,23 @@
    "pipRadiusFraction": 0.3105,
    "headshotOffsetX": 0,
    "headshotOffsetY": 0.4309
+  },
+  "gachapon": {
+   "primaryColor": [
+    0.9451,
+    0.4667,
+    0.149
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.3223,
+   "headshotOffsetX": 0,
+   "headshotOffsetY": 0.5617
   }
  },
  "skins": {
@@ -1960,6 +1977,10 @@
   "singularity-vandal-all-red": "edge-v1",
   "singularity-vandal-all-white": "edge-v2",
   "singularity-vandal-all-blue": "edge-v3",
-  "arcane-vandal-standard": "macaron"
+  "arcane-vandal-standard": "macaron",
+  "popmonz-phantom-standard": "gachapon",
+  "popmonz-phantom-orange": "gachapon",
+  "popmonz-phantom-purple": "gachapon",
+  "popmonz-phantom-pink": "gachapon"
  }
 }
