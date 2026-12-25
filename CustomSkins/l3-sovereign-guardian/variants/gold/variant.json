@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "name": "Gold gems",
+  "swatch": "#ecd152",
+  "files": {
+    "effects/draw.tint.json": {
+      "bytes": 54,
+      "sha256": "404f670468a3f5e7897c43a983cafcffb3618f1afcef963aad28e43bbd48ad4a"
+    },
+    "effects/flash.bin": {
+      "bytes": 522368,
+      "sha256": "a629b5bc2fa77940e702b2b3697da5c8f93011a0230455f858f94ef4f7b0ef17"
+    },
+    "effects/flash.tint.json": {
+      "bytes": 54,
+      "sha256": "404f670468a3f5e7897c43a983cafcffb3618f1afcef963aad28e43bbd48ad4a"
+    },
+    "effects/gem.tint.json": {
+      "bytes": 54,
+      "sha256": "404f670468a3f5e7897c43a983cafcffb3618f1afcef963aad28e43bbd48ad4a"
+    },
+    "effects/refill.tint.json": {
+      "bytes": 54,
+      "sha256": "404f670468a3f5e7897c43a983cafcffb3618f1afcef963aad28e43bbd48ad4a"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 217905,
+      "sha256": "abb01137e55dc5da919e12cb26b91a18d87ee14c4eb228cf754b490d3d60b6ed"
+    }
+  }
+}

@@ -1,0 +1,181 @@
+{
+  "version": 1,
+  "id": "l2-ruyi-melee",
+  "name": "Ruyi Staff",
+  "weapon": "melee",
+  "swatch": "#b93030",
+  "files": {
+    "audio/attack1.wav": {
+      "bytes": 83136,
+      "sha256": "6b04a04c8f01f843b85f60676bf3964bf42ec60bcc94ce8fff34c4c382a97856"
+    },
+    "audio/attack2.wav": {
+      "bytes": 221644,
+      "sha256": "a955b8024046dd16e46923c1d7af51fdf1d7348b9ae2adae85929427bc65cdd3"
+    },
+    "audio/attack3.wav": {
+      "bytes": 83136,
+      "sha256": "709224ad4afd7fd204b2f8c863de5be8c64295b10a8918e190733e6b25c924c8"
+    },
+    "audio/attack4.wav": {
+      "bytes": 83136,
+      "sha256": "17d63297a0d37cba68e53053f5d884e6db96978f064b54c6d60226ef91dbc57c"
+    },
+    "audio/equip.wav": {
+      "bytes": 257320,
+      "sha256": "4595c2ba8b6dc1b751f9fc9d460d821ab4a5e414fc9b4e3be415e3fb1d052c5b"
+    },
+    "audio/heavy.wav": {
+      "bytes": 315564,
+      "sha256": "997e279e8f18fa71bf30863dfc9b2e0a9fada57a1d47af06f8e411da0477503f"
+    },
+    "audio/inspect.wav": {
+      "bytes": 3126444,
+      "sha256": "54e5ed2b73ee6c5473863dfe62210014b7f0d8e8ef1042b808fed80acd77e705"
+    },
+    "effects/attack1.bin": {
+      "bytes": 10208,
+      "sha256": "686f88b7188c603df08f9b44653ea7937f53c747075bce52fe03c17ad836b46f"
+    },
+    "effects/attack1.hlsl": {
+      "bytes": 2654,
+      "sha256": "d249bd8e89d6b9fc6d2c020b853e884b1704e875fe5832e4cf869fc5d53f5bab"
+    },
+    "effects/attack1.json": {
+      "bytes": 213,
+      "sha256": "9fe801d4d003eac3ed03ff795f5629c4bfc9044c9e2310b6801206c2a7392603"
+    },
+    "effects/attack2.bin": {
+      "bytes": 38976,
+      "sha256": "1b5a258cce852e422940dff692658e960298ec6d4ed171893a78be6d253f815c"
+    },
+    "effects/attack2.hlsl": {
+      "bytes": 2654,
+      "sha256": "d249bd8e89d6b9fc6d2c020b853e884b1704e875fe5832e4cf869fc5d53f5bab"
+    },
+    "effects/attack2.json": {
+      "bytes": 213,
+      "sha256": "8c883e7162196278b2fccaea8e20857cf22447bdcaf6734aeaecf403e2a0174b"
+    },
+    "effects/attack3.bin": {
+      "bytes": 10208,
+      "sha256": "e5225e0697231551d87841e502ba69f8dbe6bb7fcabb72fc5379451cf397e95a"
+    },
+    "effects/attack3.hlsl": {
+      "bytes": 2654,
+      "sha256": "d249bd8e89d6b9fc6d2c020b853e884b1704e875fe5832e4cf869fc5d53f5bab"
+    },
+    "effects/attack3.json": {
+      "bytes": 213,
+      "sha256": "188e59b6aaf585a5350f60a18afa02869a1ac68908bd52de656599bcf666080d"
+    },
+    "effects/attack4.bin": {
+      "bytes": 10208,
+      "sha256": "cdbe5d5083abbf28951f1211ae6e6eb36d79f96c882f38e48ae41f0c403bf789"
+    },
+    "effects/attack4.hlsl": {
+      "bytes": 2654,
+      "sha256": "d249bd8e89d6b9fc6d2c020b853e884b1704e875fe5832e4cf869fc5d53f5bab"
+    },
+    "effects/attack4.json": {
+      "bytes": 213,
+      "sha256": "ab0b48c093de99b1a69be4327cb01908c35e401f371fba7f8858186b71129cd4"
+    },
+    "effects/equip.bin": {
+      "bytes": 37264,
+      "sha256": "aa0216c4d98722e469af5ec0359a7ada77ee96df4e11345fbdce6e9c6703484d"
+    },
+    "effects/equip.hlsl": {
+      "bytes": 2654,
+      "sha256": "d249bd8e89d6b9fc6d2c020b853e884b1704e875fe5832e4cf869fc5d53f5bab"
+    },
+    "effects/equip.json": {
+      "bytes": 212,
+      "sha256": "c6ff9bb5bc4038b37e17cb0630d3504c3ec96a5afe295a078dd90c4a779f1554"
+    },
+    "effects/heavy.bin": {
+      "bytes": 55768,
+      "sha256": "35e6099d42a6d5fd46855b53149f29214e13249c0474c37fbac80ce7357f9f4c"
+    },
+    "effects/heavy.hlsl": {
+      "bytes": 2654,
+      "sha256": "d249bd8e89d6b9fc6d2c020b853e884b1704e875fe5832e4cf869fc5d53f5bab"
+    },
+    "effects/heavy.json": {
+      "bytes": 211,
+      "sha256": "0683e2fbd70f9d56d2605edaf6bcdce07c92b171fe7b19cee7bb616d75fcb02c"
+    },
+    "effects/inspect.bin": {
+      "bytes": 471376,
+      "sha256": "d9a1afdbdc43d788cbdce5fbb85ed6bb563b01060bfa1910e669eb819a90fef3"
+    },
+    "effects/inspect.hlsl": {
+      "bytes": 2672,
+      "sha256": "9fff462a09054ba682a514bfedaf16d1863c56de6cf8a7fa8cec153a69a2d5a9"
+    },
+    "effects/inspect.json": {
+      "bytes": 201,
+      "sha256": "2a368c13c7cab552bf65177026cd0501865fbb1ca9c0d6dcc5ae44970e82fd65"
+    },
+    "effects/meshes.json": {
+      "bytes": 206,
+      "sha256": "202a067edb23f1a63e21268d18abdaf055c1e79e791a06d18600584ad2b33b95"
+    },
+    "effects/windequip.bin": {
+      "bytes": 53280,
+      "sha256": "932cca334c7c94d1e0607d6bd61b6e921b990998d0f4a21ed756a3d9114b6657"
+    },
+    "effects/windequip.hlsl": {
+      "bytes": 1062,
+      "sha256": "662aac6844f4d20518bab6230500934e08de3321b15d59535de05d747b7c692c"
+    },
+    "effects/windequip.json": {
+      "bytes": 192,
+      "sha256": "61fd587af9db053fe67eb3075471f74a76d8a4b8bf565889142635eaa72d58bc"
+    },
+    "effects/windfire.bin": {
+      "bytes": 53280,
+      "sha256": "932cca334c7c94d1e0607d6bd61b6e921b990998d0f4a21ed756a3d9114b6657"
+    },
+    "effects/windfire.hlsl": {
+      "bytes": 1060,
+      "sha256": "33d3e86619d4f29e2ebe529718a00a107dccda3ba4351d9188487d0bf446d64e"
+    },
+    "effects/windfire.json": {
+      "bytes": 188,
+      "sha256": "6373d47b161e7918518b669a427343ef0b0d7a332a95dc67138a0fdf6f3c8345"
+    },
+    "effects/windidle.bin": {
+      "bytes": 53280,
+      "sha256": "932cca334c7c94d1e0607d6bd61b6e921b990998d0f4a21ed756a3d9114b6657"
+    },
+    "effects/windidle.hlsl": {
+      "bytes": 1062,
+      "sha256": "c77bc422ce7923597927fda33d37c0686945b1916641bc6abed86baff06efefe"
+    },
+    "effects/windidle.json": {
+      "bytes": 185,
+      "sha256": "ca759237e77e68a8b5b892b9c3b9d258818656fcea49ad5a98fbb50a30ab396f"
+    },
+    "effects/windinspect.bin": {
+      "bytes": 53280,
+      "sha256": "932cca334c7c94d1e0607d6bd61b6e921b990998d0f4a21ed756a3d9114b6657"
+    },
+    "effects/windinspect.hlsl": {
+      "bytes": 1062,
+      "sha256": "689f94bbaf99a29ad684906b871d3abf2db5b63e7a42010fde5be58d0f1992cc"
+    },
+    "effects/windinspect.json": {
+      "bytes": 190,
+      "sha256": "6492d23f1dc213e20b5602ec79d0203160ce6244f6b2a32720f0bb6e158f5f96"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 69489,
+      "sha256": "0f5236d2a2458ea93e30619ed232a371a51080d62dfbb6f02355a5427b7b4994"
+    },
+    "viewmodel/l2-ruyi-melee.pack": {
+      "bytes": 7830280,
+      "sha256": "ec802f6fc5bb55465cfc91918b8a2beb833379a3878e66cfc04b2e03a6504690"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "meshes": [
+    "attack1",
+    "attack2",
+    "attack3",
+    "attack4",
+    "attack5",
+    "attack6",
+    "heavy",
+    "equip",
+    "inspect"
+  ]
+}

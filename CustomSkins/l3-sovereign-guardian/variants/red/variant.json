@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "name": "Red gems",
+  "swatch": "#e34335",
+  "files": {
+    "effects/draw.tint.json": {
+      "bytes": 54,
+      "sha256": "b16b095f399816f3c6fa96bea94a708e628846f1056ada8a990e70e1464dca97"
+    },
+    "effects/flash.bin": {
+      "bytes": 522368,
+      "sha256": "8ff88344ce3faa03191683673ec7e4663976176ae1ebd7bad6c9d8d9760042bf"
+    },
+    "effects/flash.tint.json": {
+      "bytes": 54,
+      "sha256": "b16b095f399816f3c6fa96bea94a708e628846f1056ada8a990e70e1464dca97"
+    },
+    "effects/gem.tint.json": {
+      "bytes": 54,
+      "sha256": "b16b095f399816f3c6fa96bea94a708e628846f1056ada8a990e70e1464dca97"
+    },
+    "effects/refill.tint.json": {
+      "bytes": 54,
+      "sha256": "b16b095f399816f3c6fa96bea94a708e628846f1056ada8a990e70e1464dca97"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 205287,
+      "sha256": "e6c7c1983e3845df7406f4eaf942d3ecbbe62b5c4f6494fc274540e3e150d9e8"
+    }
+  }
+}
