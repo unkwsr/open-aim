@@ -1455,7 +1455,8 @@ void System::draw(ID3D11DeviceContext* context, const Frame& frame)
             const auto& flat = s.cards[static_cast<std::size_t>(std::lround(effect.picture_turn * 4.f) & 3)];
             if (as_card) context->IASetVertexBuffers(0, 1, flat.vertices.GetAddressOf(), &stride, &offset);
             bound.game->bind_particle(context, game, as_card ? card_place(cb) : cb.world,
-                                      {cb.tint, numbers_at(effect.dynamic, age_now), shown_cell, {glm::vec3(next_cell), age_now},
+                                      {cb.tint, numbers_at(effect.dynamic, age_now), shown_cell,
+                                       {glm::vec3(next_cell), effect.particles ? shader_age(*effect.particles, age_now) : age_now},
                                        as_card ? flat.axes.Get() : mesh.axes.Get(), flight});
             context->DrawIndexed(count, 0, 0);
             if (as_card) context->IASetVertexBuffers(0, 1, mesh.vertices.GetAddressOf(), &stride, &offset);

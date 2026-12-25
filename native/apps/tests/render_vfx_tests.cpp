@@ -937,6 +937,10 @@ TEST_CASE("vfx particles follow a closed path and loop without a gap")
         {"alphaCurve", {{0.f, 0.f}, {1.f, 1.f}}}, {"sizeCurve", {{0.f, 1.f, 1.f, 1.f}, {1.f, 3.f, 1.f, 1.f}}}}, "drip");
     CHECK_FALSE(particle_at(spec, 1, .25f));
     CHECK_FALSE(particle_at(spec, 0, 1.01f));
+    CHECK(shader_age(spec, .4f) == .4f);
+    auto lasting = spec;
+    lasting.life = glm::vec2{lasting_life};
+    CHECK(shader_age(lasting, .4f) == 0.f);
     const auto half = particle_at(spec, 0, .5f);
     REQUIRE(half);
     CHECK(half->local[3].x == doctest::Approx(6.f));

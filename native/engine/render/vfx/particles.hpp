@@ -80,6 +80,14 @@ constexpr std::size_t max_births = 128;
 
 [[nodiscard]] ParticleSpec parse_particles(const nlohmann::json& spec, std::string_view name);
 
+// The age a game shader sees. The game gives a particle without a lifetime no age at all: it stays at 0, and shaders
+// read anything above as already on its way (Gaia's Vengeance: the ring of the sight was cut away).
+inline constexpr float lasting_life = 1e6f;
+[[nodiscard]] inline float shader_age(const ParticleSpec& spec, float age)
+{
+    return spec.life.x >= lasting_life ? 0.f : age;
+}
+
 // State of birth `index` at `seconds` on the effect clock, or nothing while it is not alive.
 [[nodiscard]] std::optional<ParticleState> particle_at(const ParticleSpec& spec, std::size_t index,
                                                        float seconds, std::uint32_t shot = 0);
