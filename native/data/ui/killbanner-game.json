@@ -2068,6 +2068,23 @@
    "pipRadiusFraction": 0.2734,
    "headshotOffsetX": 0,
    "headshotOffsetY": 0.4641
+  },
+  "gachapon-v3": {
+   "primaryColor": [
+    0.4824,
+    0.0235,
+    0.9373
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.3223,
+   "headshotOffsetX": 0,
+   "headshotOffsetY": 0.5617
   }
  },
  "skins": {
@@ -2208,8 +2225,8 @@
   "singularity-vandal-all-blue": "edge-v3",
   "arcane-vandal-standard": "macaron",
   "popmonz-phantom-standard": "gachapon",
-  "popmonz-phantom-orange": "gachapon",
-  "popmonz-phantom-purple": "gachapon",
+  "popmonz-phantom-orange": "gachapon-v3",
+  "popmonz-phantom-purple": "gachapon-v3",
   "popmonz-phantom-pink": "gachapon",
   "cyrax-vandal-standard": "syndra",
   "cyrax-vandal-red": "syndra-v1",
@@ -2225,8 +2242,8 @@
   "reaver-vandal-black": "soulstealer3-v2",
   "reaver-vandal-white": "soulstealer3-v3",
   "popmonz-sheriff-standard": "gachapon",
-  "popmonz-sheriff-orange": "gachapon",
-  "popmonz-sheriff-purple": "gachapon",
+  "popmonz-sheriff-orange": "gachapon-v3",
+  "popmonz-sheriff-purple": "gachapon-v3",
   "popmonz-sheriff-pink": "gachapon"
  }
 }
