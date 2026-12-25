@@ -12,24 +12,25 @@ html[data-aim-local][lang="en"] {
   --aim-local-footer: "open-aim · Local training";
   --aim-local-community: "Local community library\A Choose a training map below to begin. No VPN required.";
 }
-html[data-aim-local] body,
-html[data-aim-local] body * {
+/* vc-ui-v1: the openVaim v2 UI (html[data-vc-native]) sets its own type, caps, spacing and button shapes. */
+html[data-aim-local]:not([data-vc-native]) body,
+html[data-aim-local]:not([data-vc-native]) body * {
   font-family: var(--local-font) !important;
   letter-spacing: normal !important;
   font-synthesis: none;
   -webkit-text-stroke: 0 !important;
   text-shadow: none !important;
 }
-html[data-aim-local] body { font-size: 14px; line-height: 1.5; }
-html[data-aim-local] body :where(span,small,p,em) { font-weight: 400 !important; }
-html[data-aim-local] :is(h1,h2,h3,h4,h5,h6,b,strong) { font-weight: 600 !important; }
-html[data-aim-local] :is(button,[role="tab"],label) { font-weight: 600 !important; }
-html[data-aim-local] :is(button,h1,h2,h3,h4,h5,h6) * { font-weight: inherit !important; }
-html[data-aim-local] :is(input,textarea,select) { line-height: 1.5; }
-html[data-aim-local] :is(code,pre,kbd,textarea[aria-label*="VALORANT"]) {
+html[data-aim-local]:not([data-vc-native]) body { font-size: 14px; line-height: 1.5; }
+html[data-aim-local]:not([data-vc-native]) body :where(span,small,p,em) { font-weight: 400 !important; }
+html[data-aim-local]:not([data-vc-native]) :is(h1,h2,h3,h4,h5,h6,b,strong) { font-weight: 600 !important; }
+html[data-aim-local]:not([data-vc-native]) :is(button,[role="tab"],label) { font-weight: 600 !important; }
+html[data-aim-local]:not([data-vc-native]) :is(button,h1,h2,h3,h4,h5,h6) * { font-weight: inherit !important; }
+html[data-aim-local]:not([data-vc-native]) :is(input,textarea,select) { line-height: 1.5; }
+html[data-aim-local]:not([data-vc-native]) :is(code,pre,kbd,textarea[aria-label*="VALORANT"]) {
   font-family: Consolas, "Courier New", monospace !important;
 }
-html[data-aim-local]:not(.am-page) :is(button,[role="button"],.el-button) {
+html[data-aim-local]:not([data-vc-native]):not(.am-page) :is(button,[role="button"],.el-button) {
   clip-path: none !important;
   border-radius: 8px !important;
   transform: none !important;

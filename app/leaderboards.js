@@ -50,7 +50,7 @@
       supTip.addEventListener("mouseleave", () => { supTipHide = setTimeout(() => supTip.remove(), 150); });
     }
     clearTimeout(supTipHide);
-    const holder = dot.closest(".es-lba-row, .es-lb-pod");
+    const holder = dot.closest(".es-lba-row, .es-lb-pod, .vrk-line, .vrk-race li, .vrk-pillars > div");
     const name = holder?.querySelector(".es-pk")?.textContent?.replace(/\s*\(you\)\s*$/, "") || "This player";
     const colour = getComputedStyle(dot).getPropertyValue("--pk1").trim() || "#ff8a3d";
     supTip.innerHTML = `<b><span style="color:${colour}">${CUP}</span>Supporter</b>${esc(name)} supports openVaim on Ko-fi. Supporters get a coloured name, this badge and a title.<a href="${KOFI}" target="_blank" rel="noopener noreferrer">Buy me a Ko-fi ↗</a>`;
@@ -146,10 +146,13 @@
   function paintFeature() {
     const host = page?.querySelector(".es-lbh");
     if (!host) return;
-    const holder = document.createElement("div");
-    holder.innerHTML = featureHtml();
+    const holder = document.createElement("div"), look = skin();
+    holder.innerHTML = look ? look.feature(view) : featureHtml();
     const next = holder.firstElementChild;
-    if (next) host.replaceWith(next);
+    if (!next) return;
+    if (look) next.classList.add("is-new");
+    host.replaceWith(next);
+    look?.mounted(next);
   }
   function stopRotate() { if (rotateTimer) { clearInterval(rotateTimer); rotateTimer = null; } }
   function startRotate() {
@@ -163,6 +166,13 @@
       paintFeature();
     }, ROTATE_MS);
   }
+  const perksHtml = () => (state.me?.supporter ? `<div class="es-lbp"><span class="es-lbp-label">Your supporter colour</span>
+        ${Object.keys(PERKS).map((k) => `<button type="button" class="es-lbp-sw${(state.me.perk || "ember") === k ? " is-on" : ""}" data-perk="${k}" title="${k}" style="--pk1:${PERKS[k][0]};--pk2:${PERKS[k][1]}"></button>`).join("")}
+        <span class="es-lbp-demo">Your name looks like <b class="es-pk" style="--pk1:${(PERKS[state.me.perk] || PERKS.ember)[0]};--pk2:${(PERKS[state.me.perk] || PERKS.ember)[1]}">${esc(state.me.name || "you")}</b>${state.me.title ? `<small class="es-ttl" style="--pk1:${(PERKS[state.me.perk] || PERKS.ember)[0]}">${esc(state.me.title)}</small>` : ""}</span></div>
+      <div class="es-lbt"><span class="es-lbp-label">Your title</span>
+        <button type="button" class="es-lbt-t${state.me.title ? "" : " is-on"}" data-title="">None</button>
+        ${TITLE_GROUPS.map(([group, list]) => `<span class="es-lbt-g">${esc(group)}</span>${list.filter((t) => !Array.isArray(state.me.titles) || state.me.titles.includes(t)).map((t) => `<button type="button" class="es-lbt-t${state.me.title === t ? " is-on" : ""}" data-title="${esc(t)}">${esc(t)}</button>`).join("")}`).join("")}
+      </div>` : teaserHtml());
   function homeHtml() {
     if (!state.index) return `<p class="es-lb-note">${state.error ? esc(state.error) : "Loading…"}</p>`;
     const all = drillsWithBoards();
@@ -175,13 +185,7 @@
       ${featureHtml()}
       ${mine.length ? `<div class="es-lbm"><span class="es-lbm-label">Your ranks</span>${mine.slice(0, 6).map((d) => `<button type="button" data-open="${esc(d.code)}"><b>#${d.me.rank}</b><span>${esc(d.name)}</span><small>top ${pct(d.me.rank, d.b?.players)}</small></button>`).join("")}</div>`
         : `<div class="es-lbm is-empty"><span class="es-lbm-label">Your ranks</span><span>Play any ranked board below while signed in with Discord to get your rank.</span></div>`}
-      ${state.me?.supporter ? `<div class="es-lbp"><span class="es-lbp-label">Your supporter colour</span>
-        ${Object.keys(PERKS).map((k) => `<button type="button" class="es-lbp-sw${(state.me.perk || "ember") === k ? " is-on" : ""}" data-perk="${k}" title="${k}" style="--pk1:${PERKS[k][0]};--pk2:${PERKS[k][1]}"></button>`).join("")}
-        <span class="es-lbp-demo">Your name looks like <b class="es-pk" style="--pk1:${(PERKS[state.me.perk] || PERKS.ember)[0]};--pk2:${(PERKS[state.me.perk] || PERKS.ember)[1]}">${esc(state.me.name || "you")}</b>${state.me.title ? `<small class="es-ttl" style="--pk1:${(PERKS[state.me.perk] || PERKS.ember)[0]}">${esc(state.me.title)}</small>` : ""}</span></div>
-      <div class="es-lbt"><span class="es-lbp-label">Your title</span>
-        <button type="button" class="es-lbt-t${state.me.title ? "" : " is-on"}" data-title="">None</button>
-        ${TITLE_GROUPS.map(([group, list]) => `<span class="es-lbt-g">${esc(group)}</span>${list.filter((t) => !Array.isArray(state.me.titles) || state.me.titles.includes(t)).map((t) => `<button type="button" class="es-lbt-t${state.me.title === t ? " is-on" : ""}" data-title="${esc(t)}">${esc(t)}</button>`).join("")}`).join("")}
-      </div>` : teaserHtml()}
+      ${perksHtml()}
       ${all.length > 1 ? `<div class="es-lbg-head"><h3>Ranked boards</h3><label class="es-lb-search"><span>Search</span><input type="search" placeholder="Search drills or creators" value="${esc(state.query)}"></label></div>
       <div class="es-lbg">${shown.map((d) => { const p = pic(d), lead = tops.get(d.code)?.top?.[0]?.score ?? d.b?.leader?.score ?? null, count = d.b?.players || 0; return `<button type="button" class="es-lbc" data-open="${esc(d.code)}">
           <span class="es-lbc-pic${p ? "" : " is-blank"}" style="${p ? `background-image:url('${esc(p)}')` : ""}"><i><span>Ranked board</span><span>${count} ${count === 1 ? "player" : "players"}</span></i></span>
@@ -200,11 +204,12 @@
   // lb-board-v4 (15 Dec 2026, design A): arena banner. The drill's picture is a tall header band with the title
   // over it and stats right-aligned; one thin bar holds your standing and Train this; the list
   // always fills the page, and an empty board shows ghost rows #1-#3 instead of a paragraph.
+  const toolsHtml = (r) => `${r?.run && r.rank <= 10 ? `<button type="button" class="es-lba-watch" data-watch="${r.rank}" data-who="${esc(r.name)}" title="Watch this run from the player's view">▶ Watch</button>` : ""}${r?.uid && !r.mine ? `<button type="button" class="es-lba-watch es-lba-remove" data-remove="${esc(r.uid)}" data-who="${esc(r.name)}" title="Moderator: remove this player from every leaderboard">Remove</button><button type="button" class="es-lba-watch es-lba-remove" data-shadow="${esc(r.uid)}" data-who="${esc(r.name)}" title="Moderator: delete their scores and quietly drop new ones for 4 days">4 days</button>` : ""}`;
   function boardHtml() {
     const d = (state.index?.drills || []).find((x) => x.code === state.code) || { name: "Leaderboard", code: state.code };
     const data = state.board;
     const p = pic(d);
-    const line = (r, cls, name) => `<div class="es-lba-row${cls}${perkPair(r?.perk) ? " is-sup" : ""}"${perkStyle(r?.perk)}><em>#${r.rank}</em><b>${supBadge(r, avatar(r))}${nameBlock(r, name)}${r?.run && r.rank <= 10 ? `<button type="button" class="es-lba-watch" data-watch="${r.rank}" data-who="${esc(r.name)}" title="Watch this run from the player's view">▶ Watch</button>` : ""}${r?.uid && !r.mine ? `<button type="button" class="es-lba-watch es-lba-remove" data-remove="${esc(r.uid)}" data-who="${esc(r.name)}" title="Moderator: remove this player from every leaderboard">Remove</button><button type="button" class="es-lba-watch es-lba-remove" data-shadow="${esc(r.uid)}" data-who="${esc(r.name)}" title="Moderator: delete their scores and quietly drop new ones for 4 days">4 days</button>` : ""}</b><strong>${pts(r.score)}</strong><span>${secs(r.seconds)}</span><span>${r.accuracy != null ? r.accuracy.toFixed(1) + "%" : "—"}</span></div>`;
+    const line = (r, cls, name) => `<div class="es-lba-row${cls}${perkPair(r?.perk) ? " is-sup" : ""}"${perkStyle(r?.perk)}><em>#${r.rank}</em><b>${supBadge(r, avatar(r))}${nameBlock(r, name)}${toolsHtml(r)}</b><strong>${pts(r.score)}</strong><span>${secs(r.seconds)}</span><span>${r.accuracy != null ? r.accuracy.toFixed(1) + "%" : "—"}</span></div>`;
     const thead = `<div class="es-lba-head"><span>Rank</span><span>Player</span><span>Score</span><span>Time</span><span>Acc</span></div>`;
     let rows = "", pin = "", note = "";
     if (!data) rows = `<p class="es-lb-note">Loading…</p>`;
@@ -248,6 +253,11 @@
     </div>`;
   }
 
+  // ranked-look-v1: vc-ui/ranked.js draws the page (same data, same buttons) when the vc-ui look is on.
+  const skin = () => (document.documentElement.hasAttribute("data-vc-native") && window.__vcRanked) || null;
+  const view = { state, tops, esc, pts, pct, secs, days, avatar, supBadge, nameBlock, perksHtml, toolsHtml, slides, drills: drillsWithBoards, slide: () => { const n = slides().length; if (slide >= n) slide = 0; return slide; } };
+
+  let lastIn = "", inTimer = 0, inT0 = 0;
   function render() {
     supTip?.remove(); // perk-advert-v1: a redraw can drop the dot under the pointer without a mouseout
     if (!page) return;
@@ -255,17 +265,35 @@
     const caret = keepFocus ? document.activeElement.selectionStart : null;
     const scroller = page.querySelector(".es-lb-scroll");
     const scrollTop = scroller ? scroller.scrollTop : 0;
-    page.innerHTML = `<div class="es-lb-head"><h2>${state.view === "home" ? "Ranked" : "Ranked board"}</h2>
+    const look = skin();
+    page.classList.toggle("vrk", !!look);
+    page.parentElement?.classList.toggle("has-vrk", !!look); // ranked.css reads it (was :has(> .vrk))
+    if (look) { page.innerHTML = state.view === "home" ? look.home(view) : look.board(view); look.mounted(page); }
+    else page.innerHTML = `<div class="es-lb-head"><h2>${state.view === "home" ? "Ranked" : "Ranked board"}</h2>
       <span class="es-lb-weeknote">${window_()} · no resets, scores drop off as they age out</span></div>
       <div class="es-lb-body">${state.view === "home" ? homeHtml() : boardHtml()}</div>`;
+    // vc-ranked-in: the page comes in once per view (home, or one board) when its data lands; redraws while typing
+    // in search or after a perk pick do not replay it. vc-ui/workshop.css animates .es-lb.vc-lb-in.
+    const inKey = state.view === "home" ? (state.index ? "home" : "") : state.board ? "board:" + state.code : "";
+    // A redraw during the entrance (status, top-3 reads) rebuilds the DOM: --lb-t shifts the new nodes' delays by the
+    // time already played, so the entrance carries on instead of starting over.
+    if (inKey && inKey !== lastIn) {
+      lastIn = inKey; inT0 = performance.now();
+      page.style.setProperty("--lb-t", "0ms");
+      page.classList.remove("vc-lb-in"); void page.offsetWidth; page.classList.add("vc-lb-in");
+      clearTimeout(inTimer); inTimer = setTimeout(() => page?.classList.remove("vc-lb-in"), 1600);
+    } else if (page.classList.contains("vc-lb-in")) page.style.setProperty("--lb-t", -Math.round(performance.now() - inT0) + "ms");
     if (keepFocus) { const input = page.querySelector(".es-lb-search input"); if (input) { input.focus(); input.setSelectionRange(caret, caret); } }
     const next = page.querySelector(".es-lb-scroll");
     if (next && state.view === "home") next.scrollTop = scrollTop;
   }
 
   function onClick(e) {
-    const t = e.target.closest("button");
+    const t = e.target.closest("button, [data-open]");
     if (!t || !page?.contains(t)) return;
+    if (t.dataset.sort) { state.sort = t.dataset.sort; for (const b of page.querySelectorAll("[data-sort]")) { b.classList.toggle("is-on", b === t); b.setAttribute("aria-pressed", String(b === t)); } paintRows(); return; }
+    if ("browse" in t.dataset) { bar?.querySelector("[data-mode='browse']")?.click(); return; }
+    if ("retry" in t.dataset) { if (state.view === "board") loadBoard(); else loadIndex(); return; }
     // supporter-title-v1: same pattern as the colour: shows at once, goes back if the service refuses it.
     if (t.dataset.title != null && t.classList.contains("es-lbt-t")) {
       const title = t.dataset.title || null;
@@ -285,7 +313,7 @@
       return;
     }
     if (t.dataset.slide) { slide = Number(t.dataset.slide); paintFeature(); startRotate(); return; }
-    if (t.dataset.open) { state.view = "board"; state.code = t.dataset.open; loadBoard(); return; }
+    if (t.dataset.open) { state.view = "board"; state.code = t.dataset.open; loadBoard(); if (skin()) window.scrollTo?.(0, 0); return; }
     if (t.classList.contains("es-lb-back")) { state.view = "home"; render(); loadIndex(); return; }
     // run-replay-v1 (16 Dec 2026, user): watch a top-10 run in the native engine; it plays the recorded inputs and
     // says at the end whether they give the board score.
@@ -318,7 +346,7 @@
       if (!api.watchRun || !window.__aimPlayWorkshopDrill) return;
       const code = state.code, place = Number(t.dataset.watch);
       t.disabled = true; t.textContent = "Loading…";
-      api.watchRun(code, place, t.dataset.who || "").then(() => { close(); window.__aimPlayWorkshopDrill(code); })
+      watchRun(code, place, t.dataset.who || "").then((go) => { if (!go) { t.disabled = false; t.textContent = "▶ Watch"; return; } close(); window.__aimPlayWorkshopDrill(code); })
         .catch((error) => { t.disabled = false; t.textContent = "Unavailable"; t.title = String(error?.message || error); });
       return;
     }
@@ -326,7 +354,69 @@
     // lb-train-v1: leave Leaderboards first, or the drill opens in the hidden Browse view and nothing seems to happen.
     if (t.classList.contains("es-lb-train")) { const code = state.code; close(); window.__aimOpenWorkshopDrill?.(code); }
   }
-  function onInput(e) { if (e.target.matches(".es-lb-search input")) { state.query = e.target.value; render(); } }
+  // run-look-v1 (22 Dec 2026): Watch shows the player's guns in the skins they had, names them on the Watch bar,
+  // and asks before it downloads one that is not on this PC. Runs from before skins were saved name the gun only.
+  async function watchRun(code, place, who) {
+    const look = (await api.watchRun(code, place, who))?.look, find = window.__aimSkinFind;
+    if (!look?.guns?.length || !find) { await api.watchRun(code, place, who, { skins: null, label: "" }); return true; }
+    const skins = {}, names = [];
+    const found = await Promise.all(look.guns.map((g) => find(g.weapon, g.skin)));
+    if (look.recorded) {
+      const missing = found.filter((f) => f.state === "offer");
+      if (missing.length && !(await askSkins(missing, who))) return false;
+      for (const f of found) if (f.state === "here") skins[f.gun] = f.id;
+    }
+    for (const f of found) names.push(look.recorded && f.state !== "here" ? f.name + " (not on your PC)" : f.name);
+    const short = who.length > 18 ? who.slice(0, 17) + "…" : who;
+    let label = [short, names[0]].filter(Boolean).join(" · ");
+    for (const n of names.slice(1)) { if (label.length + n.length > 42) break; label += ", " + n; }
+    await api.watchRun(code, place, who, { skins: look.recorded ? skins : null, label });
+    return true;
+  }
+  // Resolves true to watch (with or without the download), false when closed.
+  function askSkins(missing, who) {
+    const size = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round((n || 0) / 1e6)) + " MB");
+    const total = size(missing.reduce((sum, f) => sum + (f.bytes || 0), 0)), many = missing.length > 1;
+    const box = document.createElement("dialog");
+    box.className = "es-runlook";
+    box.setAttribute("aria-label", "Download the skin of this run");
+    box.innerHTML = `<h3>${esc(who || "This player")} used ${many ? "skins" : "a skin"} you don't have</h3>
+      <ul>${missing.map((f) => `<li>${f.art ? `<img src="${esc(f.art)}" alt="" draggable="false">` : ""}<b>${esc(f.name)}</b><span>${size(f.bytes)}</span></li>`).join("")}</ul>
+      <progress max="100" value="0" hidden></progress><p role="status"></p>
+      <div><button type="button" class="vc-cta" data-do="get"><span>Download and watch</span></button><button type="button" class="vc-btn" data-do="skip">Watch without ${many ? "them" : "it"}</button><button type="button" class="vc-btn" data-do="close">Cancel</button></div>`;
+    const bar = box.querySelector("progress"), note = box.querySelector("p"), btn = (k) => box.querySelector(`[data-do="${k}"]`);
+    note.textContent = many ? `${missing.length} skins, ${total} in total.` : "It stays in your Collection.";
+    return new Promise((resolve) => {
+      let now = null, over = false;
+      const end = (go) => { if (over) return; over = true; now?.cancel(); box.remove(); resolve(go); };
+      async function download() {
+        btn("get").disabled = true; bar.hidden = false;
+        for (const f of missing) {
+          if (f.state === "here") continue;
+          now = f; bar.value = 0; note.textContent = `Downloading ${f.name}…`;
+          const r = await f.get((p) => { bar.value = p; note.textContent = `Downloading ${f.name}, ${p}%`; });
+          now = null;
+          if (over) return;
+          if (!r.ok) { btn("get").disabled = false; bar.hidden = true; note.textContent = r.error || "Download cancelled."; btn("get").querySelector("span").textContent = "Try again"; return; }
+          f.state = "here"; f.id = r.id;
+        }
+        end(true);
+      }
+      box.addEventListener("click", (e) => { const k = e.target.closest("button")?.dataset.do; if (k === "get") download(); else if (k) end(k === "skip"); });
+      box.addEventListener("cancel", (e) => { e.preventDefault(); end(false); });
+      box.addEventListener("keydown", (e) => e.stopPropagation());
+      document.body.append(box);
+      box.showModal();
+    });
+  }
+  function onInput(e) { if (e.target.matches(".es-lb-search input")) { state.query = e.target.value; if (!paintRows()) render(); } }
+  function paintRows() {
+    const host = page?.querySelector(".vrk-rows"), look = skin();
+    if (!host || !look) return false;
+    host.innerHTML = look.rows(view); look.mounted(host);
+    return true;
+  }
+  function onKey(e) { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".vrk-row")) { e.preventDefault(); e.target.click(); } }
   // The billboard holds while the pointer is on it, so a card can be read or clicked without it moving on.
   // perk-advert-v1: the cup-dot tooltip (mouseover/mouseout bubble here from the whole page).
   function onDot(e) {
@@ -344,7 +434,7 @@
     if (!pw) return;
     pw.classList.toggle("es-lb-on", on);
     for (const b of bar?.querySelectorAll("button") || []) b.classList.toggle("is-on", (b.dataset.mode === "lb") === on);
-    if (!on) { stopRotate(); supTip?.remove(); page?.remove(); page = null; return; }
+    if (!on) { stopRotate(); supTip?.remove(); page?.remove(); page = null; lastIn = ""; return; }
     if (code) { state.view = "board"; state.code = code; }
     if (!page) {
       page = document.createElement("section");
@@ -352,6 +442,7 @@
       page.setAttribute("aria-label", "Ranked");
       page.addEventListener("click", onClick);
       page.addEventListener("input", onInput);
+      page.addEventListener("keydown", onKey);
       page.addEventListener("mouseover", onOver);
       page.addEventListener("mouseout", onOver);
     }
@@ -384,7 +475,9 @@
     pw.prepend(bar);
     if (page && page.previousElementSibling !== bar) bar.after(page);
     // ranked-first-v1 (user, 15 Dec): opening Community Workshop lands on Ranked; Browse drills is the second tab.
-    if (pw !== lastPw) { lastPw = pw; state.view = "home"; setMode(true); }
+    // drills-browser-v1: with the vc-ui Drills browser (vc-ui/workshop.js) the tab lands on the drills; Ranked is
+    // one click away in its header. The old page keeps ranked-first.
+    if (pw !== lastPw) { lastPw = pw; state.view = "home"; setMode(!document.documentElement.hasAttribute("data-vc-native") || !window.__vcDrills); }
   }
   let lastPw = null;
   function check() {

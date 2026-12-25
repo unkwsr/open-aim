@@ -103,3 +103,17 @@ test("all standard gun families and melee load independently, ability weapons st
   assert.equal(filtered.errors.length, 2);
   assert.deepEqual(filtered.list, result.list);
 });
+
+test("listed skins count while their pack is here, and the rest are offered when this build can download them", t => {
+  const f = fixture(t), skin = (family, color) => ({ id: family + "-" + color, weapon: "phantom", name: family, family, variant: color, swatch: "#fff" });
+  f.put("native/data/skins/collection.json", [skin("here", "red"), skin("oni-phantom-all", "standard"), skin("nowhere", "red")]);
+  f.put("native/assets-local/content/viewmodels/here-red.pack", "x");
+  f.put("app/content-list.json", { format: 2, files: [], groups: { "skin:oni-phantom-all": { ids: ["oni-phantom-all-standard"] }, "skin:here": { ids: ["here-red"] } } });
+  f.put("app/site/aim-ui/collection/phantom--here-red.png", "x");
+  const got = f.load();
+  assert.deepEqual(got.list.map(s => [s.id, s.hasPreview]), [["here-red", true]]);
+  assert.deepEqual(got.more.map(s => [s.id, s.replaces]), [["oni-phantom-all-standard", "oni-phantom"]]);
+  // The list a PC made while importing goes first.
+  f.put("native/assets-local/skins.json", [skin("mine", "red")]);
+  assert.deepEqual([f.load().list.map(s => s.id), f.load().more], [["mine-red"], []]);
+});

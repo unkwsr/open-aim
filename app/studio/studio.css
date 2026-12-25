@@ -532,3 +532,6 @@ textarea.text { height: 64px; padding: 8px 10px; resize: vertical; }
 .pub-bad { margin: 4px 0 0; color: var(--red); font-size: 13px; font-weight: 600; }
 @media (max-width: 560px) { .pub-dialog .pub-pic-row { grid-template-columns: 1fr; } }
 .pub-pic img[hidden] { display: none; } /* publish-form-v1: "No picture" hides the 3D one */
+/* studio-dialog-foot-v1 (vc-ui r10): on short screens (e.g. 1080p at 125-150 % Windows scaling) the New drill box
+   scrolls and its Create button sat below the fold. The buttons row stays pinned to the bottom of the box. */
+.dialog .foot { position: sticky; bottom: -22px; z-index: 2; margin: 20px -22px -22px; padding: 14px 22px 22px; background: var(--panel); border-top: 1px solid var(--line); }

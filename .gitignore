@@ -26,6 +26,7 @@ Desktop.ini
 *.terrain.bin
 /app/backups/
 /app/content-list.json
+/app/build.json
 /app/dist*/
 /app/build/vc-runtime/
 

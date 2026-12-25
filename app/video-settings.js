@@ -134,7 +134,7 @@
   function renderLamps(){const value=lsGet(lampsKey)==='few'?'few':'all';for(const button of lampsRow.querySelectorAll('button')){const isActive=button.dataset.lamps===value;button.classList.toggle('is-active',isActive);button.setAttribute('aria-checked',String(isActive));}}
   for(const [value,label]of [['all','All'],['few','2 nearest']]){const button=document.createElement('button');button.type='button';button.role='radio';button.dataset.lamps=value;button.textContent=label;button.onclick=()=>{lsSet(lampsKey,value);window.__aimWorkerStorageEvent?.(lampsKey);renderLamps();};lampsRow.lastElementChild.append(button);}
   for(const element of [lampsRow,...lampsRow.querySelectorAll('*')])for(const attr of scopeAttributes)element.setAttribute(attr,'');
-  const onSplitChange=()=>{if(!lampsRow.isConnected){removeEventListener('aim-potato-change',onSplitChange);return;}renderLamps();renderAntiAliasing();};addEventListener('aim-potato-change',onSplitChange);renderLamps();
+  const onSplitChange=()=>{if(!lampsRow.isConnected){removeEventListener('aim-potato-change',onSplitChange);return;}renderLamps();};addEventListener('aim-potato-change',onSplitChange);renderLamps();
   // map-style-v1 (23 Nov 2026): Map textures, Normal | Flat (site/local/map-style.mjs). Normal by default; saved as
   // 'aim-map-textures-v1' = 'flat' | 'normal'. Map shaders are built once per game start: restart to apply.
   const mapTexturesKey='aim-map-textures-v1';

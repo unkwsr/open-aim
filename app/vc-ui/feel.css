@@ -1,0 +1,21 @@
+/* vc-feel-r24 (22 Dec 2026): what feel.js moves. A saved drill answers like the favorite star of the Collection. */
+html[data-vc-native]:not(#vc):not(#vd):not(#ve):not(#vf) body {
+  /* the colours of a control may always travel; feel.js covers the ones that are drawn anew */
+  & :is(.es-ml-tabs > button, .es-ml-tool, .es-ml-flag, .vcw-opt, .vcw-map, .vcw-star, .vcw-shelftab, .vcw-sortbtn, .vc-tab, .vhx-types > button, .vhx-sort > button, .hall-choice-options > button, .hall-segment > button, .es-bar-btn, .st-tab, .vcc-tab, .twh-fav, .twh-item, .es-pl-title, .vcr-tool) {
+    transition: color .16s linear, background-color .16s linear, border-color .16s linear, opacity .16s linear, filter .16s linear !important;
+  }
+  /* no playlist yet: the three steps are whole cards again (the height of a row's round counter had cut them off) */
+  & .es-ml .es-plx .empty .steps { grid-template-columns: repeat(3, minmax(0, 250px)); gap: 12px; margin: 16px 0 20px; }
+  & .es-ml .es-plx .empty .step { height: auto; align-content: start; gap: 10px; padding: 20px 18px 24px; background: linear-gradient(180deg, #2c3e50, #1a2632); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%); }
+  & .es-ml .es-plx .empty .step em { font: 900 40px/.9 var(--vc-display) !important; letter-spacing: 0 !important; }
+  & .es-ml .es-plx .empty .step b { font-size: 28px !important; }
+  & .es-ml .es-plx .empty .step > span { display: block; min-width: 0; font: 500 15px/1.35 var(--vc-font) !important; color: rgba(236, 232, 225, .82); }
+  /* nothing found: the drills most people play stand below, so the page never ends in an empty wall */
+  & #vc-ws .vcw-none { padding: 26px 0 30px; }
+  & .vc-saved { position: relative; overflow: clip; }
+  & .vc-saved::after {
+    content: "" !important; position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important; opacity: 1; pointer-events: none;
+    background: linear-gradient(104deg, transparent 30%, #fbe6c4 46%, #fff 50%, #e3b368 56%, transparent 72%) 160% 0/260% 100% no-repeat !important; clip-path: none !important; animation: vc-saved 620ms cubic-bezier(.2, .8, .25, 1) both !important;
+  }
+}
+@keyframes vc-saved { to { background-position: -60% 0; opacity: 0; } }

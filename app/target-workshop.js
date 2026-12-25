@@ -1,4 +1,4 @@
-// Target Workshop (lobby tab), rebuilt: design B "Gallery" (2-column cards) + full-page Tune screen.
+// Target Workshop (lobby tab), rebuilt: r11 cinematic stage (one focal task + a rail of tasks) + full-page Tune screen.
 // The lobby (ChJ6FlD4.js HallView, marker aim-target-workshop-rebuild) renders an empty
 // <div class="tw-root"> and hands this file an API: state(), play, favorite, tunables, and the
 // game's own 103-degree projection (project/draw). Every preview here is that projection, so a
@@ -13,41 +13,6 @@
 .tw-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap}
 .tw-kicker{font:700 11px var(--es-head,"Bahnschrift");letter-spacing:.14em;text-transform:uppercase;color:#9aa1ae}
 .tw-title{margin:4px 0 0;font:900 38px/1 var(--es-head,"Bahnschrift");letter-spacing:.02em;text-transform:uppercase;color:#fff}
-.tw-chips{display:inline-flex;border:1px solid #343b4a}
-.tw-chips button{all:unset;cursor:pointer;padding:8px 16px;font:700 12px var(--es-head,"Bahnschrift");letter-spacing:.1em;text-transform:uppercase;color:#9aa1ae}
-.tw-chips button:hover{color:#fff}.tw-chips button[aria-pressed="true"]{background:#ff4655;color:#fff}
-.tw-chips button i{font-style:normal;opacity:.6;margin-left:5px}
-.tw-note{display:flex;gap:14px;align-items:center;color:#d6d9df;margin:0}
-.tw-note button,.tw-link{all:unset;cursor:pointer;color:#ff6b77;font-weight:600}
-.tw-grid{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(620px,1fr));grid-auto-rows:minmax(330px,1fr);gap:18px}
-.tw-card{position:relative;display:grid;grid-template-columns:minmax(0,46%) 1fr;background:#10131a;border:1px solid #272d39;cursor:pointer;overflow:hidden;transition:border-color .15s,transform .15s}
-.tw-card:hover{border-color:#4a5263}.tw-card.is-on{border-color:#ff4655;box-shadow:0 0 0 1px #ff4655 inset}
-.tw-pv{position:relative;min-height:220px;background:#0c0f14;overflow:hidden}
-.tw-pv canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.tw-pv .tw-tag{position:absolute;left:12px;top:12px}
-.tw-pv .tw-len{position:absolute;right:12px;bottom:12px;font:800 12px var(--es-head,"Bahnschrift");letter-spacing:.06em;background:#000a;color:#fff;padding:3px 8px}
-.tw-pv .tw-custom{position:absolute;left:12px;bottom:12px;font:800 11px var(--es-head,"Bahnschrift");letter-spacing:.1em;text-transform:uppercase;background:#ffd23d;color:#111;padding:3px 8px}
-.tw-tag{display:inline-block;font:700 11px var(--es-head,"Bahnschrift");letter-spacing:.08em;text-transform:uppercase;color:#ff6b77;background:#140a0ccc;border:1px solid #ff465544;padding:3px 8px}
-.tw-body{padding:20px 22px 18px;display:flex;flex-direction:column;min-width:0}
-.tw-name{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
-.tw-name h2{margin:0;font:900 26px/1.05 var(--es-head,"Bahnschrift");letter-spacing:.02em;text-transform:uppercase;color:#fff}
-.tw-fav{all:unset;cursor:pointer;color:#6b7280;padding:2px}.tw-fav:hover{color:#fff}.tw-fav.is-on{color:#ff4655}
-.tw-fav svg{width:20px;height:20px;display:block}
-.tw-desc{color:#9aa1ae;line-height:1.5;margin:8px 0 12px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.tw-stats{display:flex;gap:26px;margin-bottom:6px}
-.tw-stats div{display:flex;flex-direction:column;gap:2px}
-.tw-stats span{font:700 10px var(--es-head,"Bahnschrift");letter-spacing:.14em;text-transform:uppercase;color:#9aa1ae}
-.tw-stats b{font:800 26px/1 var(--es-head,"Bahnschrift");font-variant-numeric:tabular-nums;color:#fff}.tw-stats b.is-none{color:#4b5160}
-.tw-trend{flex:1;min-height:56px;display:flex;align-items:center}
-.tw-trend svg{width:100%;height:64px;overflow:visible}
-.tw-trend p{margin:0;width:100%;text-align:center;color:#6b7280;font-size:12px}
-.tw-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:10px}
-.tw-root .tw-btn{text-transform:uppercase!important}
-.tw-btn{all:unset;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:8px;font:800 14px var(--es-head,"Bahnschrift");letter-spacing:.08em;text-transform:uppercase;color:#fff;background:#ff4655;padding:11px 30px;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);transition:filter .15s}
-.tw-btn:hover{filter:brightness(1.12)}.tw-btn.is-ghost{background:#1e232d;color:#d6d9df;padding:11px 18px}.tw-btn.is-ghost:hover{background:#2a303c;color:#fff}
-.tw-btn:disabled,.tw-btn[aria-disabled="true"]{opacity:.45;cursor:default}
-.tw-btn svg{width:13px;height:13px}
-.tw-empty{grid-column:1/-1;display:grid;place-items:center;color:#9aa1ae;min-height:240px}
 /* Tune screen */
 .tw-tune{position:fixed;left:0;right:0;top:var(--tw-top,64px);bottom:var(--tw-bottom,50px);z-index:900;display:grid;grid-template-columns:minmax(0,1fr) 520px;background:#090b0f}
 .tw-stage{position:relative;display:flex;flex-direction:column;padding:24px 30px 20px;min-width:0;min-height:0;overflow:hidden}
@@ -100,15 +65,12 @@
 .tw-help{color:#6b7280;font-size:12px;line-height:1.5;margin:14px 0 0}
 .tw-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 26px;border-top:1px solid #272d39}
 .tw-foot span{color:#9aa1ae;font-size:13px}.tw-foot div{display:flex;gap:10px}
-@media (max-width:1300px){.tw-grid{grid-template-columns:1fr}.tw-tune{grid-template-columns:1fr 440px}.tw-rows{grid-template-columns:1fr}}
+@media (max-width:1300px){.tw-tune{grid-template-columns:1fr 440px}.tw-rows{grid-template-columns:1fr}}
 `;
 
-  const ICON = {
-    play: '<svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>',
-    tune: '<svg viewBox="0 0 16 16"><path d="M2 4h7M13 4h1M2 12h1M7 12h7M11 2v4M5 10v4" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
-    mark: '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
-    markOn: '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
-  };
+  // icons v1: the one vc-ui icon set (sprite from vc-ui/icons.js; <use> resolves once it is in)
+  const VCI = (n, c = "") => `<svg class="vci vci-${n}${c ? " " + c : ""}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#vci-${n}"/></svg>`;
+  const ICON = { play: VCI("play"), tune: VCI("tune"), mark: VCI("bookmark"), markOn: VCI("bookmark", "vci--fill"), close: VCI("close") };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const num = (n) => (n == null ? "—" : Math.round(n).toLocaleString("en-US"));
   const FAV = "__fav";
@@ -219,7 +181,7 @@
     function lookHtml() {
       const bc = o.ballColor(), presets = H.colors || [], bd = H.getBackdrop();
       return `<div class="tw-sec">Background</div>
-        <div class="tw-seg" role="group">${[["white", "White room"], ["black", "Dark room"]].map(([k, l]) => `<button type="button" data-bg="${k}" aria-pressed="${bd === k}">${l}</button>`).join("")}</div>
+        <div class="tw-seg vc-seg" role="group">${[["white", "White room"], ["black", "Dark room"]].map(([k, l]) => `<button type="button" data-bg="${k}" aria-pressed="${bd === k}">${l}</button>`).join("")}</div>
         <p class="tw-help">The room around the targets, in every Target Workshop drill.</p>
         <div class="tw-sec">Target colour</div>
         <div class="tw-swatches"><button type="button" class="tw-sw-auto" data-color="" aria-pressed="${bc == null}">Drill's own</button>
@@ -230,16 +192,17 @@
     function render() {
       const drill = o.rows.length
         ? `<div class="tw-sec">${esc(o.title || "Drill")} · the preview follows every change</div><div class="tw-rows">${o.rows.map(rowHtml).join("")}</div>
-           <p class="tw-help">Hover a setting to see what it changes on the screen.${o.help ? " " + esc(o.help) : ""}</p>`
+           <p class="tw-help">Hover a setting to see what it changes on the screen.${o.help ? " " + esc(o.help) : ""}</p>
+           <div class="tw-tune-keys"><span class="tw-tune-k">Keys</span><span><kbd class="vc-kbd">Enter</kbd>Confirm a typed value</span><span><kbd class="vc-kbd">Esc</kbd>Back</span></div>`
         : `<p class="tw-help">This drill has no adjustable settings. The Look tab still applies.</p>`;
-      host.innerHTML = `<div class="tw-tune">${o.close ? `<button type="button" class="tw-x" data-act="close" aria-label="Close">×</button>` : ""}
-        <section class="tw-stage">${o.back ? `<button type="button" class="tw-back" data-act="back">← ${esc(o.back.label)}</button>` : `<span class="tw-back" style="cursor:default">Parameters</span>`}
-          <h1>${esc(o.title || "")}</h1>${o.tag ? `<span class="tw-tag">${esc(o.tag)}</span>` : ""}
-          <div class="tw-screen-wrap"><div class="tw-screen"><canvas></canvas><svg></svg><span class="tw-screen-label">Your screen · 103° FOV · true scale</span></div></div>
+      host.innerHTML = `<div class="tw-tune">${o.close ? `<button type="button" class="tw-x" data-act="close" aria-label="Close">${ICON.close}</button>` : ""}
+        <section class="tw-stage">${o.back ? `<button type="button" class="tw-back vc-btn-text" data-act="back"><i class="vc-chev tw-chev-l"></i>${esc(o.back.label)}</button>` : `<span class="tw-back" style="cursor:default">Parameters</span>`}
+          <h1>${esc(o.title || "")}</h1>${o.tag ? `<span class="tw-tag vc-edge-label">${esc(o.tag)}</span>` : ""}
+          <div class="tw-screen-wrap"><div class="tw-screen"><canvas></canvas><svg></svg><span class="tw-screen-label">Your screen · 103° FOV · true scale</span><i class="tw-corners vc-corners" aria-hidden="true"></i></div></div>
           <div class="tw-readout"></div></section>
-        <aside class="tw-side"><div class="tw-tabs" role="tablist">${[["drill", "Drill"], ["look", "Look"]].map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${t.tab === k}">${l}</button>`).join("")}</div>
+        <aside class="tw-side"><div class="tw-tabs vc-tabs" role="tablist">${[["drill", "Drill"], ["look", "Look"]].map(([k, l]) => `<button type="button" role="tab" class="vc-tab" data-tab="${k}" aria-selected="${t.tab === k}">${l}</button>`).join("")}</div>
           <div class="tw-panel">${t.tab === "drill" ? drill : lookHtml()}</div>
-          <div class="tw-foot"><span></span><div><button type="button" class="tw-btn is-ghost" data-act="reset-all">Reset</button><button type="button" class="tw-btn" data-act="primary">${ICON.play} ${esc(o.primary.label)}</button></div></div></aside></div>`;
+          <div class="tw-foot"><span></span><div><button type="button" class="tw-foot-btn vc-btn" data-act="reset-all">Reset</button><button type="button" class="tw-foot-btn vc-cta" data-act="primary"><span>${esc(o.primary.label)}</span></button></div></div></aside></div>`;
       syncFoot(); fit(); queue();
     }
     function fit() {
@@ -395,19 +358,6 @@
   }
 
   // ---- list page ----------------------------------------------------------------------------
-  function sparkline(scores) {
-    if (scores.length < 2) return `<p>${scores.length ? "One run so far: your trend starts after the next" : "Play once to start your trend"}</p>`;
-    const W = 400, Hh = 64, lo = Math.min(...scores) * .96, hi = Math.max(...scores) * 1.02 || 1;
-    const pts = scores.map((v, i) => [4 + i * (W - 8) / (scores.length - 1), Hh - 6 - (v - lo) / (hi - lo || 1) * (Hh - 14)]);
-    const best = Math.max(...scores), by = Hh - 6 - (best - lo) / (hi - lo || 1) * (Hh - 14), last = pts[pts.length - 1];
-    const area = `M${pts[0][0]},${Hh} ` + pts.map((p) => `L${p[0]},${p[1]}`).join(" ") + ` L${last[0]},${Hh} Z`;
-    return `<svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" aria-label="Score trend, last ${scores.length} runs">
-      <defs><linearGradient id="twg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff4655" stop-opacity=".28"/><stop offset="1" stop-color="#ff4655" stop-opacity="0"/></linearGradient></defs>
-      <line x1="0" x2="${W}" y1="${by}" y2="${by}" stroke="#ffffff22" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
-      <path d="${area}" fill="url(#twg)"/>
-      <polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="#ff4655" stroke-width="2" vector-effect="non-scaling-stroke"/>
-      <circle cx="${last[0]}" cy="${last[1]}" r="4" fill="#fff" stroke="#ff4655" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
-  }
   function isCustom(code) {
     const t = api.tunables(code);
     return !!t && t.rows.some((r) => t.values[r.key] != null && Math.abs(t.values[r.key] - r.def) > 1e-9);
@@ -415,40 +365,122 @@
   function visibleItems() {
     return state.items.filter((it) => it.match && (filter === "all" || (filter === FAV ? state.favorites.includes(it.shareCode) : it.facts?.skill === filter)));
   }
+  // r11 (workshop-cinematic-v1): one focal task instead of a grid of cards. A slim rail on the left holds the filters
+  // (All / skills / Saved, the bookmark filter) and the task list; the stage on the right shows the picked task: its live
+  // preview (the game's own projection) as the focal image, one headline, a few big numbers, Play + Tune + bookmark.
+  // Rail: click = pick, double click / Enter = play, Up/Down = pick the next one. Esc clears a filter before leaving.
+  let heroCode = null;
+  function focusItem(items) {
+    return items.find((it) => it.shareCode === state.selected) || items[0] || null;
+  }
+  // the stage shows what you face (the live preview), what it trains and with which settings, and under both your progress
+  // on it. Runs and layouts come from vc-ui/drillview.js; without it the page falls back to the lobby's own numbers.
+  const V = () => window.__vcDrill;
+  const recordOf = (it) => V()?.record([it.shareCode]) || null;
+  const TRAINS = { Flicking: "Trains flicks and target switching", Tracking: "Trains smooth tracking", Precision: "Trains precise clicks", Reaction: "Trains reaction time", Switching: "Trains target switching" };
+  function settingsHtml(it) { // the drill's own settings, the ones you changed in gold
+    const t = it.doc === "ready" ? api.tunables(it.shareCode) : null;
+    if (!t?.rows?.length) return "";
+    const rows = t.rows.filter((r) => !/round length/i.test(api.label(r)) || Math.abs((t.values[r.key] ?? r.def) - r.def) > 1e-9).map((r) => { const v = t.values[r.key] ?? r.def, own = Math.abs(v - r.def) > 1e-9; return { own, html: `<div${own ? ` class="is-own" title="Default: ${esc(api.format(r, r.def))}"` : ""}><dt>${esc(api.label(r))}</dt><dd>${esc(api.format(r, v))}${r.unit ? " " + esc(r.unit) : ""}</dd></div>` }; });
+    rows.sort((a, b) => b.own - a.own);
+    return `<dl class="twh-set">${rows.slice(0, 6).map((r) => r.html).join("")}</dl>`;
+  }
+  function heroHtml(it, i, swap) {
+    const f = it.facts, fav = state.favorites.includes(it.shareCode), custom = it.doc === "ready" && isCustom(it.shareCode), r = recordOf(it), runs = Math.max(Number(it.attempts) || 0, r?.n || 0);
+    const big = (v, label, cls = "") => `<div class="twh-num ${cls}"><b>${v}</b><span>${label}</span></div>`;
+    const best = r?.best ?? it.best, nums = [];
+    if (best != null) nums.push(big(num(best), "Best", "is-best"));
+    if (r?.last != null) nums.push(big(r.lastText + V().deltaHtml(r), `Last run, ${esc(V().ago(r.lastAt))}`));
+    if (it.accuracy != null) nums.push(big(Math.round(it.accuracy) + "%", "Accuracy"));
+    const secs = V()?.hours().codes[it.shareCode] || 0;
+    if (runs) nums.push(big(runs, `${runs === 1 ? "Run" : "Runs"}${secs ? `, ${esc(V().span(secs))}` : ""}`));
+    const chart = r ? V().chart(r) : "";
+    return `<section class="twh-hero${swap ? " is-swap" : ""}" data-code="${esc(it.shareCode)}" aria-label="${esc(it.name)}">
+      <div class="twh-top">
+        ${custom || !V() ? `<div class="twh-pv"><canvas data-pv="${esc(it.shareCode)}"></canvas><span class="twh-live">What you face, at your field of view</span></div>` /* tuned: exactly as set */
+          : `<div class="twh-pv is-range"><canvas data-plan="${esc(it.shareCode)}" data-hero></canvas></div>`}
+        <i class="twh-slash" aria-hidden="true"></i>
+        <div class="twh-info">
+          <span class="twh-kick">${esc(f ? TRAINS[f.skill] || f.skill : "Target task")}</span>
+          <h2 class="twh-title">${esc(it.name)}</h2>
+          <p class="twh-desc">${esc(it.description || f?.summary || "")}</p>
+          ${f ? `<p class="twh-facts"><span>${esc(f.length)}</span><span>${esc({ random: "Random spots", grid: "Fixed grid" }[String(f.form).toLowerCase()] || f.form)}</span>${custom ? `<span class="is-own">Your settings</span>` : ""}</p>` : ""}
+          <div class="twh-acts"><button type="button" class="twh-play vc-cta" data-act="play" ${state.paused ? 'aria-disabled="true"' : ""}><span>Play</span><i class="vc-chev"></i></button>
+            <button type="button" class="twh-tune vc-btn" data-act="tune" ${it.doc === "ready" ? "" : 'aria-disabled="true"'}>${ICON.tune}<span>Tune</span></button>
+            <button type="button" class="twh-fav${fav ? " is-on" : ""}" data-act="fav" title="${fav ? "Remove from Saved" : "Save this task"}" aria-label="${fav ? "Remove from Saved" : "Save this task"}" aria-pressed="${fav}">${fav ? ICON.markOn : ICON.mark}</button>
+            ${window.__aimPlaylist ? `<button type="button" class="twh-fav twh-pl" data-act="addpl" title="Add to playlist" aria-label="Add to playlist">${VCI("playlist-add")}</button>` : ""}</div>
+          ${settingsHtml(it)}
+        </div>
+      </div>
+      <div class="twh-prog${chart ? "" : " is-new"}">
+        ${nums.length ? `<div class="twh-nums">${nums.join("")}</div>` : ""}
+        ${chart || `<div class="twh-ghost" aria-hidden="true">${[.34, .42, .38, .52, .58, .5, .66, .72, .68, .8, .86, 1].map((h, i) => `<i style="--h:${h};--i:${i}"></i>`).join("")}</div><p class="twh-first"><b>${runs ? "One run so far" : "No runs yet"}</b>${runs ? "Your progress line starts with the next one." : "Play it once: your scores build a progress line here."}</p>`}
+      </div></section>`;
+  }
+  function railItem(it, i, on) {
+    const f = it.facts, fav = state.favorites.includes(it.shareCode), r = recordOf(it), custom = it.doc === "ready" && isCustom(it.shareCode), best = r?.best ?? it.best;
+    return `<li style="--i:${i}"><button type="button" class="twh-item${on ? " is-on" : ""}" data-code="${esc(it.shareCode)}" aria-pressed="${on}">
+      <span class="twh-item-p"><canvas data-plan="${esc(it.shareCode)}" aria-hidden="true"></canvas></span>
+      <span class="twh-item-t"><b>${esc(it.name)}</b><small>${esc(r ? `${f ? f.skill + " · " : ""}${V().ago(r.lastAt)}` : f ? `${f.skill} · ${f.length}` : "Target task")}${custom ? `<em>Tuned</em>` : ""}</small></span>
+      <span class="twh-item-s${best == null ? " is-none" : ""}">${best == null ? "New" : num(best)}${r && r.values.length > 1 ? V().barsHtml(r, 8) : ""}</span>${fav ? `<i class="twh-item-fav" title="Saved">${ICON.markOn}</i>` : ""}</button></li>`;
+  }
+  function totalsHtml() {
+    if (!V()) return "";
+    const rs = state.items.map(recordOf).filter(Boolean), secs = state.items.reduce((n, it) => n + (V().hours().codes[it.shareCode] || 0), 0);
+    if (!rs.length) return "";
+    const last = Math.max(...rs.map((r) => r.lastAt));
+    return `<p class="twh-total"><b>${rs.reduce((n, r) => n + r.n, 0)}</b> runs on targets${secs ? `, <b>${esc(V().span(secs))}</b>` : ""}<br>${rs.length} of ${state.items.length} tasks played, last ${esc(V().ago(last))}</p>`;
+  }
   function renderList() {
     const skills = [...new Set(state.items.map((it) => it.facts?.skill).filter(Boolean))];
     if (filter !== "all" && filter !== FAV && !skills.includes(filter)) filter = "all";
-    const chip = (key, label, n) => `<button type="button" data-filter="${esc(key)}" aria-pressed="${filter === key}">${esc(label)}${n != null ? `<i>${n}</i>` : ""}</button>`;
     const items = visibleItems(), q = state.query.trim();
-    let body;
-    if (state.status === "loading") body = `<div class="tw-empty">Loading target tasks…</div>`;
-    else if (state.status === "error") body = `<div class="tw-empty"><p class="tw-note">Could not load target tasks. <button type="button" data-act="retry">Try again</button></p></div>`;
-    else if (!items.length) body = `<div class="tw-empty">${q ? "No matching target tasks." : filter === FAV ? "No favorites yet: click the bookmark on a task." : "No target tasks yet."}</div>`;
-    else body = items.map(card).join("");
-    root.innerHTML = `<div class="tw-page">
-      <div class="tw-head"><div><div class="tw-kicker">Train the basics · precision, reactions, tracking</div><h1 class="tw-title">Target Workshop</h1></div>
-        <div class="tw-chips" role="group" aria-label="Filter">${chip("all", "All", state.items.length)}${skills.map((s) => chip(s, s, state.items.filter((it) => it.facts?.skill === s).length)).join("")}${chip(FAV, "Favorites", state.favorites.filter((c) => state.items.some((it) => it.shareCode === c)).length)}</div></div>
-      ${q ? `<p class="tw-note">Search "${esc(q)}" · ${items.length} tasks <button type="button" data-act="clear">Clear search</button></p>` : ""}
-      <div class="tw-grid">${body}</div></div>`;
+    const favN = state.favorites.filter((c) => state.items.some((it) => it.shareCode === c)).length;
+    const chip = (key, label, n) => `<button type="button" class="vc-tab${filter === key ? " is-on" : ""}" data-filter="${esc(key)}" aria-pressed="${filter === key}">${esc(label)}<i>${n}</i></button>`;
+    const focus = state.status === "ready" || items.length ? focusItem(items) : null;
+    let stage, list = "";
+    if (state.status === "loading" && !items.length) stage = `<div class="twh-empty"><b>Loading</b><span>Target tasks are on their way</span></div>`;
+    else if (state.status === "error") stage = `<div class="twh-empty"><b>Offline</b><span>Could not load target tasks.</span><button type="button" class="vc-btn" data-act="retry">Try again</button></div>`;
+    else if (!focus) stage = `<div class="twh-empty"><b>${q ? "No match" : filter === FAV ? "Nothing saved" : "No tasks"}</b><span>${q ? "No target task matches your search." : filter === FAV ? "Bookmark a task to keep it here." : "No target tasks yet."}</span></div>`;
+    else {
+      const idx = items.indexOf(focus);
+      stage = heroHtml(focus, idx, heroCode != null && heroCode !== focus.shareCode);
+      list = items.map((it, i) => railItem(it, i, it === focus)).join("");
+    }
+    heroCode = focus?.shareCode ?? null;
+    const keepRail = root.querySelector(".twh-list")?.scrollTop || 0;
+    // Once screens.js has released the page (vcs-seen), a re-render (pick, bookmark, a late state update) must not replay
+    // the entrance: only the first draw after the tab (or the Tune page) opens comes in in layers.
+    const again = root.classList.contains("vcs-seen");
+    root.innerHTML = `<div class="tw-page twh-page${again ? " is-re" : ""}">
+      <header class="vc-sh tw-sh">
+        <div class="vc-sh-row"><div class="vc-sh-main"><h1 class="vc-sh-title">Target Workshop</h1></div>
+          <div class="vc-sh-meta tw-keys vc-sh-keys"><kbd class="vc-kbd">↑↓</kbd><span>Pick</span><kbd class="vc-kbd">Enter</kbd><span>Play</span><kbd class="vc-kbd">Esc</kbd><span>Back</span></div></div></header>
+      <div class="twh-main">
+        <aside class="twh-rail" aria-label="Target tasks">
+          <div class="twh-filters vc-tabs" role="group" aria-label="Filter">${chip("all", "All", state.items.length)}${skills.map((s) => chip(s, s, state.items.filter((it) => it.facts?.skill === s).length)).join("")}</div>
+          <button type="button" class="twh-saved${filter === FAV ? " is-on" : ""}" data-filter="${FAV}" aria-pressed="${filter === FAV}">${filter === FAV ? ICON.markOn : ICON.mark}<span>Saved</span><em>${favN}</em></button>
+          ${q ? `<p class="twh-q">Search “${esc(q)}” · ${items.length} <button type="button" data-act="clear">Clear</button></p>` : ""}
+          <ol class="twh-list">${list}</ol>
+          ${filter !== "all" ? `<p class="twh-count">${items.length} of ${state.items.length} tasks <button type="button" data-filter="all">Show all</button></p>` : ""}${totalsHtml()}
+        </aside>
+        <div class="twh-stage">${stage}</div>
+      </div></div>`;
+    const rail = root.querySelector(".twh-list");
+    if (rail && keepRail) rail.scrollTop = keepRail;
+    for (const c of root.querySelectorAll("canvas[data-plan]")) V()?.mount(c, c.dataset.plan, "hero" in c.dataset ? { fw: 0.7, fh: 0.92, cx: 0.56, cy: 0.5 } : { fw: 0.96, fh: 0.94, cy: 0.52 });
+    playHero();
     queueDraw();
   }
-  function card(it) {
-    const f = it.facts, fav = state.favorites.includes(it.shareCode);
-    const custom = it.doc === "ready" && isCustom(it.shareCode);
-    return `<article class="tw-card${it.shareCode === state.selected ? " is-on" : ""}" data-code="${esc(it.shareCode)}" tabindex="0" aria-label="${esc(it.name)}">
-      <div class="tw-pv"><canvas data-pv="${esc(it.shareCode)}"></canvas>
-        ${f ? `<span class="tw-tag">${esc(f.skill)} / ${esc(f.form)}</span><span class="tw-len">${esc(f.length)}</span>` : ""}
-        ${custom ? `<span class="tw-custom" title="You changed this drill's settings">Tuned</span>` : ""}</div>
-      <div class="tw-body">
-        <div class="tw-name"><h2>${esc(it.name)}</h2><button type="button" class="tw-fav${fav ? " is-on" : ""}" data-act="fav" title="${fav ? "Remove from favorites" : "Add to favorites"}" aria-pressed="${fav}">${fav ? ICON.markOn : ICON.mark}</button></div>
-        <p class="tw-desc">${esc(it.description || f?.summary || "")}</p>
-        <div class="tw-stats"><div><span>Best</span><b class="${it.best == null ? "is-none" : ""}">${num(it.best)}</b></div>
-          <div><span>Accuracy</span><b class="${it.accuracy == null ? "is-none" : ""}">${it.accuracy == null ? "—" : Math.round(it.accuracy) + "%"}</b></div>
-          <div><span>Runs</span><b>${it.attempts}</b></div></div>
-        <div class="tw-trend">${sparkline(it.scores)}</div>
-        <div class="tw-actions"><button type="button" class="tw-btn is-ghost" data-act="tune" ${it.doc === "ready" ? "" : 'aria-disabled="true"'}>${ICON.tune} Tune</button>
-          <button type="button" class="tw-btn" data-act="play" ${state.paused ? 'aria-disabled="true"' : ""}>${ICON.play} Play</button></div>
-      </div></article>`;
+  // the stage plays the task: every moment the targets go and the next ones come up
+  let heroTimer = 0, heroOn = false;
+  function playHero() {
+    clearInterval(heroTimer); heroOn = false;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.vcMotion === "off") return;
+    heroTimer = setInterval(() => {
+      const c = root?.querySelector("canvas[data-hero]"); if (!c) { clearInterval(heroTimer); return; }
+      if (!document.hidden && c.dataset.on) V()?.open(c, (heroOn = !heroOn));
+    }, 1500);
   }
   function queueDraw() {
     if (drawQueued) return;
@@ -492,6 +524,7 @@
     if (root) renderList();
   }
 
+  function pick(code) { if (code && code !== state.selected) api.select(code); }
   function onClick(e) {
     if (tune) return;
     const t = e.target.closest("button, [data-code]");
@@ -500,17 +533,40 @@
     const act = t.dataset.act;
     if (act === "retry") return api.retry();
     if (act === "clear") return api.clearQuery();
-    const cardEl = t.closest("[data-code]");
-    if (!cardEl) return;
-    const code = cardEl.dataset.code;
+    const host = t.closest("[data-code]");
+    if (!host) return;
+    const code = host.dataset.code;
     if (act === "fav") { api.favorite(code); return; }
+    if (act === "addpl") { window.__aimPlaylist?.add(code, t); return; } // playlist-mix-v1
     if (act === "tune") { if (t.getAttribute("aria-disabled") !== "true") openTune(code); return; }
-    if (act === "play") { if (!state.paused) api.play(code); return; }
-    if (code !== state.selected) api.select(code);
+    if (act === "play") { if (!state.paused && t.getAttribute("aria-disabled") !== "true") api.play(code); return; }
+    if (host.classList.contains("twh-item")) { pick(code); if (code === heroCode) refocus(code); }
   }
+  function onDbl(e) {
+    if (tune || state?.paused) return;
+    const it = e.target.closest?.(".twh-item");
+    if (it && root.contains(it)) api.play(it.dataset.code);
+  }
+  // After a re-render the rail button is new: keep keyboard focus on the picked row.
+  function refocus(code) { requestAnimationFrame(() => root?.querySelector(`.twh-item[data-code="${CSS.escape(code)}"]`)?.focus({ preventScroll: false })); }
   function onKey(e) {
-    if (tune || !root?.isConnected) return;
-    if (e.key === "Enter" && e.target.classList?.contains("tw-card") && root.contains(e.target)) api.play(e.target.dataset.code);
+    if (tune || !root?.isConnected || !root.querySelector(".twh-page")?.getClientRects().length) return;
+    if (e.target.matches?.("input, textarea, select, [contenteditable]")) return;
+    if (document.querySelector(".hall-dialog, .tw-modal, .al-trainer-shell.al-session-active")) return;
+    const items = visibleItems(), cur = items.findIndex((it) => it.shareCode === heroCode);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!items.length) return;
+      e.preventDefault(); e.stopPropagation();
+      const next = items[(Math.max(0, cur) + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length];
+      pick(next.shareCode); refocus(next.shareCode); return;
+    }
+    if (e.key === "Enter" && (e.target === document.body || e.target.classList?.contains("twh-item"))) {
+      const code = e.target.classList?.contains("twh-item") ? e.target.dataset.code : heroCode;
+      if (code && !state.paused) { e.preventDefault(); e.stopPropagation(); api.play(code); }
+      return;
+    }
+    // Esc steps back one level: an active filter goes first, then the lobby takes it.
+    if (e.key === "Escape" && filter !== "all") { e.preventDefault(); e.stopPropagation(); filter = "all"; renderList(); }
   }
 
   // ---- lifecycle ----------------------------------------------------------------------------
@@ -522,6 +578,7 @@
     injectCss();
     root = el;
     root.addEventListener("click", onClick);
+    root.addEventListener("dblclick", onDbl);
     window.addEventListener("keydown", onKey, true);
     resizeObs = new ResizeObserver(() => queueDraw());
     resizeObs.observe(root);
@@ -533,6 +590,7 @@
     resizeObs?.disconnect(); resizeObs = null;
     window.removeEventListener("keydown", onKey, true);
     root.removeEventListener("click", onClick);
+    root.removeEventListener("dblclick", onDbl);
     root = null;
   }
   function update(s) {
@@ -597,7 +655,17 @@
     };
   }
 
-  window.__aimTargetWorkshop = { mount, update, dialog };
+  // other screens (the Drills browser) pick a task here, and can start it. Returns false until the tab has mounted.
+  function show(code, start) {
+    if (!root?.isConnected || !state || !api) return false;
+    const it = state.items.find((x) => x.shareCode === code);
+    if (!it) return false;
+    if (!visibleItems().includes(it)) { filter = "all"; renderList(); }
+    pick(code);
+    if (start && !state.paused) api.play(code);
+    return true;
+  }
+  window.__aimTargetWorkshop = { mount, update, dialog, show };
   // The lobby may have mounted the tab before this script ran.
   const late = document.querySelector(".tw-root");
   if (late && window.__aimTWApi) mount(late, window.__aimTWApi);

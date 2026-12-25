@@ -7,7 +7,9 @@
   window.__aimWorkshop3d = true;
   const STOCK = /\/pw\/covers\/default-arena(-s)?\.jpg|\/aim-maps\/[a-z0-9_-]+\.cover\.webp/i;
   const playing = () => !!document.pointerLockElement || !!document.querySelector(".al-trainer-shell.al-session-active");
-  const items = () => window.__aimWorkshopItems || [];
+  // vc-ui workshop: its cards (.vcw-c, data-code) are drawn from the full catalog in window.__vcWorkshopItems.
+  const items = () => (window.__vcWorkshopItems?.length ? window.__vcWorkshopItems : window.__aimWorkshopItems || []);
+  const CARDS = ".pw-card, .vcw-c";
   const byPrefix = () => {
     const out = {};
     for (const it of items()) { const p = String(it.code || "").slice(0, 6).toUpperCase(); out[p] = p in out ? null : it; }
@@ -216,10 +218,10 @@
   }
 
   // ---- cards ----
-  const STYLE = ".es-w3d{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}.pw-cover.es-w3d-on{position:relative;background:#0e1116}.pw-cover.es-w3d-on>.pw-cover-img{visibility:hidden}.pw-card-cv.es-w3d-cv::after{background:linear-gradient(0deg,rgba(17,26,36,.55) 0%,rgba(0,0,0,0) 45%)!important}";
+  const STYLE = ".es-w3d{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}.pw-cover.es-w3d-on{position:relative;background:#0e1116}.pw-cover.es-w3d-on>.pw-cover-img,.vcw-cv.es-w3d-on>.vcw-img{visibility:hidden}.vcw-cv>.es-w3d{z-index:0}.pw-card-cv.es-w3d-cv::after{background:linear-gradient(0deg,rgba(17,26,36,.55) 0%,rgba(0,0,0,0) 45%)!important}";
   if (!document.getElementById("es-w3d-style")) { const s = document.createElement("style"); s.id = "es-w3d-style"; s.textContent = STYLE; document.head.append(s); }
   async function dress(card, it) {
-    const cover = card.querySelector(".pw-card-cv .pw-cover"), img = cover && cover.querySelector(".pw-cover-img");
+    const cover = card.querySelector(".pw-card-cv .pw-cover, .vcw-cv"), img = cover && cover.querySelector(".pw-cover-img, .vcw-img");
     if (!cover || !img) return;
     const want = it.code + "|" + img.getAttribute("src");
     if (card.dataset.w3d === want) return;
@@ -251,7 +253,7 @@
     raf = requestAnimationFrame(spinStep);
   };
   document.addEventListener("pointerover", (event) => {
-    const card = event.target.closest && event.target.closest(".pw-card");
+    const card = event.target.closest && event.target.closest(CARDS);
     if (card === spinning) return;
     if (spinning && spinning._w3d) paint(spinning._w3d, 0);
     spinning = card && card._w3d ? card : null;
@@ -270,14 +272,14 @@
   function scan() {
     queued = false;
     if (playing() || document.hidden) return;
-    const cards = document.querySelectorAll(".pw-card");
+    const cards = document.querySelectorAll(CARDS);
     if (!cards.length || !items().length) return;
     const find = byPrefix();
     for (const card of cards) {
       if (seen && !watched.has(card)) { watched.add(card); seen.observe(card); continue; }
       if (seen && !near.has(card)) continue;
       const printed = /NO\.([0-9A-F]{6})/.exec(card.querySelector(".pw-card-no")?.textContent || "");
-      const it = printed && find[printed[1]];
+      const it = card.dataset.code ? items().find((i) => i.code === card.dataset.code) : printed && find[printed[1]];
       if (it) dress(card, it);
     }
     for (const card of watched) if (!card.isConnected) { watched.delete(card); near.delete(card); seen.unobserve(card); }
@@ -286,7 +288,7 @@
   new MutationObserver((list) => {
     if (playing()) return;
     for (const m of list) {
-      if (m.type === "attributes" || [...m.addedNodes].some((n) => n.nodeType === 1 && (n.matches?.(".pw-card,.pw-cover-img") || n.querySelector?.(".pw-card")))) { later(); return; }
+      if (m.type === "attributes" || [...m.addedNodes].some((n) => n.nodeType === 1 && (n.matches?.(".pw-card,.pw-cover-img,.vcw-c") || n.querySelector?.(CARDS)))) { later(); return; }
     }
   }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
   window.addEventListener("aim-workshop-items", later);

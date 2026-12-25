@@ -221,7 +221,7 @@ function createUpdater(options) {
         throw new Error("Update verification failed. Nothing was installed. Please try again.");
       }
       const manifest = patch.parseManifest(JSON.parse(text.toString("utf8")), release.version);
-      const prepared = await patch.preparePatch({ manifest, installDir: installDirectory, electronVersion, userData, fetchImpl, signal, repository,
+      const prepared = await patch.preparePatch({ manifest, installDir: installDirectory, electronVersion, userData, fetchImpl, signal, repository, wantedGroups: options.wantedGroups?.() ?? null,
         onStage: (stage, fraction, bytes) => progress(stage === "checking" ? "checking-files" : "downloading", fraction, bytes) });
       stall.stop(); signal.throwIfAborted();
       await options.beforeInstall?.();
@@ -309,13 +309,16 @@ function register(getWindow) {
   const fetchImpl = testServer
     ? (url, init) => globalThis.fetch(String(url).replace("https://api.github.com", testServer).replace("https://github.com", testServer), init)
     : globalThis.fetch;
+  // A build made on this PC (resources/local-build) runs like an installed game but must not be replaced by a release.
+  const installed = app.isPackaged && !require("fs").existsSync(path.join(process.resourcesPath, "local-build"));
   const updater = createUpdater({ currentVersion: gameVersion, userData: app.getPath("userData"), fetchImpl,
     installDirectory: path.dirname(process.env.PORTABLE_EXECUTABLE_FILE || app.getPath("exe")),
     electronVersion: process.versions.electron,
-    supported: app.isPackaged && process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_FILE,
+    supported: installed && process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_FILE,
     notify(state) { const win = getWindow(); if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send("aim:updates:state", state); },
     async beforeInstall() { session.defaultSession.flushStorageData(); await session.defaultSession.cookies.flushStore(); },
     quit: () => app.quit(),
+    wantedGroups: () => require("./content-store").current()?.wanted() ?? null,
   });
   function handle(name, callback) {
     ipcMain.handle("aim:updates:" + name, async (event, ...args) => {
@@ -335,8 +338,8 @@ function register(getWindow) {
     return result.canceled ? updater.snapshot() : updater.selectDirectory(result.filePaths[0]);
   });
   // No network traffic from source checkouts, and no polling on the game loop.
-  const initial = app.isPackaged || previewVersion ? setTimeout(() => updater.check(), previewVersion ? 3000 : 10000) : null;
-  const interval = app.isPackaged ? setInterval(() => updater.check(), 6 * 60 * 60 * 1000) : null;
+  const initial = installed || previewVersion ? setTimeout(() => updater.check(), previewVersion ? 3000 : 10000) : null;
+  const interval = installed ? setInterval(() => updater.check(), 6 * 60 * 60 * 1000) : null;
   initial?.unref(); interval?.unref();
   app.once("will-quit", () => { clearTimeout(initial); clearInterval(interval); updater.dispose(); });
   return updater;

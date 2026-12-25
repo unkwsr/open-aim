@@ -2,6 +2,7 @@
 // accepted catalog with the picker and the native child. No package JavaScript or native plug-ins. Only trusted HLSL is compiled by D3D.
 "use strict";
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
+const { mergeSkins, retiredDownloads } = require("./skin-merge.js");
 const weapons = new Set("classic shorty frenzy ghost bandit sheriff stinger spectre bucky judge bulldog guardian warden phantom vandal marshal outlaw operator ares odin melee".split(" "));
 const validID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 function ensure(value, message) { if (!value) throw Error(message); }
@@ -30,14 +31,15 @@ function checkPack(p,id,partial=false) {
       pos+=n; return b;
     }
     const header=take(76);
-    if(header.subarray(0,8).toString()==="AIMVALZ1") {
+    const magic=header.subarray(0,8).toString();
+    if(magic==="AIMVALZ1" || magic==="AIMVALZ2") {
       const raw=header.readUInt32LE(8), n=header.readUInt32LE(12);
       ensure(raw>=84 && raw<=512*1024*1024 && n>=2 && n<=65536 && size>20+n,
         "invalid compressed viewmodel header");
       pos=16;
       const names=JSON.parse(take(n).toString("utf8"));
       ensure(Array.isArray(names) && names.every(k=>typeof k==="string" &&
-        k.length>0 && Buffer.byteLength(k)<=8192) && take(4).readUInt32LE()===0xfd2fb528,
+        k.length>0 && Buffer.byteLength(k)<=8192) && (magic==="AIMVALZ1" || take(1)[0]===0) && take(4).readUInt32LE()===0xfd2fb528,
         "invalid compressed viewmodel index or Zstandard frame");
       const blobs=new Set(names);
       if(!partial) for(const ext of [".json",".bin"])
@@ -318,12 +320,81 @@ function reservedIds(appDir, nativeDir) {
   catch(e) { console.warn("Stock skins:",e.message); }
   return reserved;
 }
+// skin-levels-v1: what each upgrade level of a skin unlocks, for the menu. The engine reads the same file.
+// level-looks-v1: a level with another model has its own pack ("look") and often its own picture ("pic").
+// Both are named only when their file is installed, so the menu never promises a look that cannot show.
+function skinLevels(nativeDir, sites=[]) {
+  const packs=path.join(nativeDir,"assets-local/content/viewmodels");
+  const pack=id=>/^[a-z0-9-]+$/.test(id||"") && fs.existsSync(path.join(packs,id+".pack"));
+  const pic=(weapon,id)=>/^[a-z0-9-]+$/.test(id||"") && sites.some(s=>fs.existsSync(path.join(s,"aim-ui/collection",weapon+"--"+id+".png")));
+  // finishers-off-v1: a "Finisher" level promises a finisher only when the engine has one for the skin
+  // (data/skins/finishers.json names it and its pack is installed); otherwise that level adds the kill banner, so it says so.
+  let finishers={};try{finishers=JSON.parse(fs.readFileSync(path.join(nativeDir,"data/skins/finishers.json"),"utf8"))||{}}catch{}
+  const finisherOn=ids=>(ids||[]).some(id=>/^[a-z0-9-]+$/.test(finishers[id]||"")&&fs.existsSync(path.join(nativeDir,"assets-local/content/finishers",finishers[id]+".pack")));
+  try {
+    return JSON.parse(fs.readFileSync(path.join(nativeDir,"data/skins/levels.json"),"utf8")).skins
+      .map(s=>({family:s.family,tier:s.tier,ids:s.ids,base:s.base,levels:s.levels.map(l=>({label:l.item==="Finisher"&&!finisherOn(s.ids)?"Kill banner":l.label,
+        ...(l.otherLook&&!pack(l.look)?{otherLook:true}:{}),...(pack(l.look)?{look:l.look}:{}),...(pic(s.weapon,l.pic)?{pic:l.pic}:{})}))}));
+  } catch(e) {
+    if(e.code!=="ENOENT") console.warn("Skin levels:",e.message);
+    return [];
+  }
+}
+// Skins with one engine pack per color (assets-local, never in git). A PC that imported them has its own list beside the
+// packs; everywhere else data/skins/collection.json names them all, and those whose pack is here or can be downloaded count.
+function packSkins(nativeDir) {
+  for(const name of ["assets-local/skins.json","data/skins/collection.json"]) try {
+    return {imported:name.startsWith("assets-local"),skins:JSON.parse(fs.readFileSync(path.join(nativeDir,name),"utf8"))
+      .filter(s=>weapons.has(s.weapon) && /^[a-z0-9-]+$/.test(s.id))};
+  } catch(e) {
+    if(e.code!=="ENOENT") console.warn("Skin list:",e.message);
+  }
+  return {imported:false,skins:[]};
+}
+// The skins a build can download one by one (content-store.js), by id.
+function downloadable(appDir) {
+  try { return new Set(Object.values(JSON.parse(fs.readFileSync(path.join(appDir,"content-list.json"),"utf8")).groups || {}).flatMap(g=>g.ids || [])); }
+  catch(e) { if(e.code!=="ENOENT") console.warn("Skin downloads:",e.message); return new Set(); }
+}
+// skin-state-parts-v1: the installed engine shows parts by state rules (the top player outline of VCT knives from the
+// first kill). The engine marks that with a text in its file; read once per engine file.
+const MARK="aimval-feature:skin-state-parts-v1";
+let engineSeen=null;
+function engineHasStateParts(nativeDir) {
+  const exe=[process.env.AIM_NATIVE_EXE,path.join(nativeDir,"aimval-engine.exe"),path.join(nativeDir,"build/release/apps/client/aimval-engine.exe")]
+    .find(p=>p && fs.existsSync(p));
+  if(!exe) return false;
+  try {
+    const stat=fs.statSync(exe), key=exe+"|"+stat.size+"|"+stat.mtimeMs;
+    if(engineSeen?.key===key) return engineSeen.on;
+    const bytes=fs.readFileSync(exe);
+    engineSeen={key,on:bytes.includes(MARK)};
+    return engineSeen.on;
+  } catch(e) { console.warn("Engine features:",e.message); return false; }
+}
 function discover(appDir, home=path.resolve(appDir,".."), nativeDir=path.join(home,"native")) {
   const result=scan(path.join(home,"CustomSkins"),reservedIds(appDir, nativeDir));
   const report={loaded:result.list,skipped:result.errors,warnings:result.warnings,features:result.env.AIMVAL_SKIN_LIST};
   try {fs.writeFileSync(path.join(home,"skin-loader-report.json"),JSON.stringify(report,null,2)+"\n");}
   catch(e) {console.warn("Skin report:",e.message);}
   if(result.errors.length) console.warn("Skipped skin packages:",result.errors);
+  const packs=path.join(nativeDir,"assets-local/content/viewmodels"), sites=[path.join(appDir,"site"),path.join(nativeDir,"../site")];
+  const hasPack=id=>fs.existsSync(path.join(packs,id+".pack"));
+  let {imported,skins:local}=packSkins(nativeDir);
+  result.more=[];
+  if(!imported && local.length) {
+    const offered=downloadable(appDir), picture=s=>sites.some(dir=>fs.existsSync(path.join(dir,"aim-ui/collection",s.weapon+"--"+s.id+".png")));
+    const all=local.map(s=>({...s,local:true,hasPreview:picture(s)}));
+    local=all.filter(s=>hasPack(s.id));
+    // Not here yet, for Collection's downloads. replaces: the openVaim skin it takes the place of once it is here.
+    result.more=mergeSkins(all.filter(s=>!hasPack(s.id) && offered.has(s.id)));
+  }
+  // skin-dedupe-v1: one tile per skin, openVaim's own version or the import (skin-merge.js prefer).
+  const custom=result.list, more=new Set(result.more.map(s=>s.id));
+  result.list=mergeSkins(local,hasPack,custom);
+  result.retired=retiredDownloads([...local,...result.more],id=>more.has(id) || hasPack(id));
+  result.levels=skinLevels(nativeDir,sites);
+  result.stateParts=engineHasStateParts(nativeDir);
   return result;
 }
 let installed, library;
@@ -345,6 +416,12 @@ async function prepare(app, progress, signal) {
     home, nativeDir, packaged: app.isPackaged, appVersion: require("./package.json").version,
     reserved: reservedIds(__dirname, nativeDir), progress, signal
   });
+  // skin-dedupe-v1: a download whose pair prefers the installed import is not offered.
+  const catalog = library.catalog;
+  library.catalog = (list,retry) => catalog(list,retry).then(result => {
+    const retired = current().retired || new Set();
+    return {...result,available:(result.available || []).filter(s => !retired.has(s.id))};
+  });
   try {
     await library.start();
   } catch (error) {
@@ -357,5 +434,5 @@ function current() {
   const {home, nativeDir} = locations(require("electron").app);
   return installed = discover(__dirname, home, nativeDir);
 }
-module.exports = { scan, discover, current, prepare, reservedIds, validateIdentity, validateThumbnail,
+module.exports = { skinLevels, scan, discover, engineHasStateParts, current, prepare, locations, reservedIds, validateIdentity, validateThumbnail,
   refresh, library: () => library };

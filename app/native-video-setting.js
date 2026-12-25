@@ -41,6 +41,8 @@
     { id: "legsFov", label: "Leg field of view", hint: "Match the world camera or set a separate horizontal FOV", def: 0, options: [[0, "Match camera FOV"], ...[80, 90, 100, 110, 120].map(v => [v, v + "°"])] },
     { id: "legsOffset", label: "Leg position", hint: "Distance from the camera back to your hips", def: 22, options: [8, 12, 16, 20, 22, 24].map(v => [v, v + " cm"]) },
     { id: "valorantLighting", label: "VALORANT lighting", hint: "VALORANT-style map and gun lighting", def: false, options: onOff },
+    // engine-bloom-v1 (21 Dec 2026): bloom around glowing skin parts and weapon effects (aimval video.weapon_glow).
+    { id: "glow", label: "Weapon glow", hint: "Soft light around glowing skin parts, muzzle flashes and weapon effects", def: 2, options: [[0, "Off"], [1, "Low"], [2, "Medium"], [3, "High"]] },
   ];
 
   const scopeOf = (anchor) => [...anchor.attributes].filter((a) => a.name.startsWith("data-v-")).map((a) => a.name);

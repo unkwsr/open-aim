@@ -55,11 +55,12 @@ function parseManifest(data, expectedVersion) {
     Array.isArray(data.files) && data.files.length > 0 && data.files.length <= MAX_FILES;
   if (!ok) throw new FallbackError("Unsupported update manifest.");
   const seen = new Set();
-  for (const f of data.files) {
-    if (!safeRelative(f.path) || seen.has(f.path.toLowerCase()) || !/^[a-f0-9]{64}$/.test(f.sha256) ||
-        !Number.isSafeInteger(f.size) || f.size < 0 || !/^v\d+\.\d+\.\d+$/.test(f.tag) ||
+  const entry = (f) => /^[a-f0-9]{64}$/.test(f.sha256) &&
+    !(!Number.isSafeInteger(f.size) || f.size < 0 || !/^v\d+\.\d+\.\d+$/.test(f.tag) ||
         !Number.isInteger(f.part) || f.part < 1 || f.part > 50 || !Number.isSafeInteger(f.offset) || f.offset < 0 ||
-        !Number.isSafeInteger(f.length) || f.length < 0 || typeof f.gz !== "boolean") throw new FallbackError("Invalid update manifest entry.");
+        !Number.isSafeInteger(f.length) || f.length < 0 || typeof f.gz !== "boolean");
+  for (const f of data.files) {
+    if (!safeRelative(f.path) || seen.has(f.path.toLowerCase()) || !entry(f) || (f.small && !entry(f.small))) throw new FallbackError("Invalid update manifest entry.");
     seen.add(f.path.toLowerCase());
   }
   if (!seen.has("app.asar")) throw new FallbackError("Update manifest has no app.asar.");
@@ -97,9 +98,19 @@ async function hashInstalled(resources, cacheFile, { signal, onProgress = () => 
   return local;
 }
 
+// on-demand-content-v1: a skin or map this player never downloaded is not part of their update.
+// wanted: the groups that are installed; null = everything (a build without optional content).
+function skipOptional(manifest, local, wanted) {
+  if (!wanted) return manifest;
+  return { ...manifest, files: manifest.files.filter(f => !Array.isArray(f.groups) || !f.groups.length || local.has(f.path) || f.groups.some(g => wanted.has(g))) };
+}
+
+const smallest = (f) => f.small ? { ...f.small, path: f.path } : f;
 function planPatch(manifest, local) {
   const wanted = new Set(manifest.files.map(f => f.path.toLowerCase()));
-  const download = manifest.files.filter(f => { const have = local.get(f.path); return !have || have.size !== f.size || have.sha256 !== f.sha256; });
+  // small-packs-v1: the original and its smaller copy (f.small) are the same content. Who has either keeps it.
+  const has = (f) => { const have = local.get(f.path); return have && [f, f.small].some(v => v && have.size === v.size && have.sha256 === v.sha256); };
+  const download = manifest.files.filter(f => !has(f)).map(smallest);
   const remove = [...local.keys()].filter(rel => !wanted.has(rel.toLowerCase()));
   return { download, remove, bytes: download.reduce((n, f) => n + f.length, 0) };
 }
@@ -149,10 +160,12 @@ const PIECE = 4 * 1024 * 1024;
 const RANGES_AT_ONCE = 3;
 
 // Run at most n of the given async jobs at a time.
+// n can be a function, so a download can slow down while a round is played.
 function limiter(n) {
+  const max = typeof n === "function" ? n : () => n;
   let active = 0; const queue = [];
   const next = () => {
-    if (active >= n || !queue.length) return;
+    if (active >= max() || !queue.length) return;
     active++;
     const { job, resolve, reject } = queue.shift();
     Promise.resolve().then(job).then(resolve, reject).finally(() => { active--; next(); });
@@ -190,10 +203,11 @@ async function fetchPiece(url, start, end, { fetchImpl, signal, onBytes, stallMs
 // Fetch every range in parallel pieces and hand each finished range to write(range, body).
 // onBytes(n, range) gets bytes as they arrive, and minus the bytes of a piece try that failed.
 async function downloadRanges(ranges, { fetchImpl = globalThis.fetch, signal, urlFor, write, onBytes = () => {},
-  checkResponse, errors, stallMs = 0, tries = 4, retryDelay = 1500, canRetry = () => true }) {
+  checkResponse, errors, stallMs = 0, tries = 4, retryDelay = 1500, canRetry = () => true,
+  connections = CONNECTIONS }) {
   const stop = new AbortController();
   const inner = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
-  const slot = limiter(CONNECTIONS);
+  const slot = limiter(connections);
   const piece = async (url, a, b, range) => {
     for (let n = 1; ; n++) {
       inner.throwIfAborted();
@@ -271,7 +285,7 @@ function cleanStaging(installDir, now = Date.now()) {
 
 // Hash, download and stage; returns the plan file for patch-apply.cjs. Throws FallbackError when only the
 // full installer can do this update (different Electron, folder not writable, pack missing, ...).
-async function preparePatch({ manifest, installDir, electronVersion, userData, fetchImpl, signal, repository, onStage = () => {} }) {
+async function preparePatch({ manifest, installDir, electronVersion, userData, fetchImpl, signal, repository, wantedGroups = null, onStage = () => {} }) {
   if (manifest.electron !== electronVersion) throw new FallbackError("This update changes the Electron runtime.");
   const resources = path.join(installDir, "resources");
   if (!fs.existsSync(path.join(resources, "app.asar"))) throw new FallbackError("No resources/app.asar in the install folder.");
@@ -291,7 +305,7 @@ async function preparePatch({ manifest, installDir, electronVersion, userData, f
     onStage("checking", 0);
     const local = await hashInstalled(resources, path.join(userData, "update-hash-cache.json"),
       { signal, onProgress: p => onStage("checking", p) });
-    const plan = planPatch(manifest, local);
+    const plan = planPatch(skipOptional(manifest, local, wantedGroups), local);
     onStage("downloading", 0, plan.bytes);
     await downloadFiles(plan.download, path.join(staging, "files"),
       { fetchImpl, signal, repository, onProgress: p => onStage("downloading", p, plan.bytes) });
@@ -311,6 +325,6 @@ async function preparePatch({ manifest, installDir, electronVersion, userData, f
 }
 
 module.exports = {
-  FallbackError, parseManifest, planPatch, groupRanges, hashInstalled, downloadFiles, downloadRanges, preparePatch,
+  FallbackError, parseManifest, planPatch, smallest, skipOptional, groupRanges, hashInstalled, downloadFiles, downloadRanges, preparePatch,
   cleanStaging, hasPendingPatch, recoverInterruptedPatch, safeRelative, STAGING, unpackChecked, writeAtomic, sha256Async,
 };

@@ -445,7 +445,7 @@ export function normalize(drill) {
 }
 
 // drill-locks-v1: agents a drill can lock (agent-picker.js list; "none" = no agent / no abilities).
-export const LOCK_AGENTS = ["none", "jett", "neon", "chamber", "reyna", "iso", "raze", "cypher"];
+export const LOCK_AGENTS = ["none", "jett", "neon", "chamber", "reyna", "iso", "raze", "cypher", "hush"];
 
 export const newTargets = (at) => ({
   id: newId("tz"), kind: "targets", x: at.x, y: at.y, z: at.z, lift: 1.6, width: 6, height: 2.5,
