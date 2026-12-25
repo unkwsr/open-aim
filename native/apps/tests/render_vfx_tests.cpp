@@ -941,6 +941,18 @@ TEST_CASE("vfx particles follow a closed path and loop without a gap")
     auto lasting = spec;
     lasting.life = glm::vec2{lasting_life};
     CHECK(shader_age(lasting, .4f) == 0.f);
+    std::vector<Effect> sight(2);
+    for (auto& e : sight) { e.on_ads = true; e.mesh = "frame"; e.particles = spec; }
+    sight[0].particles->births = {0.f};
+    sight[0].particles->life = glm::vec2{.2f};
+    sight[1].particles->births = {.25f};
+    sight[1].particles->life = glm::vec2{lasting_life};
+    CHECK_FALSE(particle_at(*sight[0].particles, 0, .22f));
+    bridge_gaps(sight);
+    REQUIRE(particle_at(*sight[0].particles, 0, .22f)); // the opening's last look, until the lasting one is there
+    CHECK(particle_at(*sight[0].particles, 0, .22f)->age == doctest::Approx(1.f));
+    CHECK_FALSE(particle_at(*sight[0].particles, 0, .26f));
+    CHECK(sight[1].particles->hold == 0.f);
     const auto half = particle_at(spec, 0, .5f);
     REQUIRE(half);
     CHECK(half->local[3].x == doctest::Approx(6.f));

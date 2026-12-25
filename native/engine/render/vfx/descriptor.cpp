@@ -246,6 +246,25 @@ int find_effect_bone(std::span<const std::string> names, std::string_view bone)
     return -1;
 }
 
+void bridge_gaps(std::span<Effect> effects)
+{
+    constexpr float longest_gap = .06f;
+    const auto shader = [](const Effect& effect) {
+        return effect.game_shader.is_object() ? effect.game_shader.value("ps", std::string{}) : std::string{};
+    };
+    for (auto& opening : effects) {
+        if (!opening.on_ads || opening.mesh.empty() || !opening.particles || opening.particles->births.size() != 1 ||
+            opening.particles->period > 0.f || opening.particles->life.x != opening.particles->life.y) continue;
+        const float end = opening.particles->births[0] + opening.particles->life.x;
+        for (const auto& next : effects) {
+            if (&next == &opening || !next.on_ads || !next.particles || next.mesh != opening.mesh ||
+                shader(next) != shader(opening) || next.particles->life.x <= opening.particles->life.x) continue;
+            const float gap = next.particles->births[0] - end;
+            if (gap > 0.f && gap <= longest_gap) opening.particles->hold = (std::max)(opening.particles->hold, gap);
+        }
+    }
+}
+
 Descriptor parse_descriptor(const json& source, std::string_view chroma)
 {
     // A "finisher" block's effects play on the finisher event (docs/SKINS_VFX.md).
@@ -485,6 +504,7 @@ Descriptor parse_descriptor(const json& source, std::string_view chroma)
         }
         result.effects.push_back(std::move(effect));
     }
+    bridge_gaps(result.effects);
     return result;
 }
 

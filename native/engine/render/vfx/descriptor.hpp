@@ -380,6 +380,10 @@ struct PackedMesh {
     glm::vec3 bounds_span{1};
 };
 
+// A sight's opening may end a few hundredths before the same picture's lasting copy starts. Its last look stays until then,
+// or the sight is gone for a frame (SplashX, Reaver).
+void bridge_gaps(std::span<Effect> effects);
+
 // Reads one mesh from the pack's manifest (`meshes` and `offsets` tables) and binary. A mesh entry
 // with `"color": true` carries an RGBA8 vertex color after its uvs.
 [[nodiscard]] PackedMesh read_mesh(const nlohmann::json& table, std::span<const std::byte> bytes,
