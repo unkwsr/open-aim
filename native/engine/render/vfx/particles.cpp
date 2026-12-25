@@ -179,7 +179,8 @@ std::optional<ParticleState> particle_at(const ParticleSpec& spec, std::size_t i
     if (!(local >= 0.f)) return std::nullopt;
     Random random{spec.seed ^ (static_cast<std::uint32_t>(index) * 0x27d4eb2fu) ^ (turn * 0x165667b1u)};
     const float life = random.between(spec.life);
-    if (local >= life) return std::nullopt;
+    if (local >= life + spec.hold) return std::nullopt;
+    local = (std::min)(local, life);
 
     ParticleState out;
     out.age = local / life;

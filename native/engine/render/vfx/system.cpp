@@ -609,7 +609,7 @@ unsigned System::Impl::grow_trail(ID3D11DeviceContext* context, std::size_t effe
     auto& trail = trails[effect_index];
     const glm::mat4 view_to_world = frame.game ? frame.game->view_to_world : glm::mat4{1};
     const glm::mat4 here = view_to_world * world;
-    const float now = frame.seconds, longest = (std::max)(particles.life.x, particles.life.y);
+    const float now = frame.seconds, longest = (std::max)(particles.life.x, particles.life.y) + particles.hold;
     if (now < trail.until || now - trail.until > .25f) { // a new start, or the clock jumped: as if the bone had stood still
         trail.points.clear();
         trail.until = now - longest;

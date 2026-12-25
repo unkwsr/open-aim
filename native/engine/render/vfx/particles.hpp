@@ -23,6 +23,7 @@ struct ParticleSpec {
     std::vector<float> births;
     float period{};              // loop length in seconds; zero plays once per event
     glm::vec2 life{1};           // seconds, random between
+    float hold{};                // seconds its last look stays after that, see bridge_gaps
     // Unreal frame, centimeters, relative to the effect placement.
     Range3 location;
     Range3 velocity;             // per second
