@@ -80,6 +80,9 @@ struct PlayerSettings {
     bool skybox{true};
     bool ssao{true};
     bool map_vfx{true};
+    // Weapon glow (viewmodel bloom, engine/render/viewmodel/glow_math.hpp): 0 off, 1 low,
+    // 2 medium, 3 high. Saved as video.weapon_glow.
+    int weapon_glow{2};
     bool first_person_legs{true};
     int legs_fov{}; // 0 follows the world camera.
     int legs_offset_cm{av::self_body::distance_cm};

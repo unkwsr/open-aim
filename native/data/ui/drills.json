@@ -1664,5 +1664,19 @@
     "buyMenu": true,
     "duration": 60,
     "trackNoFire": true
+  },
+  {
+    "id": "b07c4a1e8d2f0615",
+    "file": "hush-tracking.json",
+    "name": "HUSH TRACKING",
+    "map": "",
+    "type": "basic",
+    "weapon": "vandal",
+    "playCount": 0,
+    "sort": 100,
+    "description": "Track Hush through her Flow. She hops round the arena, hangs still for 0.7 s, then shoots off at 22.5 m/s and flies on with that speed until she lands, moving just as in VALORANT. Move and jump freely and stay on her for 60 s: only time with left mouse HELD and the crosshair on her counts. Score = % of the round on her (head time counts double, max 100).",
+    "buyMenu": true,
+    "duration": 60,
+    "trackNoFire": true
   }
 ]

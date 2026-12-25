@@ -1,4 +1,5 @@
 #include "client.hpp"
+#include "gun_light.hpp"
 #include "asset_budget.hpp"
 #include "shop_stream.hpp"
 #include "av/core/custom_skins.hpp"
@@ -23,6 +24,7 @@
 #include "bladestorm_vfx.hpp" // jett-ult-v1
 #include "tourdeforce_vfx.hpp" // tourdeforce-vfx-v1
 #include "contrail_vfx.hpp" // contrail-v1
+#include "finisher/finisher.hpp" // skin-finishers-v1
 #include "iso_arena_vfx.hpp" // iso-arena-native-v1
 #include "agent_smoke.hpp"
 #include "capture_mirror.hpp"
@@ -600,6 +602,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
     av::ViewAngles view;
     Results results(settings.trace_frames);
     std::unique_ptr<av::StaticMap> map;
+    GunLight gun_light; // of the map `gun_light_map`
+    std::string gun_light_map;
     std::string loaded_map;
     std::optional<FreeCamera> free_camera;
     bool body_preview = false, preview_key_down = false;
@@ -647,7 +651,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         ~PriorityGuard() { --count; }
     };
     const auto buy_cache_key = [](const DrillSkin& skin) {
-        return av::path_text(skin.pack) + "|" + skin.id;
+        return av::path_text(skin.pack) + "|" + skin.id + "|" + std::to_string(skin.level);
     };
     // ability-weapon-view-v1: guns an ability hands you (Chamber Headhunter / Tour de Force, Jett Blade
     // Storm) are not in a loadout slot, so they need their own viewmodels. Keyed by weapon id; a failed
@@ -660,6 +664,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<DrillSession> drill;
     std::shared_ptr<const av::sim::FlashRules> flash_rules;
     std::optional<DrillAudio> audio;
+    unsigned finisher_heard = 0; // last DrillSession finisher event whose sound played
+    const av::Viewmodel* cracks_of = nullptr; // gun whose skin breaks (skin_state::Meter::Crack) are counted
+    unsigned cracks_heard = 0;
     const bool playback = options.capture && !options.smoke && !options.play_test &&
                           !options.latency_report;
     std::optional<DrillDraw> drill_draw;
@@ -669,6 +676,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::optional<BladeStormVfx> bladestorm_vfx; // jett-ult-v1
     std::optional<TourDeForceVfx> tourdeforce_vfx; // tourdeforce-vfx-v1
     std::optional<ContrailVfx> contrail_vfx; // contrail-v1
+    std::optional<av::finisher::Player> finishers; // skin-finishers-v1
     std::optional<IsoArenaVfx> iso_arena; // iso-arena-native-v1
     std::optional<AgentSmoke> agent_smoke; // agent-smoke-v1
     wall_spray::Renderer wall_spray_renderer(av::executable_folder()); // wall-spray-v1
@@ -838,6 +846,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             for (unsigned i = 0; i < 5; ++i) {
                 knife_views[i] = frame.viewmodel->knife_marker_view_position(i);
+            }
+        }
+        if (frame.viewmodel && frame.viewmodel->tracer_color()) {
+            const auto& own = *frame.viewmodel->tracer_color();
+            for (auto& tracer : frame.tracers) {
+                if (tracer.beam_alpha < 0 || tracer.shooter) continue;
+                tracer.beam_from = av::sim::Vec3{own.from.x, own.from.y, own.from.z};
+                tracer.beam_to = av::sim::Vec3{own.to.x, own.to.y, own.to.z};
+                tracer.beam_half_width = own.half_width;
             }
         }
         if (drill_draw && !frame.tracers.empty()) {
@@ -1014,6 +1031,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                            frame.map_camera, contrails, frame.drill_seconds);
                     }
                 }
+                // skin-finishers-v1: the victim's effects, on the clock of its body.
+                if (finishers) {
+                    finishers->draw(renderer.context(), target, depth ? depth : drill_draw->depth_view(), w, h,
+                                    frame.map_camera, static_cast<double>(av::monotonic_ns()) / 1e9);
+                }
                 // agent-smoke-v1: the real VALORANT Cloudburst cloud on top of the shell
                 // (OkAdunfX.js createPlayerSmokeNodes: id player-jett-<born>, y - .65, team enemy).
                 if (agent_smoke) {
@@ -1145,7 +1167,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
             weapon.world_camera = frame.map_camera; // muzzle-port-v1
             weapon.anisotropy = video.anisotropy;
             weapon.valorant_lighting = video.valorant_lighting;
+            weapon.glow_level = menus ? menus->settings().weapon_glow : -1;
             if (map && video.valorant_lighting) {
+                if (gun_light_map != loaded_map) {
+                    gun_light = GunLight::load(av::executable_folder(), loaded_map);
+                    gun_light_map = loaded_map;
+                }
+                const auto& eye = frame.map_camera.eye;
+                weapon.spot_light = gun_light.follow({eye[0], eye[1], eye[2]}, weapon.seconds);
                 weapon.map_lighting = map->viewmodel_lighting(frame.map_camera, map_environment, video);
             }
             frame.viewmodel->draw(renderer.context(), scene.target(), layout.scene_width,
@@ -1471,7 +1500,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 if (only_slot < 0) {
                     for (std::size_t k = 0; k < kept_viewmodels.size(); ++k) {
                         if (kept_viewmodels[k] && kept_viewmodels[k] != viewmodel &&
-                            kept_skins[k].pack == candidate.pack && kept_skins[k].id == candidate.id) {
+                            kept_skins[k] == candidate) {
                             slot_viewmodels[slot] = kept_viewmodels[k];
                             break;
                         }
@@ -1659,7 +1688,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         if (warm_job.valid() && request_key == warming_key) av::asset_trace::event("buy.duplicate-in-flight");
         for (std::size_t k = 0; k < slot_viewmodels.size(); ++k) {
-            if (slot_viewmodels[k] && slot_skins[k].pack == skin.pack && slot_skins[k].id == skin.id) {
+            if (slot_viewmodels[k] && assets::same_skin_identity(slot_skins[k], skin)) {
                 pending.clear();
                 slot_viewmodels[std::size_t(slot)] = slot_viewmodels[k];
                 slot_skins[std::size_t(slot)] = skin;
@@ -1725,7 +1754,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         skin_preparation.key = key;
         if (auto hit = buy_cache.get(key)) { skin_reply(token, true, std::move(hit)); return; }
         for (std::size_t k = 0; k < slot_viewmodels.size(); ++k) {
-            if (slot_viewmodels[k] && slot_skins[k].pack == skin.pack && slot_skins[k].id == skin.id) {
+            if (slot_viewmodels[k] && assets::same_skin_identity(slot_skins[k], skin)) {
                 buy_cache.put(key, slot_viewmodels[k]);
                 skin_reply(token, true, slot_viewmodels[k]);
                 return;
@@ -1941,12 +1970,32 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 body["frames"] = rec.frames;
                 auto lives = nlohmann::json::array();
                 const auto opt = [](const auto& v) { return v ? nlohmann::json(*v) : nlohmann::json(nullptr); };
+                const auto rnd = [](const std::optional<double>& v, double scale) {
+                    return v ? nlohmann::json(std::round(*v * scale) / scale) : nlohmann::json(nullptr);
+                };
+                const auto r1 = [&](const std::optional<double>& v) { return rnd(v, 10); };
+                // aim-detail-v2: round level tracking lag / reacquire (ms) and accuracy by round half.
+                body["trackingLagMs"] = r1(rec.trackingLagMs);
+                body["trackingReacquireMs"] = r1(rec.trackingReacquireMs);
+                body["accuracyHalves"] = {rnd(rec.accuracyHalves[0], 100), rnd(rec.accuracyHalves[1], 100)};
                 for (const auto& life : rec.lives) {
                     nlohmann::json row{{"actorId", life.actorId}, {"bornTick", life.bornTick},
                         {"seenTick", opt(life.seenTick)}, {"killTick", opt(life.killTick)},
                         {"killFromTick", opt(life.killFromTick)}, {"firstHit", opt(life.firstHit)},
                         {"secondHit", opt(life.secondHit)}, {"firstMoving", opt(life.firstMoving)},
-                        {"approach", nullptr}};
+                        {"approach", nullptr},
+                        // aim-telemetry-v1: per-target aim data (drill_record.hpp).
+                        {"spawnAngleDeg", opt(life.spawnAngleDeg)}, {"reactionTick", opt(life.reactionTick)},
+                        {"firstHitTick", opt(life.firstHitTick)},
+                        {"shots", life.shots}, {"hits", life.hits}, {"missErrDeg", opt(life.missErrDeg)},
+                        {"onTargetTicks", life.onTargetTicks}, {"aliveTicks", life.aliveTicks},
+                        // aim-detail-v2: rounded to keep the payload small (deg/m 1 decimal).
+                        {"flickDirDeg", r1(life.flickDirDeg)}, {"peakSpeedDps", r1(life.peakSpeedDps)},
+                        {"distanceM", r1(life.distanceM)}, {"movingWhenSeen", opt(life.movingWhenSeen)},
+                        {"onTargetTick", opt(life.onTargetTick)}, {"settleTick", opt(life.settleTick)},
+                        {"corrections", opt(life.corrections)}, {"missYawDeg", r1(life.missYawDeg)},
+                        {"missPitchDeg", r1(life.missPitchDeg)}, {"headHits", life.headHits},
+                        {"rushedShots", life.rushedShots}};
                     if (life.approach) {
                         row["approach"] = {{"amplitudeDeg", life.approach->amplitudeDeg},
                             {"radiusDeg", life.approach->radiusDeg}, {"stopAlongDeg", life.approach->stopAlongDeg},
@@ -2504,7 +2553,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             const auto target = message->find("weapon");
             const auto st = message->find("storage");
             if (target == message->end() || !target->is_string() || st == message->end() ||
-                !st->is_object() || st->empty() || st->size() > 2) return reject();
+                !st->is_object() || st->empty() || st->size() > 3) return reject();
             const auto weapon = target->get<std::string>();
             if (weapon != "melee" && std::ranges::find(av::stock_guns, weapon) == std::end(av::stock_guns))
                 return reject();
@@ -2517,6 +2566,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 return reject();
             for (auto it = st->begin(); it != st->end(); ++it) {
                 if (it.key() == key) continue;
+                if (it.key() == "es-skin-levels" && it->is_string() && it->get_ref<const std::string&>().size() <= 65536) continue;
                 if (it.key() != "es-prelude-chroma" || !it->is_string()) return reject();
                 const auto c = it->get<std::string>();
                 if (c != "standard" && c != "green" && c != "blue" && c != "white") return reject();
@@ -2524,6 +2574,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             try {
                 auto prefs = active_ui_prefs();
                 auto player = host_base_settings;
+                if (render_thread) render_thread->flush(); // the level choice is read while drawing
                 apply_host_storage(*st, player, prefs);
                 const auto resolved_selection = prefs.equipped_skin(weapon);
                 if (!skin_matches_weapon(weapon, resolved_selection)) return reject();
@@ -2747,6 +2798,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             std::string("contrail vfx off: ") + e.what());
                 }
             }
+            if (!finishers) { // skin-finishers-v1
+                try {
+                    finishers.emplace(renderer.device(), root);
+                } catch (const std::exception& e) {
+                    av::log(av::LogLevel::warning,
+                            std::string("finishers off: ") + e.what());
+                }
+            }
             if (!agent_smoke) {
                 try {
                     agent_smoke.emplace(renderer.device(), root);
@@ -2943,7 +3002,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             drill_skin = select_drill_skin(root,
                                 options.viewmodel.empty() ? weapon : selected, selected);
                             const bool keep_viewmodel = kept_viewmodel && !drill_skin.pack.empty()
-                                && drill_skin.pack == kept_skin.pack && drill_skin.id == kept_skin.id;
+                                && drill_skin == kept_skin;
                             viewmodel_kept_flag = keep_viewmodel;
                             PriorityGuard foreground(*active_loads);
                             const auto key = buy_cache_key(drill_skin);
@@ -3847,7 +3906,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
             // port: app/site/local/bot-ragdoll.mjs as hooked into the actor renderer by
             // original/tools/patch-bot-ragdoll.cjs (update, seen, start, clear).
             ++ragdoll_frame;
-            if (drill->round().tick() < ragdoll_tick) bot_ragdolls.clear();
+            if (drill->round().tick() < ragdoll_tick) {
+                bot_ragdolls.clear();
+                if (finishers) finishers->stop();
+                if (audio) audio->stop_finisher();
+            }
+            // skin-finishers-v1: read the finishers of the carried skins ahead, drop the others.
+            if (finishers && ragdoll_frame % 64 == 1) {
+                finishers->want(std::array<std::string_view, 3>{slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
+            }
             ragdoll_tick = drill->round().tick();
             const double ragdoll_now = static_cast<double>(av::monotonic_ns()) / 1e9;
             bot_ragdolls.update(ragdoll_now);
@@ -3869,6 +3936,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             [&](std::string_view region, std::string_view side, double damage) {
                                 return drill_draw->agents().death_clip(region, side, damage);
                             });
+                        if (const auto effect = finishers && death->finisher ? finishers->ready(active_skin) : nullptr) {
+                            const std::shared_ptr<const av::finisher::Script> script{effect, &effect->script()};
+                            std::string clip = script->clip.is_object() ? "finisher-" + script->id : std::string{};
+                            if (!clip.empty() && !drill_draw->agents().add_clip(clip, script->clip)) clip.clear();
+                            if (const auto at = bot_ragdolls.finish(bot.id, script, std::move(clip), feet[0], feet[2])) {
+                                finishers->start(effect, at->feet, at->yaw, ragdoll_now);
+                                drill->hold_win(script->length);
+                            }
+                        }
                     }
                 }
                 if (bot.alive && bot.visible) {
@@ -3974,9 +4050,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     }
                 }
             }
+            if (finishers && audio) {
+                for (const auto* sound : finishers->due(ragdoll_now)) audio->finisher(sound->files, finishers->position());
+            }
             bot_ragdolls.emit(frame.agents);
             bot_ragdolls.end_frame(ragdoll_frame);
         } else {
+            if (finishers) finishers->stop();
             frame.weapon = options.weapon_view;
             frame.weapon.seconds = static_cast<float>(av::monotonic_ns() - session_start) / 1e9f;
             if (options.weapon_view.ads > 0 && av::sniper_scope(options.viewmodel)) {
@@ -4028,8 +4108,38 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 if (agent_trace && !agent_trace->finished.load() && frame.weapon.player_arms == expected_arms)
                     frame.shown_agent = agent_trace;
             }
+            if (frame.weapon.reload_done && !(frame.viewmodel && frame.viewmodel->reload_tail(frame.weapon.reload_seconds))) {
+                frame.weapon.reload_done = false; // reload-tail-v1
+                frame.weapon.reload_seconds = -1.f;
+            }
             frame.kill_skin = active_skin;
+            // Skin state and kill finisher sound (av/core/skin_state.hpp, docs/SKINS_VFX.md).
+            if (audio && drill) {
+                audio->set_skin_state(frame.viewmodel ? frame.viewmodel->skin_state_program() : nullptr,
+                                      av::skin_state_inputs(frame.weapon));
+                // The frame drawn last counted the breaks; after a weapon change only what comes from here on is heard.
+                const auto* held = frame.viewmodel.get();
+                const unsigned cracks = held ? held->skin_cracks() : 0;
+                if (held && held == cracks_of && cracks != cracks_heard) {
+                    const auto program = held->skin_state_program();
+                    if (program && program->meter && !program->meter->crack.files.empty()) {
+                        const auto& crack = program->meter->crack;
+                        (void)audio->play_skin_sound(crack.files[cracks % crack.files.size()], crack.gain);
+                    }
+                }
+                cracks_of = held;
+                cracks_heard = cracks;
+                if (frame.weapon.finisher_event != finisher_heard) {
+                    finisher_heard = frame.weapon.finisher_event;
+                    const auto* finisher = frame.viewmodel ? frame.viewmodel->finisher() : nullptr;
+                    if (finisher_heard && finisher && !finisher->sound.empty() &&
+                        frame.weapon.eliminations >= finisher->min_kills) {
+                        (void)audio->play_skin_sound(finisher->sound, finisher->sound_gain);
+                    }
+                }
+            }
             frame.hud = p.crosshair;
+            frame.hud.scope_skin = active_skin;
             frame.damage_angle = p.damage_angle;
             frame.ingame_hud = std::move(presentation->hud);
             {

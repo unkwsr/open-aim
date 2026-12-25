@@ -1,5 +1,7 @@
 #include "descriptor.hpp"
 
+#include "av/core/skin_state.hpp"
+
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -63,6 +65,8 @@ ColorSpec color(const json& spec, std::string_view chroma)
     result.lut = read<std::string>(value, "lut", "");
     result.exponent = read(value, "exponent", 1.f);
     result.gradient = read<std::string>(value, "gradient", "");
+    result.picture = read<std::string>(value, "picture", "");
+    result.ramp_mask = read(value, "rampMask", false);
     result.gradient_scale = read(value, "gradientScale", 1.f);
     result.gradient_offset = read(value, "gradientOffset", 0.f);
     result.gradient_v = read(value, "gradientV", .5f);
@@ -88,6 +92,18 @@ std::vector<glm::vec2> curve(const json& spec, const char* key)
     return result;
 }
 
+std::vector<glm::vec3> offsets(const json& spec, const char* key)
+{
+    std::vector<glm::vec3> result;
+    if (spec.contains(key)) {
+        for (const auto& point : spec.at(key)) {
+            result.emplace_back(point.at(0).get<float>(), point.at(1).get<float>(),
+                                point.size() > 2 ? point.at(2).get<float>() : 0.f);
+        }
+    }
+    return result;
+}
+
 Layer layer(const json& spec)
 {
     Layer result;
@@ -96,14 +112,17 @@ Layer layer(const json& spec)
     result.offset = vec2(spec, "offset", {0, 0});
     result.scroll = vec2(spec, "scroll", {0, 0});
     result.age_scroll = vec2(spec, "ageScroll", {0, 0});
-    result.offset_curve = curve(spec, "offsetCurve");
+    result.offset_curve = offsets(spec, "offsetCurve");
+    result.offset_curve_v = curve(spec, "offsetCurveV");
     result.rotate = read(spec, "rotate", 0.f);
+    result.rotate_rate = read(spec, "rotateRate", 0.f);
     result.power = read(spec, "power", 1.f);
     result.bias = read(spec, "bias", 0.f);
     result.multiply = read(spec, "op", std::string("multiply")) != "add";
     result.clamp = read(spec, "clamp", false);
     result.clip = read(spec, "clip", false);
     result.center = read(spec, "center", true);
+    result.second_uv = read(spec, "uvSet", 0) == 1;
     result.srgb = read(spec, "srgb", false);
     result.polar = read(spec, "polar", false);
     result.wave_x = vec3(spec, "waveX", {0, 0, 0});
@@ -166,11 +185,35 @@ std::optional<SkinEntry> find_skin(const json& registry, std::string_view id)
     for (const auto& skin : registry.at("skins")) {
         for (const auto& variant : skin.at("variants")) {
             if (variant.at("id").get<std::string>() == id) {
-                return SkinEntry{skin.at("family"), variant.at("chroma"), skin.value("vfx", "")};
+                return SkinEntry{skin.at("family"), variant.at("chroma"), skin.value("vfx", ""),
+                                 skin.value("state", json()), skin.value("finisher", json())};
             }
         }
     }
     return std::nullopt;
+}
+
+std::vector<bool> shot_starts(std::span<const Effect> effects, float at, float meter_before, float meter_after,
+                              std::vector<float>& last)
+{
+    std::vector<bool> starts(effects.size(), true);
+    const auto before = last; // effects of one timer start together
+    for (std::size_t i = 0; i < effects.size(); ++i) {
+        const auto& rule = effects[i].shot_rule;
+        if (!rule.on) continue;
+        if (last.size() <= rule.timer) last.resize(rule.timer + 1, -1e9f);
+        // A clock that went back is a new round.
+        const float since = rule.timer < before.size() ? at - before[rule.timer] : 1e9f;
+        starts[i] = rule.allows(meter_before, meter_after) && (since < 0.f || since >= rule.cooldown);
+        if (starts[i]) last[rule.timer] = at;
+    }
+    return starts;
+}
+
+bool shot_matches(const Effect& effect, bool heavy, unsigned swing)
+{
+    if (heavy) return effect.on_heavy_fire || (effect.on_fire && !effect.primary_only);
+    return effect.on_fire && (!effect.swings || (swing < 32u && (effect.swings >> swing & 1u)));
 }
 
 int find_effect_bone(std::span<const std::string> names, std::string_view bone)
@@ -186,8 +229,11 @@ int find_effect_bone(std::span<const std::string> names, std::string_view bone)
     if (const int index = find(bone); index >= 0) {
         return index;
     }
+    // The end of a fitted silencer: Frame::muzzle_tip moves the plain muzzle bone there.
+    if (bone == "MuzzlePoint_Silencer") bone = "Muzzle";
     // Muzzle effects ride the animated Muzzle bone; some rigs only carry MuzzlePoint.
     if (bone == "Muzzle") {
+        if (const int index = find(bone); index >= 0) return index;
         return find("MuzzlePoint");
     }
     if (bone == "CameraSocket") {
@@ -200,8 +246,17 @@ int find_effect_bone(std::span<const std::string> names, std::string_view bone)
     return -1;
 }
 
-Descriptor parse_descriptor(const json& document, std::string_view chroma)
+Descriptor parse_descriptor(const json& source, std::string_view chroma)
 {
+    // A "finisher" block's effects play on the finisher event (docs/SKINS_VFX.md).
+    json merged;
+    const bool has_finisher = source.is_object() && source.contains("finisher") &&
+        source.at("finisher").is_object() && source.at("finisher").contains("effects");
+    if (has_finisher) {
+        merged = source;
+        av::skin_state::merge_finisher_effects(merged);
+    }
+    const json& document = has_finisher ? merged : source;
     Descriptor result;
     result.skin = document.at("skin").get<std::string>();
     result.idle_bones = read(document, "idleBones", std::vector<std::string>{});
@@ -211,11 +266,24 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
             vec2(motion, "amplitude", {0, 0}), vec2(motion, "gap", {0, 0}),
             vec2(motion, "inspectWindow", {0, 0}), vec2(motion, "equipGlow", {0, 0})};
     }
+    result.own_muzzle = read(document, "ownMuzzle", false);
+    if (document.contains("tracer")) {
+        const auto& tracer = document.at("tracer");
+        result.tracer = TracerColor{vec3(tracer, "from", {15, 3, .3f}), vec3(tracer, "to", {1, 1, 1}),
+                                    std::clamp(read(tracer, "halfWidth", .02f), .002f, .1f)};
+    }
     if (document.contains("bloom")) {
         const auto& bloom = document.at("bloom");
         result.bloom = {read(bloom, "threshold", 1.f), read(bloom, "strength", .4f),
                         read(bloom, "smoothness", .1f), read(bloom, "size", .4f)};
+        result.bloom_pass = read(bloom, "pass", false);
     }
+    // Packs from before the field: only effects read from the game's files have particle emitters.
+    const auto& all = document.at("effects");
+    result.film = read(document, "film", std::ranges::any_of(all, [](const json& effect) {
+        return effect.is_object() && effect.contains("particles");
+    }));
+    result.exposure = std::clamp(read(document, "exposure", 1.f), .01f, 10.f);
     // The levels block names which effects each level enables. Level "vfx" is the full set.
     const auto& levels = document.at("levels");
     const auto enabled = levels.at("vfx").get<std::vector<std::string>>();
@@ -262,6 +330,8 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
         effect.mote_offset = vec3(spec, "moteOffset", {0, 0, 0});
         effect.scale_curve = curve(spec, "scaleCurve");
         effect.texture_emission = read(spec, "textureEmission", false);
+        effect.game_shader = spec.value("gameShader", json{});
+        effect.dynamic = spec.value("dynamic", std::vector<std::array<float, 5>>{});
         for (const auto& item : spec.value("layers", json::array())) {
             effect.layers.push_back(layer(item));
         }
@@ -273,6 +343,63 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
             effect.distort.strength = read(distort, "strength", 0.f);
             effect.distort.srgb = read(distort, "srgb", false);
         }
+        if (spec.contains("flow")) {
+            const auto& flow = spec.at("flow");
+            effect.flow = {layer(flow), vec3(flow, "white", {0, 0, 0}), read(flow, "width", 4.f),
+                           read(flow, "strength", 1.f), read(flow, "opacity", 1.f)};
+        }
+        if (spec.contains("flame")) {
+            const auto& flame = spec.at("flame");
+            effect.flame = {layer(flame), (std::max)(read(flame, "power", 1.f), .05f),
+                            read(flame, "height", 1.f), read(flame, "bias", 0.f), {0, 1}, {}};
+            if (flame.contains("cut")) {
+                effect.flame.cut = {flame.at("cut").at(0).get<float>(), flame.at("cut").at(1).get<float>()};
+            }
+            for (const auto& key : flame.value("curve", json::array())) {
+                effect.flame.curve.push_back({key.at(0).get<float>(), key.at(1).get<float>(), key.at(2).get<float>()});
+            }
+        }
+        if (spec.contains("erode")) {
+            const auto& erode = spec.at("erode");
+            effect.erode = {layer(erode), (std::max)(read(erode, "hardness", 4.f), .1f),
+                            curve(erode, "curve"), vec3(erode, "edge", {0, 0, 0}),
+                            read(erode, "edgeWidth", 0.f)};
+        }
+        if (spec.contains("rim")) {
+            const auto& rim = spec.at("rim");
+            effect.rim = {vec3(rim, "color", {0, 0, 0}), read(rim, "power", 2.f)};
+        }
+        const auto edge = [&](const char* key) {
+            const auto v = spec.value(key, std::array<float, 4>{});
+            return glm::vec4{v[0], v[1], v[2], v[3]};
+        };
+        effect.edge_u = edge("edgeU");
+        effect.edge_v = edge("edgeV");
+        effect.soft_fade = read(spec, "softFade", 0.f);
+        effect.light = read(spec, "light", false);
+        effect.after_shots = read(spec, "afterShots", 0u);
+        effect.before_shots = read(spec, "beforeShots", 0u);
+        effect.latest_shot = read(spec, "latestShot", false);
+        if (spec.contains("trail")) {
+            const auto& trail = spec.at("trail");
+            effect.trail = {std::clamp(read(trail, "rate", 0.f), 0.f, 200.f), (std::max)(read(trail, "tile", 100.f), 1.f),
+                            (std::max)(read(trail, "stop", 0.f), 0.f)};
+        }
+        if (spec.contains("shotRule")) {
+            const auto& rule = spec.at("shotRule");
+            const auto value = read<std::string>(rule, "meter", "before");
+            if (value != "before" && value != "after") throw std::runtime_error("VFX shotRule meter must be before or after");
+            auto& out = effect.shot_rule;
+            out.on = true;
+            out.after = value == "after";
+            out.above_open = rule.contains("gt");
+            out.below_open = rule.contains("lt");
+            out.above = read(rule, out.above_open ? "gt" : "gte", -1e9f);
+            out.below = read(rule, out.below_open ? "lt" : "lte", 1e9f);
+            out.cooldown = read(rule, "cooldown", 0.f);
+            out.timer = (std::min)(read(rule, "timer", 0u), 63u);
+        }
+        effect.pick = vec3(spec, "pick", {0, 0, 0});
         effect.fresnel = vec2(spec, "fresnel", {0, 1});
         effect.fresnel_schlick = read(spec, "fresnelSchlick", false);
         effect.gradient = vec2(spec, "gradient", {0, 1});
@@ -317,14 +444,23 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
             const auto text = event.get<std::string>();
             effect.on_idle |= text == "idle";
             effect.on_fire |= text == "fire";
-            effect.on_heavy_fire |= text == "heavyFire";
+            effect.on_heavy_fire |= text == "heavyFire" || text == "heavy";
+            // "fire2" is the second light attack of a melee combo.
+            if (text.size() == 5 && text.starts_with("fire") && text[4] >= '1' && text[4] <= '9') {
+                effect.on_fire = true;
+                effect.swings |= 1u << (text[4] - '1');
+            }
             effect.on_ads |= text == "ads";
             effect.on_equip |= text == "equip";
             effect.on_reload |= text == "reload";
             effect.on_inspect |= text == "inspect";
+            effect.on_finisher |= text == "finisher";
+            effect.on_kill |= text == "kill";
         }
-        effect.primary_only = read(spec, "primaryOnly", false);
+        effect.primary_only = read(spec, "primaryOnly", effect.swings != 0);
         effect.no_depth = read(spec, "noDepth", false);
+        effect.sky = read(spec, "sky", false);
+        effect.ground = read(spec, "ground", false);
         effect.arms = read(spec, "arms", false);
         effect.lifetime = read(spec, "lifetime", 0.f);
         effect.delay = read(spec, "delay", 0.f);
@@ -336,9 +472,17 @@ Descriptor parse_descriptor(const json& document, std::string_view chroma)
         }
         effect.extent = vec2(spec, "extent", {1, 1});
         effect.pivot = read(spec, "pivot", 0.f);
+        effect.picture_turn = read(spec, "pictureTurn", 0.f);
         effect.axis = read<std::string>(spec, "axis", "");
         effect.jitter = read(spec, "jitter", 0.f);
         effect.flipbook = vec2(spec, "flipbook", {0, 0});
+        if (spec.contains("particles")) effect.particles = parse_particles(spec.at("particles"), name);
+        for (const auto& item : spec.value("states", json::array())) {
+            const auto text = item.get<std::string>();
+            effect.states |= text == "idle" ? state::idle : text == "fire" ? state::fire
+                : text == "equip" ? state::equip : text == "reload" ? state::reload
+                : text == "inspect" ? state::inspect : text == "ads" ? state::ads : 0u;
+        }
         result.effects.push_back(std::move(effect));
     }
     return result;
@@ -383,8 +527,9 @@ PackedMesh read_mesh(const nlohmann::json& table, std::span<const std::byte> byt
     // then 16 bit indices.
     const std::size_t color_bytes = color ? 4 : 0;
     const std::size_t stride = 32 + color_bytes + (has_uv1 ? 8 : 0);
+    const bool more = spec.value("more", false); // the third and fourth set, behind the indices
     if (count > 65535 || range[0] > bytes.size() || range[1] > bytes.size() - range[0] ||
-        range[1] < count * stride + triangles * 6) {
+        range[1] < count * stride + triangles * 6 + (more ? count * 16 : 0)) {
         throw std::runtime_error("Invalid VFX mesh data: " + std::string(name));
     }
     const auto* base = bytes.data() + range[0];
@@ -410,6 +555,13 @@ PackedMesh read_mesh(const nlohmann::json& table, std::span<const std::byte> byt
         vertex.normal = normals[i];
         vertex.uv = uvs[i];
         vertex.uv1 = has_uv1 ? uv1s[i] : uvs[i];
+        vertex.uv2 = vertex.uv3 = vertex.uv1;
+        if (more) {
+            std::array<glm::vec2, 2> sets;
+            std::memcpy(sets.data(), base + count * stride + triangles * 6 + i * 16, 16);
+            vertex.uv2 = sets[0];
+            vertex.uv3 = sets[1];
+        }
         if (color) {
             const auto* rgba = reinterpret_cast<const unsigned char*>(base + count * 32 + i * 4);
             vertex.color = {rgba[0] / 255.f, rgba[1] / 255.f, rgba[2] / 255.f, rgba[3] / 255.f};

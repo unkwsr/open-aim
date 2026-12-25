@@ -274,8 +274,13 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
         auto& melee = state.melee;
         auto& naru = state.naru;
         if (weapon.id == "melee" && !naru.was_melee) {
-            naru.form = av::melee::NaruForm::katana;
-            naru.committed_tick = -1;
+            if (!naru.keeps) naru.form = av::melee::NaruForm::katana;
+            naru.committed_tick = naru.keeps ? melee.tick : -1;
+        }
+        if (weapon.id == "melee") {
+            const bool keeps = input.formSwap[0] > 0;
+            if (naru.keeps && !keeps) naru.form = av::melee::NaruForm::katana; // another knife in its place
+            naru.keeps = keeps;
         }
         naru.was_melee = weapon.id == "melee";
         constexpr auto light = tick_rate / 2;
@@ -333,6 +338,14 @@ std::optional<WeaponShot> step_weapon(WeaponState& state, const WeaponDefinition
                 melee.from = from;
                 melee.form = to;
                 naru.form = to;
+            }
+        }
+        // knife-forms-v1: Melee_Coven_Lv2_Skin's timer. A tap is enough; any other move before it is due keeps the shape.
+        if (weapon.id == "melee" && naru.keeps && melee.inspect && melee.tick >= 0 && naru.committed_tick != melee.tick) {
+            const bool other = melee.form == av::melee::NaruForm::kunai;
+            if (static_cast<double>(state.tick - melee.tick) * tick_seconds >= input.formSwap[other]) {
+                naru.committed_tick = melee.tick;
+                naru.form = other ? av::melee::NaruForm::katana : av::melee::NaruForm::kunai;
             }
         }
         return {};

@@ -1209,11 +1209,11 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             const double tail = std::max(tracer1p::speed, span / std::min(life, .025)) * age;
             if (tail >= span) continue;
             const double life_t = age / tracer1p::lifetime;
-            const Vec3 hdr = Vec3{15, 3, .3} + (Vec3{1, 1, 1} - Vec3{15, 3, .3}) * life_t;
+            const Vec3 hdr = tracer.beam_from + (tracer.beam_to - tracer.beam_from) * life_t;
             const auto from = start + dir * tail;
             auto side = glm::cross(dir, from - eye);
             if (glm::dot(side, side) < 1e-16) continue;
-            side = glm::normalize(side) * tracer1p::half_width;
+            side = glm::normalize(side) * tracer.beam_half_width;
             constexpr std::array along{0., .01, .025, .05, .1, 1.};
             constexpr int across = 12;
             const auto sample = [&](double u, double v) {

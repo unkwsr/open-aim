@@ -1,6 +1,7 @@
 #include "av/core/custom_skins.hpp"
 
 #include "av/core/path_text.hpp"
+#include "av/core/skin_levels.hpp"
 #include "map_session.hpp"
 
 #include "av/core/file_layers.hpp"
@@ -176,6 +177,13 @@ fs::path viewmodel_pack(const fs::path& root, const std::wstring& id)
     if (const auto* skin = av::custom_skins::find(fs::path(id).string())) {
         const auto file = skin->folder / "viewmodel" / (skin->base_id + ".pack");
         if (fs::is_regular_file(file)) return file;
+    }
+    // level-looks-v1: the chosen level can be another model; without its pack the skin's own shows.
+    if (const auto look = av::skin_levels::look(fs::path(id).string()); !look.empty()) {
+        try {
+            return viewmodel_pack(root, std::wstring(look.begin(), look.end()));
+        } catch (const std::runtime_error&) {
+        }
     }
     const auto name = id == L"vandal" ? L"default-vandal" : id;
     if (const auto configured = _wgetenv(L"AIMVAL_CONTENT")) {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "particles.hpp"
+
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json.hpp>
@@ -17,6 +19,37 @@
 // of the gun skeleton and to weapon events. This file holds the pure data and placement math so
 // it can be tested without a GPU; system.cpp draws it.
 namespace av::vfx {
+
+// What the weapon is doing, for effects that show only in some of these states.
+namespace state {
+constexpr unsigned idle = 1, fire = 2, equip = 4, reload = 8, inspect = 16, ads = 32;
+
+// What a draw allows. VALORANT leaves the draw's state when the gun is ready, before its clip has ended: what belongs to the
+// hold starts there, under the last of the draw's own effects. Waiting for the clip leaves a gap without either.
+[[nodiscard]] constexpr unsigned while_drawing(bool game_effects, float equip_seconds, float ready_seconds)
+{
+    return game_effects && ready_seconds > 0.f && equip_seconds >= ready_seconds ? equip | idle : equip;
+}
+// The same for a reload: the magazine is full and the gun may fire before the hands are back.
+[[nodiscard]] constexpr unsigned while_reloading(bool game_effects, bool magazine_full)
+{
+    return game_effects && magazine_full ? reload | idle : reload;
+}
+// How much of an action's last pose is left when the hold (or whatever follows) has begun. The hold brings its own sway at
+// once, so the gun has to ease into it; a shot or the sight may not wait for that.
+[[nodiscard]] constexpr float pose_left(float seconds_since, bool into_hold)
+{
+    const float u = seconds_since / (into_hold ? .3f : .12f);
+    return u < 0.f || u >= 1.f ? 0.f : 1.f - u * u * (3.f - 2.f * u);
+}
+}
+
+// Color of the first person bullet beam: HDR at birth, then the color it fades to.
+struct TracerColor {
+    glm::vec3 from{15, 3, .3f};
+    glm::vec3 to{1};
+    float half_width{.02f}; // meters
+};
 
 enum class Kind { mesh, sprite, beam, material };
 
@@ -51,6 +84,8 @@ struct ColorSpec {
     std::string lut;
     float exponent{1};
     std::string gradient;
+    std::string picture;       // color texture read where the first layer is read
+    bool ramp_mask{};          // read the LUT at the layers' mask, before the particle fades it
     float gradient_scale{1};
     float gradient_offset{0};
     float gradient_v{.5f};
@@ -77,18 +112,57 @@ struct Layer {
     glm::vec2 scroll{0};
     glm::vec2 age_scroll{0};
     float rotate{0};
+    float rotate_rate{0}; // turns per second
     float power{1};
     float bias{0};
     bool multiply{true};
     bool clamp{false};  // clamp instead of wrap, like a texture sampled with Extend addressing
     bool clip{false};   // zero outside [0, 1], like Blender Image Texture CLIP addressing
     bool center{true};  // scale about (0.5, 0.5); false is VALORANT's Scale Center = false
+    bool second_uv{false}; // read at the mesh's second uv set ("uvSet": 1)
     bool srgb{false};   // linearize the sample, like a Texture2D whose SRGB is true in Unreal
     bool polar{false};  // convert UVs with Unreal's UVPolar before layer_uv
     glm::vec3 wave_x{0};  // period, speed, amplitude for UV.x sine distortion
     glm::vec3 wave_y{0};  // period, speed, amplitude for UV.y sine distortion
-    // [age, U offset] sampled by normalized particle age, from Cascade ParameterDynamic.
-    std::vector<glm::vec2> offset_curve;
+    // [age, U offset, V offset] sampled by normalized particle age, from Cascade ParameterDynamic.
+    std::vector<glm::vec3> offset_curve;
+    std::vector<glm::vec2> offset_curve_v; // [age, V offset] on its own clock, added on top; particles only
+};
+
+// Panning brightness of a liquid or energy surface. It picks the color from the effect's LUT, and
+// its bright veins turn into `white`; the rest of the surface keeps only `opacity`.
+struct FlowSpec {
+    Layer map;              // an empty texture turns the flow off
+    glm::vec3 white{0};
+    float width{4};         // power that thins the veins
+    float strength{1};
+    float opacity{1};
+};
+
+// Dissolve by a noise picture: the part whose noise is under the age threshold is gone.
+struct ErodeSpec {
+    Layer map;
+    float hardness{4};
+    std::vector<glm::vec2> curve; // [age, threshold], 0 shows everything and 1 nothing
+    glm::vec3 edge{0};            // color added where the surface is about to go
+    float edge_width{0};
+};
+
+// A flame that burns from V = 1 toward V = 0. Its heat falls with the distance from the root, broken up
+// by a noise picture; the color ramp is read at the heat and the surface shows between the cut values.
+struct FlameSpec {
+    Layer map;
+    float power{1};
+    float height{1};  // how fast the heat falls: larger is a shorter flame
+    float bias{0};    // added to the heat everywhere
+    glm::vec2 cut{0, 1};
+    std::vector<glm::vec3> curve; // [age, power, height] over the particle's life
+};
+
+// Edge light that adds color toward the silhouette of a mesh.
+struct RimSpec {
+    glm::vec3 color{0};
+    float power{2};
 };
 
 struct DistortSpec {
@@ -135,8 +209,47 @@ struct Effect {
     glm::vec3 mote_offset{0}; // Sine, cosine, and rise in local centimeters.
     std::vector<glm::vec2> scale_curve;
     bool texture_emission{}; // layer 0 green stores emission detail separately from red opacity
+    // Drawn by the pixel shader its own game made for it (engine/render/viewmodel/game_shader.hpp) instead of ours; null: ours.
+    // Then `color` and `alpha` are the emitter's own and `dynamic` its numbers for the shader: [age, x, y, z, w].
+    nlohmann::json game_shader;
+    std::vector<std::array<float, 5>> dynamic;
     std::vector<Layer> layers;
     DistortSpec distort;
+    FlowSpec flow;
+    ErodeSpec erode;
+    FlameSpec flame;
+    RimSpec rim;
+    // Fade along the mesh UVs: zero to full over [x, y] from the start and over [z, w] from the end.
+    glm::vec4 edge_u{0};
+    glm::vec4 edge_v{0};
+    float soft_fade{0};     // centimeters over which the effect fades before it cuts into the gun
+    bool light{false};      // light cast on the gun: the color multiplies the picture behind it
+    unsigned after_shots{0}; // shows only after this many shots of one spray
+    unsigned before_shots{0}; // hides from this shot of a spray on; zero never hides
+    bool latest_shot{};     // a loop of the firing state: only the newest shot shows it
+    // A ribbon: one strip through particles that keep leaving the bone and stay in the world. With after_shots it runs
+    // from that shot of a spray until `stop` seconds after its last one.
+    struct Trail {
+        float rate{};   // particles per second, 0: not a ribbon
+        float tile{100}; // centimeters of flight per repeat, for the second set of picture places
+        float stop{};
+    } trail;
+    // What the skin's own script asks before a shot starts this effect: the skin meter (av/core/skin_state.hpp)
+    // around that shot, and a timer that all effects of the same number share.
+    struct ShotRule {
+        bool on{};
+        bool after{}; // reads the meter after the shot changed it, not before
+        float above{-1e9f}, below{1e9f};
+        bool above_open{}, below_open{}; // the limit itself does not count
+        float cooldown{};
+        unsigned timer{};
+        [[nodiscard]] bool allows(float before_shot, float after_shot) const
+        {
+            const float value = after ? after_shot : before_shot;
+            return (above_open ? value > above : value >= above) && (below_open ? value < below : value <= below);
+        }
+    } shot_rule;
+    glm::vec3 pick{0};      // group, index, count: one index of the group shows per equip
     glm::vec2 fresnel{0};   // multiplier, power; zero multiplier is off
     bool fresnel_schlick{false};
     glm::vec2 gradient{0};  // Gradient Mult, Gradient Power along the mesh V coordinate; zero is off
@@ -161,11 +274,16 @@ struct Effect {
     bool on_fire{};
     bool on_heavy_fire{};
     bool primary_only{};
+    unsigned swings{};      // melee light attacks that show it, bit 0 is the first; zero is all
     bool on_ads{};
     bool on_equip{};
     bool on_reload{};
     bool on_inspect{};
+    bool on_kill{};         // every kill (Frame::kill_seconds)
+    bool on_finisher{};     // the skin's kill finisher (Frame::finisher_seconds, skin_state.hpp)
     bool no_depth{};        // draw over the gun, for a water orb held in front of it
+    bool ground{};          // lies on the floor and cannot hide the view, so its size never fades it
+    bool sky{};             // a cloud or dome around the place: only where nothing else was drawn
     bool arms{};            // bind to the arms skeleton instead of the gun skeleton
     float lifetime{};       // seconds, for fire, equip, reload and inspect effects
     float delay{};          // seconds after the event before the effect becomes active
@@ -178,8 +296,13 @@ struct Effect {
     // turning about its axis to face the camera. A sprite faces the camera.
     glm::vec2 extent{1};
     float pivot{0};
+    // How far (turns) the picture is turned on a sprite or beam that shows it with a game's own shader. Layers carry their
+    // own `rotate`.
+    float picture_turn{0};
     std::string axis;       // "x", "y" or "z" in the bone frame, empty for a camera facing sprite
     float jitter{0};        // beam wobble in cm
+    std::optional<ParticleSpec> particles; // spawn many copies instead of one
+    unsigned states{};      // state:: bits this effect is limited to; zero shows it in all of them
     glm::vec2 flipbook{0};  // columns, rows of the first layer; the frame follows the effect life
 };
 
@@ -191,7 +314,16 @@ struct Descriptor {
     // Bloom of the effect layer (the .blend's Glare Bloom): highlight threshold, strength,
     // soft knee (Smoothness) and blur size. Not used: there is no bloom pass (no-bloom-v1).
     glm::vec4 bloom{1.f, 0.4f, 0.1f, 0.4f};
+    // The bloom is drawn only for packs that ask for it: every look tuned before 2026-12-23 was judged without.
+    bool bloom_pass{false};
+    // Tone mapped with the game's film curve. Effects made in Blender were matched in its AgX curve and keep that.
+    bool film{false};
+    // Exposure of the game's light before that curve.
+    float exposure{1};
     MaterialMotion material_motion;
+    // The skin brings its own muzzle flash, so the stock one stays off.
+    bool own_muzzle{};
+    std::optional<TracerColor> tracer; // the skin's own bullet tracer
     std::vector<Effect> effects;
 };
 
@@ -200,8 +332,18 @@ struct SkinEntry {
     std::string family;
     std::string chroma;
     std::string vfx;  // descriptor path relative to the data root
+    // Optional skin state rules and kill finisher on the registry row (av/core/skin_state.hpp).
+    // A descriptor's own "state" and "finisher" win over these.
+    nlohmann::json state{};
+    nlohmann::json finisher{};
 };
 [[nodiscard]] std::optional<SkinEntry> find_skin(const nlohmann::json& registry, std::string_view id);
+
+// Whether a fire effect belongs to this shot. `swing` counts a melee combo from zero.
+// Whether the rules of a skin's script let a new shot start effects, per effect; `last` keeps each timer's last start.
+[[nodiscard]] std::vector<bool> shot_starts(std::span<const Effect> effects, float at, float meter_before,
+                                            float meter_after, std::vector<float>& last);
+[[nodiscard]] bool shot_matches(const Effect& effect, bool heavy, unsigned swing);
 
 // Resolves an effect's bone index in a gun skeleton. Muzzle effects fall back to MuzzlePoint on
 // rigs that only carry that name. Returns -1 when neither exists.
@@ -228,6 +370,7 @@ struct PackedVertex {
     glm::vec2 uv{0};
     glm::vec2 uv1{0};
     glm::vec4 color{1};
+    glm::vec2 uv2{0}, uv3{0}; // the last set again where the mesh has no more
 };
 
 struct PackedMesh {

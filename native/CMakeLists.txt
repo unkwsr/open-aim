@@ -40,6 +40,7 @@ add_library(av_core STATIC
     engine/core/src/json.cpp
     engine/core/src/log.cpp
     engine/core/src/rng.cpp
+    engine/core/src/skin_levels.cpp
 )
 target_include_directories(av_core PUBLIC engine/core/include)
 target_link_libraries(av_core PUBLIC glm::glm nlohmann_json::nlohmann_json simdjson::simdjson)
@@ -54,7 +55,7 @@ target_sources(av_sim PRIVATE
     engine/sim/src/weapons.cpp engine/sim/src/weapon_rules.cpp engine/sim/src/weapon_spray.cpp)
 target_sources(av_sim PRIVATE engine/sim/src/hitscan.cpp engine/sim/src/projectile_world.cpp)
 target_sources(av_sim PRIVATE engine/sim/src/drill_body.cpp engine/sim/src/raze_anim.cpp)
-target_sources(av_sim PRIVATE engine/sim/src/abilities.cpp)
+target_sources(av_sim PRIVATE engine/sim/src/abilities.cpp engine/sim/src/hush.cpp)
 target_sources(av_sim PRIVATE
     engine/sim/src/drill_behavior.cpp
     engine/sim/src/drill_bot_effects.cpp
@@ -143,8 +144,10 @@ if(NOT AIMVAL_HEADLESS)
         engine/assets/src/basis.cpp
         engine/assets/src/gltf.cpp
         engine/assets/src/image.cpp
+        engine/assets/src/mips.cpp
         engine/assets/src/pack.cpp
         engine/assets/src/scene.cpp
+        engine/assets/src/squeeze.cpp
     )
     target_include_directories(av_assets PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/rust/av_pack/include")
     target_include_directories(av_assets SYSTEM PRIVATE ${Stb_INCLUDE_DIR})
@@ -167,8 +170,10 @@ if(NOT AIMVAL_HEADLESS)
         engine/render/src/static_map.cpp
         engine/render/src/map_vfx.cpp
         engine/render/src/scene_target.cpp
+        engine/render/src/shader_cache.cpp
         engine/render/viewmodel/rig.cpp
         engine/render/viewmodel/fpgraph.cpp
+        engine/render/viewmodel/stock_clips.cpp
         engine/render/viewmodel/procedural.cpp
         engine/render/viewmodel/naru_kami_fx.cpp
         engine/render/viewmodel/vandal_fx.cpp
@@ -178,8 +183,12 @@ if(NOT AIMVAL_HEADLESS)
         engine/render/viewmodel/headhunter_sight.cpp
         engine/render/viewmodel/reflex_sight.cpp
         engine/render/viewmodel/muzzle.cpp
+        engine/render/viewmodel/glow.cpp
+        engine/render/viewmodel/game_shader.cpp
         engine/render/vfx/descriptor.cpp
+        engine/render/vfx/particles.cpp
         engine/render/vfx/system.cpp
+        engine/render/finisher/finisher.cpp
         engine/render/crosshair.cpp
     )
     target_include_directories(av_render PUBLIC engine/render)

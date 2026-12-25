@@ -78,6 +78,11 @@ delete sharing. Keep that behavior when moving to a newer commit.
    `actions` loads unchanged. The importer copies the Prelude action layers from
    `_work/demonstone/wav/` and the registry offsets follow the DemonStone reload animation (see the
    comment in `tools/skins/lib/demonstone-sounds.cjs`).
+   `actions` may carry `equipLevels`, `reloadLevels` and `inspectLevels` (`{ "<level>": rows }`): a level whose clip is
+   not the top level's plays these rows. A skin entry may carry `colorSounds` (`[{ ids, media, audio }]`) for colors
+   that sound different.
+   Lower levels with a look of their own keep their sounds in `data/skins/looks.json`; without an entry there they play their skin's.
+   Clips may be `.flac` (lossless); shots name theirs with `fireExtension` (default `.wav`).
 7. **VFX.** Run `python tools/fmodel_inspect.py <json_or_dir>` first instead of opening raw FModel JSONs. Read enabled emitter modules:
    required material, mesh, location, rotation (`MeshRotation` in turns), size, color and alpha,
    `ColorScaleOverLife`. Write the effects in `data/skins/<family>.vfx.json` (schema below). Map each
@@ -176,7 +181,7 @@ tuning items, not loader gaps.
   maps planar UVs with Riot's `UVPolar` (`4 * dist` radius, `ddx_coarse`/`ddy_coarse` derivatives for
   mip-seam-free `atan2`). `srgb: true` linearizes the sample (and `distort.srgb: true` linearizes
   the distort texture) for a `Texture2D` whose `SRGB` is true in Unreal, because AimVal `-orm` masks
-  keep the encoded bytes. `fresnel` is `[multiplier, power]` (`fresnelSchlick: true` uses Riot's
+  keep the encoded bytes. `fresnel` is `[multiplier, power]`, a negative power is strongest facing the viewer (`fresnelSchlick: true` uses Riot's
   Schlick `0.96 * facing^5 + 0.04` form) and `gradient` is Riot's `[GradientMult, GradientPower]`,
   applied as `pow(max(0, uv.y * mult), power)`. `flipbook` is `[columns, rows]`, advanced by effect
   age. `turbine` evaluates `DStone_IdleTurbine_MAT`'s radial equation over packed secondary UVs

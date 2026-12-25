@@ -301,6 +301,7 @@ struct IngameHudData {
     int iso_orbs{};
     // agent-kits-v1: Raze Blast Pack / Showstopper HUD state.
     float raze_ult_seconds{};
+    float hush_ult_seconds{}; // Suspension stays in hand this long
     bool raze_satchel_active{};
     float cypher_cam_cooldown{};
     bool cypher_cam_possessed{};
@@ -425,7 +426,7 @@ private:
     // charge_segs_[count - 1][idx] for count in 1..4.
     std::array<std::array<Sprite, 4>, 4> charge_segs_;
     // Indexed by [agent: 0=jett, 1=neon, 2=chamber, 3=reyna, 4=iso, 5=raze, 6=cypher][slot: 0=C, 1=Q, 2=E, 3=X].
-    std::array<std::array<Sprite, 4>, 7> ability_icons_;
+    std::array<std::array<Sprite, 4>, 8> ability_icons_;
 
     std::string loaded_map_;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> map_srv_;

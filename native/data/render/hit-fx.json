@@ -10,8 +10,5 @@
     "contactY": 0.84375,
     "liftMeters": 0.025,
     "maxLive": 24
-  },
-  "killBanner": {
-    "multikillSeconds": 3
   }
 }

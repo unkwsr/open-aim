@@ -85,6 +85,7 @@ struct ViewmodelLighting {
     bool valid{};
     std::array<float, 3> sun_direction{0.514496f, 0.857493f, 0.0f};
     std::array<float, 3> sun_color{1.6f, 1.42f, 1.19f};
+    std::array<float, 3> sun_light{2.24f, 1.73f, 1.27f}; // the same as the map gives it, before the picture's own brightness
     std::array<float, 3> sky_color{0.55f, 0.62f, 0.72f};
     std::array<float, 3> sky_up{0.0f, 1.0f, 0.0f};
     std::array<float, 16> view_to_world{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};

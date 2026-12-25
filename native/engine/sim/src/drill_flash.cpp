@@ -162,6 +162,15 @@ FlashBlind flash_blind(const FlashRules& rules, const FlashBlindInput& input)
             fraction, {}};
 }
 
+double flash_blind_hush(const HushRules& rules, Vec3 eye, double yaw, double pitch, Vec3 source)
+{
+    const auto angles = flash_angles(eye, yaw, pitch, source);
+    const double share = sample_curve(rules.flashDistanceCurve, glm::length(source - eye))
+        * std::min(sample_curve(rules.flashYawCurve, angles.yawDeg),
+                   sample_curve(rules.flashPitchCurve, angles.pitchDeg));
+    return share < rules.flashMinShare ? 0 : rules.flashBlindSeconds * std::min(share, 1.0);
+}
+
 // port: app/site/next/js/BiMsX6Xn.js (beautified 249877) @f74986c, Z5 with the agent
 // threshold lI (Phoenix 0.07425 s, the others 0.1 s); a Reyna eye always counts.
 bool flash_counts_as_blind(const FlashRules& rules, const DrillFlash& flash)

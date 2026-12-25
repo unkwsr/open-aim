@@ -6,8 +6,11 @@ struct ViewmodelLocalLight {
     float4 inner;
 };
 
-cbuffer Model : register(b0) {
+cbuffer Bones : register(b10) {
     float4x4 bones[256];
+};
+
+cbuffer Model : register(b0) {
     float4x4 projection;
     float4 tint;
     float4 material;
@@ -44,6 +47,20 @@ cbuffer Model : register(b0) {
     float4 skinTimes; // equip, reload, fire, ADS
     float4 skinEvent; // elimination count, controller pulse, age, event weight
     float4 skinShots; // per-slot seconds since fire, cycling xyzw, -1 when unused
+    float4 liveMode;  // x: 0 off, 1 facing glow, 2 moving liquid, 3 glass, 4 logo glass; y = power / steps / rim / kill flash, z = gain, w = seconds
+    float4 liveA;     // facing: rgb seen from the side; liquid: xy tiling, zw speed
+    float4 liveB;     // facing: rgb seen head on
+    float4 emitPan;   // xy glow mask UV offset of "emissivePan" (wrapped), w = 1 when it pans plus .4 x reveal rest, z = 1 + reveal, 0 = all
+    float4 fresnelColor;  // rgb = colour x intensity of the facing glow ("fresnelGlow")
+    float4 fresnelParams; // x = exponent, y = 1 when on, z = 1 with a fresnelRamp picture (t5)
+    float4 gunProbe;  // rgb = ambient light at the gun, w = its brightness ("gunLight")
+    float4 gunLevels; // light gain at a dark / bright place, reflection gain at a dark / bright place
+    float4 gunLight;  // x = 1 when on, y = dark place, z = bright place, w = saturation of light and reflection
+    float4 gunCube;   // x = brightness of the reflection cube, y = its mip count, w = strength of the skin's own light (0: 1)
+    float4 gunKind;   // "gunSurface": x = kind (0 off), y = driven value (lava)
+    float4 gunData[8]; // its numbers, see gun_surface; a "logo" live surface keeps its own here, see logo_glass
+    float4 sweepAlong; // a look on its way in: dot(xyz, rest position) + w runs 0 to 1 along the model
+    float4 sweepNow;   // x = 0 off, 1 along the model, 2 even fade; y = how far, 0 to 1
 #define FOLDER_SHOT_CLOCKS 1
 };
 Texture2D colorMap : register(t0);
@@ -54,6 +71,12 @@ Texture2D iridescenceMask : register(t4);
 Texture2D iridescenceGradient : register(t5);
 Texture2D armMask : register(t7);
 Texture2D sigilEnv : register(t8);
+TextureCube ambientCube : register(t9);
+Texture2D surfaceMask : register(t10);
+Texture2D surfaceInner : register(t11);
+Texture2D surfaceGradient : register(t12);
+Texture2D surfaceReflection : register(t13);
+Texture2D surfaceFlow : register(t14);
 SamplerState materialSampler : register(s0);
 SamplerState clampedSampler : register(s1);
 
@@ -73,7 +96,13 @@ struct Pixel {
     float4 t : TEXCOORD3;
     float3 localPos : TEXCOORD4;
     float3 localNrm : TEXCOORD5;
+    float3 localEye : TEXCOORD6; // towards the camera, in the space of localPos (length means nothing)
 };
+// "gunSurface" growth: how far a point still has to grow, 1 = not there yet. order: the sooner the higher
+float still_to_grow(float order) {
+    float edge = gunData[0].x;
+    return saturate(edge * (1 - order) - (edge - (edge + 1) * (1 - saturate(gunKind.y))));
+}
 static const float MN_AURA_SIZE = 0.82;  // midnight smoke size
 Pixel vs_main(Vertex v, uint vid : SV_VertexID) {
     float4x4 skin = bones[v.joints.x] * v.weights.x + bones[v.joints.y] * v.weights.y
@@ -132,6 +161,9 @@ Pixel vs_main(Vertex v, uint vid : SV_VertexID) {
         }
     }
     // @folder_vertex
+    // A growing mesh keeps the way it is pulled in and its order where others have a tangent.
+    bool grows = gunKind.x > 8.5 && gunKind.x < 9.5;
+    if (grows) pos += v.tangent.xyz * still_to_grow(v.tangent.w);
     if (armMaskInfo.w > .5) {
         float4 baseView = mul(skin, float4(pos, 1));
         float dist = length(baseView.xyz) * 100.0;
@@ -141,11 +173,25 @@ Pixel vs_main(Vertex v, uint vid : SV_VertexID) {
     o.p = mul(skin, float4(pos, 1)).xyz;
     o.clip = mul(projection, float4(o.p, 1));
     o.n = mul((float3x3)skin, v.n);
-    o.t = float4(mul((float3x3)skin, v.tangent.xyz), v.tangent.w);
+    // a mirrored pose (left hand) turns the third axis around
+    o.t = float4(mul((float3x3)skin, v.tangent.xyz), v.tangent.w * (determinant((float3x3)skin) < 0 ? -1 : 1));
+    if (grows) o.t = float4(0, 0, 0, v.tangent.w);
     o.uv = v.uv;
     o.localPos = v.p;
-    o.localNrm = v.n;
+    // The liquid core and the jelly read a second uv set, which their mesh keeps in the tangent's place.
+    bool secondUv = gunKind.x > 9.5 && gunKind.x < 10.5 || gunKind.x > 4.5 && gunKind.x < 5.5;
+    if (secondUv) o.t = 0;
+    o.localNrm = secondUv ? float3(v.tangent.xy, 0) : v.n;
+    // a studio still has no perspective: every ray runs straight at the picture
+    o.localEye = mul(projection._44 > .5 ? float3(0, 0, 1) : -o.p, (float3x3)skin);
     return o;
+}
+
+// Share of a look that is on its way in. The numbers of the edge are the game's own (Midas body material).
+float sweep_amount(float3 rest) {
+    if (sweepNow.x > 1.5) return sweepNow.y;
+    float u = saturate(dot(sweepAlong.xyz, rest) + sweepAlong.w);
+    return smoothstep(0, 1, saturate((u + 1.5 * sweepNow.y - 1.3) / .2));
 }
 
 float3 srgb(float3 color) {
@@ -153,9 +199,8 @@ float3 srgb(float3 color) {
                 step(.0031308, color));
 }
 
-float3 sample_normal(Pixel i) {
+float3 bend_normal(Pixel i, float3 m) {
     float3 n = normalize(i.n);
-    float3 m = normalMap.Sample(materialSampler, i.uv).xyz * 2 - 1;
     m.xy *= material.xy;
     if (dot(i.t.xyz, i.t.xyz) > 1e-10) {
         float3 t = normalize(i.t.xyz);
@@ -165,13 +210,17 @@ float3 sample_normal(Pixel i) {
         float3 py = ddy(i.p);
         float2 ux = ddx(i.uv);
         float2 uy = ddy(i.uv);
-        float3 t = cross(py, n) * ux.x + cross(n, px) * uy.x;
+        // ddy runs down the screen, so both come out turned around: t is turned back, b stays against +v like a mesh's own.
+        float3 t = -(cross(py, n) * ux.x + cross(n, px) * uy.x);
         float3 b = cross(py, n) * ux.y + cross(n, px) * uy.y;
         float length2 = max(dot(t, t), dot(b, b));
         if (length2 > 1e-20)
             n = normalize((t * m.x + b * m.y) * rsqrt(length2) + n * m.z);
     }
     return n;
+}
+float3 sample_normal(Pixel i) {
+    return bend_normal(i, normalMap.Sample(materialSampler, i.uv).xyz * 2 - 1);
 }
 
 float3 blend_iridescence_grad(float3 n, float3 view_pos) {
@@ -190,6 +239,9 @@ float3 aces(float3 color) {
                                  -.00327, -.07276, 1.07602), a / b));
 }
 
+)HLSL"
+#include "../film_shader.inc"
+R"HLSL(
 float3 env_brdf_approx(float3 f0, float roughness, float ndv) {
     float4 r = roughness * float4(-1, -.0275, -.572, .022) +
                float4(1, .0425, 1.04, -.04);
@@ -225,6 +277,435 @@ float sample_arm_mask(float2 uv) {
     float value = ch == 1 ? m.g : (ch == 2 ? m.b : (ch == 3 ? m.a : m.r));
     return saturate(value * armMaskInfo.y);
 )HLSL" R"HLSL(}
+
+// Animated VALORANT glow surfaces, liquids and glass of imported skins (manifest "liveSurface").
+float3 live_surface(float2 uv, float3 n, float3 v, inout float4 color) {
+    float facing = saturate(abs(dot(n, v)));
+    if (liveMode.x < 1.5) {
+        return lerp(liveA.rgb, liveB.rgb, pow(facing, liveMode.y)) * liveMode.z;
+    }
+    if (liveMode.x < 2.5) {
+        // Two layers of the same noise drift against each other and pick the color from the ramp.
+        float2 p = uv * liveA.xy;
+        float a = iridescenceMask.Sample(materialSampler, p + liveA.zw * liveMode.w).r;
+        float b = iridescenceMask.Sample(materialSampler, p * .73 + .37 - liveA.zw * liveMode.w * .6).r;
+        // Dark and calm where it is seen head on, bright along the edges.
+        float edge = pow(1 - facing, 2);
+        float t = saturate((a * .2 + b * .15) * lerp(.5, 1.2, a) + edge * .8);
+        if (liveMode.y > 1.5) {
+            float s = t * liveMode.y;
+            t = (floor(s) + smoothstep(.2, .8, frac(s))) / liveMode.y;
+        }
+        float3 ramp = iridescenceGradient.Sample(clampedSampler, float2(lerp(.02, .98, t), .5)).rgb;
+        color.rgb = ramp * .15;
+        return ramp * liveMode.z * lerp(.2, 1.3, t);
+    }
+    float rim = pow(1 - facing, 3);
+    color.a = saturate(color.a + rim * liveMode.y);
+    if (liveB.w > .5) {
+        // glass with its own environment picture: lat-long lookup of the reflected view direction
+        float3 r = reflect(-v, n);
+        float2 e = float2(atan2(r.x, r.z) * .15915494 + .5, acos(clamp(r.y, -1, 1)) * .31830989);
+        color.rgb = iridescenceGradient.Sample(materialSampler, e).rgb * liveB.rgb;
+    }
+    return color.rgb * (rim * liveMode.z);
+}
+
+)HLSL" R"HLSL(// "logo": dark glass with a picture inside it, on planes fixed to the model. Where the view ray meets a plane says
+// which spot of the picture is seen, so the picture lies deep in the glass and moves against it.
+// gunData: 0 middle of the logo, strength; 1 step to the next plane, strength at a kill; 2 across, 3 down (each over
+// the size) + middle of the gradient (model uv); 4 plane normal, 1 / radius; 5 inner colour, hardness; 6 outer
+// colour, strength of the outlines; 7 tint of the reflection, 1 = the same again on the other side. liveA / liveB: near / far colour of the outlines.
+// Picture: r = the logo, g = its outline on three planes behind it. With liveA.w >= 0 also the shards on the glass itself:
+// b = the shards, a = when each lights up (the brightest first), liveA.w = the light of those that are still off. A "reveal"
+// rule says how many are lit: emitPan.z - 1, 0 to 1.
+// Without shards a is when a part of the logo shows (the gun's star, a quarter with every kill); the rule then holds a
+// third of the game's "Kill Counter". Without a rule, or with a = 1 all over, the whole logo shows.
+float2 logo_uv(Pixel i, float step) {
+    float3 middle = gunData[0].xyz + gunData[1].xyz * step;
+    float3 toEye = normalize(i.localEye);
+    float facing = dot(toEye, gunData[4].xyz), side = 1;
+    if (facing < 0 && gunData[7].w > .5) {
+        // a knife blade: the plane mirrored to the other side of the model, readable from there
+        middle -= 2 * dot(middle, gunData[4].xyz) * gunData[4].xyz;
+        side = -1;
+    }
+    if (facing * side < 1e-3) return 0; // seen from behind: the empty edge of the picture
+    float3 p = i.localPos + toEye * (dot(middle - i.localPos, gunData[4].xyz) / facing) - middle;
+    return saturate(float2(dot(p, gunData[2].xyz) * side, dot(p, gunData[3].xyz)) + .5);
+}
+
+float2 logo_picture(float2 uv) {
+    float4 s = iridescenceMask.SampleLevel(clampedSampler, uv, 0);
+    if (liveA.w >= 0) return s.rg;
+    float kills = emitPan.z < .5 ? 3 : (emitPan.z - 1) * 3;
+    return s.rg * smoothstep(0, 1, saturate((s.a + .25 * kills - .85) / .15));
+}
+
+float3 logo_glass(Pixel i, float3 n, float3 v, inout float4 color) {
+    float3 ground = color.rgb;
+    color.rgb = 0; // nothing of it is lit by the map
+    float inside = max(0, 1 - distance(i.uv, float2(gunData[2].w, gunData[3].w)) * gunData[4].w) * gunData[5].w;
+    float gradient = 1 - exp(-inside * inside);
+    float outline = .5 * logo_picture(logo_uv(i, 1)).g
+        + .3 * logo_picture(logo_uv(i, 2)).g
+        + .05 * logo_picture(logo_uv(i, 3)).g;
+    float3 light = lerp(ground, lerp(liveB.rgb, liveA.rgb, gradient), outline * gunData[6].w) * gunData[0].w;
+    float logo = logo_picture(logo_uv(i, 0)).r;
+    if (liveA.w >= 0) {
+        float shard = iridescenceMask.Sample(clampedSampler, i.uv).b;
+        float order = iridescenceMask.SampleLevel(clampedSampler, i.uv, 0).a;
+        // the rule's value is a rounded float: a step counts just before it is reached, never after
+        float lit = order + max(0, emitPan.z - 1) > 1.005 ? 1 : 0;
+        logo = saturate(logo + shard * saturate(lit + liveA.w));
+    }
+    float3 paint = lerp(ground, lerp(gunData[6].rgb, gunData[5].rgb, gradient), logo);
+    light = lerp(light, paint * lerp(gunData[0].w, gunData[1].w, liveMode.y), logo);
+    if (liveB.w > .5) {
+        float3 r = reflect(-v, n);
+        float2 e = float2(atan2(r.x, r.z) * .15915494 + .5, acos(clamp(r.y, -1, 1)) * .31830989);
+        light += iridescenceGradient.SampleLevel(materialSampler, e, 2).rgb * gunData[7].rgb;
+    }
+    return light * liveMode.z;
+}
+
+)HLSL" R"HLSL(// "emissivePan": the emissive mask (glow.rgb) scrolls; the rest of the glow map stays put.
+// "reveal" skin state rules: emitPan.z - 1 is the threshold, the glow map's alpha says when a spot lights up.
+float3 emit_mask_glow(float2 uv, float3 glow) {
+    float3 mask = emitPan.w < .5 ? glow : glowMap.Sample(materialSampler, uv + emitPan.xy).rgb;
+    if (emitPan.z < .5) return mask;
+    float at = emitPan.z - 1, edge = .02;
+    float rest = (emitPan.w - step(.5, emitPan.w)) * 2.5; // what is not lit yet keeps this share
+    return mask * lerp(rest, 1, at <= 0 ? 0 : smoothstep(-edge, edge, at - glowMap.Sample(materialSampler, uv).a + edge));
+}
+
+// "fresnelGlow": a glow along the edges seen side on, colour x intensity x (1 - facing)^exponent. Off: no change.
+float3 fresnel_glow(float3 n, float3 v) {
+    if (fresnelParams.y < .5) return 0;
+    float side = 1 - saturate(abs(dot(n, v)));
+    float3 c = fresnelColor.rgb;
+    // "ramp": the game's reflection vector gradient, read along how side on the surface is seen
+    if (fresnelParams.z > .5) c *= iridescenceGradient.Sample(clampedSampler, float2(side, .5)).rgb;
+    return c * pow(side, max(fresnelParams.x, .01));
+}
+
+// "gunLight": VALORANT's own first-person weapon lighting (docs/SKINS_VFX.md). No sun highlight and no
+// light per lamp: one ambient colour for the whole gun, a soft falloff away from the sun and one
+// reflection cube. How bright the place is picks the strength of both. Linear light, before the film curve.
+float3 gun_light(float3 albedo, float metalness, float roughness, float specular, float ao, float3 n, float3 v) {
+    static const float3 grey = float3(.3, .59, .11);
+    float place = saturate((gunProbe.w - gunLight.y) / max(gunLight.z - gunLight.y, 1e-3));
+    float3 ambient = lerp(dot(gunProbe.rgb, grey).xxx, gunProbe.rgb, gunLight.w)
+        * lerp(gunLevels.x, gunLevels.y, place);
+    float ndv = dot(n, v);
+    float3 r = mul(float4(2 * ndv * n - v, 0), viewToWorld).xyz;
+    float mip = (gunCube.y - 1) - (1 - 1.2 * log2(max(roughness, .001)));
+    // the cube keeps the game's axes, where z is up
+    // The sun in the cube is thousands of times brighter than the room; 64 is white already and doesn't sparkle.
+    float3 env = min(ambientCube.SampleLevel(clampedSampler, r.xzy, max(mip, 0)).rgb, 64) * gunCube.x;
+    env = lerp(dot(env, grey).xxx, env, gunLight.w) * lerp(gunLevels.z, gunLevels.w, place);
+    float falloff = smoothstep(-.1, .2, dot(n, sunDirection.xyz));
+    float3 base = saturate(albedo) * lerp(1, falloff, clamp(.5 * gunProbe.w, 0, .6));
+    float3 f0 = lerp((.16 * specular).xxx, base, metalness);
+    float4 k = roughness * float4(-1, -.0275, -.572, .022) + float4(1, .0425, 1.04, -.04);
+    float a004 = min(k.x * k.x, exp2(-9.28 * saturate(ndv))) * k.x + k.y;
+    float2 ab = float2(-1.04, 1.04) * a004 + k.zw;
+    float3 reflected = env * (f0 * ab.x + saturate(50 * f0.g) * ab.y);
+#ifdef AV_STUDIO_CHANNEL
+    if (AV_STUDIO_CHANNEL == 7) return reflected;
+    if (AV_STUDIO_CHANNEL == 8) return base * (1 - metalness) * ambient;
+    if (AV_STUDIO_CHANNEL == 9) return specular.xxx;
+#endif
+    return (base * (1 - metalness) * ambient + reflected) * ao;
+}
+
+)HLSL"
+#include "gun_film.inc"
+R"HLSL(
+// The numbers and pictures of a "gunSurface" (docs/SKINS_VFX.md), ports of VALORANT's special weapon masters.
+struct GunSurface {
+    float3 albedo;
+    float metalness;
+    float roughness;
+    float specular;
+    float3 n;
+    float alpha;
+    float3 light; // its own light, linear and before the film curve
+};
+
+float2 lat_long(float3 r) {
+    // the game's axes, z up
+    return float2(atan2(r.y, r.x) * .15915494 + .5, acos(clamp(r.z, -1, 1)) * .31830989);
+}
+
+float camera_turn() {
+    float3 ahead = mul(float4(0, 0, -1, 0), viewToWorld).xyz;
+    return frac(atan2(ahead.z, ahead.x) * .15915494);
+}
+
+)HLSL" R"HLSL(// 10 the Champions 2024 core: a liquid with veins and a logo that turns to engraved gold with kills.
+// gunKind: y = kill steps 0 to 8, z = the pulse's way (PulseTime), w = gold: 0 to 1 while it spreads, 2 = done.
+// gunData 0: light, contrast of the shade, blur and contrast of the room; 1: glass rgb, roughness of the liquid;
+// 2: where the logo sits xy, during the pulse zw; 3: middle of the pulse xy, its strength, seconds of the flow; 4: aiming.
+// Pictures: color, normal, orm = the gold (orm: green roughness). surfaceMask: shade, edges, cracks and engraved logo.
+// surfaceInner: veins, liquid, flow xy. surfaceGradient: colours. surfaceFlow: logo (inner line, outline, fill).
+float2 liquid_flow(float2 l, float2 flow, float t) {
+    float a = frac(.1 * t), b = frac(.1 * t - .5);
+    float2 at = l * float2(6, 3) + t * float2(.02, .01);
+    float mixing = a < .5 ? 2 * a : 2 * (1 - a);
+    float liquid = lerp(surfaceInner.Sample(materialSampler, at + flow * b + .5).g,
+                        surfaceInner.Sample(materialSampler, at + flow * a).g, mixing);
+    return (liquid - .5) * 2;
+}
+void liquid_core(Pixel i, float3 r, float3 mask, inout GunSurface s) {
+    static const float turn = 6.2831853;
+    float2 uv = i.uv, second = i.localNrm.xy;
+    float t = gunData[3].w, pulse = gunKind.z, still = 1 - gunData[4].x;
+    bool done = gunKind.w > 1.5;
+    // the liquid and its veins
+    float2 l = float2(.9 * second.x, second.y * second.y * second.y);
+    float2 flow = surfaceInner.Sample(materialSampler, uv).ba;
+    flow = ((flow * 2 - 1.2) * saturate(2.16 * second.x - .7) - .3) * 2 * saturate(second.y + .2) * float2(-.15, .15);
+    float2 bent = liquid_flow(l, flow, t) * saturate(mask.g * .2 + .15);
+    float near = length(second - float2(.09, .75));
+    float wave = max(0, sin(turn * saturate(4 * (near - pulse + .1)))) * max(0, (.35 - near) * 2.857);
+    float2 q = (l * float2(3, 1.5) + .066 * wave) * still + bent;
+    float veins = saturate(surfaceInner.Sample(materialSampler, q + t * float2(-.025, -.01)).r
+        * surfaceInner.Sample(materialSampler, 1 - .9 * q.yx + 1.1 * t * float2(-.01, -.025)).r);
+    // the ring that runs out with a kill
+    float away = length(second + (veins - .5) * 2 * (.2 * pulse + .05) - gunData[3].xy);
+    float wide = .8 - .2 * saturate(pulse);
+    float edge = saturate((away - pulse + .02) / (wide * .5)) + saturate((away - pulse + .075) / wide);
+    float within = saturate((pulse + .005 - away) / .005);
+    float late = max(0, pulse - .2);
+    float inside = lerp(saturate(away - late * late) * within, (pulse + .2) * within, saturate(1 - pulse / .2));
+    float ring = saturate((edge * within + inside * inside) * 6 * (1 - pulse)) * (1 - near) * gunData[3].z * still;
+    float gold = done ? 1 : saturate(gunKind.w * max(0, 1 - 5 * edge));
+    // the logo
+    float push = 1 - saturate(pulse / .15);
+    push = max(0, sin(turn * (1 - push * push))) * still;
+    float2 c = saturate((17 - 3 * push) * (second + lerp(gunData[2].xy, gunData[2].zw, push))) - .5;
+    c = float2(dot(c, float2(.9993, -.0375)), dot(c, float2(.0375, .9993))) + .5;
+    float4 logo = surfaceFlow.SampleBias(clampedSampler, c, -1);
+    float fill = saturate((logo.b - .9) * 2.857), solid = saturate((logo.b - .94) * 16.7);
+    float on = logo.a + gunKind.y / 8 > 1 ? 1 : 0;
+    float mark = saturate(.33 * logo.r + saturate((logo.g - .945) * 40) + .25 * fill + 1.5 * on * fill);
+    float beat = sin(4.147 * viewTime.x);
+    float breath = 1 + .1 * (beat + frac(beat)) * still;
+    mark = saturate(1.5 * (max(0, (.1 - near) * 2) + max(0, (.033 - near) * 4.29)) * breath + mark);
+    // both through the colour table, in twelve soft steps
+    float z = 12 * veins;
+    float steps = (ceil(z) + (cos(turn * max(.5, (frac(z) + .2) / 1.2)) + 1) * .5) / 12 * (1 - solid) * saturate(1.33 - second.y);
+    float place = saturate(.825 * (1.25 * steps + .35 * mask.g + mark + ring) - .05);
+    float3 light = surfaceGradient.Sample(clampedSampler, float2(place, .5)).rgb * pow(max(mask.r, 0), gunData[0].y);
+    light = lerp(light, dot(light, float3(.3, .59, .11)).xxx, .2);
+    // the gold with its cracks
+    float hot = saturate(mask.b * ring);
+    light = lerp(light, surfaceGradient.Sample(clampedSampler, float2(saturate((place + hot) * 2.2), .5)).rgb, gold);
+    float3 room = surfaceReflection.SampleLevel(materialSampler, lat_long(r), gunData[0].z).rgb * 4;
+    float3 shine = light * gunData[0].x + gunData[1].rgb * pow(max(room, 0), gunData[0].w);
+    float cracks = lerp(1, mask.b, gold);
+    float3 flash = ring * shine * gold * (1 + gold * hot) * cracks;
+    s.light = (shine + 4 * flash) * cracks;
+    s.albedo = saturate(lerp(light * .15, s.albedo, gold) * (2 - gold) + 4 * flash);
+    s.metalness = 1;
+    s.roughness = lerp(gunData[1].w, saturate(s.roughness + .075), gold);
+    s.specular = 0;
+    s.n = bend_normal(i, lerp(float3(.5, .5, 1), normalMap.Sample(materialSampler, uv).xyz, gold) * 2 - 1);
+}
+)HLSL" R"HLSL(void gun_surface(Pixel i, float3 v, float ao, inout GunSurface s) {
+    float t = viewTime.x;
+    float2 uv = i.uv;
+    float kind = gunKind.x;
+    float ndv = saturate(dot(s.n, v));
+    float3 r = mul(float4(2 * dot(s.n, v) * s.n - v, 0), viewToWorld).xzy;
+    float3 mask = surfaceMask.Sample(materialSampler, uv).rgb;
+    // the view direction along the surface, for layers that seem to lie below it
+    float3 vn = normalize(i.n);
+    float3 tangent = i.t.xyz - vn * dot(i.t.xyz, vn);
+    tangent *= rsqrt(max(dot(tangent, tangent), 1e-8));
+    float2 below = float2(dot(tangent, v), dot(cross(vn, tangent) * i.t.w, v) * (material.y < 0 ? -1 : 1));
+    [branch] if (kind < 1.5) {
+        // 1 crystal. 0: tiling, pan xy, depth; 1: mask from, to, contrast, channel (0 blue, 1 green);
+        // 2: gradient read (0 red, 1 green and blue, 2 as a picture), strengths, boost; 3: crack rgb, paint;
+        // 4: surface rgb, reflection; 5: under surface rgb, contrast; 6: reflection shift xy, crack depth, flow on; 7: flow speed xy
+        float2 pan = t * gunData[0].yz;
+        float2 moved = pan;
+        if (gunData[6].w > .5)
+            moved += (surfaceFlow.Sample(materialSampler, uv + t * gunData[7].xy).rg - .5) * float2(-.5, .5) + uv;
+        float3 inner = surfaceInner.Sample(materialSampler, uv * gunData[0].x + below * (gunData[0].w * .05 - .025) + moved).rgb;
+        float amount = pow(max(lerp(gunData[1].x, gunData[1].y, gunData[1].w > .5 ? mask.g : mask.b), 0), gunData[1].z);
+        float3 smoke;
+        if (gunData[2].x < .5)
+            smoke = surfaceGradient.Sample(clampedSampler, float2(inner.r, .5)).rgb * gunData[2].y;
+        else if (gunData[2].x < 1.5)
+            smoke = surfaceGradient.Sample(clampedSampler, float2(inner.g, .5)).rgb * gunData[2].y
+                  + surfaceGradient.Sample(clampedSampler, float2(inner.b, .5)).rgb * gunData[2].z;
+        else
+            smoke = surfaceGradient.Sample(clampedSampler, inner.rg).rgb * gunData[2].y;
+        float3 reflected = surfaceReflection.SampleLevel(materialSampler, r.xy + gunData[6].xy, 0).rgb * gunData[4].w;
+        float under = surfaceMask.Sample(materialSampler, uv + below * gunData[6].z * .05).g;
+        s.light = (amount * smoke + reflected + inner.r * mask.g * gunData[3].rgb + mask.g * gunData[4].rgb
+            + pow(max(under, 0), gunData[5].w) * gunData[5].rgb) * gunData[2].w + s.albedo * gunData[3].w;
+    } else [branch] if (kind < 2.5) {
+        // 2 clear coat or chrome with a room picture. 0: blur from, to, contrast, strength; 1: rgb where the blue mask is, 1 = chrome
+        float level = lerp(gunData[0].x, gunData[0].y, s.roughness);
+        float3 room = pow(max(surfaceReflection.SampleLevel(materialSampler, lat_long(r), level).rgb * 4, 0), gunData[0].z)
+            * gunData[0].w;
+        s.light = gunData[1].w > .5 ? lerp(room, gunData[1].rgb, mask.b) * mask.g : room * mask.g * mask.b;
+        // Carbon weave. 2: pattern scale xy, turn, depth; 3: offset normal, strength (0 = none). The room above keeps
+        // the plain normal; the woven one lights the paint and picks the reflection cube, as in the game.
+        [branch] if (gunData[3].w > 0) {
+            // The surface frame: the mesh's tangent, or (packs carry none) the one sample_normal finds from the uv slopes.
+            float3 along = tangent, side = cross(vn, tangent) * i.t.w;
+            if (dot(i.t.xyz, i.t.xyz) <= 1e-10) {
+                float3 px = ddx(i.p), py = ddy(i.p);
+                float2 ux = ddx(uv), uy = ddy(uv);
+                along = -(cross(py, vn) * ux.x + cross(vn, px) * uy.x);
+                side = cross(py, vn) * ux.y + cross(vn, px) * uy.y;
+                float size = rsqrt(max(max(dot(along, along), dot(side, side)), 1e-20));
+                along *= size;
+                side *= size;
+            }
+            float flip = material.y < 0 ? -1 : 1;
+            float2 turn;
+            sincos(gunData[2].z * 6.2831853, turn.x, turn.y);
+            float2 p = uv * gunData[2].xy - .5;
+            p = float2(dot(p, float2(turn.y, -turn.x)), dot(p, turn)) + .5
+              + float2(dot(along, v), dot(side, v) * flip) * (gunData[2].w * .05 - .025);
+            float2 xy = surfaceFlow.Sample(materialSampler, p).rg * 2 - 1;
+            float3 weave = float3(xy, sqrt(saturate(1 - dot(xy, xy)))) + gunData[3].xyz;
+            weave.y *= flip;
+            float w = (1 - surfaceInner.Sample(materialSampler, p).r) * mask.b * gunData[3].w;
+            // The game blends in the surface frame before it normalizes; the frame is linear, so this is the same.
+            s.n = normalize(lerp(s.n, weave.x * along + weave.y * side + weave.z * vn, w));
+        }
+    } else [branch] if (kind < 3.5) {
+        // 3 pearl paint with gold. 0: sun, size; 1: falloff, metal limit, rainbow, paint shift;
+        // 2: gold contrast, gold strength, light, camera shift; 3: light colour, pan speed
+        float gold = s.metalness;
+        float glint = min(pow(saturate(dot(r - gunData[0].xyz, 1 - mul(float4(s.n, 0), viewToWorld).xzy) + gunData[0].w),
+                              gunData[1].x), 1);
+        float at = s.albedo.r * gunData[1].w + ndv + camera_turn() * gunData[2].w;
+        float3 paint = s.albedo + saturate(gunData[1].z) * surfaceFlow.Sample(materialSampler, float2(at, .5)).rgb;
+        paint = saturate(lerp(paint, surfaceGradient.Sample(clampedSampler, float2(s.albedo.g, .5)).rgb, gold));
+        float3 shine = pow(max(surfaceReflection.Sample(clampedSampler, float2(glint, .5)).rgb, 0), gunData[2].x) * gunData[2].y;
+        float3 moving = surfaceInner.Sample(materialSampler, uv + float2(t * gunData[3].w, 0)).rgb;
+        s.light = lerp(mask.g * gunData[3].rgb * moving, shine, gold) * gunData[2].z;
+        s.albedo = paint;
+        s.metalness = min(gold, gunData[1].y);
+        s.specular += .5 * glint;
+    } else [branch] if (kind < 4.5) {
+        // 4 crystal with a colour run over the whole gun. 0: tiling, pan xy, depth; 1: flow speed xy, normal share, contrast;
+        // 2: inner strength, run strength, -, boost; 3: shade rgb, shade contrast; 4: start and 1 / length of the mesh (from the engine). Mask: occlusion, -, inner.
+        // The paint picture's own light (everything that doesn't move) is in the glow map, an eighth as bright.
+        float2 flow = (surfaceFlow.Sample(materialSampler, uv + t * gunData[1].xy).rg - .5) * float2(-.5, .5) + uv + t * gunData[0].yz;
+        float2 cells = surfaceInner.Sample(materialSampler, flow + uv * gunData[0].x + below * (gunData[0].w * .05 - .025)).rg;
+        float3 noise = surfaceGradient.Sample(clampedSampler, cells).rgb;
+        float up = pow(saturate(dot(mul(float4(s.n, 0), viewToWorld).xyz, float3(0, 1, 0))), gunData[1].w);
+        float run = saturate(lerp((i.localPos.x - gunData[4].x) * gunData[4].y + .5, up, gunData[1].z)); // the game starts half way: the front half is all one end
+        float3 whole = surfaceReflection.Sample(clampedSampler, float2(run, .5)).rgb * gunData[2].y;
+        float3 shade = pow(max(lerp(gunData[3].rgb, 1, mask.r), 0), gunData[3].w);
+        s.light = (noise * mask.b * gunData[2].x + whole) * shade * gunData[2].w
+            + glowMap.Sample(materialSampler, uv).rgb * 8;
+        s.specular += .5 * saturate(r.x + r.y);
+    } else [branch] if (kind < 5.5) {
+        // 5 jelly. 0: shape tiling, depth, speed xy; 1: inner tiling, speed xy, strength; 2: noise tiling, speed xy, upper strength;
+        // 3: inner rgb, scatter; 4: edge rgb, edge exponent; 5: light rgb, edge contrast; 6: room blur, room strength, paint, blue mask strength;
+        // 7: scatter: how flat the mirrored view may lie for the full light, falloff beyond it, offset; noise depth.
+        // The noise uses the second uv set, which the mesh keeps in the tangent's place (i.localNrm, see the vertex shader).
+        float3 px = ddx(i.p), py = ddy(i.p);
+        float2 ux = ddx(uv), uy = ddy(uv);
+        float3 along = -(cross(py, vn) * ux.x + cross(vn, px) * uy.x);
+        float3 side = cross(py, vn) * ux.y + cross(vn, px) * uy.y;
+        float size = rsqrt(max(max(dot(along, along), dot(side, side)), 1e-20));
+        along *= size;
+        side *= size * (material.y < 0 ? -1 : 1);
+        below = float2(dot(along, v), dot(side, v));
+        float2 deep = below * (gunData[0].y * .05 - .025);
+        float2 at = uv * gunData[0].x + t * gunData[0].zw + deep;
+        float upper = surfaceInner.Sample(materialSampler, at).r * gunData[2].w;
+        float inside = surfaceInner.Sample(materialSampler, uv * gunData[0].x * gunData[1].x + t * gunData[1].yz + deep).g * gunData[1].w;
+        float detail = surfaceInner.Sample(materialSampler, uv * 4 + t * float2(-.015, .015)).b;
+        float3 cloud = surfaceGradient.Sample(materialSampler, i.localNrm.xy * gunData[2].x + below * (gunData[7].w * .05 - .025) + t * gunData[2].yz).r
+            * gunData[3].rgb * (1 + detail * upper * 5 + inside);
+        float edge = pow(1 - ndv, gunData[4].w) * .8 + .2;
+        edge = saturate(edge * (2 * gunData[5].w + 1) - gunData[5].w);
+        cloud = lerp(cloud, gunData[4].rgb, edge);
+        // The game bends the normal by the world's own axes here, and mirrors the view on that.
+        float3 facing = mul(float4(vn, 0), viewToWorld).xzy;
+        float3 bent = facing.x * along + facing.y * side + facing.z * vn;
+        float3 mirrored = 2 * dot(bent, v) * bent - v, inWorld = mul(float4(mirrored, 0), viewToWorld).xyz;
+        float flat = abs(.5 * inWorld.x - .25 * inWorld.z - gunData[7].z);
+        float scatter = (flat >= gunData[7].x ? pow(saturate(1 - flat), gunData[7].y) : 1) * gunData[3].w;
+        float3 room = surfaceReflection.SampleLevel(materialSampler, lat_long(normalize(mirrored)), gunData[6].x * 5).rgb * 4 * gunData[6].y * mask.r;
+        s.light = (room + mask.b * gunData[6].w * (room + scatter) + scatter * cloud) * mask.g * gunData[5].rgb;
+        s.albedo = saturate(scatter * cloud * gunData[6].z);
+    } else [branch] if (kind < 6.5) {
+        // 6 a second coat over the paint: lava, ice. 0: from, to; 1: light rgb; 2: how much brighter at y = 1 (0 = the same), own normal picture.
+        // Mask: glow of the paint, glow of the coat, its height. y = how far it is out
+        float lava = smoothstep(0, 1, saturate((saturate(mask.b + gunKind.y - 1) - gunData[0].x)
+            / max(gunData[0].y - gunData[0].x, 1e-3)));
+        float3 surfaceOf = surfaceGradient.Sample(materialSampler, uv).rgb;
+        s.albedo = lerp(s.albedo, surfaceInner.Sample(materialSampler, uv).rgb, lava);
+        s.metalness = lerp(s.metalness, surfaceOf.r, lava);
+        s.roughness = lerp(s.roughness, surfaceOf.g, lava);
+        s.specular = lerp(s.specular, surfaceOf.b, lava);
+        s.light = lerp(mask.r, mask.g, lava) * gunData[1].rgb * lerp(1, max(gunData[2].x, 1), saturate(gunKind.y));
+        [branch] if (gunData[2].y > .5)
+            s.n = bend_normal(i, lerp(normalMap.Sample(materialSampler, uv).xyz, surfaceFlow.Sample(materialSampler, uv).xyz, lava) * 2 - 1);
+    } else [branch] if (kind > 10.5) {
+        // 11 paint whose most metallic parts mirror a room of their own. 0: blur from, to, contrast, strength; 1: metal from, most,
+        // 1 = by the mask's dark blue instead of by metal
+        float3 room = pow(max(surfaceReflection.SampleLevel(materialSampler, lat_long(r),
+            lerp(gunData[0].x, gunData[0].y, s.roughness)).rgb * 4, 0), gunData[0].z);
+        s.light = min(room, gunData[1].y) * gunData[0].w
+            * (gunData[1].z > .5 ? 1 - mask.b : smoothstep(gunData[1].x, 1, s.metalness));
+    } else [branch] if (kind > 9.5) {
+        liquid_core(i, r, mask, s);
+    } else [branch] if (kind > 8.5) {
+        // 9 a mesh that grows with y. 0: edge. The paint stays
+        clip(5 * (1 - still_to_grow(i.t.w)) - .333);
+    } else [branch] if (kind > 7.5) {
+        // 8 glass that frosts over. 0: blur, edge, pattern share, pattern tiling; 1: glass rgb, y where it starts; 2: glare rgb;
+        // 3: frost rgb in its dark parts; 4: in its bright parts. Mask: glare; inner: order (red), pattern (green). y = the frost
+        float3 glass = surfaceReflection.SampleLevel(materialSampler, lat_long(r), gunData[0].x).rgb * 4 * gunData[1].rgb
+            + mask.r * gunData[2].rgb;
+        float order = surfaceInner.Sample(materialSampler, uv).r;
+        float pattern = surfaceInner.Sample(materialSampler, uv * gunData[0].w).g;
+        float grown = saturate(gunKind.y - gunData[1].w), edge = gunData[0].y;
+        float frost = saturate(.5 * edge * (order + gunData[0].z * pattern) - (edge - grown * (edge + 1)));
+        s.albedo = lerp(glass, lerp(gunData[3].rgb, gunData[4].rgb, pattern), frost);
+        s.metalness = 0;
+        s.specular = 0;
+    } else {
+        // 7 see-through plastic. 0: blur, contrast, brightness, least; 1: tint rgb, most; 2: opacity, edge exponent, edge contrast
+        float3 room = surfaceReflection.SampleLevel(materialSampler, lat_long(r), s.roughness * gunData[0].x * .3).rgb * 4;
+        room = clamp(pow(max(gunData[0].y * (room - .5) + .5, 0), gunData[0].z), gunData[0].w, gunData[1].w);
+        float3 plastic = s.albedo * gunData[1].rgb * room;
+        float edge = pow(1 - ndv, gunData[2].y) * .96 + .04;
+        edge = saturate(lerp(-gunData[2].z, gunData[2].z + 1, edge));
+        s.light = saturate(plastic * ao) + plastic;
+        s.alpha = saturate(s.metalness * gunData[2].x + min(max(room.r, gunData[0].w), .3) + edge);
+        s.albedo = 0;
+        s.metalness = 0;
+        s.specular = 0;
+    }
+}
+
+)HLSL" R"HLSL(
+GunSurface gun_material(Pixel i, float4 color, float3 n, float3 v, float4 orm) {
+    GunSurface s;
+    s.albedo = color.rgb;
+    s.metalness = saturate(material.w * orm.b);
+    s.roughness = max(.001, material.z * orm.g);
+    s.specular = orm.a;
+    s.n = n;
+    s.alpha = color.a;
+    s.light = 0;
+    [branch] if (gunKind.x > .5) gun_surface(i, v, orm.r, s);
+    return s;
+}
 
 float3 display_emission(float3 emitTint, float3 emitMask) {
     float3 energy = emissive.rgb * emitTint;
@@ -965,7 +1446,10 @@ float4 midnight_emissive(Pixel i) {
     if (glowMask.x > 2.5) {
         color.a *= iridescenceMask.Sample(materialSampler, i.uv).g;
     }
+#ifndef OPAQUE_SURFACE
     clip(color.a - emissive.w);
+#endif
+    if (sweepNow.x > .5) color.a = sweep_amount(i.localPos);
     color.rgb = glowMask.w + (1.0 - glowMask.w) * pow(max(color.rgb, 0), surface.x);
     if (glowMask.y > .5 && glowMask.y < 1.5) {
         color.rgb = pow(max(color.rgb, 0), .75) * float3(1.12, 1.05, .99);
@@ -975,7 +1459,8 @@ float4 midnight_emissive(Pixel i) {
         color.rgb = lerp(color.rgb, color.rgb * armTint.rgb * 1.4, .45);
     }
     float3 n = sample_normal(i);
-    float3 orm = ormMap.Sample(materialSampler, i.uv).rgb;
+    float4 ormSpecular = ormMap.Sample(materialSampler, i.uv);
+    float3 orm = ormSpecular.rgb;
     float3 glow = glowMap.Sample(materialSampler, i.uv).rgb;
     if (reconCamo.x > 0.5 && reconCamo.x < 2.5) {
         glow = float3(0, 0, 0);
@@ -995,14 +1480,24 @@ float4 midnight_emissive(Pixel i) {
         // saturate(AEM.b ^ Contrast * Intensity).
         float facing = saturate(dot(n, -normalize(i.p)));
         float q = facing + color.r * iridescence.x;
+        if (gunLight.x > .5) q += camera_turn() * gunCube.z;
         float3 gradient = iridescenceGradient.Sample(materialSampler, float2(q, q)).rgb;
         float weight = saturate(pow(max(iridescenceMask.Sample(materialSampler, i.uv).r, 0), iridescence.y)
                                 * iridescence.z);
         color.rgb = saturate(lerp(color.rgb, gradient, weight));
     }
+    float3 gunLit = 0; // the light on a "gunLight" surface, without the light of its own
     float roughness = max(.06, material.z * orm.g);
     float metalness = saturate(material.w * orm.b);
     float3 v = -normalize(i.p);
+#ifdef AV_STUDIO_CHANNEL
+    if (AV_STUDIO_CHANNEL == 1) return float4(srgb(color.rgb), 1);
+    if (AV_STUDIO_CHANNEL == 2) return float4(metalness.xxx, 1);
+    if (AV_STUDIO_CHANNEL == 3) return float4(roughness.xxx, 1);
+    if (AV_STUDIO_CHANNEL == 4) return float4(orm.rrr, 1);
+    if (AV_STUDIO_CHANNEL == 5) return float4(n * .5 + .5, 1);
+    if (AV_STUDIO_CHANNEL == 6) return float4(srgb(saturate(emissive.rgb * glow)), 1);
+#endif
     if (skinState.x < -0.5) {
         return midnight_shade(i, color, n, orm, glow, roughness, metalness, v);
     }
@@ -1012,6 +1507,10 @@ float4 midnight_emissive(Pixel i) {
         champsEmit = champions_source_emission(i, color.rgb, roughness, metalness, n, v, glow);
     }
     float3 midasBodyEmit = float3(0, 0, 0);
+    if (liveMode.x > 3.5) {
+        midasBodyEmit = logo_glass(i, n, v, color);
+        orm.r = 0; // no light or reflection of the map on top
+    } else if (liveMode.x > .5) midasBodyEmit = live_surface(i.uv, n, v, color);
     float midasBodyScale = 1.0;
     if (midasMode.x > .5 && midasMode.x < 1.5) {
         float2 trimDx = ddx(i.uv) * 1.4;
@@ -1082,13 +1581,26 @@ float4 midnight_emissive(Pixel i) {
             float midasHighlight = 0.58 * smoothstep(0.02, 0.22, midasLuma);
             specEnv = lerp(specEnv, midasLuma * float3(0.92, 1.03, 1.2), midasHighlight);
         }
+#ifdef AV_STUDIO_CHANNEL
+        if (AV_STUDIO_CHANNEL == 7 && gunLight.x < .5) return float4(srgb(saturate(specEnv)), 1);
+        if (AV_STUDIO_CHANNEL == 8 && gunLight.x < .5) return float4(srgb(saturate(rgb)), 1);
+#endif
         rgb += specEnv;
+        if (gunLight.x > .5) {
+            GunSurface g = gun_material(i, color, n, v, ormSpecular);
+            gunLit = gun_light(g.albedo, g.metalness, g.roughness, g.specular, orm.r, g.n, v);
+            rgb = gunLit + g.light * orm.r * gunCube.w;
+            color.a = g.alpha;
+#ifdef AV_STUDIO_CHANNEL
+            return float4(srgb(saturate(rgb)), 1);
+#endif
+        }
         if (surface.z < .5) {
             if (iridescence.w > 1.5) {
                 glow *= blend_iridescence_grad(n, i.p);
             }
             float3 emitTint = armTint.w > 0 ? armTint.rgb : float3(1, 1, 1);
-            float3 emitMask = armMaskInfo.y > 0 ? (armTint.w > 0 ? mask.xxx : float3(0, 0, 0)) : glow;
+            float3 emitMask = armMaskInfo.y > 0 ? (armTint.w > 0 ? mask.xxx : float3(0, 0, 0)) : emit_mask_glow(i.uv, glow);
             if (glowMask.x > .5 && glowMask.x < 2.5) {
                 float m = glowMask.x < 1.5 ? glow.g : color.a;
                 emitMask = m.xxx;
@@ -1107,8 +1619,8 @@ float4 midnight_emissive(Pixel i) {
             if (glowMask.y > 2.5 && glowMask.y < 3.5) {
                 baseEmit = soulstrife_emission(n, v, i.uv, baseEmit);
             }
-            float3 dEmit = baseEmit + midasBodyEmit + champsEmit + gaia_blue_emission(n, v, i.uv, glow);
-            rgb += dEmit;
+            float3 dEmit = baseEmit + midasBodyEmit + champsEmit + gaia_blue_emission(n, v, i.uv, glow) + fresnel_glow(n, v);
+            rgb += dEmit * (gunLight.x > .5 ? gunCube.w : 1);
         }
         if (armTint.w > 0 && armMaskInfo.y <= 0) {
             float armRim = pow(1 - saturate(dot(n, v)), 3);
@@ -1118,7 +1630,8 @@ float4 midnight_emissive(Pixel i) {
             rgb = apply_kuronami_after_lighting(rgb, color.rgb, orm.b, i.uv);
         }
         rgb = apply_champions_blade(rgb, i.localPos);
-        if (champsRef.w < .5) {
+        if (gunLight.x > .5) rgb = gun_film(rgb, gunLit);
+        else if (champsRef.w < .5) {
             rgb = aces(rgb);
             float gray = dot(rgb, luminance);
             rgb = lerp(rgb, gray, .08 * smoothstep(.65, 1, gray));
@@ -1156,13 +1669,26 @@ float4 midnight_emissive(Pixel i) {
         environment = env_brdf_approx(f0, roughness, nv) * orm.r *
                       sigilEnv.Sample(materialSampler, float2(eu, ev)).rgb * surface.y;
     }
+#ifdef AV_STUDIO_CHANNEL
+    if (AV_STUDIO_CHANNEL == 7 && gunLight.x < .5) return float4(srgb(saturate(environment)), 1);
+    if (AV_STUDIO_CHANNEL == 8 && gunLight.x < .5) return float4(srgb(saturate(diffuse + spec * nl)), 1);
+#endif
     float3 lit = diffuse + spec * nl + environment;
+    if (gunLight.x > .5) {
+        GunSurface g = gun_material(i, color, n, v, ormSpecular);
+        gunLit = gun_light(g.albedo, g.metalness, g.roughness, g.specular, orm.r, g.n, v);
+        lit = gunLit + g.light * orm.r * gunCube.w;
+        color.a = g.alpha;
+#ifdef AV_STUDIO_CHANNEL
+        return float4(srgb(saturate(lit)), 1);
+#endif
+    }
     if (surface.z < .5) {
         if (iridescence.w > 1.5) {
             glow *= blend_iridescence_grad(n, i.p);
         }
         float3 emitTint = armTint.w > 0 ? armTint.rgb : float3(1, 1, 1);
-        float3 emitMask = armMaskInfo.y > 0 ? (armTint.w > 0 ? mask.xxx : float3(0, 0, 0)) : glow;
+        float3 emitMask = armMaskInfo.y > 0 ? (armTint.w > 0 ? mask.xxx : float3(0, 0, 0)) : emit_mask_glow(i.uv, glow);
         if (glowMask.x > .5 && glowMask.x < 2.5) {
             float m = glowMask.x < 1.5 ? glow.g : color.a;
             emitMask = m.xxx;
@@ -1181,7 +1707,8 @@ float4 midnight_emissive(Pixel i) {
         if (glowMask.y > 2.5 && glowMask.y < 3.5) {
             baseEmit = soulstrife_emission(n, v, i.uv, baseEmit);
         }
-        lit += baseEmit + midasBodyEmit + champsEmit + gaia_blue_emission(n, v, i.uv, glow);
+        float3 ownLight = baseEmit + midasBodyEmit + champsEmit + gaia_blue_emission(n, v, i.uv, glow) + fresnel_glow(n, v);
+        lit += ownLight * (gunLight.x > .5 ? gunCube.w : 1);
     }
     if (armTint.w > 0 && armMaskInfo.y <= 0) {
         float armRim = pow(1 - saturate(dot(n, v)), 3);
@@ -1189,7 +1716,15 @@ float4 midnight_emissive(Pixel i) {
     }
     lit = apply_kuronami_after_lighting(lit, color.rgb, orm.b, i.uv);
     lit = apply_champions_blade(lit, i.localPos);
+    if (gunLight.x > .5) lit = gun_film(lit, gunLit);
     float brightness = glowMask.z > 0 ? glowMask.z : 1.0;
+    if (liveMode.x > 2.5) {
+        // Glass: the game mixes before the picture is encoded, this target holds the encoded picture. The share of
+        // what is behind is encoded as well, or everything seen through dark glass is far too dark.
+        float cover = 1 - pow(saturate(1 - color.a), 1 / 2.2);
+        lit = srgb(lit * color.a) / max(cover, 1e-3);
+        return float4(saturate(lit * brightness), cover);
+    }
     #ifdef SKIN_SURFACE
     if (skinState.x > 0.) return skinShade(i, float4(srgb(lit)*brightness,1));
 #endif
@@ -1239,10 +1774,16 @@ float4 ps_emissive(Pixel i) : SV_Target {
         float3 ce = champions_source_emission(i, color.rgb, r, m, n, v, glow);
         return float4(ce, 0);
     }
+    if (liveMode.x > 3.5) return float4(logo_glass(i, n, v, color), 0);
+    if (liveMode.x > .5) return float4(live_surface(i.uv, n, v, color), 0);
+    if (gunKind.x > .5 && gunKind.x < 10.5) {
+        float4 surfaceOf = ormMap.Sample(materialSampler, i.uv);
+        return float4(gun_material(i, color, n, v, surfaceOf).light * surfaceOf.r * (gunCube.w > 0 ? gunCube.w : 1), 0);
+    }
     float3 emitTint = armTint.a > 0.5 ? armTint.rgb : float3(1, 1, 1);
     float3 emitMask = armMaskInfo.y > 0
         ? (armTint.a > 0.5 ? sample_arm_mask(i.uv).xxx : float3(0, 0, 0))
-        : glow;
+        : emit_mask_glow(i.uv, glow);
     if (glowMask.x > .5 && glowMask.x < 2.5) {
         float m = glowMask.x < 1.5 ? glow.g : color.a;
         emitMask = m.xxx;
@@ -1261,6 +1802,6 @@ float4 ps_emissive(Pixel i) : SV_Target {
     if (glowMask.y > 2.5 && glowMask.y < 3.5) {
         baseEmit = soulstrife_emission(n, v, i.uv, baseEmit);
     }
-    return float4(baseEmit + gaia_blue_emission(n, v, i.uv, glow), 0);
+    return float4((baseEmit + gaia_blue_emission(n, v, i.uv, glow) + fresnel_glow(n, v)) * (gunCube.w > 0 ? gunCube.w : 1), 0);
 }
 )HLSL"

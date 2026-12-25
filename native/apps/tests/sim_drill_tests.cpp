@@ -2304,3 +2304,517 @@ TEST_CASE("CrosshairSensor head zone ignores body aim and triggers on head")
     }
     CHECK(round.bots().size() == 2);
 }
+
+namespace {
+
+// hush-kit-v1: a 40 m hall with a wall at z = -20 and one bot straight ahead.
+struct HushHall {
+    test::DrillResources resources;
+    CollisionWorld collision;
+    ProjectileWorld projectiles;
+    std::unique_ptr<DrillRound> round;
+
+    explicit HushHall(std::vector<SceneSpawner> spawners, std::vector<SceneActor> actors, bool limited = true,
+                      double wall = 20)
+    {
+        std::vector<Triangle> body;
+        std::vector<ProjectileTriangle> shots;
+        const auto quad = [&](Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
+            for (const auto& t : {Triangle{a, b, c}, Triangle{a, c, d}}) {
+                body.push_back(t);
+                shots.push_back({t, ShotSurface::concrete});
+            }
+        };
+        quad({-20, 0, 20}, {20, 0, 20}, {20, 0, -wall}, {-20, 0, -wall});
+        quad({-20, 0, -wall}, {20, 0, -wall}, {20, 12, -wall}, {-20, 12, -wall});
+        collision = CollisionWorld(body);
+        projectiles = ProjectileWorld(shots);
+        auto file = base_drill(60);
+        file.doc.rules.playerMovable = true;
+        file.doc.rules.limitedAmmo = limited;
+        file.doc.playerSpawn = {0.0, 0.0, 0.0, 0.0};
+        for (auto& a : actors) file.doc.actors.push_back(a);
+        for (auto& s : spawners) file.doc.spawners.push_back(s);
+        round = std::make_unique<DrillRound>(std::move(file), test::rules, resources.bodies, resources.movement,
+                                             resources.weapons, collision, projectiles,
+                                             DrillOptions{.agent = AgentId::hush});
+        round->step({});
+    }
+
+    void run(double seconds, DrillInput in = {})
+    {
+        for (int i = 0; i < static_cast<int>(std::lround(seconds * 128)); ++i) round->step(in);
+    }
+};
+
+HushHall hush_with_bot(ScenePoint at, double wall = 20)
+{
+    auto actor = sphere_actor("target");
+    actor.body.shape = BodyShape::humanoid;
+    return HushHall({fixed_spawner("only", actor, at)}, {actor}, true, wall);
+}
+
+}
+
+TEST_CASE("Hush Flow: 0.7 s charge, 0.4 s push, then she flies on with her speed")
+{
+    HushHall hall({}, {}, true, 60);
+    auto& round = *hall.round;
+    REQUIRE(round.abilities().enabled);
+    CHECK(round.abilities().hushFlowCharges == 1);
+    DrillInput in{};
+    in.ability1 = true;
+    round.step(in);
+    CHECK(round.abilities().hushFlowCharges == 0);
+    CHECK(round.ability_state().huFlowAnchor.z == doctest::Approx(-15));
+    hall.run(0.69);
+    CHECK(std::abs(round.player().position.z) < 0.01);
+    CHECK(round.abilities().hushHandsBusy);
+    double fastest = 0;
+    int push = 0;
+    while (round.ability_state().huFlow != AbilityState::HushFlowPhase::none && push < 200) {
+        round.step({});
+        fastest = std::max(fastest, -round.player().velocity.z);
+        ++push;
+    }
+    CHECK(push / 128.0 == doctest::Approx(0.4).epsilon(0.05));
+    CHECK(fastest == doctest::Approx(22.5).epsilon(0.01));
+    const Vec3 end = round.player().position;
+    const double kept = -round.player().velocity.z;
+    CHECK(end.z == doctest::Approx(-8.6).epsilon(0.03));
+    CHECK(end.y == doctest::Approx(2.4).epsilon(0.05)); // her lift takes her off the ground
+    CHECK(kept > 20.5);                                  // no stop at the end
+    double air = 0, highest = 0;
+    while (!round.player().grounded && air < 3) {
+        round.step({});
+        highest = std::max(highest, round.player().position.y);
+        air += 1.0 / 128;
+    }
+    const double landing = round.player().position.z;
+    MESSAGE("Flow, level: ", -landing, " m, peak ", highest, " m, ", 0.4 + air, " s in the air");
+    CHECK(air > 0.5);
+    CHECK(landing < -17);
+    hall.run(1);
+    CHECK(round.player().grounded);
+    CHECK_FALSE(round.abilities().hushHandsBusy);
+}
+
+TEST_CASE("Hush Flow cast in the air: she stops dead, hangs, and dashes from there")
+{
+    HushHall hall({}, {}, true, 60);
+    auto& round = *hall.round;
+    DrillInput jump{};
+    jump.movement.jump = true;
+    jump.movement.forward = 1;
+    round.step(jump);
+    hall.run(0.2);
+    const Vec3 from = round.player().position;
+    REQUIRE(from.y > 0.3);
+    DrillInput in{};
+    in.ability1 = true;
+    round.step(in);
+    hall.run(0.6);
+    CHECK(glm::length(round.player().position - from) < 0.06);
+    CHECK_FALSE(round.player().grounded);
+    hall.run(0.6);
+    CHECK(round.player().position.z < from.z - 8);
+    hall.run(2);
+    CHECK(round.player().grounded);
+}
+
+TEST_CASE("Hush Flow: a jump while it charges lifts her only as long as the key is held")
+{
+    const auto height = [](double held) {
+        HushHall hall({}, {}, true, 60);
+        auto& round = *hall.round;
+        DrillInput in{};
+        in.ability1 = true;
+        round.step(in);
+        hall.run(0.05);
+        DrillInput jump{};
+        jump.movement.jump = true;
+        hall.run(held, jump);
+        hall.run(0.6 - held);
+        CHECK_FALSE(round.player().grounded);
+        const double y = round.player().position.y;
+        hall.run(0.03);
+        CHECK(round.player().position.y == doctest::Approx(y)); // no gravity
+        return y;
+    };
+    const double tap = height(0.03), hold = height(0.4);
+    CHECK(tap > 0.1);
+    CHECK(hold > tap + 0.2);
+    CHECK(hold < 0.8); // let go for her at the first check
+}
+
+TEST_CASE("Hush Flow into a wall: she slides along it instead of stopping")
+{
+    HushHall hall({}, {}, true, 10);
+    auto& round = *hall.round;
+    DrillInput in{};
+    in.ability1 = true;
+    in.movement.view = {-1.0, 0}; // to the right, 57 degrees off the wall's normal
+    round.step(in);
+    in.ability1 = false;
+    hall.run(1.05, in);
+    CHECK(round.player().position.z > -10);
+    CHECK(round.player().position.x > 6);
+}
+
+TEST_CASE("Hush dice: throw, redirect to the crosshair, holster")
+{
+    HushHall hall({}, {});
+    auto& round = *hall.round;
+    DrillInput q{};
+    q.ability2 = true;
+    round.step(q);
+    CHECK(round.abilities().hushEquipping == 1);
+    round.step(q);
+    CHECK(round.abilities().hushEquipping == 0);
+    CHECK(round.abilities().hushDiceCharges[0] == 1);
+    round.step(q);
+    hall.run(0.85);
+    DrillInput fire{};
+    fire.fire = true;
+    round.step(fire);
+    CHECK(round.abilities().hushDiceCharges[0] == 0);
+    CHECK(round.ability_state().huDice[0].phase == AbilityState::HushDiePhase::thrown);
+    CHECK(round.ability_state().huAct == AbilityState::HushAct::toss);
+    CHECK(round.ability_state().huActDie == 0);
+    CHECK(round.result().shots == 0);
+    round.step({});
+    // The guide line points at least 12 m down the crosshair.
+    CHECK(round.ability_state().huDice[0].guide.z == doctest::Approx(-12).epsilon(0.01));
+    CHECK(round.ability_state().huDice[0].guideWall == -1);
+    hall.run(0.25);
+    q.movement.view = {0.4, 0.2};
+    round.step(q);
+    CHECK(round.ability_state().huDice[0].phase == AbilityState::HushDiePhase::directed);
+    CHECK(round.ability_state().huAct == AbilityState::HushAct::redirect);
+    const Vec3 sent = round.ability_state().huDice[0].position;
+    hall.run(3);
+    CHECK(round.ability_state().huDice[0].phase == AbilityState::HushDiePhase::none);
+    REQUIRE(round.ability_state().huBursts[0].tick > 0);
+    // Half a second at 35 m/s, in the open, wherever the crosshair ends up.
+    CHECK(glm::length(round.ability_state().huBursts[0].position - sent) == doctest::Approx(17.5).epsilon(0.02));
+
+    // Displacement prepared beside her: it waits, then the key sends it.
+    DrillInput e{};
+    e.ability3 = true;
+    round.step(e);
+    hall.run(0.85);
+    DrillInput alt{};
+    alt.alternate = true;
+    round.step(alt);
+    CHECK(round.ability_state().huDice[1].phase == AbilityState::HushDiePhase::held);
+    hall.run(4);
+    CHECK(round.ability_state().huDice[1].phase == AbilityState::HushDiePhase::held);
+    round.step(e);
+    CHECK(round.ability_state().huDice[1].phase == AbilityState::HushDiePhase::directed);
+}
+
+namespace {
+
+// Throws Displacement at a point and sends it there.
+void displace(HushHall& hall, ViewAngles at)
+{
+    auto& round = *hall.round;
+    DrillInput e{};
+    e.ability3 = true;
+    e.movement.view = at;
+    round.step(e);
+    hall.run(0.85, {.movement = {.view = at}});
+    DrillInput right{};
+    right.alternate = true;
+    right.movement.view = at;
+    round.step(right);
+    hall.run(0.5, {.movement = {.view = at}});
+    round.step(e);
+}
+
+}
+
+TEST_CASE("Hush Displacement drags a bot to the middle at 17.5 m/s; in the open nobody is concussed")
+{
+    // The held die flies 17.5 m, so the bot stands 3 m beside where it stops.
+    auto hall = hush_with_bot({3.0, 0, -17.5}, 40);
+    auto& round = *hall.round;
+    hall.run(0.3);
+    REQUIRE(round.bots().size() == 1);
+    REQUIRE(round.bots()[0].alive);
+    const auto place = [&] { return round.bots()[0].position + round.bots()[0].offset; };
+    const Vec3 start = place();
+    displace(hall, {0, 0});
+    double nearest = 1e9, fastest = 0;
+    Vec3 last = start;
+    int moving = 0, back = 0;
+    for (int i = 0; i < 128 * 8; ++i) {
+        round.step({});
+        const Vec3 now = place();
+        if (round.ability_state().huBursts[1].tick > 0) {
+            const Vec3 at = round.ability_state().huBursts[1].position;
+            nearest = std::min(nearest, std::hypot(now.x - at.x, now.z - at.z));
+            const double speed = glm::length(now - last) * 128;
+            fastest = std::max(fastest, speed);
+            moving += speed > 10;
+            back += speed > 0.1 && speed < 10;
+        }
+        last = now;
+    }
+    CHECK(nearest < 0.21);
+    CHECK(fastest == doctest::Approx(17.5).epsilon(0.01));
+    CHECK(moving / 128.0 == doctest::Approx(0.17).epsilon(0.1));
+    CHECK(back / 128.0 < 0.9); // it walks back at once after a short stumble
+    CHECK(glm::length(place() - start) < 0.05);
+}
+
+TEST_CASE("Hush Displacement concusses against a wall and when two bodies meet")
+{
+    const auto slowest_way_back = [](HushHall& hall) {
+        auto& round = *hall.round;
+        const Vec3 start = round.bots()[0].position + round.bots()[0].offset;
+        displace(hall, {0, 0});
+        int away = 0;
+        for (int i = 0; i < 128 * 9; ++i) {
+            round.step({});
+            away += glm::length(round.bots()[0].position + round.bots()[0].offset - start) > 0.05;
+        }
+        return away / 128.0;
+    };
+    auto open = hush_with_bot({3.0, 0, -17.5}, 40);
+    open.run(0.3);
+    const double free = slowest_way_back(open);
+    // The die stops at the wall, so the bot is thrown against it.
+    auto wall = hush_with_bot({1.5, 0, -11}, 15.5);
+    wall.run(0.3);
+    CHECK(slowest_way_back(wall) > free + 0.4);
+
+    auto actor = sphere_actor("target");
+    actor.body.shape = BodyShape::humanoid;
+    HushHall two({fixed_spawner("a", actor, {3, 0, -17.5}), fixed_spawner("b", actor, {-3, 0, -17.5})}, {actor}, true, 40);
+    two.run(0.3);
+    REQUIRE(two.round->bots().size() == 2);
+    CHECK(slowest_way_back(two) > free + 0.4);
+}
+
+TEST_CASE("Hush's own Displacement at a wall drags her against it, concussed, and lets her go")
+{
+    HushHall hall({}, {}, false, 4);
+    auto& round = *hall.round;
+    displace(hall, {0, 0});
+    hall.run(1.6);
+    REQUIRE(round.ability_state().huBursts[1].tick > 0);
+    const double at = round.player().position.z;
+    CHECK(at < -3.2);
+    CHECK(at > -3.75);
+    CHECK(round.ability_state().huConcussUntil > 0);
+    DrillInput back{};
+    back.movement.forward = -1;
+    hall.run(2, back);
+    CHECK(round.player().position.z > at + 1);
+}
+
+TEST_CASE("Hush Suspension lifts bots for 4 s and holds her hands until it goes off")
+{
+    auto hall = hush_with_bot({0, 0, -12});
+    auto& round = *hall.round;
+    hall.run(0.3);
+    REQUIRE(round.bots()[0].alive);
+    const double floor = round.bots()[0].position.y + round.bots()[0].offset.y;
+    DrillInput x{};
+    x.ultimate = true;
+    round.step(x);
+    CHECK(round.abilities().hushEquipping == 3);
+    hall.run(1.05);
+    DrillInput fire{};
+    fire.fire = true;
+    round.step(fire);
+    CHECK(round.abilities().hushUltOut);
+    CHECK(round.abilities().hushHandsBusy);
+    int lifted = 0;
+    double highest = 0;
+    for (int i = 0; i < 128 * 8; ++i) {
+        round.step({});
+        const double up = round.bots()[0].position.y + round.bots()[0].offset.y - floor;
+        highest = std::max(highest, up);
+        if (up > 1) ++lifted;
+    }
+    CHECK(highest == doctest::Approx(3.25 - 0.98).epsilon(0.02));
+    CHECK(lifted / 128.0 > 3.5);
+    CHECK(lifted / 128.0 < 4.6);
+    CHECK(round.bots()[0].position.y + round.bots()[0].offset.y == doctest::Approx(floor));
+    CHECK(round.abilities().hushUltCharges == 0);
+    CHECK_FALSE(round.abilities().hushHandsBusy);
+}
+
+TEST_CASE("Hush Flashbulb blinds a bot that looks at it: it stops shooting")
+{
+    auto actor = sphere_actor("shooter");
+    actor.body.shape = BodyShape::humanoid;
+    ShooterBehavior shooter;
+    shooter.difficulty = "hard";
+    shooter.reaction = {0.1, 0.1};
+    shooter.aimErrorDeg = 5;
+    shooter.maxRangeM = 60;
+    actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+    auto node = fixed_spawner("only", actor, {0, 0, -14});
+    node.faceTarget = true;
+    HushHall hall({node}, {actor});
+    auto& round = *hall.round;
+    std::size_t before = 0, blinded = 0;
+    for (int i = 0; i < 128 * 2; ++i) {
+        round.step({});
+        before += round.enemy_shots().size();
+    }
+    DrillInput q{};
+    q.ability2 = true;
+    round.step(q);
+    hall.run(0.85);
+    // Prepared beside her, then sent: it goes off 10.5 m ahead, in front of the bot.
+    DrillInput right{};
+    right.alternate = true;
+    round.step(right);
+    hall.run(0.5);
+    round.step(q);
+    std::int64_t pop = -1;
+    for (int i = 0; i < 128 * 5; ++i) {
+        round.step({});
+        pop = round.ability_state().huBursts[0].tick;
+        const auto shots = round.enemy_shots().size();
+        if (pop >= 0 && static_cast<std::int64_t>(round.tick()) - pop < 128) blinded += shots;
+    }
+    REQUIRE(pop > 0);
+    CHECK(before > 0);
+    CHECK(blinded == 0);
+}
+
+TEST_CASE("Hush: one early click counts once the ability is in hand")
+{
+    HushHall hall({}, {});
+    auto& round = *hall.round;
+    DrillInput e{};
+    e.ability3 = true;
+    round.step(e);
+    hall.run(0.2);
+    DrillInput alt{};
+    alt.alternate = true; // the client sends alternate for a single tick
+    round.step(alt);
+    CHECK(round.ability_state().huDice[1].phase == AbilityState::HushDiePhase::none);
+    hall.run(0.7);
+    CHECK(round.ability_state().huDice[1].phase == AbilityState::HushDiePhase::held);
+    hall.run(0.6);
+    DrillInput x{};
+    x.ultimate = true;
+    round.step(x);
+    hall.run(0.2);
+    DrillInput fire{};
+    fire.fire = true;
+    round.step(fire);
+    CHECK_FALSE(round.ability_state().huOrb.has_value());
+    hall.run(0.9);
+    CHECK(round.ability_state().huOrb.has_value());
+}
+
+TEST_CASE("Hush Suspension leaves her hand after 6 s unused")
+{
+    HushHall hall({}, {});
+    auto& round = *hall.round;
+    DrillInput x{};
+    x.ultimate = true;
+    round.step(x);
+    hall.run(5.9);
+    CHECK(round.abilities().hushEquipping == 3);
+    hall.run(0.2);
+    CHECK(round.abilities().hushEquipping == 0);
+    CHECK(round.abilities().hushUltCharges == 0);
+}
+
+TEST_CASE("AirHop flow: the bot levitates, dashes like the player and stays in its box")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(40.0);
+    auto actor = sphere_actor("hush");
+    actor.body.shape = BodyShape::humanoid;
+    StrafeBehavior strafe;
+    strafe.speed = {7.0, 9.0};
+    strafe.travel = {7.0, 7.0};
+    strafe.counterStrafe = true;
+    strafe.extras["airHop"] = {
+        {"speed", {7.0, 9.0}}, {"hopVy", 5.2}, {"gravity", 18.0}, {"padVy", 14.0}, {"padSpeed", 7.0},
+        {"padChance", 0.0}, {"box", 9.5}, {"pads", nlohmann::json::array()},
+        {"flow", {{"every", {1.5, 2.5}}, {"windup", 0.7}, {"speed", 22.5}}}};
+    actor.behaviors.push_back({BehaviorKind::strafe, strafe});
+    file.doc.actors.push_back(actor);
+    file.doc.spawners.push_back(fixed_spawner("sp", actor, {3, 0, -7}));
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.seed = 21});
+    std::optional<Vec3> last;
+    int dashTicks = 0, still = 0, dashes = 0;
+    bool dashing = false;
+    for (int i = 0; i < 128 * 30; ++i) {
+        round.step({});
+        if (round.bots().empty() || !round.bots()[0].alive) continue;
+        const Vec3 now = round.bots()[0].position + round.bots()[0].offset;
+        CHECK(std::max(std::abs(now.x), std::abs(now.z)) <= 9.8);
+        CHECK(now.y >= -0.05);
+        if (last) {
+            const double speed = glm::length(now - *last) * 128;
+            const bool fast = speed > 21;
+            CHECK(speed < 28); // straight up adds her lift
+            dashes += fast && !dashing;
+            dashing = fast;
+            dashTicks += fast;
+            still += speed < 0.01;
+        }
+        last = now;
+    }
+    CHECK(dashes >= 5);
+    CHECK(dashTicks > dashes * 30);
+    CHECK(still > dashes * 80);
+}
+
+TEST_CASE("HUSH TRACKING: she dashes through the shipped arena without touching its blocks")
+{
+    const auto file = test::upstream() / "scenarios/hush-tracking.json";
+    if (!std::filesystem::is_regular_file(file)) {
+        MESSAGE("Skipping: no shipped scenarios here");
+        return;
+    }
+    const test::DrillResources resources;
+    const auto drill = load_drill(file);
+    CHECK(drill.doc.rules.extras.value("trackMoves", false));
+    const auto world = test::drill_world(drill.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(drill, test::rules, resources.bodies, resources.movement, resources.weapons,
+                     world.collision, world.projectiles, {.seed = 7});
+    std::optional<Vec3> last;
+    int dashes = 0, crossings = 0;
+    std::vector<double> lengths;
+    Vec3 from{};
+    bool dashing = false;
+    while (!round.result().complete) {
+        round.step({});
+        if (round.bots().empty() || !round.bots()[0].alive) continue;
+        const Vec3 now = round.bots()[0].position + round.bots()[0].offset + Vec3{0, 1, 0};
+        if (last) {
+            const Vec3 step = now - *last;
+            const double length = glm::length(step);
+            const bool fast = length * 128 > 21;
+            if (fast && !dashing) {
+                ++dashes;
+                from = *last;
+                lengths.push_back(0);
+            }
+            // One dash lasts until she is down and back at running speed.
+            dashing = fast || (dashing && (length * 128 > 9 || now.y > 1.1));
+            if (dashing) lengths.back() = std::hypot(now.x - from.x, now.z - from.z);
+            if (dashing && length > 1e-6 && world.projectiles.raycast_solid(*last, step / length, length)) ++crossings;
+        }
+        last = now;
+    }
+    CHECK(dashes >= 12);
+    CHECK(crossings == 0);
+    std::sort(lengths.begin(), lengths.end());
+    MESSAGE("dashes ", dashes, ", shortest ", lengths.front(), " m, middle ", lengths[lengths.size() / 2]);
+    CHECK(lengths[lengths.size() / 2] > 12);
+}

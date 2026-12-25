@@ -10,6 +10,7 @@
 #include "av/render/static_map.hpp"
 #include "av/sim/abilities.hpp"
 #include "av/sim/drill_round.hpp"
+#include "finisher/finisher.hpp"
 #include "raze_vfx.hpp"
 
 #include <d3d11.h>
@@ -170,6 +171,9 @@ private:
     void draw_cypher(ID3D11DeviceContext*, const float* view_projection, const av::MapCamera&,
                      double seconds, std::int64_t tick, const av::sim::AbilityState&,
                      std::span<const av::sim::DrillBot> bots);
+    void draw_hush(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
+                   unsigned width, unsigned height, const float* view_projection, const av::MapCamera&,
+                   double seconds, std::int64_t tick, const av::sim::AbilityState&);
     void draw_raze_bot(ID3D11DeviceContext*, const float* view_projection, double seconds,
                        std::int64_t tick, const RazeBotFx&);
     struct LauncherPart {
@@ -213,7 +217,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D11VertexShader> mesh_vs_, quad_vs_, trail_vs_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> mesh_ps_, quad_ps_, trail_ps_;
     Microsoft::WRL::ComPtr<ID3D11InputLayout> mesh_layout_, trail_layout_;
-    Microsoft::WRL::ComPtr<ID3D11Buffer> sphere_, sphere_index_, capsule_, capsule_index_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> sphere_, sphere_index_, die_, die_index_, capsule_, capsule_index_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> satchel_, satchel_index_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> reyna_orb_, reyna_orb_index_, reyna_disc_, reyna_disc_index_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> mesh_constants_, quad_constants_, trail_constants_;
@@ -252,6 +256,8 @@ private:
         std::int64_t seen{};
     };
     std::unique_ptr<RazeVfx> copycat_vfx_;
+    std::filesystem::path root_;
+    std::shared_ptr<av::finisher::Library> hush_fx_; // her effects from the player's own VALORANT files
     std::map<std::uint32_t, CopycatFx> copycat_fx_;
     std::uint64_t copycat_token_{};
     bool draw_copycats(std::span<const av::sim::DrillBot> bots, std::int64_t tick);

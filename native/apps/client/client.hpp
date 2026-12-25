@@ -34,6 +34,9 @@ struct Options {
     av::ViewmodelInput weapon_view;
     std::optional<std::filesystem::path> crosshair;
     std::optional<std::filesystem::path> agent_shot;
+    // skin-finishers-v1: content/finishers/<id>.pack on the --agent-shot agent, at a time.
+    std::string finisher;
+    float finisher_seconds{1};
     std::optional<std::filesystem::path> output;
     std::optional<std::filesystem::path> death_shot;
     av::MapVideo map_video;
@@ -45,6 +48,11 @@ struct Options {
     std::optional<float> pitch_degrees;
     // Output size for --shot; 2560x1440 when unset.
     std::optional<std::array<unsigned, 2>> shot_size;
+    // collection-large-v1: --studio <pack> draws one gun as a Collection still (studio_shot.hpp).
+    std::wstring studio;
+    unsigned studio_width{1600};
+    std::optional<float> studio_scale; // pixels per metre; unset fits this gun alone
+    bool studio_probe{};               // only measure the gun (the JSON next to --out)
     // Dev aid for --shot: a JSON timeline of viewmodel events rendered as numbered PNG frames.
     std::optional<std::filesystem::path> sequence;
     bool pvs{true};

@@ -3,10 +3,12 @@
 #include "av/render/scene_target.hpp"
 #include "map_offscreen.hpp"
 #include "scene_script.hpp"
+#include "studio_shot.hpp"
 
 #include "av/core/path_text.hpp"
 #include "av/core/json.hpp"
 #include "av/core/custom_skins.hpp"
+#include "av/core/skin_levels.hpp"
 #include "av/core/log.hpp"
 #include "player_data.hpp"
 #include "av/sim/scene_doc.hpp"
@@ -94,6 +96,19 @@ Options parse(int argc, wchar_t** argv)
             if (result.viewmodel.empty()) {
                 throw std::runtime_error("Expected a viewmodel id");
             }
+        } else if (flag == L"--studio") {
+            result.studio = arg();
+            if (result.studio.empty()) throw std::runtime_error("Expected a viewmodel id");
+        } else if (flag == L"--studio-width") {
+            result.studio_width = number(arg());
+            (void)studio::canvas(result.studio_width);
+        } else if (flag == L"--studio-scale") {
+            result.studio_scale = real(arg());
+            if (*result.studio_scale <= 0 || *result.studio_scale > 100000) {
+                throw std::runtime_error("--studio-scale must be pixels per metre above 0");
+            }
+        } else if (flag == L"--studio-probe") {
+            result.studio_probe = true;
         } else if (flag == L"--gun-buddy") {
             // Capture aid: hang a gun buddy (content/buddies/<id>.pack) on --viewmodel.
             const auto id = arg();
@@ -123,6 +138,10 @@ Options parse(int argc, wchar_t** argv)
             result.sequence = std::filesystem::path(arg());
         } else if (flag == L"--agent-shot") {
             result.agent_shot = std::filesystem::path(arg());
+        } else if (flag == L"--finisher") {
+            result.finisher = std::filesystem::path(arg()).string();
+        } else if (flag == L"--finisher-seconds") {
+            result.finisher_seconds = real(arg());
         } else if (flag == L"--eye") {
             result.eye = std::array<float, 3>{real(arg()), real(arg()), real(arg())};
         } else if (flag == L"--yaw") {
@@ -264,6 +283,17 @@ Options parse(int argc, wchar_t** argv)
             throw std::runtime_error("Unknown command line option");
         }
     }
+    if (!result.studio.empty()) {
+        if (result.map_mode != MapMode::none || !result.viewmodel.empty() || result.play_test ||
+            result.smoke || !result.output || result.output->extension() != L".png") {
+            throw std::runtime_error("--studio needs its own run and --out <picture.png>");
+        }
+        result.capture = false;
+        return result;
+    }
+    if ((result.studio_scale || result.studio_probe) && result.studio.empty()) {
+        throw std::runtime_error("--studio-scale and --studio-probe need --studio");
+    }
     if (result.play_test_fixed_step && (!result.play_test || !result.smoke)) {
         throw std::runtime_error("--play-test-fixed-step requires --play-test and --smoke");
     }
@@ -293,6 +323,9 @@ Options parse(int argc, wchar_t** argv)
         if (!out_dir.empty()) {
             std::filesystem::create_directories(out_dir);
         }
+    }
+    if (!result.finisher.empty() && !result.agent_shot) {
+        throw std::runtime_error("--finisher requires --agent-shot");
     }
     if (result.agent_shot && result.map_mode != MapMode::shot) {
         throw std::runtime_error("--agent-shot requires --shot");
@@ -345,16 +378,16 @@ Options parse(int argc, wchar_t** argv)
             result.weapon_view.inspect_seconds = view_seconds_set
                 ? static_cast<float>(result.weapon_view.seconds) : 1.5f;
         } else if (*result.viewmodel_state == L"kunai") {
-            result.weapon_view.melee_kunai = true;
+            result.weapon_view.melee_kunai = result.weapon_view.melee_form_now = true;
         } else if (*result.viewmodel_state == L"kunai-fire") {
-            result.weapon_view.melee_kunai = true;
+            result.weapon_view.melee_kunai = result.weapon_view.melee_form_now = true;
             if (!view_seconds_set) {
                 result.weapon_view.seconds = 1.f / 30.f;
             }
             result.weapon_view.fire_seconds = view_seconds_set
                 ? static_cast<float>(result.weapon_view.seconds) : 1.f / 30.f;
         } else if (*result.viewmodel_state == L"kunai-heavy") {
-            result.weapon_view.melee_kunai = true;
+            result.weapon_view.melee_kunai = result.weapon_view.melee_form_now = true;
             result.weapon_view.melee_heavy = true;
             if (!view_seconds_set) {
                 result.weapon_view.seconds = 1.f / 30.f;
@@ -362,7 +395,7 @@ Options parse(int argc, wchar_t** argv)
             result.weapon_view.fire_seconds = view_seconds_set
                 ? static_cast<float>(result.weapon_view.seconds) : 1.f / 30.f;
         } else if (*result.viewmodel_state == L"kunai-inspect") {
-            result.weapon_view.melee_kunai = true;
+            result.weapon_view.melee_kunai = result.weapon_view.melee_form_now = true;
             result.weapon_view.inspect_seconds = view_seconds_set
                 ? static_cast<float>(result.weapon_view.seconds) : .5f;
         } else if (*result.viewmodel_state == L"to-kunai") {
@@ -526,6 +559,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     try {
         root = av::executable_folder();
         av::custom_skins::mount();
+        av::skin_levels::mount(root);
         // odd-pcs-v1: an install folder can be read-only (Program Files), and then the log and the reason of a
         // failed start were lost. The host names a folder in the player's data. The log starts over past 5 MB.
         logs = av::env_path("AIMVAL_LOG_DIR");
@@ -557,6 +591,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         const auto data = root / "data";
         auto settings = aimval::read_settings(data);
         settings.kayo_arms_override = options.kayo_arms;
+        if (!options.studio.empty()) {
+            aimval::run_studio_shot(options, root);
+            return 0;
+        }
         if (options.map_mode != aimval::MapMode::none &&
             options.map_mode != aimval::MapMode::free_camera) {
             aimval::run_map_offscreen(options, settings, root);

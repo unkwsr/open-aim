@@ -52,7 +52,7 @@ TEST_CASE("Ability audio catalog contains the upstream clips")
 {
     const auto references = av::audio::ability_references();
     const std::set<std::string> unique(references.begin(), references.end());
-    CHECK(references.size() == 68);
+    CHECK(references.size() == 108);
     CHECK(unique.size() == references.size());
     const av::audio::Bank bank(test::root);
     const auto all = bank.references();

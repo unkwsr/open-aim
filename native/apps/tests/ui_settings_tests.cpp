@@ -454,6 +454,25 @@ TEST_CASE("1.5.0 video split settings keep upstream defaults and migrate Potato"
     CHECK(invalid.bot_ragdoll);
 }
 
+TEST_CASE("Weapon glow setting defaults to medium and persists")
+{
+    const auto path = fs::path(AV_TEST_SCRATCH) / "weapon-glow/settings.json";
+    fs::create_directories(path.parent_path());
+    std::ofstream(path) << "{}";
+    CHECK(load_player_settings(path, {}).weapon_glow == 2);
+    for (const int level : {0, 1, 2, 3}) {
+        PlayerSettings settings;
+        settings.weapon_glow = level;
+        save_player_settings(path, settings);
+        CHECK(av::read_json(path).at("video").at("weapon_glow") == level);
+        CHECK(load_player_settings(path, {}).weapon_glow == level);
+    }
+    std::ofstream(path) << R"({"video":{"weapon_glow":"high"}})";
+    CHECK(load_player_settings(path, {}).weapon_glow == 3);
+    std::ofstream(path) << R"({"video":{"weapon_glow":9}})";
+    CHECK(load_player_settings(path, {}).weapon_glow == 2);
+}
+
 TEST_CASE("Smooth aim setting defaults off and persists")
 {
     const auto path = fs::path(AV_TEST_SCRATCH) / "smooth-aim/settings.json";

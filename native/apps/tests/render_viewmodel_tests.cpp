@@ -316,6 +316,103 @@ TEST_CASE("Xenohunter melee selects each motion by combo")
     REQUIRE(model.muzzle_view_position());
     CHECK(*model.muzzle_view_position() == positions[0]);
 }
+TEST_CASE("Imported melee packs load, play every move and hold their parts")
+{
+    // These packs are not in git. AIMVAL_MELEE_PACKS names their
+    // folder and AIMVAL_MELEE_FILTER limits the ids; without them only installed packs are checked.
+    const std::filesystem::path source = AV_TEST_SOURCE_ROOT;
+    const auto* folder = std::getenv("AIMVAL_MELEE_PACKS");
+    const auto* filter = std::getenv("AIMVAL_MELEE_FILTER");
+    const auto packs = folder ? std::filesystem::path(folder) : source / "content/viewmodels";
+    std::vector<std::filesystem::path> files;
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(packs, error)) {
+        const auto id = entry.path().stem().string();
+        if (entry.path().extension() == ".pack" && av::melee::is_imported(id) &&
+            (!filter || id.find(filter) != std::string::npos)) files.push_back(entry.path());
+    }
+    if (files.empty()) {
+        MESSAGE("No imported melee packs are available");
+        return;
+    }
+    Microsoft::WRL::ComPtr<ID3D11Device> gpu;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr,
+        0, D3D11_SDK_VERSION, &gpu, nullptr, nullptr)));
+    const auto scratch = std::filesystem::path(AV_TEST_SCRATCH);
+    std::filesystem::create_directories(scratch);
+    for (const auto& file : files) {
+        const auto id = file.stem().string();
+        CAPTURE(id);
+        auto pack = av::assets::read_skin_pack(file);
+        const auto it = std::ranges::find(pack.blobs, "aim-viewmodel/" + id + ".json",
+                                          &av::assets::PackedBlob::name);
+        REQUIRE(it != pack.blobs.end());
+        // Probe the last held part: the main one, or the one on the other hand.
+        auto manifest = nlohmann::json::parse(it->bytes.begin(), it->bytes.end());
+        auto& names = manifest["gun"]["skeleton"]["names"];
+        for (auto& name : names) if (name == "Muzzle") name = "TestMuzzle";
+        const auto mounts = manifest.value("meleeMounts", nlohmann::json::array());
+        const auto probe = mounts.empty() ? names.at(0).get<std::string>()
+                                          : mounts.back().at("root").get<std::string>();
+        for (auto& name : names) if (name == probe) name = "Muzzle";
+        for (auto& mount : manifest["meleeMounts"]) if (mount["root"] == probe) mount["root"] = "Muzzle";
+        if (mounts.empty()) manifest.erase("meleeMounts");
+        const auto text = manifest.dump();
+        it->bytes.resize(text.size());
+        std::memcpy(it->bytes.data(), text.data(), text.size());
+        const auto temp = scratch / (id + ".pack");
+        av::assets::write_pack(temp, pack);
+        {
+            av::Viewmodel model(gpu.Get(), temp, source, id);
+            const auto swings = av::melee::swing_count(id);
+            CHECK(swings >= 1);
+            CHECK(swings <= 7);
+            const auto position = [&](av::ViewmodelInput input) {
+                input.is_melee = true;
+                model.prepare(input);
+                const auto point = model.muzzle_view_position();
+                REQUIRE(point);
+                for (const float value : *point) CHECK(std::isfinite(value));
+                return *point;
+            };
+            av::ViewmodelInput idle;
+            idle.seconds = 30.f;
+            const auto rest = position(idle);
+            MESSAGE("PROBE " << id << " " << swings << " " << rest[0] << " " << rest[1] << " "
+                             << rest[2]);
+            for (unsigned combo = 0; combo < swings; ++combo) {
+                float moved = 0;
+                for (const float at : {.1f, .2f, .35f, .5f}) {
+                    av::ViewmodelInput input;
+                    input.seconds = 30.f + at;
+                    input.fire_seconds = at;
+                    input.melee_combo = combo;
+                    const auto point = position(input);
+                    moved = std::max(moved, std::hypot(point[0] - rest[0], point[1] - rest[1],
+                                                       point[2] - rest[2]));
+                }
+                CAPTURE(combo);
+                CHECK(moved > .02f);
+            }
+            for (const float at : {.1f, .3f, .6f}) {
+                av::ViewmodelInput input;
+                input.seconds = 30.f + at;
+                input.fire_seconds = at;
+                input.melee_heavy = true;
+                (void)position(input);
+                input = {};
+                input.seconds = 30.f + at;
+                input.inspect_seconds = at;
+                (void)position(input);
+                input = {};
+                input.seconds = 30.f + at;
+                input.equip_seconds = at;
+                (void)position(input);
+            }
+        }
+        std::filesystem::remove(temp);
+    }
+}
 TEST_CASE("fpgraph matches upstream bone transforms")
 {
     const auto* fixture = std::getenv("AIMVAL_FPGRAPH_FIXTURE");
@@ -969,6 +1066,37 @@ TEST_CASE("viewmodel kayo 1p arms team mask emission path and fallback")
     second.draw(context.Get(), rtv.Get(), 16, 8, input);
     CHECK(read_pixel(13, 4) == masked);
 
+    // Weapon glow: Off keeps the old frame; On only adds light around the emitting half.
+    const auto read_row = [&] {
+        std::array<std::array<std::uint8_t, 4>, 16> row{};
+        for (int x = 0; x < 16; ++x) row[static_cast<std::size_t>(x)] = read_pixel(x, 4);
+        return row;
+    };
+    input.glow_level = -1;
+    context->ClearRenderTargetView(rtv.Get(), clear);
+    second.draw(context.Get(), rtv.Get(), 16, 8, input);
+    const auto plain = read_row();
+    input.glow_level = 0;
+    context->ClearRenderTargetView(rtv.Get(), clear);
+    second.draw(context.Get(), rtv.Get(), 16, 8, input);
+    CHECK(read_row() == plain);
+    input.glow_level = 3;
+    for (int frame = 0; frame < 2; ++frame) {
+        context->ClearRenderTargetView(rtv.Get(), clear);
+        second.draw(context.Get(), rtv.Get(), 16, 8, input);
+    }
+    const auto glowing = read_row();
+    int plain_sum = 0, glow_sum = 0;
+    for (std::size_t x = 0; x < glowing.size(); ++x) {
+        for (std::size_t c = 0; c < 3; ++c) {
+            CHECK(glowing[x][c] >= plain[x][c]);
+            plain_sum += plain[x][c];
+            glow_sum += glowing[x][c];
+        }
+    }
+    CHECK(glow_sum > plain_sum);
+    CHECK(glowing[2][0] > plain[2][0]);
+
     std::error_code ignored;
     std::filesystem::remove_all(dir, ignored);
 }
@@ -990,6 +1118,7 @@ TEST_CASE("melee motion manifest follows upstream skin mapping")
     CHECK(motion_stem("prime-axe-crowbar") == "prime-axe.motions");
     CHECK(motion_stem("silkleaf-fan") == "silkleaf-fan.motions");
     CHECK(motion_stem("damascus-karambit").empty());
+    CHECK(motion_stem("melee-reaver-karambit-red") == "melee-reaver-karambit-red.motions");
     CHECK(motion_stem("vandal").empty());
 }
 
@@ -1027,6 +1156,26 @@ TEST_CASE("melee inspect stays live until a later shot, reload, equip or ADS")
     CHECK_FALSE(inspect_running(1.f, duration, -1.f, -1.f, -1.f, .1f));
     // The looping skin has no end time until another input cancels it.
     CHECK(inspect_running(4.f, 1.23f, -1.f, -1.f, -1.f, 0.f, true));
+}
+
+TEST_CASE("an inspect takes over from the draw it started in")
+{
+    using av::melee::inspect_cuts_draw;
+    CHECK(inspect_cuts_draw(0.f, 1.f, -1.f));
+    CHECK(inspect_cuts_draw(.2f, 1.2f, 5.f));
+    CHECK_FALSE(inspect_cuts_draw(-1.f, 1.f, -1.f));
+    CHECK_FALSE(inspect_cuts_draw(3.f, .2f, -1.f)); // from before the switch
+    CHECK_FALSE(inspect_cuts_draw(.5f, 1.f, .1f)); // a shot ended it
+}
+
+TEST_CASE("a knife's swing is cut by whatever takes over from it")
+{
+    using av::melee::swing_cut;
+    CHECK(swing_cut(1.2f, .2f, 9.f, -1.f) == doctest::Approx(.2f)); // inspected a second into the swing
+    CHECK(swing_cut(1.2f, -1.f, .3f, -1.f) == doctest::Approx(.3f)); // put away and drawn again
+    CHECK(swing_cut(1.2f, .2f, .7f, -1.f) == doctest::Approx(.7f)); // the first of two
+    CHECK(swing_cut(.1f, .9f, 9.f, -1.f) < 0.f); // the swing itself ended an inspect
+    CHECK(swing_cut(-1.f, .2f, .2f, -1.f) < 0.f);
 }
 
 TEST_CASE("melee montage decode applies 16 bit scales and hold bones")

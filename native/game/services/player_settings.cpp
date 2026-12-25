@@ -1,6 +1,7 @@
 #include "player_settings.hpp"
 
 #include "av/core/json.hpp"
+#include "../../engine/render/viewmodel/glow_math.hpp"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -287,6 +288,9 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     if (const auto video = doc.find("video"); video != doc.end() && video->is_object()) {
         read(*video, "ssao", value.ssao);
         read(*video, "map_vfx", value.map_vfx);
+        if (const auto glow = video->find("weapon_glow"); glow != video->end()) {
+            value.weapon_glow = av::glow::parse_level(*glow).value_or(value.weapon_glow);
+        }
         read(*video, "first_person_legs", value.first_person_legs);
         read_range(*video, "legs_fov", value.legs_fov, 0, 120);
         if (value.legs_fov < 80) value.legs_fov = 0;
@@ -387,6 +391,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
     json video_json{
         {"ssao", value.ssao},
         {"map_vfx", value.map_vfx},
+        {"weapon_glow", value.weapon_glow},
         {"first_person_legs", value.first_person_legs},
         {"legs_fov", value.legs_fov},
         {"legs_offset_cm", value.legs_offset_cm},

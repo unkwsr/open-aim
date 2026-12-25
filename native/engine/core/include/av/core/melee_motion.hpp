@@ -1,8 +1,11 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
+#include <map>
+#include <mutex>
 #include <string>
 #include <string_view>
 
@@ -36,6 +39,42 @@ struct HoloflarePose {
     return id.starts_with("naru-kami");
 }
 
+// Imported melee skins have ids that start with "melee-". Each carries
+// its own motion pack, and the renderer reports how many light attacks that pack holds.
+[[nodiscard]] inline bool is_imported(std::string_view id) noexcept
+{
+    return id.starts_with("melee-");
+}
+
+class ImportedSwings {
+public:
+    void set(std::string_view id, unsigned count)
+    {
+        const std::scoped_lock lock(mutex_);
+        counts_[std::string(id)] = count;
+    }
+    [[nodiscard]] unsigned get(std::string_view id) const noexcept
+    {
+        try {
+            const std::scoped_lock lock(mutex_);
+            const auto found = counts_.find(id);
+            return found != counts_.end() && found->second ? found->second : 3u;
+        } catch (...) {
+            return 3u;
+        }
+    }
+
+private:
+    mutable std::mutex mutex_;
+    std::map<std::string, unsigned, std::less<>> counts_;
+};
+
+[[nodiscard]] inline ImportedSwings& imported_swings()
+{
+    static ImportedSwings swings;
+    return swings;
+}
+
 // port: app/site/next/js/DXHU7cEs.js:5 (Nt, melee motion pack selection) @91eb5be
 // The base knife and every melee skin with authored first-person motion loads a montage
 // manifest beside its viewmodel. Damascus Karambit is the one skin upstream skips.
@@ -44,6 +83,7 @@ struct HoloflarePose {
     if (id == "damascus-karambit") {
         return {};
     }
+    if (is_imported(id)) return std::string(id) + ".motions";
     if (id == "xenohunter-knife") {
         return "xenohunter-knife.motions";
     }
@@ -89,6 +129,7 @@ struct HoloflarePose {
 // port: OkAdunfX.js:948 and BiMsX6Xn.js:19 @91eb5be
 [[nodiscard]] inline unsigned swing_count(std::string_view id, bool naru_kunai = false) noexcept
 {
+    if (is_imported(id)) return imported_swings().get(id);
     if (id == "xenohunter-knife") return 7;
     if (id.starts_with("vct-2026-sigil-") || id.starts_with("phaseguard-splitter")) return 5;
     if (id.starts_with("naru-kami")) return naru_kunai ? 3 : 4;
@@ -146,6 +187,73 @@ struct HoloflarePose {
         return false;
     }
     return !(ads > 0.f);
+}
+
+// Whether an inspect started during this draw and still runs: it then takes over from the draw clip.
+[[nodiscard]] inline bool inspect_cuts_draw(float inspect_age, float equip_age, float fire_age) noexcept
+{
+    return inspect_age >= 0.f && inspect_age <= equip_age && !(fire_age >= 0.f && fire_age <= inspect_age);
+}
+
+// Seconds since something else took over from a swing (an inspect, a draw, a reload), below 0 while nothing has. Ages are
+// seconds since each started, below 0 for never. The swing's effects follow the way the blade would have gone, so they
+// must stop there too.
+[[nodiscard]] inline float swing_cut(float fire_age, float inspect_age, float equip_age, float reload_age) noexcept
+{
+    float cut = -1.f;
+    for (const float age : {inspect_age, equip_age, reload_age}) {
+        if (age >= 0.f && age < fire_age && age > cut) cut = age;
+    }
+    return cut;
+}
+
+// knife-forms-v1: an imported knife with two shapes (Nocturnum Scythe). As in VALORANT, an inspect that gets as far as its
+// timer changes the shape, which then stays, over draws too, until the next one. The other shape is a pack of its own beside
+// the first (manifest "otherForm"), with its own moves, effects and sounds. NaruForm::kunai stands for that other shape.
+struct Forms {
+    std::string other;              // id of the other shape's pack
+    std::array<double, 2> swap{};   // seconds into the inspect: out of the first shape, and back out of the other one
+};
+
+class ImportedForms {
+public:
+    void set(std::string_view id, Forms forms)
+    {
+        const std::scoped_lock lock(mutex_);
+        if (forms.other.empty()) forms_.erase(std::string(id));
+        else forms_[std::string(id)] = std::move(forms);
+    }
+    [[nodiscard]] Forms get(std::string_view id) const
+    {
+        const std::scoped_lock lock(mutex_);
+        const auto found = forms_.find(id);
+        return found == forms_.end() ? Forms{} : found->second;
+    }
+
+private:
+    mutable std::mutex mutex_;
+    std::map<std::string, Forms, std::less<>> forms_;
+};
+
+[[nodiscard]] inline ImportedForms& imported_forms()
+{
+    static ImportedForms forms;
+    return forms;
+}
+
+// The pack and sound id of the shape in hand.
+[[nodiscard]] inline std::string form_id(std::string_view id, NaruForm form)
+{
+    if (form == NaruForm::kunai && is_imported(id)) {
+        if (auto other = imported_forms().get(id).other; !other.empty()) return other;
+    }
+    return std::string(id);
+}
+
+// Which shape shows: an inspect plays to its end in the shape it started from, anything else in the shape now in hand.
+[[nodiscard]] inline NaruForm shown_form(NaruForm now, NaruForm inspected, bool inspecting) noexcept
+{
+    return inspecting ? inspected : now;
 }
 
 } // namespace av::melee

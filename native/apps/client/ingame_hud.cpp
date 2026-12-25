@@ -936,6 +936,7 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
         else if (data.agent == av::sim::AgentId::iso) agent_idx = 4;
         else if (data.agent == av::sim::AgentId::raze) agent_idx = 5;
         else if (data.agent == av::sim::AgentId::cypher) agent_idx = 6;
+        else if (data.agent == av::sim::AgentId::hush) agent_idx = 7; // slots, keys and charges; no pictures here
 
         for (int i = 0; i < 4; ++i) {
             const auto& slot = data.abilities[i];
@@ -1969,10 +1970,12 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
         else if (data.agent == av::sim::AgentId::iso) agent_idx = 4;
         else if (data.agent == av::sim::AgentId::raze) agent_idx = 5;
         else if (data.agent == av::sim::AgentId::cypher) agent_idx = 6;
+        else if (data.agent == av::sim::AgentId::hush) agent_idx = 7; // slots, keys and charges; no pictures here
         if (agent_idx >= 0) {
-            static constexpr std::array<std::array<int, 4>, 7> rows{{
-                {0, 1, 2, 3}, {2, -1, -1, -1}, {1, 3, -1, -1}, {1, 2, -1, -1}, {2, -1, -1, -1}, {1, 3, -1, -1}, {0, 1, 2, -1}}};
-            static constexpr std::array<int, 7> row_len{4, 1, 2, 2, 1, 2, 3};
+            static constexpr std::array<std::array<int, 4>, 8> rows{{
+                {0, 1, 2, 3}, {2, -1, -1, -1}, {1, 3, -1, -1}, {1, 2, -1, -1}, {2, -1, -1, -1}, {1, 3, -1, -1}, {0, 1, 2, -1},
+                {0, 1, 2, 3}}};
+            static constexpr std::array<int, 8> row_len{4, 1, 2, 2, 1, 2, 3, 4};
             const int slots = row_len[static_cast<std::size_t>(agent_idx)];
             const float slot = 64.f * u, gap = 16.f * u;
             const float key_px = 15.f * u, key_h = key_px + 6.f * u;
@@ -2082,7 +2085,8 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                 // Reyna Dismiss / Raze Ult countdown badge (.rh-num).
                 const float badge_sec = (agent_idx == 3 && i == 2) ? data.reyna_dismiss_seconds
                     : (agent_idx == 5 && i == 3) ? data.raze_ult_seconds
-                    : (agent_idx == 6 && i == 2) ? data.cypher_cam_cooldown : 0.f;
+                    : (agent_idx == 6 && i == 2) ? data.cypher_cam_cooldown
+                    : (agent_idx == 7 && i == 3) ? data.hush_ult_seconds : 0.f;
                 if (badge_sec > 0.f) {
                     const auto num_txt = std::format("{:.1f}", badge_sec);
                     const float np = 3.f * u, nh = 18.f * u;
