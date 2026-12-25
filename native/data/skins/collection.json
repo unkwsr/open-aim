@@ -90,5 +90,6 @@
   {"id":"splashx-vandal-standard","weapon":"vandal","name":"SplashX Vandal","family":"splashx-vandal","variant":"Standard","swatch":"#5b759e"},
   {"id":"splashx-vandal-black","weapon":"vandal","name":"SplashX Vandal","family":"splashx-vandal","variant":"Black","swatch":"#8a5db6"},
   {"id":"splashx-vandal-white","weapon":"vandal","name":"SplashX Vandal","family":"splashx-vandal","variant":"White","swatch":"#b9baa8"},
-  {"id":"splashx-vandal-purple","weapon":"vandal","name":"SplashX Vandal","family":"splashx-vandal","variant":"Purple","swatch":"#73529f"}
+  {"id":"splashx-vandal-purple","weapon":"vandal","name":"SplashX Vandal","family":"splashx-vandal","variant":"Purple","swatch":"#73529f"},
+  {"id":"champions-2023-vandal-standard","weapon":"vandal","name":"Champions 2023 Vandal","family":"champions-2023-vandal","variant":"Standard","swatch":"#9aa8bc"}
 ]

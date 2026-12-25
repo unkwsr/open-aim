@@ -1983,6 +1983,23 @@
    "headshotOffsetX": 0.0078,
    "headshotOffsetY": 0.4836,
    "hasRing": false
+  },
+  "esports3": {
+   "primaryColor": [
+    0.7725,
+    0.6941,
+    0.4549
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.2617,
+   "headshotOffsetX": 0,
+   "headshotOffsetY": 0.425
   }
  },
  "skins": {
@@ -2133,6 +2150,7 @@
   "splashx-vandal-standard": "waterblaster",
   "splashx-vandal-black": "waterblaster-v1",
   "splashx-vandal-white": "waterblaster-v2",
-  "splashx-vandal-purple": "waterblaster-v3"
+  "splashx-vandal-purple": "waterblaster-v3",
+  "champions-2023-vandal-standard": "esports3"
  }
 }
