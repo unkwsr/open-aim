@@ -1606,7 +1606,12 @@
     const bar = document.createElement("i");
     bar.className = "es-board-bar";
     bar.style.width = (topScore > 0 ? Math.max(2, Math.min(100, (row.score / topScore) * 100)) : 0).toFixed(1) + "%";
-    const name = el2("b", row.name);
+    const name = el2("b", row.aimval ? "" : row.name);
+    if (row.aimval) { // aimval-boards-v1: same as leaderboards.js, the label is never cut off
+      const label = Object.assign(document.createElement("span"), { className: "es-ax" });
+      label.append(el2("span", row.name.replace(/ \(AIMVAL\)$/, "")), el2("span", "(AIMVAL)"));
+      name.append(label);
+    }
     if (row.mine) name.append(Object.assign(el2("span", " (you)"), { className: "es-board-you" }));
     item.append(bar, el2("em", "#" + row.rank), name, el2("strong", points(row.score)));
     const extra = [time(row.seconds)];

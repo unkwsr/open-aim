@@ -18,7 +18,8 @@
   };
   const perkPair = (key) => PERKS[key] || null;
   const perkStyle = (key) => { const p = perkPair(key); return p ? ` style="--pk1:${p[0]};--pk2:${p[1]}"` : ""; };
-  const perkName = (r, html) => (perkPair(r?.perk) ? `<span class="es-pk"${perkStyle(r.perk)}>${html}</span>` : `<span>${html}</span>`);
+  // aimval-boards-v1: a long name is shortened before its (AIMVAL) label, never the label itself.
+  const perkName = (r, html) => (r?.aimval ? `<span class="es-ax"><span>${html.replace(/ \(AIMVAL\)$/, "")}</span><span>(AIMVAL)</span></span>` : perkPair(r?.perk) ? `<span class="es-pk"${perkStyle(r.perk)}>${html}</span>` : `<span>${html}</span>`);
   // supporter-title-v1 (15 Dec 2026, user picked badge C + title A from previews/lb-board-designs/supporter-perks-2.html):
   // a supporter's picture gets a small cup dot on its corner, and their title (if any) sits on a line under the name.
   const CUP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 5h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V5Zm13 2h1.5a3 3 0 0 1 0 6H17v-2h1.5a1 1 0 0 0 0-2H17V7ZM3 19h15v2H3z"/></svg>';
@@ -204,7 +205,7 @@
     const d = (state.index?.drills || []).find((x) => x.code === state.code) || { name: "Leaderboard", code: state.code };
     const data = state.board;
     const p = pic(d);
-    const line = (r, cls, name) => `<div class="es-lba-row${cls}${perkPair(r?.perk) ? " is-sup" : ""}"${perkStyle(r?.perk)}><em>#${r.rank}</em><b>${supBadge(r, avatar(r))}${nameBlock(r, name)}${r?.run && r.rank <= 10 ? `<button type="button" class="es-lba-watch" data-watch="${r.rank}" data-who="${esc(r.name)}" title="Watch this run from the player's view">▶ Watch</button>` : ""}${r?.uid && !r.mine ? `<button type="button" class="es-lba-watch es-lba-remove" data-remove="${esc(r.uid)}" data-who="${esc(r.name)}" title="Moderator: remove this player from every leaderboard">Remove</button><button type="button" class="es-lba-watch es-lba-remove" data-shadow="${esc(r.uid)}" data-who="${esc(r.name)}" title="Moderator: delete their scores and quietly drop new ones for 4 days">4 days</button>` : ""}</b><strong>${pts(r.score)}</strong><span>${secs(r.seconds)}</span><span>${r.accuracy != null ? r.accuracy.toFixed(1) + "%" : "—"}</span></div>`;
+    const line = (r, cls, name) => `<div class="es-lba-row${cls}${perkPair(r?.perk) ? " is-sup" : ""}"${perkStyle(r?.perk)}><em>#${r.rank}</em><b>${supBadge(r, avatar(r))}${nameBlock(r, name)}${r?.run && (r.place || r.rank) <= 10 ? `<button type="button" class="es-lba-watch" data-watch="${r.place || r.rank}" data-who="${esc(r.name)}" title="Watch this run from the player's view">▶ Watch</button>` : ""}${r?.uid && !r.mine ? `<button type="button" class="es-lba-watch es-lba-remove" data-remove="${esc(r.uid)}" data-who="${esc(r.name)}" title="Moderator: remove this player from every leaderboard">Remove</button><button type="button" class="es-lba-watch es-lba-remove" data-shadow="${esc(r.uid)}" data-who="${esc(r.name)}" title="Moderator: delete their scores and quietly drop new ones for 4 days">4 days</button>` : ""}</b><strong>${pts(r.score)}</strong><span>${secs(r.seconds)}</span><span>${r.accuracy != null ? r.accuracy.toFixed(1) + "%" : "—"}</span></div>`;
     const thead = `<div class="es-lba-head"><span>Rank</span><span>Player</span><span>Score</span><span>Time</span><span>Acc</span></div>`;
     let rows = "", pin = "", note = "";
     if (!data) rows = `<p class="es-lb-note">Loading…</p>`;

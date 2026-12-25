@@ -207,7 +207,8 @@ Signed releases are built by [GitHub Actions](.github/workflows/windows-installe
 - Author, reviewer and approver: [unkwsr](https://github.com/unkwsr)
 
 **Privacy:** openVaim connects to GitHub for game files, skins and updates, and to the openVaim Workshop server
-for shared drills, playlists, leaderboards and replays. The AIMVAL card loads its clips from bambooz.dev, and
+for shared drills, playlists, leaderboards and replays. The AIMVAL card loads its clips from bambooz.dev, the
+leaderboards read AIMVAL's public scores from there, and
 "Install AIMVAL" downloads AIMVAL's setup from GitHub. Your settings and training history are kept on your PC.
 
 ## About
