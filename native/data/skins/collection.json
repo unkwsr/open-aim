@@ -86,5 +86,9 @@
   {"id":"cyrax-vandal-standard","weapon":"vandal","name":"CYRAX Vandal","family":"cyrax-vandal","variant":"Standard","swatch":"#7a838e"},
   {"id":"cyrax-vandal-red","weapon":"vandal","name":"CYRAX Vandal","family":"cyrax-vandal","variant":"Red","swatch":"#512626"},
   {"id":"cyrax-vandal-yellow","weapon":"vandal","name":"CYRAX Vandal","family":"cyrax-vandal","variant":"Yellow","swatch":"#97664b"},
-  {"id":"cyrax-vandal-purple","weapon":"vandal","name":"CYRAX Vandal","family":"cyrax-vandal","variant":"Purple","swatch":"#5255ac"}
+  {"id":"cyrax-vandal-purple","weapon":"vandal","name":"CYRAX Vandal","family":"cyrax-vandal","variant":"Purple","swatch":"#5255ac"},
+  {"id":"splashx-vandal-standard","weapon":"vandal","name":"SplashX Vandal","family":"splashx-vandal","variant":"Standard","swatch":"#5b759e"},
+  {"id":"splashx-vandal-black","weapon":"vandal","name":"SplashX Vandal","family":"splashx-vandal","variant":"Black","swatch":"#8a5db6"},
+  {"id":"splashx-vandal-white","weapon":"vandal","name":"SplashX Vandal","family":"splashx-vandal","variant":"White","swatch":"#b9baa8"},
+  {"id":"splashx-vandal-purple","weapon":"vandal","name":"SplashX Vandal","family":"splashx-vandal","variant":"Purple","swatch":"#73529f"}
 ]

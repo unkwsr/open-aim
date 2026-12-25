@@ -1911,6 +1911,78 @@
    "headshotOffsetX": 0.0039,
    "headshotOffsetY": 0.4797,
    "hasRing": false
+  },
+  "waterblaster": {
+   "primaryColor": [
+    0.9294,
+    0.2902,
+    0.0392
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.3184,
+   "headshotOffsetX": 0.0078,
+   "headshotOffsetY": 0.4836,
+   "hasRing": false
+  },
+  "waterblaster-v1": {
+   "primaryColor": [
+    0,
+    0.5451,
+    0.7412
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.3184,
+   "headshotOffsetX": 0.0078,
+   "headshotOffsetY": 0.4836,
+   "hasRing": false
+  },
+  "waterblaster-v2": {
+   "primaryColor": [
+    0.4078,
+    0.7412,
+    0.2588
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.3184,
+   "headshotOffsetX": 0.0078,
+   "headshotOffsetY": 0.4836,
+   "hasRing": false
+  },
+  "waterblaster-v3": {
+   "primaryColor": [
+    0.7765,
+    0.149,
+    0.9294
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.3184,
+   "headshotOffsetX": 0.0078,
+   "headshotOffsetY": 0.4836,
+   "hasRing": false
   }
  },
  "skins": {
@@ -2057,6 +2129,10 @@
   "cyrax-vandal-standard": "syndra",
   "cyrax-vandal-red": "syndra-v1",
   "cyrax-vandal-yellow": "syndra-v2",
-  "cyrax-vandal-purple": "syndra-v3"
+  "cyrax-vandal-purple": "syndra-v3",
+  "splashx-vandal-standard": "waterblaster",
+  "splashx-vandal-black": "waterblaster-v1",
+  "splashx-vandal-white": "waterblaster-v2",
+  "splashx-vandal-purple": "waterblaster-v3"
  }
 }
