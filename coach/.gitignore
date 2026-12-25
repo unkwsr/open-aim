@@ -1,0 +1,20 @@
+node_modules/
+dist/
+out/
+coverage/
+*.log
+.DS_Store
+*.tsbuildinfo
+.env*
+# Test data and personal files never go in git (public repo): replays, expected JSON, snapshots, identity.
+fixtures/
+!/packages/adapter-openvaim/test/fixtures/
+*.vrf
+*.private.json
+identity.json
+pack.json
+*.parquet
+*.duckdb
+*.duckdb.wal
+release/
+/apps/coach/embed/

@@ -132,6 +132,7 @@ jobs:
           key: engine-libraries-static-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-${{ github.run_id }}-${{ github.run_attempt }}
       - run: node ../scripts/build-scenarios.mjs
       - run: node ../scripts/copy-vc-runtime.mjs
+      - run: node ../scripts/build-coach.mjs
       - name: Build the app folder
         run: |
           npm exec -- electron-builder --win dir --x64 --publish never "--config.extraMetadata.openVaimReleaseRepository=$env:GITHUB_REPOSITORY"
@@ -214,6 +215,8 @@ jobs:
         run: |
           node ../scripts/build-update-pack.mjs --version $env:VERSION --prev '${{ steps.content.outputs.baseline }}' --content-manifest '${{ steps.content.outputs.content }}' --out dist/update-assets
           if ($LASTEXITCODE) { throw "Could not build quick update assets" }
+      # coach-switch-v1: the app holds this file's SHA-256, so it must be the one from this run.
+      - run: Copy-Item build/coach-package/openVaim-coach.bin dist/update-assets/openVaim-coach.bin -Force
       - name: Keep the result on this run
         uses: actions/upload-artifact@v7
         with:
@@ -235,6 +238,7 @@ jobs:
           $assets = @(
             Get-Item -LiteralPath 'dist/openVaim-Setup.exe', 'dist/update-assets/openVaim-manifest.json'
             Get-ChildItem -LiteralPath 'dist/update-assets' -Filter 'openVaim-pack-*.bin' -File
+            Get-Item -LiteralPath 'dist/update-assets/openVaim-coach.bin'
           )
           $digests = @{}
           foreach ($asset in $assets) {

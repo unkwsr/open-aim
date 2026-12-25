@@ -29,6 +29,7 @@ Desktop.ini
 /app/build.json
 /app/dist*/
 /app/build/vc-runtime/
+/app/build/coach-package/
 
 # Only skin content is eligible for review. Never publish user receipts or updater state.
 /CustomSkins/**

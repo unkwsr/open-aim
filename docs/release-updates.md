@@ -82,10 +82,27 @@ player picks them.
 | Core | about 1.1 GB plus the setup | First start | Everything without a group in `content-list.json` |
 | A skin | about 11.6 GB for all | Download in Collection | Group `skin:<family>` |
 | A map | about 4.3 GB for all | A drill, a playlist or a replay on that map | Group `map:<id>` |
+| Replays | 17 MB, and 58 MB with the first replay | Download on the Replays screen, or the first import | `openVaim-coach.bin`, then the parser pack |
+| AI coach | The same 17 MB, once for both | The switch in Settings > General | `openVaim-coach.bin` |
 | Creator | 1.5 MB | Comes with the app | `app/studio` |
 
 The Creator is not a download: it is 1.5 MB of its own. The rest of `app/studio` (three.js, the rank icons, the card pictures)
 is used by the lobby and the game too.
+
+## AI coach
+
+The AI coach is not in the setup. A player who switches it on in Settings > General downloads `openVaim-coach.bin` (about
+17 MB) once; it is unpacked to `%APPDATA%\VaimCoach\app`.
+The Replays screen uses the same file as its replay reader and has its own switch, so replays work while the AI coach is off.
+
+- `npm run build` makes the file from `coach/`: `app/build/coach-package/openVaim-coach.bin`. Its size and SHA-256 go into
+  the app (`coach-package.json`), so upload **the file of that same build** to the `vX.Y.Z` release, in every release. The
+  Windows installer workflow does this. When the coach did not change, players download nothing again.
+- It comes from the same place as skins and maps: this version's release, or `openVaimContentSource`. The address must be
+  readable without signing in, so releases of a private repository do not work.
+- Until the file is there, the switch says that the AI coach isn't online yet and stays off.
+- On a PC that made the build, the game takes the file from `app/build/coach-package` and downloads nothing.
+- A build without `app/build/coach-package` has no AI coach and shows no trace of it.
 
 ## Installation behavior
 

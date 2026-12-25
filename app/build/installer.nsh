@@ -200,6 +200,8 @@
       RMDir /r "$APPDATA\AimTrainer"
       RMDir /r "$APPDATA\aim-trainer"
       RMDir /r "$APPDATA\AimTrainer-Backups"
+      ; coach-switch-v1: the downloaded AI coach. Its replays and statistics stay.
+      RMDir /r "$APPDATA\VaimCoach\app"
       ${If} $installMode == "all"
         SetShellVarContext all
       ${EndIf}

@@ -146,6 +146,15 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     pick: () => ipcRenderer.invoke("aim:hitsound:pick", dialogLocale()),
     read: () => ipcRenderer.invoke("aim:hitsound:read"),
   },
+  coach: { // coach-switch-v1
+    send: (json) => { if (typeof json === "string") ipcRenderer.send("aim:coach:send", json); }, // Coach's page adapter
+    state: () => ipcRenderer.invoke("aim:coach:state"),
+    start: () => ipcRenderer.invoke("aim:coach:start"),
+    turn: (on) => ipcRenderer.invoke("aim:coach:switch", on === true),
+    replays: (on) => ipcRenderer.invoke("aim:coach:replays", on === true), // replays-download-v1
+    onState: (cb) => { ipcRenderer.on("aim:coach:state", (_event, state) => cb(state)); },
+    import: (pick) => ipcRenderer.invoke("aim:coach:import", pick === "folder" ? "folder" : "files"),
+  },
   workshop: {
     login: () => ipcRenderer.invoke("aim:workshop:login"),
     status: () => ipcRenderer.invoke("aim:workshop:status"),

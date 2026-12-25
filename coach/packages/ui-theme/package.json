@@ -1,0 +1,22 @@
+{
+  "name": "@vaim-coach/ui-theme",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Coach's design system as plain CSS strings + constants: tokens, motion, components, decoration, choreography, bundled fonts. Zero runtime deps, safe for the in-page bundle. Fonts: Big Shoulders Display, Barlow, Barlow Semi Condensed, Pirata One (all SIL OFL 1.1, via @fontsource, inlined by scripts/build-fonts.mjs).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./choreo": "./src/choreo.ts",
+    "./fonts": "./src/fonts.ts"
+  },
+  "scripts": {
+    "fonts": "node scripts/build-fonts.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/barlow": "5.3.1",
+    "@fontsource/barlow-semi-condensed": "5.3.1",
+    "@fontsource/big-shoulders-display": "5.3.1",
+    "@fontsource/pirata-one": "5.3.1"
+  }
+}

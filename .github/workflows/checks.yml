@@ -26,3 +26,22 @@ jobs:
       - run: npm ci
       - run: node node_modules/electron/install.js
       - run: npm test
+
+  # The AI coach (coach/), and the file players download for it.
+  coach:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: coach
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: node ../scripts/build-coach.mjs
+      - run: npx --yes pnpm@10.28.0 check
+      - run: node node_modules/electron/install.js
+        working-directory: coach/apps/coach
+      - run: npx --yes pnpm@10.28.0 --filter @vaim-coach/coach run smoke

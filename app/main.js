@@ -824,6 +824,9 @@ ipcMain.on("aim:display:set", (event, mode) => {
 // Above the refresh rate, the game's own "Unlimited" frame mode takes over.
 if (!VSYNC) app.commandLine.appendSwitch("disable-gpu-vsync");
 app.commandLine.appendSwitch("force_high_performance_gpu");
+// coach-switch-v1: the AI coach, off and not downloaded until the player switches it on (coach-link.js).
+const coachLink = require("./coach-link").setup({ app, ipcMain, dialog, BrowserWindow, web: [MODS, OUT], getWindow: () => mainWindow && !mainWindow.isDestroyed() ? mainWindow : null,
+  trusted: (event) => { try { return event.sender === mainWindow?.webContents && event.senderFrame === event.sender.mainFrame && new URL(event.senderFrame.url).origin === ORIGIN; } catch { return false; } } });
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
@@ -2336,6 +2339,7 @@ app.whenReady().then(async () => {
     trusted: (event) => !!mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents && event.senderFrame === event.sender.mainFrame && new URL(event.senderFrame.url).origin === ORIGIN,
     inRound: () => !!nativeRoundApi?.inRound(), engineFilesChanged: (kind) => { if (kind === "skin") nativeRoundApi?.skinsChanged(); } });
   mainWindow = createWindow(ORIGIN + START_PATH);
+  coachLink.startWith(mainWindow);
   skinProgress.close();
   gameFilesWindow.close();
   content.repair();
