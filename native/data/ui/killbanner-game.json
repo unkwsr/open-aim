@@ -2000,6 +2000,74 @@
    "pipRadiusFraction": 0.2617,
    "headshotOffsetX": 0,
    "headshotOffsetY": 0.425
+  },
+  "soulstealer": {
+   "primaryColor": [
+    0.3608,
+    0,
+    0.6471
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.2734,
+   "headshotOffsetX": 0,
+   "headshotOffsetY": 0.4641
+  },
+  "soulstealer3-v1": {
+   "primaryColor": [
+    0.7843,
+    0,
+    0
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.2734,
+   "headshotOffsetX": 0,
+   "headshotOffsetY": 0.4641
+  },
+  "soulstealer3-v2": {
+   "primaryColor": [
+    0.5922,
+    0.0902,
+    0.1137
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.2734,
+   "headshotOffsetX": 0,
+   "headshotOffsetY": 0.4641
+  },
+  "soulstealer3-v3": {
+   "primaryColor": [
+    0.251,
+    0.7294,
+    0.5176
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.2734,
+   "headshotOffsetX": 0,
+   "headshotOffsetY": 0.4641
   }
  },
  "skins": {
@@ -2151,6 +2219,10 @@
   "splashx-vandal-black": "waterblaster-v1",
   "splashx-vandal-white": "waterblaster-v2",
   "splashx-vandal-purple": "waterblaster-v3",
-  "champions-2023-vandal-standard": "esports3"
+  "champions-2023-vandal-standard": "esports3",
+  "reaver-vandal-standard": "soulstealer",
+  "reaver-vandal-red": "soulstealer3-v1",
+  "reaver-vandal-black": "soulstealer3-v2",
+  "reaver-vandal-white": "soulstealer3-v3"
  }
 }

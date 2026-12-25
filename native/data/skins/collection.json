@@ -91,5 +91,9 @@
   {"id":"splashx-vandal-black","weapon":"vandal","name":"SplashX Vandal","family":"splashx-vandal","variant":"Black","swatch":"#8a5db6"},
   {"id":"splashx-vandal-white","weapon":"vandal","name":"SplashX Vandal","family":"splashx-vandal","variant":"White","swatch":"#b9baa8"},
   {"id":"splashx-vandal-purple","weapon":"vandal","name":"SplashX Vandal","family":"splashx-vandal","variant":"Purple","swatch":"#73529f"},
-  {"id":"champions-2023-vandal-standard","weapon":"vandal","name":"Champions 2023 Vandal","family":"champions-2023-vandal","variant":"Standard","swatch":"#9aa8bc"}
+  {"id":"champions-2023-vandal-standard","weapon":"vandal","name":"Champions 2023 Vandal","family":"champions-2023-vandal","variant":"Standard","swatch":"#9aa8bc"},
+  {"id":"reaver-vandal-standard","weapon":"vandal","name":"Reaver Vandal","family":"reaver-vandal","variant":"Standard","swatch":"#5a4a9c"},
+  {"id":"reaver-vandal-red","weapon":"vandal","name":"Reaver Vandal","family":"reaver-vandal","variant":"Red","swatch":"#8e2a2a"},
+  {"id":"reaver-vandal-black","weapon":"vandal","name":"Reaver Vandal","family":"reaver-vandal","variant":"Black","swatch":"#3c4a4a"},
+  {"id":"reaver-vandal-white","weapon":"vandal","name":"Reaver Vandal","family":"reaver-vandal","variant":"White","swatch":"#e9ecee"}
 ]
