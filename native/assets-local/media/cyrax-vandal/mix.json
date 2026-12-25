@@ -1,0 +1,1377 @@
+{
+ "family": "cyrax-vandal",
+ "weapon": "vandal",
+ "fire": {
+  "events": [
+   "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Syndra/AK47_Syndra/Play_Wp_AK47_Syndra_Fire"
+  ],
+  "mixes": [
+   {
+    "source": "bank",
+    "notes": [
+     "LFE layer left out"
+    ],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Fire_FP_Trn_01",
+      "variants": 5,
+      "volumeDb": -0.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     },
+     {
+      "name": "Wp_AK47_Syndra_Fire_FP_Tail_01",
+      "variants": 5,
+      "volumeDb": -3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     },
+     {
+      "name": "Wp_AK47_Syndra_Fire_FP_Mech_01",
+      "variants": 5,
+      "volumeDb": -10,
+      "delayMs": 20,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   }
+  ],
+  "rows": [],
+  "gainDb": -0.97,
+  "lengthMs": [
+   2804,
+   2737,
+   2773,
+   2717,
+   2582
+  ],
+  "targetDb": -8.99,
+  "anchor": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/AK47/Play_Wp_Gun_AK47_Fire",
+  "fullAuto": {
+   "intervalMs": 103,
+   "voices": 28
+  }
+ },
+ "kill": {
+  "mixes": [
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Syndra_01",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Syndra_02",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Syndra_03",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Syndra_04",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Syndra_05",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   }
+  ],
+  "effect": [],
+  "standard": false,
+  "gainDb": 6.74
+ },
+ "rows": {
+  "equip": [
+   {
+    "at": 19,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Reload_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Reload_Mvt_A_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 26,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Equip_Elem_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Equip_Ele_A_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 366,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Reload_Elem_C_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Reload_Ele_C_01",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "filter curve"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 403,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Back_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Chg_Hnd_Back_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 404,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Equip_Elem_B_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Equip_Ele_B_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 670,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Fwd_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Chg_Hnd_Fwd_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1058,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Grab_1",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "inspect": [
+   {
+    "at": 23,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Elem_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Inspect_Ele_A_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 39,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Inspect_Mvt_A_01",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 473,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_StarPower_Chg_Hndl_Grab_1",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1091,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Elem_B_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Inspect_Ele_B_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1636,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Mvt_B_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Inspect_Mvt_B_01",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2442,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Elem_C_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Inspect_Ele_C_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3199,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Mvt_C_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Inspect_Mvt_C_01",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3488,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Mvt_D_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Inspect_Mvt_D_1",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3583,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Reload_Elem_C_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Reload_Ele_C_01",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "filter curve"
+      ]
+     }
+    ]
+   }
+  ],
+  "reload": [
+   {
+    "at": 33,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Reload_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Reload_Mvt_A_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 171,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Reload_Elem_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Reload_Ele_A_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 353,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_MagOut_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_MagOut_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1178,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_MagIn_Start_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_MagIn_Start_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1320,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Reload_Elem_B_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Reload_Ele_B_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1335,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_MagIn_End_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_MagIn_End_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1673,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Chg_Hndl_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Chg_Hndl_Grab_1",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1682,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Reload_Elem_C_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Reload_Ele_C_01",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "filter curve"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1755,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Back_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Chg_Hnd_Back_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1796,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Reload_Elem_D_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Reload_Ele_D_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2023,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Fwd_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Chg_Hnd_Fwd_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2487,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Grab_1",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "equip@1": [
+   {
+    "at": 19,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Reload_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Reload_Mvt_A_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 403,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Back_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Chg_Hnd_Back_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 670,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Fwd_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Chg_Hnd_Fwd_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 997,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Grab_1",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "equip@2": [
+   {
+    "at": 19,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Reload_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Reload_Mvt_A_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 403,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Back_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Chg_Hnd_Back_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 670,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Fwd_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Chg_Hnd_Fwd_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 997,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Grab_1",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "reload@1": [
+   {
+    "at": 33,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Reload_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Reload_Mvt_A_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 353,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_MagOut_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_MagOut_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1178,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_MagIn_Start_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_MagIn_Start_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1335,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_MagIn_End_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_MagIn_End_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1673,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Chg_Hndl_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Chg_Hndl_Grab_1",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1755,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Back_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Chg_Hnd_Back_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2023,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Fwd_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Chg_Hnd_Fwd_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2487,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Grab_1",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "reload@2": [
+   {
+    "at": 33,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Reload_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Reload_Mvt_A_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 353,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_MagOut_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_MagOut_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1178,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_MagIn_Start_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_MagIn_Start_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1335,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_MagIn_End_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_MagIn_End_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1673,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Chg_Hndl_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Chg_Hndl_Grab_1",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1755,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Back_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Chg_Hnd_Back_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2023,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Fwd_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Chg_Hnd_Fwd_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2487,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Grab_1",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "inspect@1": [
+   {
+    "at": 39,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Inspect_Mvt_A_01",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 473,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_StarPower_Chg_Hndl_Grab_1",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1636,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Mvt_B_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Inspect_Mvt_B_01",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3199,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Mvt_C_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Inspect_Mvt_C_01",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3488,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Mvt_D_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Inspect_Mvt_D_1",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "inspect@2": [
+   {
+    "at": 39,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Inspect_Mvt_A_01",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 473,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Chg_Hndl_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_StarPower_Chg_Hndl_Grab_1",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1636,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Mvt_B_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Inspect_Mvt_B_01",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3199,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Mvt_C_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Syndra_Inspect_Mvt_C_01",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3488,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Syndra_RE/Syndra_AK47_RE/Play_Wp_AK47_Syndra_Inspect_Mvt_D_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Inspect_Mvt_D_1",
+      "variants": 1,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ]
+ },
+ "actionGainDb": -4.75,
+ "guessed": [
+  "vandal: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/AK47/Play_Wp_Gun_AK47_Fire",
+  "reference (guessed): kills against openVaim default kills, actions against openVaim default vandal reload"
+ ],
+ "like": "openVaim"
+}
