@@ -14,6 +14,7 @@ import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { CONTENT, isContentPath } from "./content-roots.mjs";
+import { writeContentList } from "./content-groups.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const option = (name) => { const i = process.argv.indexOf(name); return i < 0 ? "" : process.argv[i + 1] || ""; };
@@ -21,6 +22,9 @@ if (!option("--manifest")) throw new Error("--manifest is required");
 const readManifest = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const manifest = readManifest(option("--manifest"));
 const previous = option("--previous") ? readManifest(option("--previous")) : manifest;
+// A folder that was still inside the setup when the content list was made is taken from the last release.
+const listed = (to) => manifest.files.some(f => f.path.startsWith(to + "/"));
+for (const { to } of CONTENT) if (!listed(to)) manifest.files.push(...previous.files.filter(f => f.path.startsWith(to + "/")));
 const byPath = new Map(manifest.files.map(f => [f.path, f]));
 const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
 
@@ -39,13 +43,13 @@ for (const { to } of CONTENT) {
   if (!content.some(f => f.path.startsWith(to + "/"))) throw new Error(`The manifest has no files for ${to}`);
 }
 
-const tracked = execFileSync("git", ["-C", root, "ls-files", "-z", "app/site/aim-maps", "app/site/aim-viewmodel"], { maxBuffer: 1 << 26 })
+const tracked = execFileSync("git", ["-C", root, "ls-files", "-z", "app/site/aim-maps", "app/site/aim-viewmodel", "app/site/media", "base/aim-maps"], { maxBuffer: 1 << 26 })
   .toString("utf8").split("\0").filter(f => f && path.posix.basename(f) !== "source.json");
 const changed = [];
 for (const file of tracked) {
   const data = fs.readFileSync(path.join(root, file));
-  const want = byPath.get(file.slice("app/".length));
-  if (want && sha256(data) === want.sha256) continue;
+  const want = byPath.get(file.replace(/^app\//, ""));
+  if (want && [want.sha256, want.from].includes(sha256(data))) continue; // from: a new file, published only as a smaller copy
   // Text files may have been published with other (or mixed) line endings, which is not a change.
   if (want && !data.includes(0)) {
     const lf = data.toString("latin1").replaceAll("\r\n", "\n");
@@ -58,11 +62,11 @@ if (changed.length) {
   throw new Error(`${changed.length} game file(s) are new or changed since the published content:\n  ${changed.slice(0, 20).join("\n  ")}\n` +
     "Upload the new content first: docs/release-updates.md, \"When game files changed\".");
 }
-fs.writeFileSync(path.join(root, "app", "content-list.json"), JSON.stringify({ format: 1, files: content.map(f => [f.path, f.size]) }));
-console.log(`content-list.json: ${content.length} files, ${tracked.length} repository files match.`);
+writeContentList(content.map(f => f.small ? [f.path, f.small.size, f.size] : [f.path, f.size]));
+console.log(`${tracked.length} repository files match the published ones.`);
 
 for (const f of previous.files) {
-  if (!f.path.startsWith("base/") || !f.path.endsWith(".terrain.bin")) continue;
+  if (!f.path.startsWith("base/") || isContentPath(f.path) || !f.path.endsWith(".terrain.bin")) continue;
   const data = await published(f);
   const target = path.join(root, ...f.path.split("/"));
   fs.mkdirSync(path.dirname(target), { recursive: true });

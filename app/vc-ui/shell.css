@@ -1,0 +1,309 @@
+/* vc-ui shell: the app's top bar as the VALORANT client's. A paper PLAY slab with the coral mark and wordmark,
+   tabs set in the display face with an index number and a coral fill that wipes in under the active one, and a right
+   cluster of notched controls (Ko-fi, icon buttons, Tools, account, Coach's button, Sens readout, Exit). Coach puts
+   .vc-coach-btn as the first child of .hall-topnav-right: that slot is kept free. One-shot entry: .vc-nav-in (shell.js).
+   "@V" = two id-level :not()s so these beat theme-esports.css; type is chosen through --es-head (the theme forces it). */
+
+html[data-vc-native]{--vc-gutter:clamp(18px,1.8vw,34px);--vc-bar-h:64px}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav{--es-head:var(--vc-font-cond);height:64px;padding:0 var(--vc-gutter) 0 0!important;gap:0!important;align-items:stretch!important;overflow:visible!important;
+ background:radial-gradient(60% 140% at 30% 0,rgba(255,70,85,.07),transparent 70%),linear-gradient(180deg,#0d121b,#090c13)!important;border-bottom:0!important;box-shadow:inset 0 -1px 0 rgba(236,232,225,.1),0 10px 30px rgba(3,6,10,.45)!important}
+/* bottom rail: hairline + ruler ticks (minor every 10px, major every 50px), the coral run under the slab */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav::before{content:"";position:absolute;left:0;right:0;bottom:-6px;height:6px;pointer-events:none;transform-origin:left center;
+ background:linear-gradient(90deg,var(--vc-coral) 0 calc(var(--vc-slab,212px) - 26px),transparent 0) 0 0/100% 2px no-repeat,
+ repeating-linear-gradient(90deg,rgba(236,232,225,.22) 0 1px,transparent 1px 50px) 0 0/100% 6px no-repeat,repeating-linear-gradient(90deg,rgba(236,232,225,.1) 0 1px,transparent 1px 10px) 0 0/100% 3px no-repeat}
+
+/* ---------- PLAY slab (brand): coral, like the client's PLAY ---------- */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-brand{position:relative;isolation:isolate;display:flex!important;align-items:center;width:auto!important;min-width:0;height:64px;padding:0 48px 0 var(--vc-gutter)!important;margin:0!important;font-style:normal!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-brand::after{content:"";position:absolute;inset:0 0 0 0;z-index:-1;background:linear-gradient(180deg,#ff4655,#e93a4a);clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-brand::before{content:"";position:absolute;right:-4px;top:0;bottom:0;width:30px;z-index:-1;background:repeating-linear-gradient(-68deg,transparent 0 5px,rgba(236,232,225,.16) 5px 6px);clip-path:polygon(26px 0,30px 0,4px 100%,0 100%)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-brand>.vc-brand.hall-brand-logo{display:flex!important;align-items:center;gap:10px;height:auto!important;width:auto!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .vc-brand .vc-brand-mark{position:relative;width:28px;height:28px;flex:none}
+:root[data-vc-native]:not(#vc):not(#vd) body .vc-brand .vc-brand-mark::before,:root[data-vc-native]:not(#vc):not(#vd) body .vc-brand .vc-brand-mark::after{content:"";position:absolute;inset:0;background:#fff}
+:root[data-vc-native]:not(#vc):not(#vd) body .vc-brand .vc-brand-mark::before{clip-path:polygon(46% 2%,46% 46%,28% 98%,0 98%,0 84%)}
+:root[data-vc-native]:not(#vc):not(#vd) body .vc-brand .vc-brand-mark::after{clip-path:polygon(54% 2%,100% 84%,100% 98%,72% 98%,54% 46%)}
+:root[data-vc-native]:not(#vc):not(#vd) body .vc-brand b{--es-head:var(--vc-display);font:900 32px/1 var(--vc-display);font-weight:900!important;letter-spacing:.005em!important;text-transform:uppercase!important;color:#fff;font-style:normal!important;font-stretch:100%!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .vc-brand b em{font-style:normal;color:inherit}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-brand:hover .vc-brand-mark::before{translate:-2px 1px;transition:translate var(--vc-t) var(--vc-ease)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-brand:hover .vc-brand-mark::after{translate:2px 1px;transition:translate var(--vc-t) var(--vc-ease)}
+
+/* ---------- tabs: display 24, index numbers; the active tab is a paper mini-banner that hangs below the bar with the
+   same chevron tip as the map banners (paper = selected, coral = act, gold = detail, everywhere) ---------- */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tabs{display:flex!important;align-items:stretch!important;gap:0!important;height:64px;padding:0 0 0 10px!important;margin:0!important;counter-reset:vctab}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab{--es-head:var(--vc-display);position:relative;isolation:isolate;display:flex!important;align-items:center;height:64px!important;padding:8px 18px 0 18px!important;margin:0!important;counter-increment:vctab;
+ font:900 24px/1 var(--vc-display)!important;font-style:normal!important;font-stretch:100%!important;letter-spacing:.01em!important;text-transform:uppercase!important;color:rgba(236,232,225,.52)!important;background:transparent!important;clip-path:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+ transition:color var(--vc-t-fast) linear,translate var(--vc-t) var(--vc-ease)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab+.hall-tab,:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab+.hall-tab:hover{background:linear-gradient(rgba(236,232,225,.12) 0 0) 0 calc(50% + 4px)/1px 16px no-repeat!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab:hover{background-color:transparent!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab::before{content:counter(vctab,decimal-leading-zero)!important;display:block!important;position:absolute;left:18px;top:11px;right:auto;bottom:auto;z-index:1!important;transform:none!important;background:none!important;box-shadow:none!important;--es-head:var(--vc-font-cond);font:600 10px/1 var(--vc-font-cond)!important;font-style:normal!important;letter-spacing:.2em!important;color:rgba(236,232,225,.3);transition:color var(--vc-t-fast) linear}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab::after{content:""!important;display:block!important;position:absolute;left:4px;right:4px;top:0;bottom:-12px;width:auto;height:auto;box-shadow:none;z-index:-1;
+ background:linear-gradient(var(--vc-coral) 0 0) 0 0/100% 4px no-repeat,linear-gradient(180deg,#f4f1ea,var(--vc-paper));clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),50% 100%,0 calc(100% - 12px));transform:scaleY(0);transform-origin:50% 0;opacity:.14;transition:transform var(--vc-t) var(--vc-ease-snap),opacity var(--vc-t-fast) linear}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab:hover{color:var(--vc-paper)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab:hover::after{transform:scaleY(.09)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab:hover::before{color:var(--vc-coral)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab:active{translate:0 1px}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab.is-active{color:var(--vc-navy)!important;background:none!important;z-index:1}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab.is-active+.hall-tab{background:none!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab.is-active::after{transform:none;opacity:1}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab.is-active::after{animation:vc-tab-blocks .3s steps(1,end) backwards}
+@keyframes vc-tab-blocks{0%{clip-path:polygon(0 0,0 0,0 0,0 0,0 0)}25%{clip-path:polygon(0 0,38% 0,38% 46%,20% 46%,0 46%)}50%{clip-path:polygon(18% 0,82% 0,82% 74%,50% 74%,18% 74%)}75%{clip-path:polygon(0 0,100% 0,100% 58%,50% 58%,0 58%)}to{clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),50% 100%,0 calc(100% - 12px))}}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab.is-active::before{color:var(--vc-coral)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab:focus-visible{outline:none!important;color:#fff!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab:focus-visible::after{transform:scaleY(.2)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab.is-active:focus-visible{color:var(--vc-navy)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab.is-active:focus-visible::after{transform:none;box-shadow:none}
+
+/* ---------- right cluster ---------- */
+:root[data-vc-native]:not(#vc):not(#vd) body .es-bar{display:flex!important;align-items:center!important;gap:2px!important;margin:0 6px 0 auto!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav button{border-radius:0!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav :is(.es-bar-btn,.es-account-chip){--es-head:var(--vc-font-cond);position:relative;isolation:isolate;height:36px!important;padding:0 10px!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;
+ font:600 11px/1 var(--vc-font-cond)!important;font-stretch:100%!important;letter-spacing:.18em!important;text-transform:uppercase!important;color:rgba(236,232,225,.62)!important;transition:color var(--vc-t-fast) linear,translate var(--vc-t) var(--vc-ease),scale var(--vc-t) var(--vc-ease)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav :is(.es-bar-btn,.es-account-chip)::before{content:"";position:absolute;inset:4px;z-index:-1;background:rgba(236,232,225,.08);clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px);transform:scaleX(0);transform-origin:left center;transition:transform var(--vc-t) var(--vc-ease)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav :is(.es-bar-btn,.es-account-chip):hover,:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-account.is-open .es-account-chip{color:#fff!important;background:transparent!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav :is(.es-bar-btn,.es-account-chip):hover::before,:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-account.is-open .es-account-chip::before{transform:none}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav :is(.es-bar-btn,.es-account-chip):active{scale:.95}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-btn.is-on{color:#fff!important;box-shadow:inset 0 -2px 0 var(--vc-coral)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-btn svg{width:17px;height:17px;transition:rotate var(--vc-t) var(--vc-ease)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar>.es-bar-btn:not(.es-bar-support):hover svg{rotate:-10deg}
+/* Ko-fi: gold notched outline, gold fill wipes in */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-btn.es-bar-support{margin-right:8px!important;padding:0 14px 0 12px!important;color:var(--vc-gold)!important;text-decoration:none!important;border-radius:0!important;
+ background:linear-gradient(rgba(208,161,92,.55) 0 0) 7px 0/calc(100% - 7px) 1px no-repeat,linear-gradient(rgba(208,161,92,.55) 0 0) 0 100%/calc(100% - 7px) 1px no-repeat,linear-gradient(rgba(208,161,92,.55) 0 0) 0 7px/1px calc(100% - 7px) no-repeat,linear-gradient(rgba(208,161,92,.55) 0 0) 100% 0/1px calc(100% - 7px) no-repeat!important;
+ clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-btn.es-bar-support::before{inset:0;clip-path:none;background:var(--vc-gold)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-btn.es-bar-support:hover{color:var(--vc-navy)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-btn.es-bar-support:hover svg{rotate:-12deg}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-support .es-kofi-heart{fill:var(--vc-coral)}
+/* Tools menu */
+:root[data-vc-native]:not(#vc):not(#vd) body .es-tools{position:relative;display:flex;align-items:center;height:100%}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-tools>.es-bar-btn span{display:inline!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-tools .es-ml-chev{flex:none;width:6px;height:9px;margin-left:2px;background:currentColor;clip-path:polygon(0 0,45% 0,100% 50%,45% 100%,0 100%,55% 50%);rotate:90deg;transition:rotate var(--vc-t) var(--vc-ease)}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-tools>.es-bar-btn[aria-expanded=true]{color:#fff!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-tools>.es-bar-btn[aria-expanded=true] .es-ml-chev{rotate:-90deg}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-tools-menu{position:absolute;right:0;top:calc(100% - 4px);z-index:60;min-width:230px;padding:8px;background:linear-gradient(180deg,#121c27,#0c131b);box-shadow:inset 0 2px 0 var(--vc-coral),inset 0 0 0 1px var(--vc-line-2),0 18px 50px rgba(0,0,0,.7);clip-path:polygon(0 0,100% 0,100% 100%,14px 100%,0 calc(100% - 14px));animation:es-n-rise .22s var(--vc-ease) both}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-tools-menu[hidden]{display:none}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-tools-menu .es-bar-btn{display:flex!important;justify-content:flex-start!important;gap:12px!important;width:100%!important;height:40px!important;padding:0 12px!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-tools-menu .es-bar-btn span{display:inline!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-bar>.es-bar-btn:not(.es-bar-support) span{display:none!important}
+/* account */
+:root[data-vc-native]:not(#vc):not(#vd) body .es-account-menu{background:#0d141c!important;border:0!important;box-shadow:inset 0 2px 0 var(--vc-coral),inset 0 0 0 1px var(--vc-line-2),0 18px 40px rgba(0,0,0,.6)!important}
+/* Sens readout: notched well, spaced-caps label, the value in the display face */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-topnav-right{display:flex!important;align-items:center!important;gap:6px!important;padding:0!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens{--es-head:var(--vc-font-cond);position:relative;display:flex!important;align-items:center;gap:8px;height:42px!important;padding:0 6px 0 12px!important;border:0!important;border-radius:0!important;
+ background:linear-gradient(180deg,#141e29,#0e161f)!important;clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);box-shadow:inset 0 -2px 0 rgba(255,70,85,.7)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens::before{content:"Sens"!important;display:block!important;position:static!important;--es-head:var(--vc-font-cond);font:600 10px/1 var(--vc-font-cond)!important;letter-spacing:.3em!important;text-transform:uppercase!important;color:rgba(236,232,225,.45)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens>*:not(.hall-sens-value,.hall-sens-stepper){display:none!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens-value{--es-head:var(--vc-display);width:58px!important;min-width:0!important;height:32px!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;outline:none!important;text-align:right!important;
+ font:900 24px/1 var(--vc-display)!important;letter-spacing:.01em!important;color:#fff!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens:focus-within{box-shadow:inset 0 -2px 0 var(--vc-coral),inset 0 0 0 1px var(--vc-line-2)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens-stepper{display:grid!important;gap:2px}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens-stepper button{width:18px!important;height:14px!important;padding:0!important;border:0!important;border-radius:0!important;background:rgba(236,232,225,.06)!important;color:rgba(236,232,225,.6)!important;font-size:8px!important;line-height:14px!important;transition:background-color var(--vc-t-fast) linear,color var(--vc-t-fast) linear!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens-stepper button:hover{background:var(--vc-coral)!important;color:#fff!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-exit-btn:hover{color:var(--vc-coral)!important}
+
+/* ---------- Discord support tile (bottom right): the client's PATCH NOTES tile ---------- */
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-dock{right:20px;bottom:22px}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel{--es-head:var(--vc-font-cond);width:248px;gap:8px;padding:14px 16px 14px 18px;background:linear-gradient(180deg,#141f2a,#0d151d)!important;border-top:0!important;box-shadow:inset 3px 0 0 var(--vc-coral),inset 0 0 0 1px var(--vc-line),0 16px 38px rgba(0,0,0,.45)!important;
+ clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%);transition:translate var(--vc-t) var(--vc-ease),background-color var(--vc-t-fast) linear!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel:is(:hover,:focus-visible){translate:0 -3px;outline:none!important;transform:none!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel-head{font:600 10px/1 var(--vc-font-cond)!important;letter-spacing:.3em!important;color:var(--vc-gold)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel-head svg{width:16px!important;height:16px!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel>strong{--es-head:var(--vc-display);font:900 24px/.88 var(--vc-display)!important;letter-spacing:.005em!important;color:#fff}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel-action{padding-top:9px!important;border-top:1px solid var(--vc-line)!important;font:600 10px/1 var(--vc-font-cond)!important;letter-spacing:.26em!important;color:var(--vc-paper-dim)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel-action span{display:inline-block;color:var(--vc-coral)!important;transition:translate var(--vc-t) var(--vc-ease)}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel:hover .es-discord-panel-action span{translate:3px -3px}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-toggle{background:#0d151d!important;box-shadow:inset 0 0 0 1px var(--vc-line-2)!important;clip-path:polygon(6px 0,100% 0,100% 100%,0 100%,0 6px)}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-dock.is-collapsed .es-discord-toggle{box-shadow:inset 0 0 0 1px var(--vc-line-2),inset 0 3px 0 var(--vc-coral)!important}
+
+/* ---------- one-shot entry (shell.js adds .vc-nav-in after the startup screen lifts) ---------- */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav.vc-nav-in{animation:vc-fade .25s linear .12s backwards}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav.vc-nav-in::before{animation:vc-grow-x .7s var(--vc-ease-snap) .3s backwards}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav.vc-nav-in .hall-brand::after{animation:es-n-slab .5s var(--vc-ease-snap) .16s backwards}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav.vc-nav-in .vc-brand-mark::before{animation:vc-shard-l .42s var(--vc-ease-drop) .4s backwards}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav.vc-nav-in .vc-brand-mark::after{animation:vc-shard-r .42s var(--vc-ease-drop) .4s backwards}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav.vc-nav-in .vc-brand b{animation:es-n-wipe .45s var(--vc-ease-snap) .5s backwards}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav.vc-nav-in .hall-tab{animation:es-n-drop .4s var(--vc-ease) calc(.26s + var(--ti,0) * 45ms) backwards}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav.vc-nav-in .hall-tab.is-active::after{animation:es-n-hang .5s var(--vc-ease-snap) .34s backwards}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-tab:nth-child(2){--ti:1}:root[data-vc-native]:not(#vc):not(#vd) body .hall-tab:nth-child(3){--ti:2}:root[data-vc-native]:not(#vc):not(#vd) body .hall-tab:nth-child(4){--ti:3}:root[data-vc-native]:not(#vc):not(#vd) body .hall-tab:nth-child(5){--ti:4}:root[data-vc-native]:not(#vc):not(#vd) body .hall-tab:nth-child(6){--ti:5}:root[data-vc-native]:not(#vc):not(#vd) body .hall-tab:nth-child(7){--ti:6}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav.vc-nav-in :is(.es-bar,.hall-topnav-right)>*{animation:es-n-rise .4s var(--vc-ease) .5s backwards}
+:root[data-vc-native]:not(#vc):not(#vd).vc-nav-entry body .es-discord-dock{animation:es-n-rise .5s var(--vc-ease) 1.5s backwards}
+@keyframes es-n-drop{from{opacity:0;translate:0 -16px}}
+@keyframes es-n-rise{from{opacity:0;translate:0 10px}}
+@keyframes es-n-slab{from{clip-path:polygon(0 0,0 0,-26px 100%,0 100%)}to{clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%)}}
+@keyframes es-n-wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes es-n-hang{from{transform:scaleY(0)}to{transform:none}}
+@media (max-width:1700px){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-btn.es-bar-support span{display:none!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-btn.es-bar-support{padding:0 10px!important}}
+@media (max-width:1600px){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab{font-size:20px!important;padding:8px 13px 0!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab::before{left:13px}:root[data-vc-native]:not(#vc):not(#vd) body .vc-brand b{font-size:28px}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-brand{padding-right:42px!important}}
+@media (max-width:1459px){:root[data-vc-native]:not(#vc):not(#vd) body .vc-brand b{display:none}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-brand{padding-right:40px!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab{padding:8px 12px 0!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab::before{left:12px}}
+@media (max-width:1280px){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab{font-size:18px!important;padding:6px 10px 0!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab::before{display:none}}
+@media (prefers-reduced-motion:reduce){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav *,:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav,:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav *::before,:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav *::after,:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav::before{animation:none!important}}
+html[data-vc-motion=off] .hall-topnav,html[data-vc-motion=off] .hall-topnav *,html[data-vc-motion=off] .hall-topnav *::before,html[data-vc-motion=off] .hall-topnav *::after{animation:none!important;transition:none!important}
+body.al-training-active .hall-topnav *{animation:none!important}
+/* tabs fit at ≥1280: stop the 1–2px rounding overflow from triggering the theme's scroll fade */
+@media (min-width:1280px){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tabs{flex-shrink:0!important;overflow:visible!important;-webkit-mask-image:none!important;mask-image:none!important}}
+
+/* ---------- r6 shared screen header. Edge label + tick rule, display title, gold kicker,
+   right-side meta (stats split by hairlines, key hints). Every screen uses it so they read as one app. ---------- */
+html[data-vc-native] .vc-sh{--es-head:var(--vc-font-cond);--sh-size:88px;position:relative;display:block;padding:22px var(--vc-gutter) 0;color:var(--vc-paper);font:500 14px/1.4 var(--vc-font);font-weight:500!important;text-align:left}
+html[data-vc-native] .vc-sh--hero{--sh-size:120px}
+html[data-vc-native] .vc-sh--sub{--sh-size:64px}
+html[data-vc-native] .vc-sh-edge{display:flex;align-items:center;gap:10px;height:12px;font:600 11px/1 var(--vc-font-cond)!important;letter-spacing:.3em!important;text-transform:uppercase!important;color:var(--vc-paper-dim);white-space:nowrap}
+html[data-vc-native] .vc-sh-edge>b{--es-head:var(--vc-display);font:900 12px/1 var(--vc-display)!important;letter-spacing:.08em!important;color:var(--vc-coral)}
+html[data-vc-native] .vc-sh-edge>b::after{content:"//";margin-left:.6em;font:600 11px/1 var(--vc-font-cond);font-weight:600!important;color:rgba(236,232,225,.3)}
+html[data-vc-native] .vc-sh-edge>i{flex:1;align-self:center;height:6px;margin-left:8px;min-width:40px;transform-origin:left center;
+ background:linear-gradient(rgba(236,232,225,.2) 0 0) 0 0/100% 1px no-repeat,repeating-linear-gradient(90deg,rgba(236,232,225,.24) 0 1px,transparent 1px 50px) 0 0/100% 6px no-repeat,repeating-linear-gradient(90deg,rgba(236,232,225,.1) 0 1px,transparent 1px 10px) 0 0/100% 3px no-repeat}
+html[data-vc-native] .vc-sh-edge>i::after{content:"";float:right;width:6px;height:6px;margin-top:-2px;background:var(--vc-coral);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+html[data-vc-native] .vc-sh-row{display:flex;align-items:flex-end;justify-content:space-between;gap:32px;margin-top:12px}
+html[data-vc-native] .vc-sh-main{min-width:0}
+html[data-vc-native] .vc-sh .vc-sh-title{--es-head:var(--vc-display);position:relative;margin:0;font:900 var(--sh-size)/.82 var(--vc-display)!important;font-style:normal!important;font-stretch:100%!important;letter-spacing:-.005em!important;text-transform:uppercase!important;color:#fff;white-space:nowrap;overflow:visible}
+html[data-vc-native] .vc-sh-title[data-ghost]::after{content:attr(data-ghost);position:absolute;left:calc(100% + .12em);top:0;z-index:-1;font:inherit;color:transparent;-webkit-text-stroke:1px rgba(236,232,225,.16);pointer-events:none}
+html[data-vc-native] .vc-sh .vc-sh-kicker{display:flex;align-items:center;gap:12px;margin:16px 0 0;font:600 12px/1 var(--vc-font-cond)!important;letter-spacing:.28em!important;text-transform:uppercase!important;color:var(--vc-gold)}
+html[data-vc-native] .vc-sh-kicker::before{content:"";flex:none;width:16px;height:2px;background:var(--vc-coral)}
+html[data-vc-native] .vc-sh-meta{display:flex;align-items:flex-end;gap:0;flex:none;padding-bottom:2px}
+html[data-vc-native] .vc-sh-stat{display:grid;gap:6px;padding:0 22px;text-align:right;box-shadow:inset -1px 0 0 var(--vc-line-2)}
+html[data-vc-native] .vc-sh-stat:last-of-type{box-shadow:none;padding-right:4px}
+html[data-vc-native] .vc-sh-stat>b{--es-head:var(--vc-display);font:900 32px/.85 var(--vc-display)!important;font-variant-numeric:tabular-nums;color:#fff}
+html[data-vc-native] .vc-sh-stat>b>small{font:inherit;color:var(--vc-coral)}
+html[data-vc-native] .vc-sh-stat>span{font:600 10px/1 var(--vc-font-cond)!important;letter-spacing:.24em!important;text-transform:uppercase!important;color:var(--vc-paper-faint)}
+html[data-vc-native] .vc-sh-keys{display:flex;align-items:center;gap:8px;margin-left:22px;padding:0 0 4px;font:600 10px/1 var(--vc-font-cond)!important;letter-spacing:.24em!important;text-transform:uppercase!important;color:var(--vc-paper-dim);white-space:nowrap}
+html[data-vc-native] .vc-sh-keys .vc-kbd,html[data-vc-native] .vc-sh-keys kbd{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 6px;font:600 10px/1 var(--vc-font-cond)!important;letter-spacing:.08em!important;color:var(--vc-paper);background:rgba(236,232,225,.05);box-shadow:inset 0 0 0 1px var(--vc-line-2),inset 0 -2px 0 rgba(236,232,225,.12)}
+html[data-vc-native] .vc-sh-keys kbd+span{margin-right:10px}
+/* motion v1 (vc-theme FX keyframes): the index glitches in, the label assembles through closing slits, the rule draws,
+   the title glitches in with offset ghost blocks, kicker + meta rise, the meta's HUD corners draw (shell.js adds .vc-hud). */
+html[data-vc-native] .vc-sh.vc-sh-in .vc-sh-edge>b{animation:vc-glitch .36s steps(1,end) .04s backwards}
+html[data-vc-native] .vc-sh.vc-sh-in .vc-sh-edge>span{animation:vc-dash-slit .44s steps(1,end) .1s backwards}
+html[data-vc-native] .vc-sh.vc-sh-in .vc-sh-title::before{content:"";position:absolute;inset:-6% -4%;z-index:1;pointer-events:none;opacity:0;
+ background:linear-gradient(var(--vc-paper) 0 0) 0 .22em/.7em .14em no-repeat,linear-gradient(var(--vc-coral) 0 0) 3.1em .5em/.45em .12em no-repeat,linear-gradient(var(--vc-paper) 0 0) 1.4em .86em/1.6em .05em no-repeat,linear-gradient(var(--vc-coral) 0 0) .9em 0/.3em .05em no-repeat;
+ animation:vc-glitch-gx .5s steps(1,end) .16s both}
+html[data-vc-native] .vc-sh-meta.vc-hud{position:relative;--vc-hud-o:12px;--vc-hud-l:12px;--vc-hud-d:.42s}
+html[data-vc-native] .vc-sh-meta.vc-hud:empty::before,html[data-vc-native] .vc-sh-meta.vc-hud:empty::after{display:none}
+html[data-vc-native] .vc-sh.vc-sh-in .vc-sh-edge>i{animation:vc-grow-x .7s var(--vc-ease-snap) .1s backwards}
+html[data-vc-native] .vc-sh.vc-sh-in .vc-sh-title{animation:vc-glitch .5s steps(1,end) .16s backwards}
+html[data-vc-native] .vc-sh.vc-sh-in :is(.vc-sh-kicker,.vc-sh-meta>*){animation:es-n-rise .45s var(--vc-ease) .4s backwards}
+@media (prefers-reduced-motion:reduce){html[data-vc-native] .vc-sh *,html[data-vc-native] .vc-sh *::before{animation:none!important}html[data-vc-native] .vc-sh-title::before{opacity:0!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab.is-active::after{animation:none!important}}
+html[data-vc-motion=off] .vc-sh *,html[data-vc-motion=off] .vc-sh *::before{animation:none!important}
+html[data-vc-motion=off] .vc-sh-title::before{opacity:0!important}
+html[data-vc-motion=off] .hall-topnav .hall-tab.is-active::after,body.al-training-active .hall-topnav .hall-tab.is-active::after{animation:none!important}
+@media (max-height:820px){html[data-vc-native] .vc-sh{--sh-size:64px;padding-top:18px}html[data-vc-native] .vc-sh--hero{--sh-size:88px}html[data-vc-native] .vc-sh--sub{--sh-size:44px}}
+/* r6 type audit: openVaim's theme forces span/small/p/em to 400 and b/strong to 600 (!important); pin ours */
+html[data-vc-native]:not(#vc) :is(.vc-sh-edge>span,.vc-sh-keys>span,.vc-sh-stat>span,.vc-sh-kicker){font-weight:600!important}
+html[data-vc-native]:not(#vc) :is(.vc-sh-title,.vc-sh-stat>b,.vc-sh-edge>b){font-weight:900!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .vc-brand b em{font-weight:900!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-support span{font-weight:600!important}
+:root[data-vc-native]:not(#vc):not(#vd) body :is(.es-discord-panel-head,.es-discord-panel-action) span{font-weight:600!important}
+/* icons v1: tab icon on the index row, right side; the active tab fills it */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab>.vc-tab-ic{position:absolute;right:18px;top:8px;width:14px;height:14px;color:rgba(236,232,225,.32);transition:color var(--vc-t-fast) linear,transform var(--vc-t) var(--vc-ease)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab:hover>.vc-tab-ic{color:var(--vc-coral);transform:translate3d(0,-1px,0)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab.is-active>.vc-tab-ic{color:var(--vc-coral);--vci-knock:var(--vc-paper,#ece8e1)}
+@media (max-width:1600px){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab>.vc-tab-ic{right:13px}}
+@media (max-width:1440px){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab>.vc-tab-ic{right:12px}}
+@media (max-width:1280px){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab>.vc-tab-ic{display:none}}
+
+
+/* ======================================================================================================================
+   Shell: a calmer, more readable top bar (12 px labels, a richer tab hover: lift, coral icon, paper tip and a
+   coral underline that wipes in), one readable header type size on every screen, a designed bottom bar, and the Discord
+   tile folded into that bar as one strip, so it never covers a page again.
+   ====================================================================================================================== */
+/* tabs */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab::before{font-size:11px!important;color:rgba(236,232,225,.42)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab>.vc-tab-ic{transition:color var(--vc-t-fast) linear,translate var(--vc-t) var(--vc-ease),scale var(--vc-t) var(--vc-ease)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab:not(.is-active):hover{translate:0 -1px}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab:not(.is-active):hover>.vc-tab-ic{color:var(--vc-coral);scale:1.15}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab:not(.is-active):hover::after{transform:scaleY(.06);opacity:1}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab:not(.is-active):active{translate:0 1px}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab:not(.is-active):active::after{transform:scaleY(.14);opacity:1;transition-duration:60ms}
+/* the right cluster reads at 12 px */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav :is(.es-bar-btn,.es-account-chip){font-size:12px!important;letter-spacing:.16em!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens::before{font-size:11px!important}
+
+/* every screen header: stat labels and key hints at 11 px */
+html[data-vc-native] .vc-sh-stat>span,html[data-vc-native] .vc-sh-keys,html[data-vc-native] .vc-sh-keys kbd+span{font-size:11px!important}
+html[data-vc-native] .vc-sh-stat>span{color:var(--vc-paper-dim)}
+
+/* bottom bar: navy, a ruler rail on top, the search as a notched well (wide enough for its placeholder) */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-bottombar{background:linear-gradient(180deg,#0c121a,#080c12)!important;border-top:0!important;box-shadow:inset 0 1px 0 rgba(236,232,225,.1)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-bottombar::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;pointer-events:none;background:repeating-linear-gradient(90deg,rgba(236,232,225,.18) 0 1px,transparent 1px 50px) 0 0/100% 5px no-repeat,repeating-linear-gradient(90deg,rgba(236,232,225,.08) 0 1px,transparent 1px 10px) 0 0/100% 3px no-repeat}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-bottombar .hall-search{width:min(600px,100% - 40px)!important;height:34px!important;border:0!important;border-radius:0!important;background:linear-gradient(180deg,#121b25,#0d141c)!important;clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);box-shadow:inset 0 -2px 0 rgba(236,232,225,.12)!important;transition:box-shadow var(--vc-t-fast) linear}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-bottombar .hall-search:focus-within{box-shadow:inset 0 -2px 0 var(--vc-coral)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-bottombar .hall-search input{font:500 14px/1 var(--vc-font)!important;color:var(--vc-paper)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-bottombar .hall-search input::placeholder{color:var(--vc-paper-faint)!important}
+
+/* Discord: one strip in the bottom bar's right end (was a 250x130 card over the page) */
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-dock{right:16px;bottom:4px;align-items:center}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-toggle{width:28px!important;height:40px!important;margin-top:0!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-dock.is-collapsed .es-discord-toggle{width:34px!important;height:40px!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-dock.is-collapsed .es-discord-toggle-icon{width:16px!important;height:16px!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel{display:flex!important;align-items:center;gap:16px!important;width:auto!important;height:40px;padding:0 16px 0 18px!important;overflow:hidden;
+ clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%)!important;box-shadow:inset 3px 0 0 var(--vc-coral),inset 0 0 0 1px var(--vc-line)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(255,70,85,.22),rgba(255,70,85,.06));transform:scaleX(0);transform-origin:left center;transition:transform var(--vc-t) var(--vc-ease)}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel{isolation:isolate}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel:is(:hover,:focus-visible){translate:0 0!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel:is(:hover,:focus-visible)::before{transform:none}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel-head{flex:none;font-size:11px!important;letter-spacing:.24em!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel>strong{flex:none;font:900 19px/1 var(--vc-display)!important;white-space:nowrap}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel>strong>br{display:none}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel-action{flex:none;padding:0 0 0 16px!important;border-top:0!important;box-shadow:inset 1px 0 0 var(--vc-line-2);font-size:11px!important;color:var(--vc-paper-dim)!important;transition:color var(--vc-t-fast) linear}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel:hover .es-discord-panel-action{color:#fff!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-stack{gap:0!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-kofi-link{display:none!important}
+
+/* ======================================================================================================================
+   the bar's right end. Sens is a slab flush with the window's edge, the logo block mirrored: same height, same
+   slant and seam, in slate instead of coral. Coach is one quiet word among the bar items and only there when Settings >
+   General > Show Coach is on (html[data-vc-coach=on], shell.js); any other value hides every Coach entry, whoever adds it.
+   ====================================================================================================================== */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav{padding-right:0!important}
+/* the ruler ticks under the bar are gone: a plain hairline and the coral run under the logo */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav::before{bottom:0;height:2px;background:linear-gradient(90deg,var(--vc-coral) 0 calc(var(--vc-slab,212px) - 26px),transparent 0)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-topnav-right{align-items:stretch!important;gap:0!important;height:64px!important;margin:0!important;padding:0!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-bar{margin:0 4px 0 auto!important;min-width:0}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens{order:9;isolation:isolate;gap:6px;width:auto!important;min-width:0!important;height:64px!important;margin:0!important;padding:0 10px 0 40px!important;background:none!important;clip-path:none!important;box-shadow:none!important;transition:none!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens::before{content:"Sens"!important;font:600 14px/1 var(--vc-font)!important;--es-head:var(--vc-font);letter-spacing:0!important;text-transform:none!important;color:rgba(236,232,225,.74)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens::after{content:""!important;display:block!important;position:absolute;inset:0;z-index:-1;width:auto;height:auto;transform:none;border:0;
+ background:linear-gradient(67.9deg,var(--vc-coral) 27px,transparent 27.6px),linear-gradient(180deg,#26333f,#1a2530);clip-path:polygon(0 0,100% 0,100% 100%,26px 100%);transition:none}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-topnav-right{position:relative}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens-value{width:auto!important;field-sizing:content;min-width:42px!important;max-width:92px!important;height:40px!important;text-align:right!important;font:900 24px/1 var(--vc-display)!important;cursor:text;appearance:textfield;-moz-appearance:textfield}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens-value::-webkit-inner-spin-button{appearance:none;margin:0}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens:focus-within{box-shadow:none!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens-value:focus-visible{box-shadow:inset 0 -2px 0 var(--vc-coral)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens-stepper{gap:2px;align-self:center}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens-stepper button{width:22px!important;height:19px!important;line-height:19px!important;font-size:9px!important;background:rgba(236,232,225,.1)!important;color:rgba(236,232,225,.85)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens-stepper button:hover{background:var(--vc-coral)!important;color:#fff!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens-stepper button:active{scale:.92}
+/* Exit (exit-button.js appends it after the slab): it stands on the slab's own ground, so the bar ends in one piece */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav>.es-exit-btn{align-self:stretch!important;height:64px!important;margin:0!important;padding:0 16px 0 12px!important;background:linear-gradient(180deg,#26333f,#1a2530)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav>.es-exit-btn::before{inset:14px 6px;clip-path:none}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav>.es-exit-btn span{display:none!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav>.es-exit-btn svg{width:18px;height:18px}
+/* the bar items read as words, not spaced caps */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav :is(.es-bar-btn,.es-account-chip){--es-head:var(--vc-font);font:600 14px/1 var(--vc-font)!important;letter-spacing:0!important;text-transform:none!important;color:rgba(236,232,225,.8)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-btn.es-bar-support{color:var(--vc-gold-hi)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-btn.es-bar-support:hover{color:var(--vc-navy)!important}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-account-name{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Coach: off unless switched on */
+html[data-vc-native]:not([data-vc-coach=on]):not(#vc):not(#vd):not(#ve) body :is(.vc-coach-btn,.vc-coach-off){display:none!important}
+html[data-vc-native][data-vc-coach=on]:not(#vc):not(#vd):not(#ve) body .hall-topnav .hall-topnav-right>:is(.vc-coach-btn,.vc-coach-off){--es-head:var(--vc-font);display:inline-flex!important;align-items:center;align-self:center;gap:7px;height:36px!important;margin:0 8px 0 0!important;padding:0 10px!important;background:none!important;box-shadow:none!important;color:rgba(236,232,225,.8)!important;font:600 14px/1 var(--vc-font)!important;letter-spacing:0!important;text-transform:none!important;scale:none}
+html[data-vc-native][data-vc-coach=on]:not(#vc):not(#vd):not(#ve) body .hall-topnav .hall-topnav-right:has(>.vc-coach-btn)>.vc-coach-off{display:none!important}
+html[data-vc-native][data-vc-coach=on]:not(#vc):not(#vd):not(#ve) body .hall-topnav .hall-topnav-right>:is(.vc-coach-btn,.vc-coach-off):is(:hover,:focus-visible,.is-open,.is-on){color:#fff!important}
+html[data-vc-native]:not(#vc):not(#vd):not(#ve) body .hall-topnav .vc-coach-btn :is(.vc-coach-bg){display:none!important}
+html[data-vc-native]:not(#vc):not(#vd):not(#ve) body .hall-topnav .vc-coach-btn:is(*,:hover)::before,html[data-vc-native]:not(#vc):not(#vd):not(#ve) body .hall-topnav .vc-coach-btn:is(*,:hover)::after{content:none!important}
+html[data-vc-native]:not(#vc):not(#vd):not(#ve) body .hall-topnav :is(.vc-coach-btn .vc-coach-label,.vc-coach-off b){display:inline!important;--es-head:var(--vc-font);font:600 14px/1 var(--vc-font)!important;letter-spacing:0!important;text-transform:none!important;color:inherit!important}
+html[data-vc-native]:not(#vc):not(#vd):not(#ve) body .hall-topnav :is(.vc-coach-btn,.vc-coach-off) svg{width:14px!important;height:14px!important;color:inherit!important;rotate:none!important}
+html[data-vc-native]:not(#vc):not(#vd):not(#ve) body .hall-topnav .vc-coach-off-dot{display:none}
+
+/* it all fits: words go before numbers, numbers never go */
+@media (max-width:2200px){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-account-chip .es-account-name{display:none!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar.has-account .es-bar-support span{display:none!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar.has-account .es-bar-support{padding:0 10px!important}}
+@media (max-width:1919px){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab{font-size:21px!important;padding:8px 13px 0!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab::before{left:13px}:root[data-vc-native]:not(#vc):not(#vd) body .vc-brand b{font-size:28px}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-account-signin span{display:none!important}}
+@media (max-width:1880px){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-btn.es-bar-support span{display:none!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-btn.es-bar-support{padding:0 10px!important}}
+@media (max-width:1760px){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-account-chip .es-account-name{display:none!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-account-signin span{display:none!important}}
+@media (max-width:1739px){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab{font-size:20px!important;padding:8px 12px 0!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab::before{left:12px}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens::before{display:none!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens{padding-left:36px!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .es-bar-btn.es-bar-support{margin-right:2px!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav :is(.es-bar-btn,.es-account-chip){padding:0 7px!important}:root[data-vc-native]:not(#vc):not(#vd) body .es-bar{gap:0!important;margin-right:0!important}}
+@media (max-width:1599px){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav{--vc-slab:190px}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-brand{padding-right:34px!important;padding-left:18px!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tabs{padding-left:4px!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab{padding:8px 10px 0!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab::before{left:10px}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens{padding:0 8px 0 32px!important;gap:5px}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-sens-value{font-size:22px!important}
+ html[data-vc-native][data-vc-coach=on]:not(#vc):not(#vd):not(#ve) body .hall-topnav .hall-topnav-right>:is(.vc-coach-btn,.vc-coach-off){padding:0 7px!important;margin:0!important}
+ html[data-vc-native]:not(#vc):not(#vd):not(#ve) body .hall-topnav :is(.vc-coach-btn .vc-coach-label,.vc-coach-off b){display:none!important}
+ :root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav>.es-exit-btn{padding:0 10px 0 4px!important}}
+@media (max-width:1459px){:root[data-vc-native]:not(#vc):not(#vd) body .vc-brand b{display:none}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav{--vc-slab:80px}}
+@media (max-width:1300px){:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab{font-size:18px!important;padding:8px 7px 0!important}:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab::before{display:none}}
+/* the note under the Coach word while the Coach app isn't running */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-topnav-right>.vc-coach-off{position:relative;border:0;cursor:pointer;transition:color var(--vc-t-fast) linear}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .vc-coach-off em{--es-head:var(--vc-font);position:absolute;top:calc(100% + 12px);right:0;width:250px;padding:12px 14px;background:#0d141c;box-shadow:inset 0 2px 0 var(--vc-coral),0 14px 34px rgba(0,0,0,.5);color:var(--vc-paper);font:500 14px/1.4 var(--vc-font)!important;font-style:normal;text-align:left;white-space:normal;opacity:0;visibility:hidden;transform:translateY(-6px);transition:opacity .16s linear,transform .2s var(--vc-ease)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .vc-coach-off.is-open em{opacity:1;visibility:visible;transform:none}

@@ -21,7 +21,7 @@ function fakeNative() {
     connect(socket); socket.emit('data', '{"type":"hello"}\n'); return child;
   };
   const deps = { electron: { app }, fs: { existsSync: () => true, appendFileSync() {}, writeFileSync() {} }, path,
-    net: { createServer }, child_process: { spawn }, './custom-skins.js': { current: () => ({ env: {} }) } };
+    net: { createServer }, child_process: { spawn }, './run-look.js': require('../app/run-look.js'), './custom-skins.js': { current: () => ({ env: {} }) } };
   const module = { exports: {} };
   vm.runInNewContext(source, { module, __dirname: '', require: key => deps[key],
     setTimeout: (fn, delay) => {const id=++nextTimer; timers.set(id,{fn,delay}); return id;}, clearTimeout: id => timers.delete(id),
@@ -89,39 +89,39 @@ test('Native page bridge prepares exact selection and uses current paused weapon
   } finally {delete globalThis.__aimSceneBrief;}
 });
 
-function mountCollection(native, current='phantom') {
-  const values = new Map(), refreshed=[];let page, button, accept=true;
-  const row = { dataset:{weapon:current}, scrollLeft:0, scrollWidth:100, clientWidth:100,
-    classList:{toggle(){}}, addEventListener(){}, querySelectorAll(){return[]},
-    parentElement:{classList:{toggle(){}},querySelectorAll(){return[]}} };
-  const status={textContent:''};
-  const create = tag => {
-    const n={tag,dataset:{},events:{},isConnected:true,addEventListener(name,fn){this.events[name]=fn},
-      setAttribute(){},append(){},contains(){return true},showModal(){},close(){},remove(){},focus(){},scrollIntoView(){},
-      querySelector(s){return tag==='section'?({'.es-col-row':row,'.es-col-head p':status})[s]??null:null}};
-    if(tag==='section')page=n;return n;
+// The Collection's own choice, equip and in-round code, without the page around it.
+function collection(native) {
+  const values = new Map(), refreshed = [], status = { textContent: '' };
+  let accept = true;
+  const source = fs.readFileSync(path.join(__dirname, '../app/collection.js'), 'utf8');
+  const between = (from, to) => { const i = source.indexOf(from), j = source.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return source.slice(i, j); };
+  const game = { refreshSkin: async weapon => { refreshed.push([weapon, values.get('es-' + weapon + '-skin'), values.get('es-prelude-chroma')]); return accept; } };
+  const window = { __aimDrillPreparation: { engine: game } };
+  if (native) window.__aimNativeEngine = { engine: game, state: () => 'paused' };
+  const button = { dataset: {}, setAttribute() {}, removeAttribute() {}, focus() {} };
+  const page = { inert: false, querySelector: s => s === '.vcc-note' ? status : button, querySelectorAll: () => [button] };
+  const skins = ids => ids.map(id => ({ id, name: id }));
+  const weapons = {
+    phantom: { id: 'phantom', key: 'es-phantom-skin', global: '__aimPhantomSkin', fallback: 'blastx-phantom', skins: skins(['default', 'blastx-phantom']) },
+    vandal: { id: 'vandal', key: 'es-vandal-skin', global: '__aimVandalSkin', fallback: 'default', skins: skins(['default', 'prelude-vandal', 'prelude-vandal-blue']) },
   };
-  const resume={after(n){button=n}}, menu={querySelector:s=>s==='.al-pause-act.is-primary'?resume:null};
-  const game={skinWeapon:async()=>current,refreshSkin:async weapon=>{refreshed.push([weapon,values.get('es-'+weapon+'-skin'),values.get('es-prelude-chroma')]);return accept;}};
-  const window={__aimDrillPreparation:{engine:game},addEventListener(){}};
-  if(native)window.__aimNativeEngine={engine:game,state:()=> 'paused'};
-  const document={body:{append(){}},querySelectorAll:s=>s==='.al-pause-acts, .al-pause-lite-acts'?[menu]:[],querySelector(){return null},createElement:create};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../app/collection.js'),'utf8'),{window,document,
-    localStorage:{getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,String(v))},
-    addEventListener(){},dispatchEvent(){},CustomEvent:class{},ResizeObserver:class{observe(){}},console:{warn(){}},requestAnimationFrame:f=>f(),clearTimeout(){}});
-  return {values,refreshed,setAccept:v=>accept=v,open:()=>button.events.click(), get html(){return page.innerHTML},
-    tap(dataset={},cls=''){return page.events.click({target:{closest:()=>({dataset,classList:{contains:c=>c===cls}})}})},status};
+  const context = vm.createContext({ window, page, localStorage: { getItem: k => values.get(k) ?? null, setItem: (k, v) => values.set(k, String(v)) },
+    setTimeout() {}, clearTimeout() {}, dispatchEvent() {}, CustomEvent: class {}, console: { warn() {} } });
+  vm.runInContext('(() => { let busy = false, audioSoon = 0; const pauseDialog = {}, state = { view: "detail" }, render = () => {}, intro = () => {}, toast = () => {};' +
+    between('  const PRELUDE_CHROMA', '  const variantKey') + 'const variantKey = f => "es-variant-" + f;' +
+    between('  const engine = () =>', '\n  function mountPause') + between('  function equip(w, id)', '\n  // -----') +
+    between('  async function applyInRound', '\n  function tiles') + 'window.test = { equipped, applyInRound }; })();', context);
+  return { values, refreshed, status, setAccept: v => accept = v, equipped: w => window.test.equipped(weapons[w]), wear: (w, id) => window.test.applyInRound(weapons[w], id) };
 }
 
-test('Native Collection default and chroma selection, rejection restores previous choice', async()=>{
-  const native=mountCollection(true);await native.open();
-  assert.match(native.html,/<b>Phantom<\/b>/);
-  assert.match(native.html,/class="es-col-equip is-equipped" disabled>Equipped/);
-  native.tap({skin:'blastx-phantom'});native.setAccept(false);await native.tap({},'es-col-equip');
-  assert.equal(native.values.get('es-phantom-skin'),'default');
-  assert.deepEqual(native.refreshed.map(x=>x[1]),['blastx-phantom','default']);
-  native.setAccept(true);native.tap({weapon:'vandal'});native.tap({skin:'prelude-vandal-blue'});await native.tap({},'es-col-equip');
-  assert.equal(native.values.get('es-vandal-skin'),'prelude-vandal');assert.equal(native.values.get('es-prelude-chroma'),'blue');
-  assert.deepEqual(native.refreshed.at(-1),['vandal','prelude-vandal','blue']);assert.equal(native.status.textContent,'Selected');
-  const web=mountCollection(false);await web.open();assert.match(web.html,/<b>BlastX Phantom<\/b>/);
+test('Native Collection default and chroma selection, rejection restores previous choice', async () => {
+  const native = collection(true);
+  assert.equal(native.equipped('phantom'), 'default');
+  native.setAccept(false); await native.wear('phantom', 'blastx-phantom');
+  assert.equal(native.values.get('es-phantom-skin'), 'default');
+  assert.deepEqual(native.refreshed.map(x => x[1]), ['blastx-phantom', 'default']);
+  native.setAccept(true); await native.wear('vandal', 'prelude-vandal-blue');
+  assert.equal(native.values.get('es-vandal-skin'), 'prelude-vandal'); assert.equal(native.values.get('es-prelude-chroma'), 'blue');
+  assert.deepEqual(native.refreshed.at(-1), ['vandal', 'prelude-vandal', 'blue']); assert.equal(native.status.textContent, 'Selected');
+  assert.equal(collection(false).equipped('phantom'), 'blastx-phantom');
 });

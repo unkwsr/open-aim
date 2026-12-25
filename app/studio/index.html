@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-vc-native="1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,10 +7,19 @@
 <link rel="icon" href="/favicon-aim.ico">
 <!-- creator-loading-v1: dark before studio.css is in; the loading screen (startup-screen.js) goes on top at once -->
 <style>html,body{background:#08111b}</style>
+<!-- creator-vc-v1 (vc-ui r11): the game's vc-ui fonts, tokens/kit and shared header, then the Creator's own look -->
+<link rel="stylesheet" href="vc-ui/vc-fonts.css">
+<link rel="stylesheet" href="vc-ui/vc-theme.css">
+<link rel="stylesheet" href="vc-ui/shell.css">
+<link rel="stylesheet" href="vc-ui/drillview.css">
 <link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="vc-studio.css">
 </head>
 <body>
 <div id="app"></div>
+<script src="vc-ui/drillview.js"></script>
+<script src="vc-ui/scene.js"></script>
+<script>__vcScene.stage("drills", { tint: "#5f83ab" }).then((u) => u && document.documentElement.style.setProperty("--stage", `url(${u})`));</script>
 <script type="module" src="studio.js"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import { agentModel } from './agent-models.js';
+import { localAgents } from './local-agents.js';
 import { LOOKS } from './drill.js';
 
 const $ = (id) => document.getElementById(id);
@@ -16,6 +17,7 @@ const data = await fetch('./hitbox-stand.json').then((response) => {
 });
 if (data.shapes.length !== 22) throw new Error('Expected 22 shot volumes');
 
+for (const a of await localAgents) LOOKS.push([a.id, a.name]);
 for (const [id, label] of LOOKS) select.add(new Option(label, id));
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));

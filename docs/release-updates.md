@@ -46,6 +46,47 @@ so they receive the recovery code. Before switching `app.asar`, the helper recor
 on disk. If it is interrupted, the next launch restores the previous resources or keeps the new
 release when the archive switch already completed.
 
+## Skins and maps on demand
+
+The setup leaves out the big game files. The first start downloads the core only; skins and VALORANT maps wait until the
+player picks them.
+
+- `scripts/content-groups.mjs` gives each file its groups: `map:<id>` or `skin:<family>` (all colors and levels). A file
+  that several skins use is in all of their groups. A file it does not recognise stays core, so nothing goes missing.
+- The groups are in `content-list.json` and in `openVaim-manifest.json`. The packs keep their format.
+- `app/content-store.js` downloads one group at a time in the background, only missing files, checked by SHA-256. During a
+  round it uses 2 connections instead of 8. Updates only bring changed files for groups the player has.
+- Players who already have all files keep them. A build with a `resources/local-build` file, or without a content list,
+  has nothing optional and nothing can be deleted from it.
+- Of `native/assets-local`, two things are listed and packed: what `scripts/content-published.json` names, and the files of
+  the skins in `native/data/skins/collection.json` (packs, level looks, sounds, scope pictures) with what they share. A folder
+  with a `skins.json` was filled by an import on that PC: from there only the published names count. The build prints what it left out.
+- To add a skin: put its files in `native/assets-local`, its small pictures in `app/site/aim-ui/collection`, and a row in
+  `collection.json` and `registry.json`. It becomes a download of its own with the next build. A listed skin without files is not shown.
+- `scripts/compress-packs.mjs` makes smaller, lossless copies of the engine packs and pictures in a folder of their own. Run
+  it before a release and set `AIMVAL_SMALL_ROOT` to that folder for the build and for `build-update-pack.mjs`. The copies
+  need an engine with small-packs-v1, so ship both in the same release.
+- Players who update keep the files they have. The manifest still lists the original of a file as the last release had it,
+  with the smaller copy next to it (`small`), so older versions see no change and new downloads get the small one.
+- The full setup used to delete the maps and skins with the old version. It now moves them aside and back
+  (`keep-content-v1` in `app/build/installer.nsh`).
+- Another host: set `openVaimContentSource` in `app/package.json` to an https address with the release layout
+  (`<source>/v1.6.2/openVaim-manifest.json`, `<source>/v1.6.2/openVaim-pack-1.bin`) that answers range requests.
+- Test with made-up files: `node --test scripts/test-content-store.cjs`. To see the screens, run from source with
+  `AIM_CONTENT_TEST=<folder with content-list.json>` and `OPENVAIM_UPDATE_TEST_SERVER=http://127.0.0.1:<port>`.
+
+## What is downloaded when
+
+| Section | Size | When | Files |
+| --- | --- | --- | --- |
+| Core | about 1.1 GB plus the setup | First start | Everything without a group in `content-list.json` |
+| A skin | about 11.6 GB for all | Download in Collection | Group `skin:<family>` |
+| A map | about 4.3 GB for all | A drill, a playlist or a replay on that map | Group `map:<id>` |
+| Creator | 1.5 MB | Comes with the app | `app/studio` |
+
+The Creator is not a download: it is 1.5 MB of its own. The rest of `app/studio` (three.js, the rank icons, the card pictures)
+is used by the lobby and the game too.
+
 ## Installation behavior
 
 The standalone NSIS installer is assisted and offers a destination folder. In-app updates show the current installation folder first and let the player choose another existing application folder or an empty folder. Unrelated nonempty folders and drive roots are rejected.
@@ -56,7 +97,7 @@ Installer downloads are kept in the profile's `update-downloads` folder. Failed 
 
 ## Uninstallation behavior
 
-The custom uninstall page defaults to keeping settings and training data for a future reinstall. Choosing deletion removes the current user's `%APPDATA%\AimTrainer`, the legacy `%APPDATA%\aim-trainer` profile and `%APPDATA%\AimTrainer-Backups`. Exported backups elsewhere and VALORANT files are untouched. Silent upgrades skip this page and never run the custom deletion branch. Keep `deleteAppDataOnUninstall: false` so routine silent upgrades retain data.
+The custom uninstall page defaults to keeping settings and training data for a future reinstall. Choosing deletion removes the current user's `%APPDATA%\AimTrainer`, the legacy `%APPDATA%\aim-trainer` profile and `%APPDATA%\AimTrainer-Backups`. It also removes the downloaded AI coach (`%APPDATA%\VaimCoach\app`), not its replays and statistics. Exported backups elsewhere and VALORANT files are untouched. Silent upgrades skip this page and never run the custom deletion branch. Keep `deleteAppDataOnUninstall: false` so routine silent upgrades retain data.
 
 ## Checks
 

@@ -6,6 +6,7 @@ const fs = require("fs");
 const net = require("net");
 const path = require("path");
 const { spawn } = require("child_process");
+const runLook = require("./run-look.js"); // run-look-v1
 const mac = process.platform === "darwin" ? require("./mac-engine") : null; // mac-engine-v1: the same engine, through Wine
 
 // native-push is the native test bench since 10 Dec (patch-1, offline only); its assets-local
@@ -25,11 +26,12 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
   const RUN_DIR = path.join(app.getPath("userData"), "runs");
   // odd-pcs-v1 (19 Dec 2026): the install folder can be read-only, so the engine's log and error text go here.
   const LOG_DIR = path.join(app.getPath("userData"), "engine-logs");
-  const lastRuns = new Map(); // share code -> { file, at }
-  let pendingWatch = null, watching = null; // { code, file, agent }
+  const lastRuns = new Map(); // share code -> { file, look, at }
+  let pendingWatch = null, watching = null; // { code, file, agent, skins, levels }
+  let look = null; // run-look-v1: the skins of the round being played (run-look.js)
   function keepRun(file) {
     const code = /run-([a-f0-9]{16})-\d+\.json$/i.exec(file || "")?.[1]?.toLowerCase();
-    if (code) lastRuns.set(code, { file, at: Date.now() });
+    if (code) lastRuns.set(code, { file, look, at: Date.now() });
     try { // keep the newest 30
       const all = fs.readdirSync(RUN_DIR).filter((f) => /^run-.*\.json$/.test(f))
         .map((f) => ({ f, t: fs.statSync(path.join(RUN_DIR, f)).mtimeMs })).sort((a, b) => b.t - a.t);
@@ -259,10 +261,16 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     return settings;
   }
   // drill-locks-v1 (16 Dec 2026): a drill with rules.lockAgent plays that agent whatever the player picked.
-  const LOCK_AGENTS = new Set(["none", "jett", "neon", "chamber", "reyna", "iso", "raze", "cypher", "smonk"]);
+  const LOCK_AGENTS = new Set(["none", "jett", "neon", "chamber", "reyna", "iso", "raze", "cypher", "hush", "smonk"]);
   let lockedAgent = null;
   let missingShown = false; // install-check-v1
-  const withLock = (settings) => (lockedAgent ? { ...settings, "aim-agent": lockedAgent } : settings);
+  let staleEngine = false; // skins changed while a round was running: the next load starts a fresh engine
+  // run-look-v1: a watched run keeps the player's skins through pause and Play again; your own rounds note theirs.
+  const withLock = (settings) => {
+    if (watching) settings = runLook.wear(settings, watching.skins, watching.levels);
+    else look = runLook.of(settings);
+    return lockedAgent ? { ...settings, "aim-agent": lockedAgent } : settings;
+  };
   async function load(doc, brief, storage) {
     // install-check-v1: an installed game without the engine exe = a broken install. The loading screen only says
     // "Preparation failed", so a Windows message box says what happened (once per session).
@@ -279,7 +287,10 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
       throw new Error(msg);
     }
     if (!doc || typeof doc !== "object") throw new Error("no scene");
+    if (staleEngine && engine) stop("Collection changed during the last round");
+    staleEngine = false;
     await ensure();
+    inRound = true;
     const code = String(brief?.shareCode || "");
     const known = code ? itemFor(code) : null;
     // The host has already picked weapons and crouch. Only reselect unlocked appearances in native.
@@ -326,18 +337,17 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     if (typeof item.docBytes !== "number") delete item.docBytes;
     const scene = { authorNickname: "", authorUid: "", blockCount: Array.isArray(doc.blocks) ? doc.blocks.length : 0, description: "", doc };
     lockedAgent = LOCK_AGENTS.has(doc.rules?.lockAgent) ? doc.rules.lockAgent : null;
+    // run-replay-v1: a Watch started for this drill plays the downloaded run, as the agent it was played with.
+    watching = pendingWatch && pendingWatch.code === code.toLowerCase() && Date.now() - pendingWatch.at < 120000 ? pendingWatch : null;
+    pendingWatch = null;
     let settings = withLock(settingsOf(storage));
     // No `rank`: the doc already carries the picked (or the drill's own) enemy rank (rank-scene-v1).
     const msg = { type: "load", drill: { item, scene }, storage: settings };
-    // run-replay-v1: a Watch started for this drill plays the downloaded run, as the agent it was played with.
-    watching = null;
-    if (pendingWatch && pendingWatch.code === code.toLowerCase() && Date.now() - pendingWatch.at < 120000) {
-      watching = pendingWatch;
+    if (watching) {
       msg.watch = watching.file;
-      msg.watchName = String(watching.name || ""); // replay-controls-v1: shown on the Watch bar
+      msg.watchName = String(watching.label || watching.name || ""); // replay-controls-v1: shown on the Watch bar
       if (/^[a-z]{2,16}$/.test(watching.agent || "")) msg.storage = settings = { ...settings, "aim-agent": watching.agent };
     }
-    pendingWatch = null;
     if (typeof brief?.easyAids === "boolean") msg.easyAids = brief.easyAids; // aim-aids-native-v1
     if (!send(msg)) throw new Error("engine not connected");
     return { ok: true };
@@ -363,6 +373,12 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
       const chroma = storage["es-prelude-chroma"];
       if (!["standard", "green", "white", "blue"].includes(chroma)) return false;
       clean["es-prelude-chroma"] = chroma;
+    }
+    // The chosen level of each skin (collection.js); another level is another model.
+    const levels = storage["es-skin-levels"];
+    if (levels !== undefined) {
+      if (typeof levels !== "string" || levels.length > 65536) return false;
+      clean["es-skin-levels"] = levels;
     }
     if (Object.keys(storage).some(k => !Object.hasOwn(clean, k))) return false;
     // One foreground request per round. An old ACK cannot complete a newer choice.
@@ -403,9 +419,10 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     // The next warm/load starts it with the new list, even after multiple edits.
     skinsChanged() {
       if (engine && !inRound) stop("Collection changed");
+      else if (engine) staleEngine = true; // on-demand-content-v1: a download finished during a round
     },
     runDir: RUN_DIR,
-    lastRun: (code) => { const r = lastRuns.get(code); return r && Date.now() - r.at < 15 * 60000 ? r.file : null; },
+    lastRun: (code) => { const r = lastRuns.get(code); return r && Date.now() - r.at < 15 * 60000 ? r : null; },
     watch: (w) => { pendingWatch = { ...w, at: Date.now() }; },
     watching: () => watching,
   };

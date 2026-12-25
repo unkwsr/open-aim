@@ -20,7 +20,7 @@ function card(item, scene) {
   const timestamp = Date.parse(item.createTime) || Date.now();
   return {
     authorCode: scene?.authorUid || "", authorName: item.authorNickname || scene?.authorNickname || "Creator", authorWorks: 1,
-    category: mapId ? "map" : "ball", code: item.shareCode,
+    category: mapId ? "map" : "ball", code: item.shareCode, type: item.type || "", // drill-catalog-v1: the creator's drill type
     // A moderator-set picture: the page loads /pw/covers/<coverCode>.jpg (main.js serves it).
     coverCode: Number.isSafeInteger(item.coverVersion)
       ? item.shareCode + "-" + item.coverVersion

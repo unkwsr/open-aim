@@ -3,7 +3,7 @@
   if (!api || window.__aimReleaseUpdates) return;
   let state = null, panel = null, toast = null, dismissed = false;
   const button = (text, action) => {
-    const el = document.createElement("button"); el.type = "button"; el.textContent = text; el.onclick = action; return el;
+    const el = document.createElement("button"); el.type = "button"; el.className = "vc-btn"; el.textContent = text; el.onclick = action; return el;
   };
   const escapeText = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const inline = s => escapeText(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
@@ -37,7 +37,7 @@
     panel = document.createElement("div"); panel.className = "aim-update-shade";
     panel.previousFocus = document.activeElement;
     panel.innerHTML = `<section role="dialog" aria-modal="true" aria-labelledby="aim-update-title" class="aim-update-panel">
-      <header><h2 id="aim-update-title">openVaim updates</h2><button type="button" data-close aria-label="Close">×</button></header>
+      <header><div><span class="vc-edge-label"><b>V26</b>Release channel <span class="vc-sep"></span> GitHub</span><h2 id="aim-update-title">openVaim updates</h2></div><button type="button" data-close class="vc-icon-btn" aria-label="Close">×</button></header>
       <p data-version></p><p data-description></p>
       <div class="aim-update-notes" data-notes hidden></div>
       <div data-folder><label>Installation folder</label><div class="aim-update-folder"><output></output><button type="button" data-browse>Change folder…</button></div>
@@ -90,7 +90,7 @@
     else if (!busy) {
       if (state.release) {
         if (state.supported) {
-          const install = button("Update and restart now", () => run(api.install)); install.className = "aim-update-primary"; actions.append(install);
+          const install = button("Update and restart now", () => run(api.install)); install.className = "aim-update-primary vc-cta"; actions.append(install);
         }
         actions.append(button("Cancel", close)); // update-prompt-v1: no remind / skip; it asks again next launch
       }
@@ -112,12 +112,12 @@
         document.querySelector('[role="dialog"], .hall-dialog, .es-tool-shade, .es-startup, .al-wkload, .aim-loading-compact, .al-aimlab-root')) { toast?.remove(); toast = null; return; }
     if (toast) return;
     toast = document.createElement("aside"); toast.className = "aim-update-toast"; toast.setAttribute("aria-label", "Update available");
-    const text = document.createElement("p"); text.textContent = `openVaim ${state.release.version} is available.`;
+    const text = document.createElement("p"); text.innerHTML = `<span class="vc-edge-label"><b>V26</b>Update ready</span><b class="aim-update-v"></b>`; text.querySelector(".aim-update-v").textContent = `openVaim ${state.release.version} is available.`;
     // update-prompt-v1: asked on every launch. "Update now" starts the download + install right away in the
     // installed app (the panel shows progress); portable / dev builds get the panel with the GitHub link.
     // "Cancel" hides it until the next launch; the "!" on the Updates button stays.
     const updateNow = button("Update now", () => { open(); if (state?.supported) run(api.install); });
-    updateNow.className = "aim-update-primary";
+    updateNow.className = "aim-update-primary vc-cta";
     toast.append(text, updateNow, button("Cancel", () => { dismissed = true; toast?.remove(); toast = null; }));
     lobby.appendChild(toast);
   }

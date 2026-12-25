@@ -61,10 +61,8 @@
   const save = () => store.set(PICKS, { sel: S.sel, map: S.map, type: S.type, sort: S.sort, only: S.only, ver: S.ver, at: S.at });
 
   const BIG = new Set(["ascent", "bonsai", "duality", "jam", "juliett", "pitt", "plummet", "port", "rook", "triad"]);
-  const AGENT = { ascent: "astra", bonsai: "jett", triad: "sage", plummet: "sova", jam: "viper", infinity: "omen", rook: "chamber", duality: "raze",
-    juliett: "neon", pitt: "harbor", port: "killjoy", canyon: "breach" };
   // Agent duel drills by share code (names change and are translated; COUNTER RAZE ULT was RAZE INTERCEPT until 30 Nov).
-  const DUELS = new Set(["a17a0060000001c0", "a17a0070000001c1", "b07c4a1e8d2f0612" /* bot-tracking-v1: BOT TRACKING */, "b07c4a1e8d2f0613" /* bot-orbit-v1: BOT TRACKING 360 */, "b07c4a1e8d2f0614" /* air-tracking-v1: AIR TRACKING */]) /* the two "records your runs / duels" drills were removed 30 Nov */;
+  const DUELS = new Set(["a17a0060000001c0", "a17a0070000001c1", "b07c4a1e8d2f0612" /* bot-tracking-v1: BOT TRACKING */, "b07c4a1e8d2f0613" /* bot-orbit-v1: BOT TRACKING 360 */, "b07c4a1e8d2f0614" /* air-tracking-v1: AIR TRACKING */, "b07c4a1e8d2f0615" /* hush-flow-bot-v1: HUSH TRACKING */]) /* the two "records your runs / duels" drills were removed 30 Nov */;
   const ART = { duel: "duel", aimrush1: "aimrush", fastreflex: "fastaim" }; // own lobby picture, no agent on top (duel-art-v1, minimal-covers-v1)
   const SORTS = [["rec", "Recommended"], ["pop", "Most popular"], ["az", "A to Z"]];
   const ONLY = [["fav", "Favorites"], ["new", "Not played"]];
@@ -86,14 +84,44 @@
   const russian = window.__aimLang?.code === "ru";
   const text = el => (russian ? window.__aimLang.sourceText(el) : el?.textContent || "").trim();
   const plays = (s) => { const m = /([\d.]+)\s*([KM]?)/i.exec(s.replace(/,/g, "")); return m ? Number(m[1]) * ({ K: 1e3, M: 1e6 }[m[2].toUpperCase()] || 1) : 0; };
-  let runsRaw = null, lastRun = new Map();
+  // one index of the run log: per drill its last run, number of runs, best and last score; runs per day; new bests.
+  let runsRaw = null, lastRun = new Map(), runIx = new Map(), dayIx = new Map(), runLog = [];
+  const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   function readRuns() {
     const raw = localStorage.getItem("al-workshop-runs-v1") || "[]";
     if (raw === runsRaw) return;
     runsRaw = raw;
-    lastRun = new Map();
-    try { for (const r of JSON.parse(raw)) if (r && r.shareCode && !r.deletedAt) lastRun.set(r.shareCode, Math.max(lastRun.get(r.shareCode) || 0, r.createdAt || 0)); } catch {}
+    lastRun = new Map(); runIx = new Map(); dayIx = new Map(); runLog = [];
+    let all = [];
+    try { all = JSON.parse(raw); } catch {}
+    runLog = (Array.isArray(all) ? all : []).filter((r) => r && r.shareCode && !r.deletedAt).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    for (const r of runLog) {
+      const c = r.shareCode, x = runIx.get(c) || { n: 0, best: 0, last: 0 }, day = dayKey(r.createdAt || 0), d = dayIx.get(day) || { runs: 0, pbs: 0 };
+      lastRun.set(c, Math.max(lastRun.get(c) || 0, r.createdAt || 0));
+      x.n++; d.runs++;
+      if (typeof r.score === "number" && Number.isFinite(r.score)) { if (x.n > 1 && r.score > x.best) d.pbs++; x.best = Math.max(x.best, r.score); x.last = r.score; }
+      runIx.set(c, x); dayIx.set(day, d);
+    }
   }
+  /** "20 min ago", "3 h ago", "Yesterday", "4 days ago", "12 Nov" */
+  function ago(t) {
+    if (!t) return "";
+    const s = (Date.now() - t) / 1000;
+    if (s < 90) return T("Just now");
+    if (s < 3600) return `${Math.round(s / 60)} min ago`;
+    if (dayKey(t) === dayKey(Date.now())) return `${Math.round(s / 3600)} h ago`;
+    const a = new Date(), b = new Date(t), days = Math.round((new Date(a.getFullYear(), a.getMonth(), a.getDate()) - new Date(b.getFullYear(), b.getMonth(), b.getDate())) / 864e5);
+    return days <= 1 ? T("Yesterday") : days < 14 ? `${days} days ago` : b.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  }
+  const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  /** A drill's runs over all its versions: { n, code, best, last } (best and last of the version played last). */
+  function runsOfGroup(g) {
+    let n = 0, top = null, at = -1;
+    for (const x of g.vers) { const r = runIx.get(x.code); if (!r) continue; n += r.n; const t = lastRun.get(x.code) || 0; if (t > at) { at = t; top = { code: x.code, ...r }; } }
+    return top ? { ...top, n } : null;
+  }
+  const isTimed = (g) => /^s/i.test(g.v.unit || "");
+  const big = (n) => Math.round(n).toLocaleString("en-US");
   const cardOf = (code) => document.querySelector(`.al-wk-card[data-share-code="${CSS.escape(code)}"]`);
 
   function read(view) {
@@ -155,6 +183,7 @@
       g.plays = all.reduce((n, v) => n + v.plays, 0);
       g.fav = all.some((v) => v.fav);
       g.played = all.some((v) => v.last || v.best);
+      g.runs = runsOfGroup(g);
       // row-icons-v1: no Easy / Hard switch (enemy rank does that job): the version played last, else Easy. Play / Explore
       // stays. A version opened from elsewhere (history, Creator) is shown until the next start of the game.
       g.explore = g.vers.some((x) => x.label === "Explore");
@@ -179,9 +208,13 @@
   const opened = new Map(); // drill -> version opened from elsewhere
 
   const RECENT = 14 * 864e5;
+  // home-kinds-v1: the drill type picked on the home (or in a map's tabs) stays picked on the way into a map and back.
+  // kind() is what applies on a map: a map without that type shows all its drills, and the pick itself is kept.
+  const kind = (map = S.map) => (S.type && map !== PL && (!map || groups.some((g) => g.v.map === map && g.v.type === S.type)) ? S.type : "");
+  const kindList = (map) => groups.filter((g) => (!map || g.v.map === map) && (!S.type || g.v.type === S.type)); // the home's own counts: no match = empty
   function shown(skipType) {
-    const q = S.q.trim().toLowerCase();
-    let list = groups.filter((g) => (!S.map || g.v.map === S.map) && (skipType || !S.type || g.v.type === S.type)
+    const q = S.q.trim().toLowerCase(), K = skipType ? "" : kind();
+    let list = groups.filter((g) => (!S.map || g.v.map === S.map) && (!K || g.v.type === K)
       && (S.only !== "fav" || g.fav) && (S.only !== "new" || !g.played)
       && (!q || `${g.name} ${g.v.full} ${g.v.map} ${g.v.type}${russian ? ` ${T(g.v.map)} ${T(g.v.type)}` : ""}`.toLowerCase().includes(q)));
     const by = { pop: (a, b) => b.plays - a.plays, az: (a, b) => a.name.localeCompare(b.name) }[S.sort];
@@ -194,6 +227,9 @@
   // ---- Elements ----
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; if (tag === "button") e.type = "button"; return e; };
   const btn = (cls, txt, act, val) => { const b = el("button", cls, txt); b.dataset.act = act; if (val !== undefined) b.dataset.val = val; return b; };
+  // icons v1: every icon is the one vc-ui set (sprite from vc-ui/icons.js; <use> resolves once it is in)
+  const VCI = (n, c = "") => `<svg class="vci vci-${n}${c ? " " + c : ""}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#vci-${n}"/></svg>`;
+  const ibtn = (cls, icon, act, val, label) => { const b = btn(cls, undefined, act, val); b.innerHTML = VCI(icon); if (label) b.setAttribute("aria-label", label); return b; };
 
   function dropdown(id, label, items, cls) {
     const box = el("div", `es-ml-pick ${cls || ""}`);
@@ -217,14 +253,9 @@
 
   // ---- Maps ----
   const ORDER = ["ascent", "bonsai", "triad", "plummet", "jam", "infinity", "rook", "duality", "juliett", "pitt", "port", "canyon", "aimrush1", "fastreflex", "duel", "range"];
-  const DRAWN = {
-    playlists: '<path d="M4 6h12M4 11h12M4 16h7M16 14v7l5-3.5z"/>', // playlist-v1
-    all: '<path d="M12 3l9 9-9 9-9-9z"/>', aimrush1: '<path d="M3 10h8v10H3zM13 4h8v16h-8z"/>', fastreflex: '<path d="M13 2 5 14h6l-1 8 9-12h-6z"/>',
-    duel: '<path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/>',
-    range: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>', create: '<path d="M12 4v16M4 12h16"/>',
-  };
+  const DRAWN = { playlists: "playlist", replays: "replay", all: "map", aimrush1: "blocks", fastreflex: "bolt", duel: "duel", range: "range", create: "plus" }; // playlist-v1
   const mapKey = (v) => (v.map === MINE ? "range" : v.map === "Aim Rush" ? "aimrush1" : v.map === "Agent duels" ? "duel" : v.mapId);
-  const mapArt = (id) => (id === "all" ? "" : id === "playlists" ? "/local/loading/maps/playlists.cover.svg" : ART[id] ? `/local/loading/maps/${ART[id]}.cover.webp` : id === "range" ? "/local/loading/maps/mydrills.cover.webp" : `/aim-maps/${id}.cover.webp`);
+  const mapArt = (id) => (id === "all" ? "" : id === "replays" ? (window.__aimReplays?.cover() || "") : id === "playlists" ? "/local/loading/maps/playlists.cover.svg" : ART[id] ? `/local/loading/maps/${ART[id]}.cover.webp` : id === "range" ? "/local/loading/maps/mydrills.cover.webp" : `/aim-maps/${id}.cover.webp`);
   // Small copies for the strips, made one by one in the background after the lobby is up: 17 full pictures and minimaps
   // decoding together made the first opening hitch (150 ms). Until one is ready the full picture is used.
   const small = new Map(); // src -> blob URL
@@ -262,13 +293,15 @@
   }
   function mapIcon(id) {
     const icon = el("span", "ic");
-    if (DRAWN[id]) { icon.classList.add("is-drawn"); icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${DRAWN[id]}</svg>`; }
+    if (DRAWN[id]) { icon.classList.add("is-drawn"); icon.innerHTML = VCI(DRAWN[id]); }
     else icon.style.webkitMaskImage = icon.style.maskImage = `url("${pick(`/aim-maps/${id}.minimap.png`)}")`;
     return icon;
   }
 
-  // The picker's right side: the map's picture, agent, name and drill count. Never a drill.
-  const sceneArt = (id) => (id === "create" ? "/local/loading/maps/create.cover.svg" : id === "all" ? "/local/loading/maps/triad.cover.webp" : BIG.has(id) ? `/local/loading/maps/${id}.cover.webp` : mapArt(id));
+  // The picker's backdrop: the hovered map's picture, name and what you did there. Never a drill.
+  // All maps shows the map you trained on last (Haven before the first round).
+  function allArt() { const g = groups.reduce((a, x) => (x.last > (a?.last || 0) && BIG.has(mapKey(x.v)) ? x : a), null); return `/local/loading/maps/${g ? mapKey(g.v) : "triad"}.cover.webp`; }
+  const sceneArt = (id) => (id === "create" ? "/local/loading/maps/create.cover.svg" : id === "all" || id === "playlists" ? allArt() : BIG.has(id) ? `/local/loading/maps/${id}.cover.webp` : mapArt(id));
   // Pictures are decoded before they are shown (a first decode during the wipe cost an 87 ms frame).
   const pics = new Map(); // src -> promise of the decoded Image
   const decoded = (src) => {
@@ -276,20 +309,71 @@
     if (!pics.has(src)) { const i = new Image(); i.src = src; pics.set(src, i.decode().catch(() => {}).then(() => i)); }
     return pics.get(src);
   };
-  const warm = (id) => Promise.all([decoded(sceneArt(id)), decoded(AGENT[id] && `/local/loading/agents/${AGENT[id]}.webp`)]);
+  const warm = (id) => decoded(sceneArt(id));
   let wanted = "";
+  /** One fact in the picker's header: value over a plain sentence. */
+  const fact = (value, note, cls) => { const f = el("div", `es-ml-fact${cls ? ` ${cls}` : ""}`); f.append(el("b", "", value), el("span", "", note)); return f; };
+  function sceneFacts(name, id) {
+    if (id === "create") return [fact("Any map", "Place bots, walls and your start"), fact("Yours", "Saved here, playable right away")];
+    if (id === "replays") { const R = window.__aimReplays, f = R?.fresh() || 0; return R?.connected() ? [fact(String(R.count()), R.count() === 1 ? "match on this PC" : "matches on this PC"), ...(f ? [fact(String(f), "new since you last looked", "is-hot")] : [])] : [fact("Your matches", "watch them again, round by round")]; }
+    if (id === "playlists") return [fact("In a row", "Several drills, one after another")];
+    const list = kindList(name), played = list.filter((g) => g.played).length, out = [];
+    if (!list.length) return [fact("None here", "This map has other drill types")];
+    if (!name) {
+      const now = Date.now(), t = dayIx.get(dayKey(now)), y = dayIx.get(dayKey(now - 864e5)), sec = window.__aimHours?.get().days?.[dayKey(now)] || 0;
+      const diff = (t?.runs || 0) - (y?.runs || 0);
+      out.push(fact(count(t?.runs || 0, "round"), sec >= 60 ? `today, ${window.__aimHours.say(sec)} of training` : "played today"));
+      if (y || t) out.push(fact(diff === 0 ? "Even" : `${diff > 0 ? "+" : "\u2212"}${Math.abs(diff)}`, `vs yesterday (${count(y?.runs || 0, "round")})`, diff > 0 ? "is-up" : ""));
+      let pbs = 0; for (let i = 0; i < 7; i++) pbs += dayIx.get(dayKey(now - i * 864e5))?.pbs || 0;
+      if (runLog.length) out.push(fact(String(pbs), pbs === 1 ? "new best in 7 days" : "new bests in 7 days", pbs ? "is-gold" : ""));
+      return out;
+    }
+    out.push(fact(`${played} of ${list.length}`, played === list.length ? "drills played, all of them" : "drills played"));
+    const main = list.filter((g) => g.runs).sort((a, b) => b.runs.n - a.runs.n)[0], last = list.reduce((a, g) => (g.last > (a?.last || 0) ? g : a), null);
+    if (main) {
+      const best = main.v.best || (isTimed(main) ? "" : big(main.runs.best));
+      if (best) out.push(fact(best, `your best in ${main.name}`, "is-gold"));
+    }
+    out.push(last ? fact(ago(last.last), "last round here") : fact("New to you", "no rounds here yet"));
+    return out;
+  }
   async function scene(name, id, n) {
     wanted = id;
     if (root.classList.contains("is-fan")) { await warm(id); if (wanted !== id || !root) return; }
     const box = root.querySelector(".es-ml-scene");
-    if (box.dataset.id === id && box.dataset.n === String(n)) return;
-    box.dataset.id = id; box.dataset.n = n;
-    const src = sceneArt(id), who = AGENT[id], img = box.querySelector("img");
+    if (box.dataset.id === id && box.dataset.n === String(n) && box.dataset.runs === String(runLog.length) && box.dataset.kind === S.type) return;
+    const swap = !!box.dataset.id && box.dataset.id !== id; // a real map change crossfades (lobby.css .r10-cut)
+    box.dataset.id = id; box.dataset.n = n; box.dataset.runs = runLog.length; box.dataset.kind = S.type;
+    if (swap && !still()) { box.classList.remove("r10-cut"); void box.offsetWidth; box.classList.add("r10-cut"); clearTimeout(box.__r10t); box.__r10t = setTimeout(() => box.classList.remove("r10-cut"), 650); }
+    const src = sceneArt(id);
     box.querySelector("i").style.backgroundImage = src ? `url("${src}")` : "none";
-    img.hidden = !who;
-    if (who) img.src = `/local/loading/agents/${who}.webp`;
     box.querySelector("h2").textContent = name || "All maps";
-    box.querySelector("p").textContent = id === "create" ? "Make your own drill" : id === "playlists" ? (n === 1 ? "1 playlist" : `${n} playlists`) : n === 1 ? "1 drill" : `${n} drills`;
+    const special = id === "create" || id === "playlists" || id === "replays";
+    box.querySelector(".lead").textContent = id === "create" ? "Make your own drill" : id === "replays" ? "Your VALORANT matches" : id === "playlists" ? count(n, "playlist") : special || !S.type ? count(n, "drill") : `${count(kindList(name).length, "drill")} \u00b7 ${T(S.type)}`;
+    box.querySelector(".es-ml-factrow").replaceChildren(...sceneFacts(name, id));
+    root.__vcRelease?.(); root.__vcRelease = null; // nav-ghost-v1: the remounted picker may enter now
+  }
+
+  /** The picker's "carry on" button: the drill played last (or, with no rounds yet, the one most people play). */
+  function resume() {
+    const last = groups.reduce((a, g) => (g.last > (a?.last || 0) ? g : a), null), g = last || groups.slice().sort((a, b) => b.plays - a.plays)[0];
+    if (!g) return null;
+    const b = btn("es-ml-resume", undefined, "resume", g.key), pic = el("i", "pic"), txt = el("span", "tx");
+    const art = mapArt(mapKey(g.v));
+    if (art) pic.style.backgroundImage = `url("${pick(art)}")`;
+    txt.append(el("small", "", last ? "Carry on where you left off" : "Good first drill: played the most"), groupName("b", g), el("em", "", [T(g.v.map), T(g.v.type), last ? ago(g.last) : ""].filter(Boolean).join(" \u00b7 ")));
+    b.append(pic, txt);
+    if (last && g.runs && !isTimed(g) && g.runs.best > 0) {
+      const k = Math.max(0, Math.min(1, g.runs.last / g.runs.best)), s = el("span", "sc"), bar = el("i", "bar");
+      s.style.setProperty("--k", k.toFixed(3));
+      const a = el("span"), z = el("span");
+      a.append(el("b", "", big(g.runs.last)), el("small", "", "last"));
+      z.append(el("b", "", big(g.runs.best)), el("small", "", k >= 1 ? "best, just now" : "best"));
+      s.append(a, z, bar); b.append(s);
+    }
+    b.append(el("i", "vc-chev"));
+    b.title = `Open ${g.name}`;
+    return b;
   }
 
   function paintFilters() {
@@ -300,23 +384,30 @@
     const types = new Map();
     if (S.map === PL) for (const [k, l] of PLX().tabs()) types.set(k, l);
     else for (const g of groups) if (!S.map || g.v.map === S.map) types.set(g.v.type, (types.get(g.v.type) || 0) + 1);
-    if (S.type && !types.has(S.type)) S.type = "";
+    if (S.type && groups.length && !groups.some((g) => g.v.type === S.type)) S.type = ""; // a saved type no drill has any more
+    const K = kind();
 
     const banner = root.querySelector(".es-ml-banner"), id = S.map === PL ? "playlists" : S.map ? ids.get(S.map) : "all", n = S.map === PL ? PLX().count() : S.map ? maps.get(S.map) : groups.length;
     root.classList.toggle("is-pl", S.map === PL); // stage-bg-v2: stripes on the left panel too
-    const key = `${S.map}|${id}|${n}`;
+    const donePlayed = S.map === PL ? 0 : groups.filter((g) => g.played && (!S.map || g.v.map === S.map)).length;
+    const key = `${S.map}|${id}|${n}|${donePlayed}`;
     if (banner.dataset.key !== key) {
       banner.dataset.key = key;
       const wrap = el("span", "w"), who = el("span", "who"), txt = el("span");
       const word = S.map === PL ? "playlist" : "drill";
-      txt.append(el("b", "", S.map || "All maps"), el("small", "", n === 1 ? `1 ${word}` : `${n} ${word}s`));
+      txt.append(el("b", "", S.map || "All maps"), el("small", "", S.map === PL ? count(n, word) : `${donePlayed} of ${count(n, word)} played`));
       who.append(mapIcon(id), txt);
-      wrap.append(mapPic(id));
-      banner.replaceChildren(wrap, who, el("span", "ch", "Change map"));
+      const pic = mapPic(id);
+      if (id === "all" || id === "playlists") pic.style.backgroundImage = `url("${pick(allArt())}")`;
+      wrap.append(pic);
+      paintDisk(); banner.replaceChildren(wrap, who, el("span", "ch", "Change map"));
+      if (S.map !== PL) banner.append(progress(groups.filter((g) => !S.map || g.v.map === S.map)));
+      const art = sceneArt(id); // vc-ui: the map's art behind the whole lobby
+      root.querySelector(".es-ml-bg .art").style.backgroundImage = art ? `url("${pick(art)}")` : "none";
     }
-    const tab = (label, val) => { const b = btn(S.type === val ? "on" : "", label, "type", val); b.setAttribute("aria-pressed", String(S.type === val)); return b; };
+    const tab = (label, val, c) => { const b = btn(K === val ? "on" : "", label, "type", val); if (c) b.append(el("em", "", String(c))); b.setAttribute("aria-pressed", String(K === val)); return b; };
     if (S.map === PL) root.querySelector(".es-ml-tabs").replaceChildren(...[...types].map(([k, l]) => tab(l, k)));
-    else root.querySelector(".es-ml-tabs").replaceChildren(tab("All", ""), ...[...types.keys()].map((t) => tab(t, t)));
+    else root.querySelector(".es-ml-tabs").replaceChildren(tab("All", "", S.map ? maps.get(S.map) : groups.length), ...[...types].map(([t, c]) => tab(t, t, c)));
 
     const only = ONLY.find(([k]) => k === S.only), sort = SORTS.find(([k]) => k === S.sort) || SORTS[0];
     const search = root.querySelector(".es-ml-search input"), word = S.map === PL ? "Search playlists" : "Search drills";
@@ -331,69 +422,147 @@
     root.classList.toggle("is-gun", menu === "gun");
     root.querySelector(".es-ml-gunbtn")?.setAttribute("aria-expanded", String(menu === "gun"));
     const open = menu === "map", fan = root.querySelector(".es-ml-fan"), was = root.classList.contains("is-fan");
-    if (open && !was) scene(S.map, id, n);
-    root.classList.toggle("is-fan", open);
+    if (open && (!was || root.__vcScene)) { root.__vcScene = false; scene(S.map, id, n); } // a remount starts as is-fan (nav-ghost-v1)
+    if (open !== was && booted) intro(open ? "vc-fanin" : "vc-enter");
+    root.classList.toggle("is-fan", open); document.documentElement.classList.toggle("es-ml-picker", open); // on <html> too: the Discord dock's rules read it there
     fan.inert = !open;
     root.querySelector(".es-ml-side").inert = root.querySelector(".es-ml-stage").inert = open;
     if (!open) return;
+    // two groups. The maps hang as wide banners (their art is the picture, their drills are pips); everything that is
+    // not a map (all drills, modes, playlists, replays, Create) sits in the dock under them.
     const rows = [...maps].map(([m, c]) => ({ m, n: c, id: ids.get(m) })).sort((a, b) => (ORDER.indexOf(a.id) + 1 || 99) - (ORDER.indexOf(b.id) + 1 || 99));
-    rows.unshift({ m: "", n: groups.length, id: "all" });
+    const MODES = new Set(["aimrush1", "fastreflex", "duel", "range"]);
     const head = btn("es-ml-fanhead", undefined, "menu", "map");
-    head.append(el("span", "", "Pick a map"));
-    fan.replaceChildren(head, ...rows.map((r) => {
-      const b = btn(`es-ml-band${S.map === r.m ? " on" : ""}`, undefined, "map", r.m);
-      b.setAttribute("aria-pressed", String(S.map === r.m));
-      b.addEventListener("pointerenter", () => scene(r.m, r.id, r.n));
-      b.addEventListener("focus", () => scene(r.m, r.id, r.n));
-      b.append(mapPic(r.id), mapIcon(r.id), el("span", "nm", r.m || "All maps"), el("span", "n", String(r.n)));
+    head.append(el("small", "", "Esc"), el("span", "", "Back"));
+    const hang = el("div", "es-ml-maps"), dock = el("div", "es-ml-dock");
+    let at = 0;
+    const band = (cls, act, val, show) => {
+      const b = btn(`es-ml-band ${cls}`, undefined, act, val);
+      b.style.setProperty("--i", at++);
+      b.addEventListener("pointerenter", show);
+      b.addEventListener("focus", show);
       return b;
-    }));
-    // playlist-v1: Playlists strip above Create (playlist.js owns the page).
+    };
+    const mapBand = (r, mode) => {
+      const on = S.map === r.m, b = band(`${mode ? "is-mode" : "is-map"}${on ? " on" : ""}`, "map", r.m, () => scene(r.m, r.id, r.n));
+      const last = Math.max(0, ...groups.filter((g) => !r.m || g.v.map === r.m).map((g) => g.last));
+      b.setAttribute("aria-pressed", String(on));
+      const txt = el("span", "tx"), note = el("span", "n");
+      txt.append(el("span", "nm", r.m || "All maps"), note);
+      const content = window.__aimContent?.enabled && !mode && window.__aimContent.map(r.id);
+      if (content) { b.dataset.contentMap = r.id; b.append(el("span", "dl")); paintBandFiles(b, content); }
+      b.append(mapPic(r.id), mapIcon(r.id), txt);
+      b.__fill = () => { // the picked type's drills on this map; in place, so the banner keeps its hover, focus and fades
+        const list = kindList(r.m), n = list.length, played = list.filter((g) => g.played).length;
+        b.classList.toggle("is-none", !n);
+        b.title = n ? "" : `${T(r.m)}: ${T("None here")} (${T(S.type)})`;
+        if (!mode) { txt.querySelector(".es-ml-pips")?.remove(); note.before(progress(list)); }
+        if (!n) note.textContent = "None here";
+        else if (S.type) note.replaceChildren(el("b", "", String(n)), ` ${n === 1 ? "drill" : "drills"}`);
+        else note.textContent = mode ? `${played} of ${count(n, "drill")} played` : played ? `${played} of ${n} played` : `${n} new ${n === 1 ? "drill" : "drills"}`;
+      };
+      b.__fill();
+      if (!mode && last) b.append(el("span", "when", ago(last)));
+      return b;
+    };
+    const extra = (cls, act, val, id, name, note, show, hot) => {
+      const b = band(`is-mode ${cls}`, act, val, show), txt = el("span", "tx");
+      txt.append(el("span", "nm", name), el("span", `n${hot ? " is-new" : ""}`, note));
+      if (id !== "create") b.append(mapPic(id));
+      b.append(mapIcon(id), txt);
+      return b;
+    };
+    for (const r of rows) if (!MODES.has(r.id)) hang.append(mapBand(r, false));
+    hang.style.setProperty("--n", hang.childElementCount);
+    dock.append(mapBand({ m: "", n: groups.length, id: "all" }, true));
+    for (const r of rows) if (MODES.has(r.id)) dock.append(mapBand(r, true));
+    // playlist-v1: Playlists (playlist.js owns the page).
     if (window.__aimPlaylist) {
-      const pl = btn(`es-ml-band is-playlists${S.map === PL ? " on" : ""}`, undefined, "map", PL);
+      const c = PLX()?.count() || 0, pl = extra(`is-playlists${S.map === PL ? " on" : ""}`, "map", PL, "playlists", "Playlists", c ? count(c, "playlist") : "Make your first", () => scene(PL, "playlists", c));
       pl.setAttribute("aria-pressed", String(S.map === PL));
-      const showPl = () => scene(PL, "playlists", PLX()?.count() || 0);
-      pl.addEventListener("pointerenter", showPl);
-      pl.addEventListener("focus", showPl);
-      pl.append(mapPic("playlists"), mapIcon("playlists"), el("span", "nm", "Playlists"), el("span", "n", String(PLX()?.count() || 0)));
-      fan.append(pl);
+      dock.append(pl);
     }
-    // lobby-create-v1: the Creator is the last strip (it left the Tools menu).
-    const make = btn("es-ml-band is-create", undefined, "create");
-    const show = () => scene("Create", "create", 0);
-    make.addEventListener("pointerenter", show);
-    make.addEventListener("focus", show);
-    make.append(mapIcon("create"), el("span", "nm", "Create"));
-    fan.append(make);
+    // replays-home-v1: Replays before Create (vc-ui/replays.js owns the screen; a replay source fills it).
+    const RP = window.__aimReplays;
+    if (RP) {
+      const fresh = RP.fresh();
+      dock.append(extra("is-replays", "replays", undefined, "replays", "Replays", RP.progress?.() ? RP.progress() : fresh ? `${fresh > 99 ? "99+" : fresh} new` : RP.connected() ? count(RP.count(), "match", "matches") : "Your matches", () => scene("Replays", "replays", RP.count()), !!fresh));
+    }
+    // lobby-create-v1: the Creator is the last one (it left the Tools menu).
+    dock.append(extra("is-create", "create", undefined, "create", "Create", "Your own drill", () => scene("Create", "create", 0)));
+    const go = resume();
+    const held = document.activeElement?.closest?.(".es-ml-kinds") ? document.activeElement.dataset.val : null;
+    fan.replaceChildren(head, ...(go ? [go] : []), kindRow(), hang, dock);
+    if (held !== null) fan.querySelector(`.es-ml-kinds button[data-val="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
+  }
+  /** The home's drill types: All, then each type with its count on all maps. A second click on the picked one clears it. */
+  function kindRow() {
+    const row = el("div", "es-ml-kinds"), n = new Map();
+    row.setAttribute("role", "group"); row.setAttribute("aria-label", T("Drill type"));
+    for (const g of groups) n.set(g.v.type, (n.get(g.v.type) || 0) + 1);
+    for (const [t, c] of [["", groups.length], ...[...n].sort((a, b) => b[1] - a[1])]) {
+      const b = btn(S.type === t ? "on" : "", undefined, "kind", t);
+      b.append(el("span", "", t ? T(t) : "All"), el("b", "", String(c)));
+      if (t) b.insertAdjacentHTML("beforeend", VCI("close"));
+      b.setAttribute("aria-pressed", String(S.type === t));
+      row.append(b);
+    }
+    return row;
+  }
+  function pickKind(t) {
+    S.type = S.type === t ? "" : t; save();
+    for (const b of root.querySelectorAll(".es-ml-kinds button")) { const on = b.dataset.val === S.type; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+    for (const b of root.querySelectorAll(".es-ml-fan .es-ml-band")) b.__fill?.();
+    scene("", "all", groups.length); // the counts are for all maps, so the header is too
+  }
+  /** One pip per drill: filled = played, bright = played in the last 7 days. Many drills become one bar. */
+  function progress(list) {
+    const p = el("i", "es-ml-pips"), week = Date.now() - 7 * 864e5, n = list.length;
+    if (n > 24) { p.classList.add("is-bar"); p.style.setProperty("--k", (list.filter((g) => g.played).length / n).toFixed(3)); return p; }
+    for (const g of list.slice().sort((a, b) => b.last - a.last || b.played - a.played)) p.append(el("i", g.last > week ? "is-fresh" : g.played ? "is-done" : ""));
+    return p;
   }
 
   function paintList() {
     if (S.map === PL) { // playlist-v3
       const frag = document.createDocumentFragment(), on = PLX().selected();
-      for (const r of PLX().rows(S.type, S.q)) {
+      const list = PLX().rows("", S.q), cards = list.length > 0 && list.length <= 6;
+      for (const r of list) {
         const b = btn(`es-ml-row${r.id === on ? " on" : ""}`, undefined, "plpick", r.id), who = el("div"), sub = el("p");
         for (const t of r.sub) sub.append(el("span", "", t));
         who.append(el("h3", "", r.name), sub);
         b.append(who);
+        if (cards) { const pic = el("i", "es-ml-rowart"); if (r.src) pic.style.backgroundImage = `url("${pick(r.src)}")`; b.prepend(pic); } // like a short drill list
         if (r.right) b.append(el("b", "", r.right));
         frag.append(b);
       }
-      frag.append(btn("es-ml-row es-ml-plnew", "+ New playlist", "plnew"));
+      { const nb = btn("es-ml-row es-ml-plnew", undefined, "plnew"); nb.innerHTML = `<span class="es-ml-plnew-l">${VCI("plus")}New playlist</span>`; frag.append(nb); }
+      root.querySelector(".es-ml-list").classList.toggle("is-cards", cards);
       root.querySelector(".es-ml-list").replaceChildren(frag);
       return;
     }
     const list = shown(), box = root.querySelector(".es-ml-list");
     if (!list.some((g) => g.key === S.sel) && list.length) S.sel = list[0].key;
-    const frag = document.createDocumentFragment();
+    const frag = document.createDocumentFragment(), cards = list.length > 0 && list.length <= 7;
+    box.classList.toggle("is-cards", cards);
     for (const g of list) {
       const b = btn(`es-ml-row${g.key === S.sel ? " on" : ""}`, undefined, "pick", g.key);
       const who = el("div");
       const sub = el("p");
       if (!S.map) sub.append(el("span", "", g.v.map));
       sub.append(el("span", "", g.v.type));
+      if (g.last) sub.append(el("span", "when", ago(g.last)));
       who.append(groupName("h3", g), sub);
       b.append(who);
-      if (g.v.best) b.append(el("b", "", g.v.best));
+      if (cards) { // a short list fills its column: every drill gets its picture and its own flat map
+        const pic = el("i", "es-ml-rowart"), src = g.v.src || mapArt(mapKey(g.v));
+        if (src) pic.style.backgroundImage = `url("${pick(src)}")`;
+        if (g.v.pos) pic.style.backgroundPosition = g.v.pos;
+        b.prepend(pic);
+        planSvg(g.code, 200, 200).then((svg) => { if (svg && b.isConnected) { svg.setAttribute("aria-hidden", "true"); svg.classList.add("es-ml-rowplan"); pic.after(svg); } });
+      }
+      const best = g.v.best || (g.runs && g.runs.best && !isTimed(g) ? big(g.runs.best) : "");
+      if (best) { const x = el("b", "", best); x.title = `Your best${g.runs ? `, ${count(g.runs.n, "round")}` : ""}`; b.append(x); }
       else if (rank.cards?.get(g.code)?.isNew) b.append(el("em", "es-ml-new", "NEW"));
       frag.append(b);
     }
@@ -415,7 +584,7 @@
     }
     const stepper = (label, value, act, lo, hi, canLess, canMore, icon) => {
       const row = el("div", "es-ml-step");
-      const less = btn("", "‹", act, lo), more = btn("", "›", act, hi), mid = el("div");
+      const less = ibtn("", "chevron-l", act, lo, "Less"), more = ibtn("", "chevron", act, hi, "More"), mid = el("div");
       less.disabled = !canLess; more.disabled = !canMore;
       const txt = el("span");
       txt.append(el("b", "", value), el("small", "", label));
@@ -446,9 +615,65 @@
       box.append(row);
     }
     box.prepend(el("div", "es-ml-gun"), el("div", "es-ml-tweaks")); // drill-tweaks-v1: filled by paintTweaks once the plan is here
-    box.append(btn("es-ml-go", "Start training", "start"));
+    const go = btn("es-ml-go", undefined, "start"); // vc-ui: label + chevron as parts (the bar grows first, then they fade in)
+    go.append(el("span", "", "Start training"), el("i", "vc-chev"));
+    paintGo(go, g.v.mapId);
+    box.append(go);
     return box;
   }
+
+  // a map's banner says what the map costs, then how far its download is
+  function paintBandFiles(b, s) {
+    const C = window.__aimContent, tag = b.querySelector(".dl"), busy = s.state === "downloading" || s.state === "queued";
+    b.classList.toggle("is-absent", s.state !== "installed"); b.classList.toggle("is-getting", busy);
+    b.style.setProperty("--dl", C.percent(s) + "%");
+    tag.textContent = s.state === "installed" ? "" : s.state === "queued" ? "Waiting" : busy ? C.percent(s) + "%" : s.state === "error" ? "Failed" : C.size(s.bytes);
+  }
+  // the picked map's files, over its drills: how much disk they take; the second click deletes them
+  let diskArmed = "", diskTimer = 0, diskNote = "";
+  const pickedMap = () => { const g = S.map && S.map !== PL && groups.find((x) => x.v.map === S.map); return g ? mapKey(g.v) : ""; };
+  function paintDisk() {
+    const b = root?.querySelector(".es-ml-disk"); if (!b) return;
+    const C = window.__aimContent, id = pickedMap(), s = C?.enabled && id ? C.map(id) : null;
+    b.hidden = !(s && s.state === "installed" && s.bytes > 0);
+    if (b.hidden) return;
+    const armed = diskArmed === id;
+    b.classList.toggle("is-armed", armed);
+    b.textContent = diskNote || (armed ? "Click again to delete" : `Delete map, ${C.size(s.bytes)}`);
+    b.title = "Frees the space. Your drills and scores stay, and you can download the map again.";
+  }
+  async function deleteMap() {
+    const id = pickedMap(); clearTimeout(diskTimer); diskNote = "";
+    if (diskArmed !== id) { diskArmed = id; diskTimer = setTimeout(() => { diskArmed = ""; paintDisk(); }, 3000); return paintDisk(); }
+    diskArmed = "";
+    const r = await window.__aimContent.remove("map", id);
+    if (!r?.ok) { diskNote = r?.error || "Could not delete the map."; diskTimer = setTimeout(() => { diskNote = ""; paintDisk(); }, 6000); }
+    paintDisk();
+  }
+
+  // on-demand-content-v1: a drill on a map that is not downloaded has Download (then the progress) where Start is.
+  function paintGo(go, mapId) {
+    const C = window.__aimContent, s = C?.map(mapId);
+    if (!s) return;
+    const busy = s.state === "downloading" || s.state === "queued", text = s.state === "installed" ? "Start training" : s.state === "missing" ? "Download map" : C.label(s);
+    if (go.firstChild.textContent !== text) go.firstChild.textContent = text;
+    go.classList.toggle("is-content", s.state !== "installed");
+    go.classList.toggle("is-loading", busy);
+    go.classList.toggle("is-failed", s.state === "error");
+    // the line under the word: how big it is, how far it is, what went wrong
+    if (s.state === "installed") delete go.dataset.sub;
+    else go.dataset.sub = s.state === "error" ? s.error || "The download stopped" : s.state === "queued" ? "Click to cancel" : s.state === "downloading" ? `${C.size(s.done)} of ${C.size(s.total || s.bytes)}, click to cancel` : `${C.size(s.bytes)}, once for every drill on this map`;
+    go.style.setProperty("--dl", C.percent(s) + "%");
+    go.title = s.state === "error" ? s.error : go.classList.contains("is-loading") ? "Click to cancel" : s.state === "missing" ? "This drill needs a map you haven't downloaded" : "";
+  }
+  window.addEventListener("aim-content", (e) => {
+    if (!root || e.detail.kind !== "map") return;
+    const go = root.querySelector('.es-ml-go[data-act="start"]'), g = sel();
+    if (go && g && S.map !== PL && g.v.mapId === e.detail.id) paintGo(go, g.v.mapId);
+    const band = root.querySelector(`.es-ml-band[data-content-map="${e.detail.id}"]`);
+    if (band) paintBandFiles(band, e.detail);
+    paintDisk();
+  });
 
   // start-weapon-v1: the gun and pistol this drill starts with. Same save as the in-round buy menu (al-workshop-loadout-v1,
   // per drill; drill-loadout-v1 in Dc2Dm9E6.js): gun = in hand, other = other slot, hold = the drill's own gun is in hand.
@@ -564,7 +789,7 @@
     if (p.seconds) {
       const list = [...new Set([...LENGTHS, p.seconds])].sort((a, b) => a - b), now = t.seconds || p.seconds, at = list.indexOf(now);
       const row = el("div", "es-ml-step");
-      const less = btn("", "‹", "len", String(list[Math.max(0, at - 1)])), more = btn("", "›", "len", String(list[Math.min(list.length - 1, at + 1)])), mid = el("div"), txt = el("span");
+      const less = ibtn("", "chevron-l", "len", String(list[Math.max(0, at - 1)]), "Shorter"), more = ibtn("", "chevron", "len", String(list[Math.min(list.length - 1, at + 1)])), mid = el("div"), txt = el("span");
       less.disabled = at <= 0; more.disabled = at >= list.length - 1;
       less.setAttribute("aria-label", "Shorter round"); more.setAttribute("aria-label", "Longer round");
       txt.append(el("b", "", sayLen(now)), el("small", "", "Round"));
@@ -589,7 +814,7 @@
         const tips = kind === "air" && k === "trSpeed" ? { slow: "Hops at 7-9 m/s", normal: "Hops at 9-12 m/s", fast: "Hops at 11-14 m/s" } : tips0;
         const now = t[k] || def, at = Math.max(0, list.findIndex((x) => x[0] === now));
         const row = el("div", "es-ml-step");
-        const less = btn("", "‹", "track", `${k}:${list[Math.max(0, at - 1)][0]}`), more = btn("", "›", "track", `${k}:${list[Math.min(list.length - 1, at + 1)][0]}`), mid = el("div"), txt = el("span");
+        const less = ibtn("", "chevron-l", "track", `${k}:${list[Math.max(0, at - 1)][0]}`, "Previous"), more = ibtn("", "chevron", "track", `${k}:${list[Math.min(list.length - 1, at + 1)][0]}`, "Next"), mid = el("div"), txt = el("span");
         less.disabled = at <= 0; more.disabled = at >= list.length - 1;
         less.setAttribute("aria-label", `${label}: less`); more.setAttribute("aria-label", `${label}: more`);
         txt.append(el("b", "", list[at][1]), el("small", "", label));
@@ -641,10 +866,30 @@
     if (!g) { box.replaceChildren(); return; }
     const p = planOf(g.code);
     paintFacts(g, p);
+    // r9 motion: until the plan is drawn the card shows the map's own art, washed (motion.css), never an empty black frame
+    const art = mapArt(mapKey(g.v)), artUrl = art ? `url("${pick(art)}")` : "none";
+    if (box.style.getPropertyValue("--vcm-plan-art") !== artUrl) box.style.setProperty("--vcm-plan-art", artUrl);
     if (plans.get(g.code) instanceof Promise) return; // keep the last map until this one is here
+    const tok = (paintPlan.tok = (paintPlan.tok || 0) + 1);
     if (!p) { box.replaceChildren(); return; }
     const svg = drawPlan(p, box.clientWidth, box.clientHeight, full);
-    if (svg) box.replaceChildren(svg); else box.replaceChildren();
+    if (!svg) { box.replaceChildren(); return; }
+    // the minimap is decoded before the plan replaces what is there (an undecoded <image> drew as a black frame for ~0.3 s)
+    const put = () => { if (tok !== paintPlan.tok || !root || !box.isConnected) return; if (!box.firstElementChild) svg.classList.add("vcm-plan-in"); box.classList.remove("is-model"); box.replaceChildren(svg); if (!full) model(box, g.code, () => tok === paintPlan.tok); };
+    const mm = svg.querySelector("image")?.getAttribute("href"), ready = mm && decoded(mm);
+    if (ready) ready.then(put); else put();
+  }
+  // plan-model-v1: over the flat map stands the drill's model (vc-ui/drillview.js), tilting up out of the plan. No model: the flat map stays.
+  async function model(box, code, mine) {
+    const V = window.__vcDrill; if (!V || !document.documentElement.hasAttribute("data-vc-native")) return;
+    const p = await V.plan(code).catch(() => null); if (!p || p.field || !mine() || !box.isConnected) return;
+    const cv = document.createElement("canvas"), o = { turn: -1.2, fw: 0.98, fh: 0.86, cy: 0.54, flat: 1, rest: 0.12, unit: 8, pad: 4 }; cv.className = "es-ml-model"; cv.setAttribute("aria-hidden", "true"); box.append(cv);
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.vcMotion === "off" || model.last === code; model.last = code;
+    o.flat = 0; let best = null; // the side that shows the drill largest on an upright card
+    for (const turn of [-1.2, -0.7, -1.9, -0.3, -2.4]) { o.turn = turn; const k = V.draw(cv, p, o)?.k || 0; if (!best || k > best[0] * 1.06) best = [k, turn]; }
+    o.turn = best[1]; o.flat = calm ? 0 : 1; if (!best[0] || !V.draw(cv, p, o)) { cv.remove(); return; } box.classList.add("is-model"); if (calm) return;
+    const t0 = performance.now() + 160, step = (t) => { if (!cv.isConnected) return; const k = Math.max(0, Math.min(1, (t - t0) / 620)); o.flat = Math.pow(1 - k, 3); V.draw(cv, p, o); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
   }
   // plan-share-v1: the drawing on its own, so playlist.js can draw the same flat maps (window.__aimLobby.plan)
   function drawPlan(p, bw, bh, full) {
@@ -685,17 +930,12 @@
   }
 
   // row-icons-v1: the row's tools are icons; the word shows on hover.
-  const ICONS = {
-    out: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.5 10.5h6"/>',
-    in: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.5 10.5h6M10.5 7.5v6"/>',
-    fav: '<path d="M18 21l-6-4.6L6 21V4.5h12z"/>', stats: '<path d="M4 20h16M6.5 16v-5M12 16V5M17.5 16V9"/>', rename: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
-    pl: '<path d="M4 6h12M4 11h12M4 16h7M15 15h6M18 12v6"/>', // playlist-v1: Add to playlist
-  };
+  const ICONS = { out: "zoom-out", in: "zoom-in", fav: "bookmark", stats: "stats", rename: "edit", pl: "playlist-add" }; // playlist-v1: pl = Add to playlist
   function tool(act, icon, label, on) {
     const b = btn(`es-ml-tool${on ? " on" : ""}`, undefined, act);
     b.setAttribute("aria-label", label);
     if (act === "fav") b.setAttribute("aria-pressed", String(!!on));
-    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg>`;
+    b.innerHTML = VCI(ICONS[icon]);
     b.append(el("span", "tip", label));
     return b;
   }
@@ -703,20 +943,28 @@
   function paintFacts(g, p) {
     const line = root.querySelector(".es-ml-facts");
     if (!line) return;
-    const parts = [];
     const bots = window.__aimRushPicks?.get(g.code);
+    // the plan's legend over the card: what the red dots and the arrow are, with their real numbers
+    const key = root.querySelector(".es-ml-head"), kids = [];
     if (p && p.spots) {
-      const n = bots ? bots.bots : p.count, word = p.people ? ["1 bot", "bots"] : ["1 target", "targets"];
-      parts.push(n === 1 ? word[0] : `${n} ${word[1]}`);
-      if (p.spots > p.count && !bots) parts.push(`${p.spots} spots`);
+      const n = bots ? bots.bots : p.count, dot = el("span", "bots"), extraSpots = p.spots > p.count && !bots;
+      dot.append(el("i"), el("b", "", p.people ? count(n, "bot") : count(n, "target")));
+      if (extraSpots) dot.append(el("small", "", `on ${p.spots} possible spots`));
+      kids.push(dot);
     }
+    if (p && p.starts?.length) { const st = el("span", "start"); st.append(el("i"), el("b", "", p.starts.length > 1 ? `${p.starts.length} possible starts` : "You start here")); kids.push(st); }
+    key.replaceChildren(...kids);
     // drill-tweaks-v1: the round length has its own stepper now (paintTweaks)
     paintGuns(g, p); // the gun has its own button (start-weapon-v1)
     paintTweaks(g, p);
-    const out = parts.map((t) => el("span", "", t));
-    if (g.v.best) { const b = el("span", "best"); b.append(el("span", "", "Best"), el("b", "", g.v.best)); out.push(b); }
-    const played = window.__aimHours?.get().codes?.[g.code]; // hours-played-v1
-    if (played >= 60) { const b = el("span", "best"); b.append(el("span", "", "Played"), el("b", "", window.__aimHours.say(played))); out.push(b); }
+    const big4 = root.querySelector(".es-ml-big"); // the drill in numbers
+    if (big4) {
+      const t = tweakOf(g.code), len = t?.seconds || p?.seconds, n = bots ? bots.bots : p?.count;
+      const rows = [[p?.people ? "Bots" : "Targets", p?.spots && n ? String(n) : ""], ["Possible spots", p?.spots > n ? String(p.spots) : ""], ["Round", len ? sayLen(len) : ""],
+        ["Your starts", p?.starts?.length > 1 ? String(p.starts.length) : ""], ["Difficulty", g.vers.length > 1 && !g.explore ? "" : T(g.v.diff || "")]];
+      big4.replaceChildren(...rows.filter((r) => r[1]).slice(0, 4).map(([k, v]) => { const r = el("div"); r.append(el("dt", "", k), el("dd", "", v)); return r; }));
+    }
+    const out = [];
     const tools = el("span", "es-ml-tools");
     if (p && p.map && p.bots.length) tools.append(full ? tool("whole", "in", "Zoom in") : tool("whole", "out", "Whole map"));
     tools.append(tool("fav", "fav", g.fav ? "Favorited" : "Favorite", g.fav), tool("stats", "stats", "Stats"));
@@ -734,22 +982,97 @@
     return title;
   }
 
+  // vc-ui: the lobby-load deck around the drill's flat map: the ready card's band, and two slot cards on each side:
+  // the drills before and after this one (click = pick). The list goes round, so there is always a next one.
+  function paintDeck(g) {
+    root.querySelector(".es-ml-cardband small").textContent = g ? T(g.v.map) : "";
+    root.querySelector(".es-ml-cardband b").textContent = g ? T(g.v.type) : "";
+    const list = g ? shown() : [], n = list.length, at = list.findIndex((x) => x.key === g?.key);
+    const slot = (k, side) => {
+      const x = at >= 0 && n > 2 * Math.abs(k) ? list[(at + k + n) % n] : null;
+      if (!x) { const e = el("div", "es-ml-slot is-empty"); e.style.setProperty("--k", Math.abs(k)); return e; }
+      const b = btn(`es-ml-slot is-${side}`, undefined, "pick", x.key), pic = el("i", "pic");
+      const src = x.v.src || mapArt(mapKey(x.v));
+      if (src) pic.style.backgroundImage = `url("${pick(src)}")`;
+      if (x.v.pos) pic.style.backgroundPosition = x.v.pos;
+      b.style.setProperty("--k", Math.abs(k));
+      b.title = x.name;
+      const best = x.v.best || (x.runs?.best && !isTimed(x) ? big(x.runs.best) : "");
+      b.append(pic, groupName("b", x), el("small", "", S.map ? T(x.v.type) : T(x.v.map)), el("em", best ? "is-best" : "", best ? `Best ${best}` : x.played ? "Played" : "Not played yet"));
+      planSvg(x.code, 130, 300).then((svg) => { if (svg && b.isConnected) { svg.setAttribute("aria-hidden", "true"); pic.after(svg); } }); // its own flat map: every drill on a map looks different
+      return b;
+    };
+    root.querySelector(".es-ml-slots.is-l").replaceChildren(slot(-2, "l"), slot(-1, "l"));
+    root.querySelector(".es-ml-slots.is-r").replaceChildren(slot(1, "r"), slot(2, "r"));
+  }
+  function swap() { // vc-ui: one short re-entry of the ready card when the drill changes
+    if (!root) return;
+    root.classList.remove("is-swap"); void root.offsetWidth; root.classList.add("is-swap");
+    clearTimeout(swap.t); swap.t = setTimeout(() => root?.classList.remove("is-swap"), 900);
+  }
+
+  // the drill card's lower half: your last score against your best, the last runs as bars, what is known about
+  // the drill, and the lobby's keys. Reads the same run log as the stats sheet (runsOf); pure display.
+  function intel(g) {
+    const box = el("div", "es-ml-intel"), { timed, runs } = runsOf(g), list = runs.slice(-14);
+    const fmt = (n) => (timed ? `${n.toFixed(1)}s` : big(n));
+    if (list.length) {
+      const all = runs.map((r) => (timed ? r.seconds : r.score)), vals = all.slice(-14), best = timed ? Math.min(...all) : Math.max(...all), last = all[all.length - 1], lo = Math.min(...vals), hi = Math.max(...vals);
+      const gap = timed ? (last - best) / best : (best - last) / best, top = el("div", "es-ml-now");
+      const a = el("div"), z = el("div");
+      a.append(el("small", "", "Your best"), el("b", "", fmt(best)));
+      z.append(el("small", "", `Last, ${ago(runs[runs.length - 1].createdAt).toLowerCase()}`), el("b", "", fmt(last)));
+      top.append(a, z);
+      const prev = all.slice(-6, -1), avg = prev.reduce((x, y) => x + y, 0) / (prev.length || 1), better = timed ? last < avg : last > avg;
+      const say = last === best && all.length > 1 ? "Your last round was your best one." : !prev.length ? "One round so far. Play it again to compare." : `${Math.round(Math.abs(last - avg) / avg * 100)}% ${better ? "above" : "below"} your last ${prev.length === 1 ? "round" : `${prev.length} rounds`}, ${Math.max(1, Math.round(gap * 100))}% off your best.`;
+      const line = el("p", `es-ml-say ${last === best || better ? "is-up" : ""}`, say);
+      const bars = el("div", "es-ml-bars");
+      vals.forEach((v, i) => {
+        const k = hi === lo ? 1 : timed ? (hi - v) / (hi - lo) : (v - lo) / (hi - lo), b = el("i", `${v === best ? "is-best" : ""}${i === vals.length - 1 ? " is-last" : ""}`);
+        b.style.setProperty("--h", (0.14 + 0.86 * k).toFixed(3));
+        b.title = `${fmt(v)}, ${ago(list[i].createdAt)}`;
+        bars.append(b);
+      });
+      const cap = el("div", "es-ml-cap");
+      cap.append(el("span", "", runs.length > list.length ? `Last ${list.length} of ${runs.length} rounds` : count(runs.length, "round")), el("span", "", "Latest"));
+      box.append(top, line, bars, cap);
+    } else {
+      const empty = el("div", "es-ml-iempty");
+      empty.append(el("b", "", "Not played yet"), el("span", "", "Your first round sets the score to beat."));
+      box.append(empty);
+    }
+    box.append(el("dl", "es-ml-big")); // filled by paintFacts once the drill's plan is read
+    const spec = el("dl", "es-ml-spec"), sec = window.__aimHours?.get().codes?.[g.code] || 0; // hours-played-v1
+    const rows = [["Time here", sec >= 60 ? window.__aimHours.say(sec) : ""], ["Rounds by everyone", g.plays ? big(g.plays) : ""]];
+    for (const [k, v] of rows) if (v) { const r = el("div"); r.append(el("dt", "", k), el("dd", "", v)); spec.append(r); }
+    if (spec.childElementCount) box.append(spec);
+    const keys = el("div", "es-ml-keys");
+    for (const [k, t] of [["\u2191\u2193", "Pick"], ["Enter", "Start"], ["/", "Search"]]) { const kb = el("kbd", "", k === "\u2191\u2193" ? undefined : k); if (k === "\u2191\u2193") kb.innerHTML = VCI("caret-u") + VCI("caret-d"); keys.append(kb, el("span", "", t)); }
+    box.append(keys);
+    return box;
+  }
+
   function paintStage() {
     if (S.map === PL) { PLX().stage(root.querySelector(".es-ml-plan"), root.querySelector(".es-ml-foot")); return; } // playlist-v3
     const foot = root.querySelector(".es-ml-foot"), g = sel();
+    paintDeck(g);
     if (!g) { foot.replaceChildren(); root.querySelector(".es-ml-plan").replaceChildren(); return; }
-    const who = el("div", "es-ml-who"), title = groupName("h1", g);
+    const who = el("div", "es-ml-who"), title = groupName("h1", g), art = el("i", "es-ml-art");
     title.title = desc(g.v);
-    who.append(title);
+    if (g.v.src) { art.style.backgroundImage = `url("${pick(g.v.src)}")`; if (g.v.pos) art.style.backgroundPosition = g.v.pos; } // vc-ui: the drill card's picture header
+    const line = el("p", "es-ml-kind");
+    line.append(el("span", "", T(g.v.map)), el("span", "", T(g.v.type)));
+    who.append(art, line, title);
     // description-v1 (3 Dec 2026): My scenarios (downloaded workshop drills, Creator drills) show their creator's description
     // under the name, one line; the whole text on hover.
-    if (g.v.map === MINE && desc(g.v)) {
+    // every drill shows it (up to three lines), so you know what you are starting.
+    if (desc(g.v)) {
       const d = el("p", "es-ml-desc", desc(g.v));
       d.title = desc(g.v);
       if (g.v.authored) d.setAttribute("data-aim-no-translate", "");
       who.append(d);
     }
-    who.append(el("div", "es-ml-facts"));
+    who.append(el("div", "es-ml-facts"), intel(g));
     foot.replaceChildren(who, controls(g));
     paintPlan();
   }
@@ -799,7 +1122,7 @@
   function stats(g) {
     document.querySelector(".es-ml-stats")?.remove();
     const { runs, timed } = runsOf(g), from = document.activeElement;
-    const wrap = el("div", "es-ml-stats"), pan = el("div", "pan"), x = el("button", "x", "✕");
+    const wrap = el("div", "es-ml-stats"), pan = el("div", "pan"), x = el("button", "x"); x.innerHTML = VCI("close");
     wrap.setAttribute("role", "dialog"); wrap.setAttribute("aria-modal", "true"); wrap.setAttribute("aria-label", "Stats");
     x.setAttribute("aria-label", "Close");
     const shownRuns = Math.min(SHOWN, runs.length);
@@ -850,8 +1173,20 @@
   function act(b) {
     const { act: a, val } = b.dataset, g = sel();
     const had = menu;
+    if (a === "replays") return window.__aimReplays?.open(); // replays-home-v1: over the picker; Esc comes back to it
+    if (a === "kind") return pickKind(val); // the picker stays open
     if (a !== "menu") menu = "";
     if (a === "create") return location.assign("/studio/");
+    if (a === "resume") { // the picker's "carry on": that drill, on its own map
+      const x = byKey.get(val);
+      if (!x) return paintFilters();
+      S.map = x.v.map; S.only = S.q = ""; if (S.type !== x.v.type) S.type = ""; S.sel = val; S.at[S.map] = val; full = false;
+      root.querySelector(".es-ml-search input").value = "";
+      paint(false); save();
+      root.querySelector(".es-ml-row.on")?.scrollIntoView({ block: "nearest" });
+      document.activeElement?.blur?.();
+      return;
+    }
     // playlist-v3: rows, New, and every button playlist.js puts in the stage (data-act="pl", data-val = what).
     if (a === "plpick") { PLX()?.select(val); root.querySelectorAll(".es-ml-row").forEach((r) => r.classList.toggle("on", r.dataset.val === val)); paintStage(); return; }
     if (a === "plnew") { PLX()?.create(); paint(); return; }
@@ -865,11 +1200,11 @@
     }
     if (had === "gun" && a !== "menu") root.classList.remove("is-gun");
     if (a === "menu") { menu = had === val ? "" : val; paintFilters(); if (menu === "map") root.querySelector(".es-ml-band.on")?.focus({ preventScroll: true }); return; }
-    if (a === "pick") { S.sel = val; S.at[S.map] = val; full = false; save(); if (had) paintFilters(); root.querySelectorAll(".es-ml-row").forEach((r) => r.classList.toggle("on", r.dataset.val === val)); paintStage(); return; }
+    if (a === "pick") { S.sel = val; S.at[S.map] = val; full = false; save(); if (had) paintFilters(); root.querySelectorAll(".es-ml-row").forEach((r) => r.classList.toggle("on", r.dataset.val === val)); root.querySelector(".es-ml-row.on")?.scrollIntoView({ block: "nearest" }); paintStage(); swap(); return; }
     // Picking a map: the picker slides away and the list shows that map (no leftover search or filter), with the drill
     // picked there last time, or its first one, ready on the right.
     if (a === "map") {
-      S.map = val; S.type = S.only = S.q = ""; S.sel = S.at[val] || ""; full = false;
+      S.map = val; S.only = S.q = ""; S.sel = S.at[val] || ""; full = false;
       root.querySelector(".es-ml-search input").value = "";
       paint(false);
       save();
@@ -880,9 +1215,15 @@
     if (a === "type") { S.type = val; save(); return paint(false); }
     if (a === "sort") { S.sort = val; save(); return paint(false); }
     if (a === "only") { S.only = S.only === val ? "" : val; save(); return paint(false); }
+    if (a === "mapfiles") return void deleteMap();
     if (!g) return;
     if (a === "ver") { opened.delete(g.key); S.ver[g.key] = val; g.code = val; g.v = byCode.get(val); save(); return paint(); }
     if (a === "whole") { full = !full; return paintPlan(); }
+    if (a === "start") {
+      const C = window.__aimContent, map = g.v.mapId, s = C?.map(map).state;
+      if (s === "missing" || s === "error") return void C.download("map", map);
+      if (s === "queued" || s === "downloading") return void C.cancel("map", map);
+    }
     if (a === "start") { save(); cardOf(g.code)?.querySelector(".al-wk-split-go")?.click(); return; }
     if (a === "fav") { for (const code of g.fav ? g.vers.map((x) => x.code).filter((k) => byCode.get(k).fav) : [g.code]) cardOf(code)?.querySelector(".al-wk-fav")?.click(); return; } // sync() repaints when the card changes
     if (a === "stats") return stats(g);
@@ -896,18 +1237,64 @@
     if (a === "mirror") { const p = window.__aimRushPicks?.get(g.code); if (p) window.__aimRushPicks.change(g.code, { mirror: !p.mirror }); return paintStage(); }
   }
 
+  // vc-ui: one-shot entries, played by lobby.css on a class. vc-intro = the lobby-load clip (first lobby of the
+  // session, once the startup screen lifts), vc-enter = back from the picker or a round, vc-fanin = the picker opens.
+  const INTRO_MS = { "vc-intro": 3000, "vc-enter": 1300, "vc-fanin": 1500 };
+  const still = () => !!(window.__vcChoreo?.motionOff?.(document) || document.documentElement.dataset.esUi === "performance");
+  function intro(kind) {
+    const r = root;
+    if (!r) return;
+    for (const k in INTRO_MS) r.classList.remove(k);
+    if (still() || document.body.classList.contains("al-training-active")) return;
+    void r.offsetWidth;
+    r.classList.add(kind);
+    clearTimeout(intro.t);
+    intro.t = setTimeout(() => r.classList.remove(kind), INTRO_MS[kind]);
+  }
+  let introPlayed = false;
+  function firstIntro() {
+    if (introPlayed || !root) return;
+    if (document.querySelector(".es-startup:not(.su-cover):not(.is-done)")) return; // aim-startup-done calls again
+    introPlayed = true;
+    intro("vc-intro");
+  }
+  addEventListener("aim-startup-done", firstIntro);
+  addEventListener("aim-local-result", () => { signature = ""; }); // scores and "last played" on the rows and banners follow the new round
+  // replays-home-v1: a replay source connected, left or sent new matches: the Replays strip shows the new count.
+  addEventListener("aim-replays-changed", () => { if (root?.isConnected && menu === "map" && !document.body.classList.contains("al-training-active")) { const f = root.querySelector(".es-ml-fan"), y = f?.scrollTop; paintFilters(); if (f) f.scrollTop = y; } });
+  // nav-ghost-v1: hold the remounted picker hidden (.vcm-wait, match-lobby.css) until scene() has its decoded art, then play
+  // vc-fanin once. A reveal that comes after the user already switched tabs again (window.__vcNav token) is dropped.
+  function waitFan() {
+    const r = root, nav = window.__vcNav?.token?.() ?? 0;
+    if (still()) return;
+    r.classList.add("vcm-wait");
+    const go = () => {
+      if (!r.classList.contains("vcm-wait")) return;
+      r.classList.remove("vcm-wait");
+      if (r === root && r.isConnected && (window.__vcNav?.token?.() ?? 0) === nav) intro("vc-fanin");
+    };
+    r.__vcRelease = go;
+    setTimeout(go, 600);
+  }
+  window.__vcLobbyIntro = (kind = "vc-intro") => intro(kind);
+
   function mount(view) {
     root = el("div", "es-ml");
     root.innerHTML = `<svg class="es-ml-defs" width="0" height="0" aria-hidden="true"><filter id="es-ml-flat" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="discrete" tableValues=".12 .12 .12 .12 .125 .125 .14 .26 .33 .33"/><feFuncG type="discrete" tableValues=".135 .135 .135 .135 .14 .14 .155 .28 .35 .35"/><feFuncB type="discrete" tableValues=".165 .165 .165 .165 .17 .17 .19 .32 .39 .39"/></feComponentTransfer></filter></svg>
-<div class="es-ml-side"><button type="button" class="es-ml-banner" data-act="menu" data-val="map"></button><div class="es-ml-tabs"></div><div class="es-ml-list"></div>
-<div class="es-ml-under"><label class="es-ml-search"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="6" cy="6" r="4.4"/><path d="m9.4 9.4 4 4"/></svg><input type="text" placeholder="Search drills" aria-label="Search drills" spellcheck="false"></label><div class="es-ml-sort"></div></div></div>
-<section class="es-ml-stage"><div class="es-ml-plan"></div><div class="es-ml-foot"></div></section>
-<div class="es-ml-scene" aria-hidden="true"><i></i><img alt="" draggable="false" hidden><div><h2></h2><p></p></div></div><div class="es-ml-fanedge"></div><div class="es-ml-fan" inert></div>`;
+<div class="es-ml-side"><button type="button" class="es-ml-banner" data-act="menu" data-val="map"></button><button type="button" class="es-ml-disk" data-act="mapfiles" hidden></button><div class="es-ml-tabs"></div><div class="es-ml-list"></div>
+<div class="es-ml-under"><label class="es-ml-search">${VCI("search")}<input type="text" placeholder="Search drills" aria-label="Search drills" spellcheck="false"></label><div class="es-ml-sort"></div></div></div>
+<section class="es-ml-stage"><div class="es-ml-head"></div>
+<div class="es-ml-deck"><div class="es-ml-slots is-l"></div><div class="es-ml-card"><div class="es-ml-plan"></div><div class="es-ml-cardband" aria-hidden="true"><small></small><b></b></div><i class="es-ml-tip" aria-hidden="true"></i></div><div class="es-ml-slots is-r"></div></div><div class="es-ml-foot"></div></section>
+<div class="es-ml-scene" aria-hidden="true"><i></i><header><div class="ttl"><p class="lead"></p><h2 class="vc-sh-title"></h2></div><div class="es-ml-factrow"></div></header></div><div class="es-ml-fan" inert></div>`;
+    // vc-ui: behind everything the map's own art, with one coral and one indigo plane of light over it.
+    root.insertAdjacentHTML("afterbegin", `<div class="es-ml-bg" aria-hidden="true"><i class="art"></i><i class="sh a"></i><i class="sh b"></i></div>`);
     root.querySelector(".es-ml-banner").addEventListener("pointerenter", () => {
       const g = S.map && groups.find((x) => x.v.map === S.map);
       warm(g ? mapKey(g.v) : "all");
     });
-    new ResizeObserver(() => { if (root && groups.length) paintPlan(); }).observe(root.querySelector(".es-ml-plan"));
+    const planBox = root.querySelector(".es-ml-plan");
+    new ResizeObserver(() => { if (root && groups.length) paintPlan(); }).observe(planBox);
+    new MutationObserver(() => planBox.classList.toggle("has-plan", !!planBox.querySelector(":scope > svg"))).observe(planBox, { childList: true }); // motion.css: art until a plan is drawn (was :has(> svg))
     root.querySelector("input").addEventListener("input", (e) => { S.q = e.target.value; paint(false); });
     root.querySelector("input").addEventListener("keydown", (e) => {
       if (e.key === "Escape") { e.target.value = ""; S.q = ""; e.target.blur(); paint(false); }
@@ -916,11 +1303,19 @@
     root.addEventListener("click", (e) => {
       const b = e.target.closest("button[data-act]");
       if (b && !b.disabled) act(b);
-      else if (menu && !e.target.closest(".es-ml-guns")) { menu = ""; paintFilters(); }
+      else if (menu && menu !== "map" && !e.target.closest(".es-ml-guns")) { menu = ""; paintFilters(); }
     });
     root.addEventListener("dblclick", (e) => { if (e.target.closest(".es-ml-row")) root.querySelector(".es-ml-go")?.click(); });
+    // nav-ghost-v1: a remount while the picker is the open menu (back from another tab) starts in the picker.
+    // Before, the new root drew the drill deck with the vc-enter intro and paint() then faded it out for the fan a few
+    // frames later: a drill the user never asked for appeared and went away on every quick tab switch.
+    const fan = menu === "map";
+    if (fan) { root.__vcScene = true; root.classList.add("is-fan"); document.documentElement.classList.add("es-ml-picker"); root.querySelector(".es-ml-side").inert = root.querySelector(".es-ml-stage").inert = true; }
     view.append(root);
     document.documentElement.classList.add("es-ml-on");
+    if (!introPlayed) firstIntro();
+    else if (fan) waitFan(); // the picker's entry waits for its map art (scene() releases it), at most 600 ms
+    else intro("vc-enter");
   }
 
   // Keys: / search, up / down pick, Enter start. Only while the lobby page is in front.
@@ -930,18 +1325,29 @@
     if (e.ctrlKey || e.altKey || e.metaKey || !free()) return;
     const inSearch = e.target === root.querySelector(".es-ml-search input");
     if (!inSearch && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
-    if (menu === "map" && !/^(Arrow(Up|Down)|Escape)$/.test(e.key)) return;
+    if (menu === "map" && !/^(Arrow(Up|Down|Left|Right)|Escape)$/.test(e.key)) return;
     if (e.key === "/" && !inSearch) { e.preventDefault(); e.stopPropagation(); root.querySelector("input").focus(); return; }
     if (e.key === "Escape" && menu) { menu = ""; paintFilters(); return; }
     if (e.key === "Enter" && (inSearch || e.target === document.body || e.target.closest?.(".es-ml-row"))) { e.preventDefault(); root.querySelector(".es-ml-go")?.click(); return; }
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    if (menu === "map") {
-      const bands = [...root.querySelectorAll(".es-ml-band")], at = bands.indexOf(document.activeElement);
+    if (menu === "map") { // left / right along the banners and the dock, up / down between the two (the nearest one)
+      if (!e.key.startsWith("Arrow")) return;
+      const bands = [...root.querySelectorAll(".es-ml-band")], cur = document.activeElement, at = bands.indexOf(cur);
       e.preventDefault();
-      bands[Math.min(bands.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
+      const ci = cur?.dataset.act === "kind" ? [...cur.parentElement.children] : null; // on a drill type: left / right along the row, down to the banners
+      if (ci && e.key !== "ArrowDown") { if (e.key !== "ArrowUp") ci[Math.min(ci.length - 1, Math.max(0, ci.indexOf(cur) + (e.key === "ArrowRight" ? 1 : -1)))].focus(); return; }
+      if (at < 0) { (root.querySelector(".es-ml-band.on") || bands[0])?.focus(); return; }
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") { bands[Math.min(bands.length - 1, Math.max(0, at + (e.key === "ArrowRight" ? 1 : -1)))].focus(); return; }
+      const mid = (x) => { const r = x.getBoundingClientRect(); return r.left + r.width / 2; }, x0 = mid(cur);
+      const chips = [...root.querySelectorAll(".es-ml-kinds button")], up = e.key === "ArrowUp";
+      const near = (list) => list.slice().sort((a, b) => Math.abs(mid(a) - x0) - Math.abs(mid(b) - x0))[0]?.focus();
+      if (cur.classList.contains("is-map") && up) return near(chips); // the drill types sit above the banners
+      const inDock = cur.classList.contains("is-mode");
+      if (inDock === (e.key === "ArrowDown")) return;
+      bands.filter((x) => x.classList.contains("is-mode") !== inDock).sort((a, b) => Math.abs(mid(a) - x0) - Math.abs(mid(b) - x0))[0]?.focus();
       return;
     }
-    if (S.map === PL) { e.preventDefault(); PLX()?.step(e.key === "ArrowDown" ? 1 : -1, S.type, S.q); paint(); root.querySelector(".es-ml-row.on")?.scrollIntoView({ block: "nearest" }); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    if (S.map === PL) { e.preventDefault(); PLX()?.step(e.key === "ArrowDown" ? 1 : -1, "", S.q); paint(); root.querySelector(".es-ml-row.on")?.scrollIntoView({ block: "nearest" }); return; }
     const list = shown(), i = list.findIndex((g) => g.key === S.sel), n = list[Math.min(list.length - 1, Math.max(0, i + (e.key === "ArrowDown" ? 1 : -1)))];
     if (!n) return;
     e.preventDefault();
@@ -955,7 +1361,7 @@
     if (document.body.classList.contains("al-training-active")) return;
     const view = document.querySelector("section.al-wk");
     if (!view) {
-      if (root) { root = null; signature = ""; document.documentElement.classList.remove("es-ml-on"); }
+      if (root) { root = null; signature = ""; document.documentElement.classList.remove("es-ml-on", "es-ml-picker"); }
       return;
     }
     if (!root || root.parentElement !== view) {
@@ -1002,8 +1408,29 @@
     ready: () => !!(root && root.isConnected && groups.length && !document.body.classList.contains("al-training-active")),
     drills: () => groups.map((g) => ({ code: g.code, codes: g.vers.map((x) => x.code), name: g.name, map: g.v.map, mapId: g.v.mapId, type: g.v.type, best: g.v.best, unit: g.v.unit, src: g.v.src })),
     start(code) { const b = cardOf(code)?.querySelector(".al-wk-split-go"); if (!b) return false; b.click(); return true; },
+    // drills-browser-v1 (vc-ui/workshop.js): a drill picked in the Drills browser is shown here, list on All maps.
+    select(code) {
+      const g = groups.find((x) => x.vers.some((y) => y.code === code));
+      if (!g || !root) return false;
+      S.map = S.type = S.only = S.q = ""; menu = ""; full = false;
+      const i = root.querySelector(".es-ml-search input"); if (i) i.value = "";
+      S.sel = g.key; opened.set(g.key, code); signature = ""; save(); read(document.querySelector("section.al-wk") || root.parentElement); paint(false);
+      root.querySelector(".es-ml-row.on")?.scrollIntoView({ block: "nearest" });
+      return true;
+    },
+    // lobby-filter-v1: the drill list, filtered: filter({ type: "Pre-aim", map: "Ascent" }); both optional, words as in
+    // drills(). For the picker's type names. false = nothing to show for that pick (the list stays as it is).
+    filter({ type = "", map = "" } = {}) {
+      if (!root || !groups.some((g) => (!map || g.v.map === map) && (!type || g.v.type === type))) return false;
+      S.map = map; S.type = type; S.only = S.q = ""; menu = ""; full = false;
+      const i = root.querySelector(".es-ml-search input"); if (i) i.value = "";
+      const list = shown(); if (!list.some((g) => g.key === S.sel)) S.sel = list[0].key;
+      save(); paint(false);
+      root.querySelector(".es-ml-row.on")?.scrollIntoView({ block: "nearest" });
+      return true;
+    },
     // playlist-v3: open the Playlists map (from Add to playlist, the end of a run, the paused bar).
-    showPlaylists() { if (!root) return; S.map = PL; S.type = S.only = S.q = ""; menu = ""; full = false; const i = root.querySelector(".es-ml-search input"); if (i) i.value = ""; save(); paint(false); },
+    showPlaylists() { if (!root) return; S.map = PL; S.only = S.q = ""; menu = ""; full = false; const i = root.querySelector(".es-ml-search input"); if (i) i.value = ""; save(); paint(false); },
     repaint() { if (root && S.map === PL) paint(); },
     plan: planSvg, // plan-share-v1: (code, width, height, whole) -> <svg> of the drill's flat map, or null
     isOpen: () => !!(root && S.map === PL),

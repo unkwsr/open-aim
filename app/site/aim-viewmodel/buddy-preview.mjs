@@ -7,9 +7,9 @@
 // Rigid parts (scope / scopeGlass / magazine) are baked into the gun's bind-pose space, so they
 // are static meshes sibling to the skinned gun mesh.
 import {
-  Box3, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, DoubleSide,
+  Box3, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, DoubleSide, FrontSide,
   PerspectiveCamera, Scene, Skeleton, SkinnedMesh, SRGBColorSpace, TextureLoader, Vector3, WebGLRenderer,
-  Bone, BufferAttribute, BufferGeometry,
+  Bone, BufferAttribute, BufferGeometry, BoxGeometry, MeshBasicMaterial, PMREMGenerator,
 } from '/studio/vendor/three.module.js';
 import { loadBuddy, build as buildBuddy, ATTACH, WEAPON_OFFSETS, weaponOf, clearanceOffset } from './gun-buddy.mjs';
 
@@ -51,6 +51,50 @@ function packedGeometry(bin, offset, verts, tris, owned, skinned) {
   return geometry;
 }
 
+// buddy-preview-look-v1: a small light box as reflections. Without one the metal of the guns and of the Radiant
+// charm has nothing to mirror and renders black.
+function lightBox(renderer) {
+  const room = new Scene(), box = new BoxGeometry(1, 1, 1), mats = [];
+  const panel = (level, at, size) => {
+    const m = new MeshBasicMaterial({ side: DoubleSide }); m.color.setScalar(level); mats.push(m);
+    const mesh = new Mesh(box, m); mesh.position.set(...at); mesh.scale.set(...size); room.add(mesh);
+  };
+  panel(.32, [0, 0, 0], [20, 20, 20]);
+  panel(7, [0, 9, 3], [14, .2, 7]);
+  panel(4, [-9, 2, 4], [.2, 8, 6]);
+  panel(4, [9, 1, 5], [.2, 6, 5]);
+  panel(2.4, [0, 0, 9.4], [12, 5, .2]);
+  const pmrem = new PMREMGenerator(renderer), target = pmrem.fromScene(room, .03);
+  pmrem.dispose(); box.dispose(); mats.forEach(m => m.dispose());
+  return target;
+}
+
+// One material of a skin's own list (skinMaterials). Special surfaces (camo, lava, animated glow) stay plain here.
+function skinMaterial(slot, g, owned) {
+  const maps = slot.materialMaps || {}, color = slot.baseColorFactor || slot.unlitColor || [1, 1, 1, 1], alpha = color[3] ?? 1;
+  const packed = slot.kuronamiMaps === 'packed'; // metal in red, rough in green: three.js reads metal from blue
+  const pick = (own, legacy, flag) => own || (flag !== false ? legacy : null) || null;
+  const map = pick(maps.map || slot.colorMap, g.texture, slot.baseColorTexture);
+  const normal = pick(maps.normalMap || slot.normalMap, g.normalTexture, slot.normalTexture);
+  const rough = pick(maps.roughnessMap || slot.ormMap, g.ormTexture, slot.ormTexture);
+  const metal = packed ? null : pick(maps.metalnessMap || slot.ormMap, g.ormTexture, slot.ormTexture);
+  const glow = slot.emissiveFactor || [0, 0, 0];
+  const glowMap = glow.some(v => v > 0) ? pick(maps.emissiveMap, g.emissiveTexture, slot.emissiveTexture) : null;
+  const m = new MeshStandardMaterial({
+    map: map ? tex(map, true, owned) : null, normalMap: normal ? tex(normal, false, owned) : null,
+    roughnessMap: rough ? tex(rough, false, owned) : null, metalnessMap: metal ? tex(metal, false, owned) : null,
+    emissiveMap: glowMap ? tex(glowMap, true, owned) : null,
+    roughness: slot.roughness ?? .55, metalness: packed ? .4 : slot.metalness ?? .35,
+    transparent: slot.alphaMode === 'BLEND' || !!slot.additive, opacity: alpha, alphaTest: slot.alphaCutoff || 0,
+    depthWrite: slot.alphaMode !== 'BLEND' && !slot.additive, side: slot.doubleSided ? DoubleSide : FrontSide,
+  });
+  m.color.setRGB(color[0], color[1], color[2]);
+  m.emissive.setRGB(...glow.map(v => Math.min(v, 1.5)));
+  if (normal) m.normalScale.set(slot.normalScale ?? 1, (slot.normalScale ?? 1) * (slot.normalScaleY ?? 1));
+  owned.push(m);
+  return m;
+}
+
 // Build the gun's first-person skinned mesh plus its rigid parts (scope / scopeGlass / magazine /
 // silencer), all in the gun's bind-pose space. Arms + animations are skipped.
 function buildGun({ data, bin }, owned) {
@@ -75,13 +119,20 @@ function buildGun({ data, bin }, owned) {
   });
   if (g.emissiveTexture) gunMat.emissive.setRGB(1, 1, 1);
   owned.push(gunMat);
+  const slots = Array.isArray(data.skinMaterials) ? data.skinMaterials.map(slot => skinMaterial(slot, g, owned)) : null;
+  // A group without its own entry keeps the plain gun material.
+  const surface = groups => slots?.length && groups?.length
+    ? Array.from({ length: Math.max(...groups.map(x => x.materialIndex)) + 1 }, (_, i) => slots[i] || gunMat) : gunMat;
 
   const group = new Group(); group.name = 'preview:gun';
-  const mesh = new SkinnedMesh(geometry, gunMat);
+  const mesh = new SkinnedMesh(geometry, surface(g.groups));
   mesh.name = 'preview:gun:mesh'; mesh.frustumCulled = false;
   group.add(bones[0], mesh);
   group.updateMatrixWorld(true);
   mesh.bind(new Skeleton(bones));
+  // The Sheriff's second speedloader waits beside the gun until a reload: folded away inside the gun.
+  const spare = bones[sk.names.indexOf('Magazine_Extra')], inside = bones[sk.names.indexOf('Gun_Buddy')];
+  if (spare?.parent && inside) { spare.position.copy(spare.parent.worldToLocal(inside.getWorldPosition(new Vector3()))); spare.scale.setScalar(1e-6); }
 
   // Rigid parts: any offset block `<name>.mesh` except gun/arms. Static, baked to bind pose.
   for (const key of Object.keys(data.offsets || {})) {
@@ -94,6 +145,7 @@ function buildGun({ data, bin }, owned) {
     if (!part || typeof part.verts !== 'number') continue;
     const [off] = data.offsets[key];
     const g2 = packedGeometry(bin, off, part.verts, part.tris, owned, false);
+    for (const grp of (part.groups || [])) g2.addGroup(grp.start, grp.count, grp.materialIndex);
     let mat;
     let shared = false;
     if (/glass/i.test(name)) {
@@ -101,7 +153,7 @@ function buildGun({ data, bin }, owned) {
     } else if (part.texture) {
       mat = new MeshStandardMaterial({ map: tex(part.texture, true, owned), roughness: .55, metalness: .35 });
     } else {
-      mat = gunMat; shared = true; // magazine / bare part shares the skin look
+      mat = surface(part.groups); shared = true; // magazine / bare part shares the skin look
     }
     if (!shared) owned.push(mat);
     const partMesh = new Mesh(g2, mat);
@@ -140,7 +192,9 @@ export function mountPreview(canvas) {
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 1, .1, 2000);
-  scene.add(new HemisphereLight(0xffffff, 0x333844, 1.4));
+  scene.add(new HemisphereLight(0xffffff, 0x333844, .7));
+  const reflections = lightBox(renderer);
+  scene.environment = reflections.texture;
   const key = new DirectionalLight(0xffffff, 1.6); key.position.set(30, 40, 70); scene.add(key);
   const rim = new DirectionalLight(0xaaccff, .6); rim.position.set(-40, -20, -30); scene.add(rim);
 
@@ -151,7 +205,7 @@ export function mountPreview(canvas) {
   pivot.quaternion.setFromAxisAngle(new Vector3(0, 1, 1).normalize(), Math.PI);
 
   const owned = [];
-  let disposed = false, raf = 0;
+  let disposed = false, raf = 0, asked = 0;
 
   function resize() {
     const w = canvas.clientWidth || canvas.width || 320, h = canvas.clientHeight || canvas.height || 240;
@@ -162,11 +216,12 @@ export function mountPreview(canvas) {
   }
 
   function set(stem, id) {
+    const mine = ++asked;
     const prev = owned.splice(0, owned.length);
     while (pivot.children.length) pivot.remove(pivot.children[0]);
     const apply = ([gunPack, buddyPack]) => {
-      if (disposed) { prev.forEach(o => o.dispose()); return; }
       prev.forEach(o => o.dispose());
+      if (disposed || mine !== asked) return; // a later pick is on its way: only that one is drawn
 
       const gun = buildGun(gunPack, owned);
       pivot.add(gun.group);
@@ -194,9 +249,10 @@ export function mountPreview(canvas) {
 
       resize();
     };
-    Promise.all([loadWeapon(stem), id && id !== 'none' ? loadBuddy(id) : Promise.resolve(null)])
-      .then(apply)
-      .catch(err => { console.warn('buddy preview:', err); prev.forEach(o => o.dispose()); });
+    // resolves true once the gun is in the scene (collection keeps its still render until then)
+    return Promise.all([loadWeapon(stem), id && id !== 'none' ? loadBuddy(id) : Promise.resolve(null)])
+      .then(packs => { apply(packs); return !disposed && mine === asked; })
+      .catch(err => { console.warn('buddy preview:', err); prev.forEach(o => o.dispose()); return false; });
   }
 
   function loop() {
@@ -211,6 +267,6 @@ export function mountPreview(canvas) {
 
   return {
     set,
-    dispose() { ro?.disconnect(); disposed = true; cancelAnimationFrame(raf); for (const o of owned.splice(0)) o.dispose(); while (pivot.children.length) pivot.remove(pivot.children[0]); renderer.dispose(); }
+    dispose() { ro?.disconnect(); disposed = true; cancelAnimationFrame(raf); for (const o of owned.splice(0)) o.dispose(); while (pivot.children.length) pivot.remove(pivot.children[0]); reflections.dispose(); renderer.dispose(); }
   };
 }

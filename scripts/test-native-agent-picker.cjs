@@ -10,7 +10,7 @@ function mount(native) {
   const values = new Map([['aim-3d-engine-v1', native ? 'native' : 'web'], ['aim-agent', 'jett']]);
   const handlers = {};
   const mk = (tag) => {
-    const n = { tag, children: [], style: {}, dataset: {}, attrs: {}, events: {}, className: '' };
+    const n = { tag, children: [], style: { setProperty() {} }, dataset: {}, attrs: {}, events: {}, className: '' };
     Object.defineProperty(n, 'textContent', {
       get() { return this.text; },
       set(v) { this.text = v; this.children = []; },
@@ -21,7 +21,10 @@ function mount(native) {
       n.className = [...current].join(' ');
     }};
     n.append = (...children) => n.children.push(...children);
+    n.classList.add = cls => n.classList.toggle(cls, true); n.classList.remove = cls => n.classList.toggle(cls, false);
     n.appendChild = child => n.children.push(child);
+    n.querySelector = s => [...walk(n)].find(c => s.startsWith('.') && hasClass(c, s.slice(1))) || null;
+    n.getAttribute = key => n.attrs[key] ?? null;
     n.setAttribute = (key, value) => { n.attrs[key] = value; };
     n.addEventListener = (name, fn) => { n.events[name] = fn; };
     return n;

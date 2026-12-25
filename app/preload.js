@@ -30,8 +30,32 @@ try {
   }
 } catch (error) { console.warn("New player defaults:", error); }
 
+// on-demand-content-v1: a saved skin (or one of the defaults above) that is not downloaded falls back to the plain gun,
+// before any page script reads it.
+let content = { enabled: false, groups: [] };
+try {
+  content = ipcRenderer.sendSync("aim:content:get") || content;
+  if (content.enabled && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+    const absent = new Set(content.groups.filter(g => g.kind === "skin" && g.state !== "installed").flatMap(g => g.ids));
+    for (const weapon of ["ghost", "sheriff", "vandal", "phantom", "guardian", "operator", "melee"]) {
+      const key = `es-${weapon}-skin`, saved = localStorage.getItem(key);
+      // Nothing saved for the Phantom means BlastX in the game's own code.
+      if (absent.has(saved ?? (weapon === "phantom" ? "blastx-phantom" : ""))) localStorage.setItem(key, weapon === "vandal" ? "default-vandal" : "default");
+    }
+  }
+} catch (error) { console.warn("Downloaded skins:", error); }
+
 const dialogLocale = () => document.documentElement.lang === "ru" ? "ru" : "en";
 contextBridge.exposeInMainWorld("__aimDesktop", {
+  // on-demand-content-v1 (content-store.js / content-api.js): download and delete built-in skins and maps.
+  content: {
+    initial: content,
+    download: id => ipcRenderer.invoke("aim:content:download", id),
+    cancel: id => ipcRenderer.invoke("aim:content:cancel", id),
+    remove: id => ipcRenderer.invoke("aim:content:remove", id),
+    skins: () => ipcRenderer.invoke("aim:content:skins"),
+    onState: callback => { ipcRenderer.on("aim:content:state", (_event, state) => callback(state)); },
+  },
   skins: {
     list: retry => ipcRenderer.invoke("aim:skins:list", retry),
     preview: id => ipcRenderer.invoke("aim:skins:preview", id),
@@ -136,7 +160,7 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     setPerk: (perk) => ipcRenderer.invoke("aim:workshop:setPerk", perk),
     setTitle: (title) => ipcRenderer.invoke("aim:workshop:setTitle", title),
     submitScore: (code, round, played) => ipcRenderer.invoke("aim:workshop:submitScore", code, round, played),
-    watchRun: (code, place, name) => ipcRenderer.invoke("aim:workshop:watchRun", code, place, name), // run-replay-v1
+    watchRun: (code, place, name, wear) => ipcRenderer.invoke("aim:workshop:watchRun", code, place, name, wear), // run-replay-v1
     setCover: (code, image, type) => ipcRenderer.invoke("aim:workshop:cover", code, image, type),
     publish: (code, form) => ipcRenderer.invoke("aim:workshop:publish", code, form ?? null),
     coachRank: (code, on) => ipcRenderer.invoke("aim:workshop:coachRank", code, on), // coach-tools-v1
@@ -207,6 +231,7 @@ webFrame.executeJavaScript(`(() => {
   window.aimDesktop = {
     shell: "electron",
     version: info.version,
+    build: info.build || "",
     vsync: info.vsync,
     vsyncSaved: info.vsyncSaved,
     installed: info.installed === true,

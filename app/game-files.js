@@ -4,6 +4,8 @@
 // release, using the same openVaim-manifest.json + openVaim-pack-N.bin files as the in-app patch updater.
 // Each file is checked (sha256) and written to "<file>.part" first, so a cut-off download never leaves a broken
 // file behind, and files that finished stay finished: the next start only fetches the rest.
+// on-demand-content-v1 (21 Dec 2026): only the core comes on the first start. Files that belong to a skin or a map
+// carry group names in the list and are downloaded when the player picks them (content-store.js).
 const fs = (() => { try { return require("original-fs"); } catch { return require("node:fs"); } })();
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -12,8 +14,8 @@ const asarFs = require("node:fs"); // content-list.json sits inside app.asar
 const patch = require("./patch-update");
 
 // Folders under resources/ that the setup leaves out (the build filters and content-list.mjs use the same list).
-const CONTENT_ROOTS = ["site/aim-maps", "site/aim-viewmodel", "native/assets-local"];
-const RELEASE_PREFIX = require("./update-release-source.cjs").releaseSource().assets;
+const CONTENT_ROOTS = ["site/aim-maps", "site/aim-viewmodel", "site/media", "base/aim-maps", "native/assets-local"];
+const RELEASE_PREFIX = require("./update-release-source.cjs").contentSource();
 const RETRIES = 4;
 const STALL_MS = 60 * 1000;
 
@@ -24,15 +26,21 @@ function readList(file) {
   } catch { return null; }
 }
 
+const coreOf = (list) => list.filter(f => !Array.isArray(f[2]) || !f[2].length);
+
 // Files from the list that are missing or have the wrong size.
-function missingFiles(resources, list) {
-  const missing = [];
-  for (const [rel, size] of list) {
+// small-packs-v1: a row's 4th value is the size the file had in older versions, before it was made smaller without loss.
+// Players who update keep those files. The packs of one skin refer to each other, so together (a skin or map) its own
+// files are either all as before or all as now.
+function missingFiles(resources, list, together = false) {
+  const rows = list.map(([rel, size, names, original]) => {
     let st = null;
     try { st = fs.statSync(path.join(resources, ...rel.split("/"))); } catch {}
-    if (!st || !st.isFile() || st.size !== size) missing.push({ path: rel, size });
-  }
-  return missing;
+    const have = st?.isFile() ? st.size : -1;
+    return { path: rel, size, now: have === size, before: have === (original ?? size), own: together && names?.length === 1 };
+  });
+  const before = rows.every(r => !r.own || r.before);
+  return rows.filter(r => !r.now && !(r.before && (before || !r.own))).map(({ path, size }) => ({ path, size }));
 }
 
 async function fetchManifest(version, fetchImpl, signal) {
@@ -43,12 +51,12 @@ async function fetchManifest(version, fetchImpl, signal) {
 
 // Download every missing file. onProgress({ done, total, file }) in bytes of the download.
 // parallel-download-v1: each range comes in pieces over several connections (patch-update.js downloadRanges).
-async function download({ version, resources, missing, fetchImpl = globalThis.fetch, signal, onProgress = () => {} }) {
+async function download({ version, resources, missing, fetchImpl = globalThis.fetch, signal, onProgress = () => {}, connections }) {
   const manifest = await fetchManifest(version, fetchImpl, signal);
   const byPath = new Map(manifest.files.map(f => [f.path, f]));
   const entries = [];
   for (const m of missing) {
-    const f = byPath.get(m.path);
+    const f = byPath.has(m.path) ? patch.smallest(byPath.get(m.path)) : null;
     if (!f || f.size !== m.size) throw new Error(`GitHub has no matching copy of ${m.path}. Please reinstall openVaim.`);
     entries.push(f);
   }
@@ -58,7 +66,7 @@ async function download({ version, resources, missing, fetchImpl = globalThis.fe
   report(true);
   try {
     await patch.downloadRanges(patch.groupRanges(entries), {
-      fetchImpl, signal, tries: RETRIES, stallMs: STALL_MS,
+      fetchImpl, signal, tries: RETRIES, stallMs: STALL_MS, connections,
       urlFor: (range) => `${RELEASE_PREFIX}${range.tag}/openVaim-pack-${range.part}.bin`,
       checkResponse: (response) => {
         if (response.status !== 206) throw Object.assign(new Error(`GitHub answered ${response.status} for a game file.`), { kind: "server", status: response.status });
@@ -82,38 +90,41 @@ async function download({ version, resources, missing, fetchImpl = globalThis.fe
 // plain-language notices instead of raw errors, and a line on where the files come from and that they are checked.
 function page({ version, icon }) {
   return `<!doctype html><html><head><meta charset="utf-8"><title>openVaim</title><style>
+${fonts()}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#0f1923;color:#ece8e1;font:14px "Segoe UI Variable Text","Segoe UI",sans-serif;user-select:none;cursor:default}
-main{height:100%;display:flex;flex-direction:column;padding:22px 26px 20px}
-header{display:flex;align-items:center;gap:10px;margin-bottom:18px}
-header img{width:26px;height:26px}header b{font-size:15px;font-weight:600;letter-spacing:.02em}
-header span{margin-left:auto;font-size:12px;color:#8b97a3;border:1px solid #2a3642;border-radius:10px;padding:2px 9px}
-h1{margin:0 0 6px;font-size:19px;font-weight:600}
-p{margin:0;color:#aab3bc;line-height:1.45;font-size:13px}
-.prog{margin-top:20px}
-.top{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px}
-#n{color:#ece8e1;font-size:13px}#pc{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
-.bar{height:6px;background:#22303c;border-radius:3px;overflow:hidden;position:relative}
-.bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:#ff4655;border-radius:3px;transition:width .3s ease}
-.bar.paused i{background:#5c6670}.bar.busy i{width:30%!important;animation:slide 1.2s ease-in-out infinite}
+html,body{margin:0;height:100%;overflow:hidden;background:#0f1923;color:#ece8e1;font:500 15px Barlow,"Segoe UI",sans-serif;user-select:none;cursor:default}
+body::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 58%,rgba(255,70,85,.9) 58% 58.8%,rgba(255,70,85,.18) 58.8% 60%,rgba(255,70,85,.07) 60%),linear-gradient(180deg,#1a2836,#0f1923 70%)}
+main{position:relative;height:100%;display:flex;flex-direction:column;padding:22px 28px 22px}
+header{display:flex;align-items:center;gap:11px;margin-bottom:20px}
+header img{width:28px;height:28px}header b,h1,#pc,#et,button{font-family:"Big Shoulders Display",Impact,sans-serif;font-weight:900;text-transform:uppercase;line-height:.95}
+header b{font-size:23px}header span{margin-left:auto;font-size:14px;color:#fff;background:#0f1923;padding:6px 14px;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+h1{margin:0 0 9px;font-size:46px}
+p{margin:0;max-width:350px;color:rgba(236,232,225,.86);line-height:1.4}
+.prog{margin-top:auto}
+.top{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:9px}
+#n{font-size:16px}#pc{font-size:54px;font-variant-numeric:tabular-nums}
+.bar{height:18px;background:rgba(9,14,20,.8);overflow:hidden;position:relative;clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%)}
+.bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:repeating-linear-gradient(-62deg,rgba(255,255,255,.18) 0 6px,transparent 6px 14px),linear-gradient(180deg,#ff6873,#d92c3d);transition:width .3s ease}
+.bar.paused i{background:linear-gradient(180deg,#c98232,#8a5118)}.bar.busy i{width:30%!important;animation:slide 1.2s ease-in-out infinite}
 @keyframes slide{0%{left:-30%}100%{left:100%}}
-.sub{display:flex;justify-content:space-between;margin-top:8px;font-size:12px;color:#8b97a3;font-variant-numeric:tabular-nums;min-height:16px}
-.note{margin-top:16px;background:#17232e;border:1px solid #263440;border-left:3px solid #f0b232;border-radius:4px;padding:10px 12px}
-.note[hidden]{display:none}.note b{display:block;font-size:13px;font-weight:600;margin-bottom:3px}
-.note div{font-size:12.5px;color:#aab3bc;line-height:1.4}.note small{display:block;margin-top:5px;font:11px Consolas,monospace;color:#6c7884;overflow-wrap:anywhere}
-footer{margin-top:auto;display:flex;align-items:center;gap:10px}
-.trust{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#7d8995;line-height:1.3;margin-right:auto;max-width:300px}
+.sub{display:flex;justify-content:space-between;margin-top:8px;font-size:15px;color:rgba(236,232,225,.86);font-variant-numeric:tabular-nums;min-height:18px}
+.note{margin-top:14px;background:linear-gradient(180deg,#4a3318,#2b2015);box-shadow:inset 4px 0 0 #ffb65c;padding:12px 16px 12px 18px;clip-path:polygon(0 0,100% 0,100% calc(100% - 11px),calc(100% - 11px) 100%,0 100%)}
+.note[hidden]{display:none}#et{display:block;font-size:23px;margin-bottom:5px}
+#ed{line-height:1.35}.note small{display:block;margin-top:5px;font-size:12px;color:rgba(236,232,225,.62);overflow-wrap:anywhere}
+body.is-error h1{font-size:32px}body.is-error main>p{display:none}body.is-error #pc{font-size:32px}
+footer{margin-top:18px;display:flex;align-items:center;gap:8px}
+.trust{display:flex;align-items:center;gap:8px;font-size:13px;color:rgba(236,232,225,.72);line-height:1.3;margin-right:auto;max-width:300px}
 .trust svg{flex:none}
-button{border:0;padding:8px 18px;white-space:nowrap;flex:none;font:inherit;font-size:13px;font-weight:600;cursor:pointer;border-radius:3px;color:#fff;background:#ff4655}
-button:hover{filter:brightness(1.08)}button.alt{background:#24313d;color:#d6dbe0}button[hidden]{display:none}
+button{border:0;height:44px;padding:0 24px;white-space:nowrap;flex:none;font-size:22px;cursor:pointer;color:#fff;background:linear-gradient(180deg,#ff6873,#d92c3d);clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%)}
+button:hover{filter:brightness(1.14)}button:focus-visible{outline:2px solid #fff;outline-offset:-4px}button.alt{background:linear-gradient(180deg,#46607a,#26384a)}button[hidden]{display:none}
 </style></head><body><main>
 <header>${icon ? `<img src="${icon}" alt="">` : ""}<b>openVaim</b><span>Version ${version}</span></header>
 <h1 id="t">Setting up openVaim</h1>
-<p>Downloading maps, agents and skins. This happens once; later updates only download what changed.</p>
+<p>Downloading agents, guns and sounds. This happens once. Maps and skins download when you pick them.</p>
 <div class="prog"><div class="top"><span id="n">Checking installed files…</span><span id="pc"></span></div>
 <div class="bar busy" id="bar"><i id="b"></i></div><div class="sub"><span id="z"></span><span id="s"></span></div></div>
 <div class="note" id="e" hidden><b id="et"></b><div id="ed"></div><small id="ex"></small></div>
-<footer><div class="trust"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7d8995" stroke-width="2"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+<footer><div class="trust"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3dd5b0" stroke-width="2"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
 <span>From the official openVaim release on GitHub. Every file is checked before it is saved.</span></div>
 <button id="a" hidden>Restart as admin</button><button id="r" hidden>Try again</button><button class="alt" id="q" title="Your progress is saved">Close</button></footer>
 </main><script>
@@ -122,7 +133,7 @@ const size=n=>n>=1073741824?(n/1073741824).toFixed(2)+" GB":(n/1048576).toFixed(
 const left=s=>s<60?"less than a minute left":s<3600?"about "+Math.ceil(s/60)+" min left":"about "+(s/3600).toFixed(1)+" h left";
 let sT=0,sB=0,speed=0,since=0,lastP=0;
 function busy(text){$("bar").classList.remove("paused");$("bar").classList.add("busy");$("n").textContent=text;$("pc").textContent="";$("z").textContent="";$("s").textContent="";}
-function clearNote(){$("e").hidden=true;$("r").hidden=true;$("a").hidden=true;}
+function clearNote(){document.body.classList.remove("is-error");$("e").hidden=true;$("r").hidden=true;$("a").hidden=true;}
 window.gameFiles.onState(s=>{
  if(s.status==="checking"){clearNote();busy("Checking installed files…");}
  else if(s.status==="connecting"){clearNote();busy("Connecting to the download server…");}
@@ -133,10 +144,10 @@ window.gameFiles.onState(s=>{
   $("bar").classList.remove("busy","paused");$("b").style.width=(p*100).toFixed(1)+"%";$("pc").textContent=Math.floor(p*100)+"%";
   $("n").textContent=p>=1?"Finishing up…":"Downloading game files";
   $("z").textContent=size(s.done)+" of "+size(s.total);
-  $("s").textContent=speed>0?(speed/1048576).toFixed(1)+" MB/s"+(t-since>3000&&p<1?" · "+left((s.total-s.done)/speed):""):"";}
+  $("s").textContent=speed>0?(speed/1048576).toFixed(1)+" MB/s"+(t-since>3000&&p<1?", "+left((s.total-s.done)/speed):""):"";}
  else if(s.status==="error"){
   $("bar").classList.remove("busy");$("bar").classList.add("paused");$("b").style.width=(lastP*100).toFixed(1)+"%";$("n").textContent="Download paused";$("s").textContent="";speed=0;sT=0;since=0;
-  $("et").textContent=s.title;$("ed").textContent=s.body;$("ex").textContent=s.detail||"";$("ex").hidden=!s.detail;
+  document.body.classList.add("is-error");$("et").textContent=s.title;$("ed").textContent=s.body;$("ex").textContent=s.detail||"";$("ex").hidden=!s.detail;
   $("e").hidden=false;$("a").hidden=!s.admin;$("a").disabled=false;$("r").hidden=!!s.admin;}
 });
 $("a").onclick=()=>{$("a").disabled=true;window.gameFiles.admin();};
@@ -158,7 +169,7 @@ function explain(err, version) {
     detail: [code, err?.path].filter(Boolean).join(" ") || msg, admin: true };
   if (!err?.cause && (err?.path || err?.syscall) && ["EBUSY", "ENOSPC"].includes(code)) return {
     title: code === "ENOSPC" ? "Your disk is full" : "A file is in use by another program",
-    body: code === "ENOSPC" ? "The game files need about 15 GB free. Free some space, then press Try again."
+    body: code === "ENOSPC" ? "Free some space, then press Try again. Everything downloaded so far is kept."
       : "Often an antivirus scan. Wait a moment, then press Try again. Everything downloaded so far is kept.",
     detail: [code, err?.path].filter(Boolean).join(" ") };
   if (msg === "fetch failed" || (code && !err?.syscall)) return { title: "Can't reach the download server",
@@ -174,6 +185,13 @@ function explain(err, version) {
   return { title: "The download stopped", body: "Press Try again. Everything downloaded so far is kept.", detail: msg };
 }
 
+// vc-ui: the app's own fonts (the heavy display face and the text face), so the first window already looks like the game.
+function fonts() {
+  try { return (asarFs.readFileSync(path.join(__dirname, "vc-ui", "vc-fonts.css"), "utf8").match(/@font-face\{[^}]+\}/g) || [])
+    .filter(f => /"Big Shoulders Display"[^}]{0,60}weight:900|"Barlow";/.test(f.slice(0, 140))).join("\n"); }
+  catch { return ""; }
+}
+
 function iconData() {
   try { return "data:image/x-icon;base64," + asarFs.readFileSync(path.join(__dirname, "build", "icon.ico")).toString("base64"); }
   catch { return ""; }
@@ -182,9 +200,12 @@ function iconData() {
 // Installed game only: resolves { close } once every listed file is present (the caller closes the window after
 // its own window is up, so "all windows closed" never quits the app in between); quits if the player closes it.
 function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath, fetchImpl = globalThis.fetch }) {
-  const list = readList(path.join(__dirname, "content-list.json"));
+  const all = readList(path.join(__dirname, "content-list.json"));
   const none = { close() {} };
-  if (!list) return Promise.resolve(none); // a build without the list carries its files itself
+  // A build made on this PC keeps the files it has, whatever their size.
+  if (fs.existsSync(path.join(resources, "local-build"))) return Promise.resolve(none);
+  if (!all) return Promise.resolve(none); // a build without the list carries its files itself
+  const list = coreOf(all);
   // Leftovers of a download cut off mid-write.
   for (const root of CONTENT_ROOTS) removeParts(path.join(resources, ...root.split("/")));
   let missing = missingFiles(resources, list);
@@ -192,7 +213,7 @@ function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath
   return new Promise((resolve) => {
     let finished = false, controller = null;
     const version = app.getVersion();
-    const win = new BrowserWindow({ width: 560, height: 390, useContentSize: true, resizable: false, maximizable: false,
+    const win = new BrowserWindow({ width: 640, height: 430, useContentSize: true, resizable: false, maximizable: false,
       fullscreenable: false, minimizable: true, title: "openVaim setup", backgroundColor: "#0f1923", autoHideMenuBar: true,
       show: false, icon: path.join(__dirname, "build", "icon.ico"),
       webPreferences: { preload: path.join(__dirname, "game-files-preload.js"), sandbox: true, contextIsolation: true } });
@@ -269,4 +290,4 @@ function removeParts(dir) {
   }
 }
 
-module.exports = { CONTENT_ROOTS, ensure, download, missingFiles, readList, page, explain };
+module.exports = { CONTENT_ROOTS, ensure, download, missingFiles, readList, coreOf, page, explain };

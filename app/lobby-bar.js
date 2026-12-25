@@ -178,7 +178,7 @@
     link.rel = "noopener noreferrer";
     link.title = "Join the openVaim Discord server to report an issue or share feedback";
     link.setAttribute("aria-label", "Join the openVaim Discord server to report an issue or share feedback");
-    link.innerHTML = '<span class="es-discord-panel-head"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 6.5A16 16 0 0 1 9 5l.5 1a12 12 0 0 1 5 0L15 5a16 16 0 0 1 4 1.5c1.4 2.3 2 5.5 1.7 8.5A15 15 0 0 1 16 18l-.8-1.3c.8-.3 1.4-.7 2-1.1-3.4 1.6-7 1.6-10.4 0 .6.4 1.2.8 2 1.1L8 18a15 15 0 0 1-4.7-3C3 12 3.6 8.8 5 6.5Z"/><path d="M8.5 11.5h.01M15.5 11.5h.01" stroke-width="2.8" stroke-linecap="round"/></svg><span>DISCORD SUPPORT</span></span><strong>Report an issue<br>or share feedback</strong><span class="es-discord-panel-action">JOIN THE DISCORD <span aria-hidden="true">↗</span></span>';
+    link.innerHTML = '<span class="es-discord-panel-head"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 6.5A16 16 0 0 1 9 5l.5 1a12 12 0 0 1 5 0L15 5a16 16 0 0 1 4 1.5c1.4 2.3 2 5.5 1.7 8.5A15 15 0 0 1 16 18l-.8-1.3c.8-.3 1.4-.7 2-1.1-3.4 1.6-7 1.6-10.4 0 .6.4 1.2.8 2 1.1L8 18a15 15 0 0 1-4.7-3C3 12 3.6 8.8 5 6.5Z"/><path d="M8.5 11.5h.01M15.5 11.5h.01" stroke-width="2.8" stroke-linecap="round"/></svg><span>DISCORD SUPPORT</span></span><strong>Report an issue <br>or share feedback</strong><span class="es-discord-panel-action">JOIN THE DISCORD <span aria-hidden="true">↗</span></span>';
     // The panel sits in a dock with an arrow tab on its left edge: the arrow slides the panel
     // off the right edge, leaving only the tab, and the tab brings it back. Remembered.
     const dock = document.createElement("div");
@@ -270,7 +270,7 @@
     bar.dataset.sig = signature;
     bar.textContent = "";
 
-    // match-lobby-v1: Sens tools and Backups sit in one named Tools menu. bar-icons-v1: Favorites and Updates are icons left of it.
+    // match-lobby-v1: Sens tools and Backups sit in one named Tools menu. bar-icons-v1: Updates is an icon left of it.
     const tools = document.createElement("div");
     tools.className = "es-tools";
     const toolsButton = document.createElement("button");
@@ -292,6 +292,7 @@
     items.forEach((item, index) => {
       const key = itemKey(item, index);
       if (key === "open-studio") return; // lobby-create-v1: the Creator is "Create" in the map picker (match-lobby.js)
+      if (key === "favorites") return; // saved drills are in the Drills browser (Community Workshop > Saved)
       const label = item.textContent.trim();
       const button = document.createElement("button");
       button.type = "button";
@@ -306,8 +307,7 @@
         const liveItem = sidebarItems().find((candidate, candidateIndex) => itemKey(candidate, candidateIndex) === key);
         if (liveItem) liveItem.click();
       });
-      if (key === "favorites") bar.insertBefore(button, tools);
-      else toolsMenu.appendChild(button);
+      toolsMenu.appendChild(button);
     });
 
     // The FPS counter is set in Settings > Performance counter (Off / On / On + details).
@@ -358,6 +358,7 @@
     bar.prepend(supportLink);
     perkCard(supportLink);
 
+    bar.classList.toggle("has-account", !!workshopApi); // class instead of :has(): cheap DOM inserts
     bar.appendChild(accountControl());
 
     // quick-start-removed-v1 (user, 14 Nov 2026): no Quick start button in the top bar.

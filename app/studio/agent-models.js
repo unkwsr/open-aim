@@ -3,6 +3,7 @@
 // crouching) pose, holding nothing.
 // The game hands them over with aimStudioAgent (patch "studio-agent-model" in CnrSARj_.js).
 import * as THREE from "./vendor/three.module.js";
+import { localAgents } from "./local-agents.js";
 
 const GAME = "/_assets/r20261021-1/next/js/CnrSARj_.js";
 // The game's meshes are Z-up, facing +X, in centimetres; the game draws them at 0.01 (about 2 m),
@@ -33,6 +34,8 @@ function toGeometry(mesh) {
 async function load(look, crouch) {
   const game = await import(GAME);
   if (!game.aimStudioAgent) return null;
+  // local-agents-v1: H is the game's agent list; an extracted agent loads its mesh through it.
+  for (const a of await localAgents) if (a.model && game.H && !game.H[a.id]) game.H[a.id] = { name: a.name, en: a.name, ...a.model };
   const found = await game.aimStudioAgent(look, crouch);
   if (!found) return null;
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
