@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "bone": "Trail_attack1",
+  "event": "fire",
+  "delay": 0,
+  "duration": 0.55,
+  "clip": 0,
+  "fade": 0,
+  "blend": "add",
+  "color": [
+    1,
+    0.14,
+    0.012,
+    1
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "meshes": [
+    "flash",
+    "gem",
+    "draw",
+    "refill"
+  ]
+}
