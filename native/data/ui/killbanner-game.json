@@ -1686,6 +1686,74 @@
    "pipRadiusFraction": 0.2832,
    "headshotOffsetX": 0,
    "headshotOffsetY": 0.4914
+  },
+  "ashen": {
+   "primaryColor": [
+    0.7529,
+    0.1059,
+    0.1216
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.2695,
+   "headshotOffsetX": -0.0078,
+   "headshotOffsetY": 0.5031
+  },
+  "ashen-v1": {
+   "primaryColor": [
+    0.0314,
+    0.4431,
+    0.9686
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.2695,
+   "headshotOffsetX": -0.0078,
+   "headshotOffsetY": 0.5031
+  },
+  "ashen-v2": {
+   "primaryColor": [
+    0.1451,
+    0.4431,
+    0.2
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.2695,
+   "headshotOffsetX": -0.0078,
+   "headshotOffsetY": 0.5031
+  },
+  "ashen-v3": {
+   "primaryColor": [
+    0.7961,
+    0.1725,
+    0
+   ],
+   "headshot": "default/headshot_x.png",
+   "layers": {
+    "frame": "texture",
+    "ring": "texture",
+    "pip": "texture",
+    "emblem": "texture"
+   },
+   "pipRadiusFraction": 0.2695,
+   "headshotOffsetX": -0.0078,
+   "headshotOffsetY": 0.5031
   }
  },
  "skins": {
@@ -1815,6 +1883,10 @@
   "prime-warden-standard": "hypebeast3",
   "prime-warden-orange": "hypebeast3-v1",
   "prime-warden-cyan": "hypebeast3-v2",
-  "prime-warden-yellow": "hypebeast3-v3"
+  "prime-warden-yellow": "hypebeast3-v3",
+  "gaias-vengeance-vandal-all-standard": "ashen",
+  "gaias-vengeance-vandal-all-blue": "ashen-v1",
+  "gaias-vengeance-vandal-all-green": "ashen-v2",
+  "gaias-vengeance-vandal-all-orange": "ashen-v3"
  }
 }
