@@ -43,6 +43,7 @@
 | `smooth-scroll.js` | Mouse-wheel steps glide (~150 ms) in the lobby and menus instead of jumping; touchpads, zoom and aiming are left alone |
 | `player-tools.js` | Backups and Sens tools panels |
 | `aimval-card.js` | AIMVAL card at the lobby's top right: gameplay clips, info panel, collapse tab |
+| `aimval-boards.js` | Adds the public scores of AIMVAL players to the Workshop leaderboards (read only, main process) |
 | `aimval-install.js` | Windows: on Install AIMVAL, downloads `AimValSetup.exe` from the latest `xBambooz/aimval` GitHub release, checks its SHA-256 and opens it |
 | `studio/` | The Studio: `studio.js` (editor UI), `drill.js` (turns a layout into a playable drill), `map-data.js` (map outlines), `view3d.js` (3D preview), `detailed-map.js` (Detailed view: the game's real map, rewrapped for the Studio's three.js), `vendor/` (three.js, MIT) |
 | `studio-store.js` | Saves your Studio drills so they show up in the lobby |

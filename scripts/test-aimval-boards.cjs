@@ -32,6 +32,22 @@ test('the board list gets the best leader, all players and your shared rank', as
   assert.equal(boards[code].players, 4);
   assert.equal(mine[code].rank, 4);
 });
+test('a slow or broken AIMVAL is asked once a minute, not once per board', async () => {
+  let time = 0, calls = 0;
+  const boards = createAimvalBoards({ now: () => time, fetchImpl: async () => { calls++; throw new Error('timeout'); } });
+  await boards.mergeIndex({}, {});
+  for (const c of ['b', 'c', 'd']) assert.deepEqual(await boards.merge(c.repeat(16), board(), 5), board());
+  assert.equal(calls, 1);
+  time = 60_000;
+  await boards.merge(code, board(), 5);
+  assert.equal(calls, 2);
+});
+test('a drill AIMVAL does not have leaves the other boards working', async () => {
+  const boards = createAimvalBoards({ fetchImpl: async url => url.includes('b'.repeat(16)) ? new Response('{}', { status: 404 }) :
+    new Response(JSON.stringify({ top: [entry('X', 1000)], playerCount: 1 })) });
+  assert.deepEqual(await boards.merge('b'.repeat(16), board(), 5), board());
+  assert.equal((await boards.merge(code, board(), 5)).top[0].name, 'X (AIMVAL)');
+});
 test('boards stay as they were when AIMVAL cannot be reached', async () => {
   for (const fetchImpl of [async () => { throw new Error('offline'); }, async () => new Response('down', { status: 503 }), async () => new Response('<html>')]) {
     const boards = createAimvalBoards({ fetchImpl });
