@@ -82,5 +82,9 @@
   {"id":"popmonz-phantom-standard","weapon":"phantom","name":"Popmonz Phantom","family":"popmonz-phantom","variant":"Standard","swatch":"#a6686e"},
   {"id":"popmonz-phantom-orange","weapon":"phantom","name":"Popmonz Phantom","family":"popmonz-phantom","variant":"Orange","swatch":"#d79165"},
   {"id":"popmonz-phantom-purple","weapon":"phantom","name":"Popmonz Phantom","family":"popmonz-phantom","variant":"Purple","swatch":"#6e699a"},
-  {"id":"popmonz-phantom-pink","weapon":"phantom","name":"Popmonz Phantom","family":"popmonz-phantom","variant":"Pink","swatch":"#bc8caf"}
+  {"id":"popmonz-phantom-pink","weapon":"phantom","name":"Popmonz Phantom","family":"popmonz-phantom","variant":"Pink","swatch":"#bc8caf"},
+  {"id":"cyrax-vandal-standard","weapon":"vandal","name":"CYRAX Vandal","family":"cyrax-vandal","variant":"Standard","swatch":"#7a838e"},
+  {"id":"cyrax-vandal-red","weapon":"vandal","name":"CYRAX Vandal","family":"cyrax-vandal","variant":"Red","swatch":"#512626"},
+  {"id":"cyrax-vandal-yellow","weapon":"vandal","name":"CYRAX Vandal","family":"cyrax-vandal","variant":"Yellow","swatch":"#97664b"},
+  {"id":"cyrax-vandal-purple","weapon":"vandal","name":"CYRAX Vandal","family":"cyrax-vandal","variant":"Purple","swatch":"#5255ac"}
 ]
