@@ -382,6 +382,7 @@ struct PackedMesh {
 
 // A sight's opening may end a few hundredths before the same picture's lasting copy starts. Its last look stays until then,
 // or the sight is gone for a frame (SplashX, Reaver).
+void let_sights_stay(std::span<Effect> effects);
 void bridge_gaps(std::span<Effect> effects);
 
 // Reads one mesh from the pack's manifest (`meshes` and `offsets` tables) and binary. A mesh entry

@@ -953,6 +953,15 @@ TEST_CASE("vfx particles follow a closed path and loop without a gap")
     CHECK(particle_at(*sight[0].particles, 0, .22f)->age == doctest::Approx(1.f));
     CHECK_FALSE(particle_at(*sight[0].particles, 0, .26f));
     CHECK(sight[1].particles->hold == 0.f);
+    sight[0].particles->life = sight[1].particles->life = glm::vec2{1.6f}; // the length of the draw
+    sight[1].game_shader = nlohmann::json{{"ps", "frame.dxbc"}};
+    let_sights_stay(sight);
+    CHECK(sight[0].particles->life.x == 1.6f); // not one of the game's own
+    CHECK(particle_at(*sight[1].particles, 0, 5.f)); // stays for as long as one aims
+    sight[1].on_ads = false;
+    sight[1].particles->life = glm::vec2{1.6f};
+    let_sights_stay(sight);
+    CHECK_FALSE(particle_at(*sight[1].particles, 0, 5.f));
     const auto half = particle_at(spec, 0, .5f);
     REQUIRE(half);
     CHECK(half->local[3].x == doctest::Approx(6.f));
