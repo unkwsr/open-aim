@@ -1,0 +1,1128 @@
+{
+ "family": "champions-2023-vandal",
+ "weapon": "vandal",
+ "fire": {
+  "events": [
+   "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Champions3/Play_Wp_AK47_Champions3_Fire"
+  ],
+  "mixes": [
+   {
+    "source": "bank",
+    "notes": [
+     "LFE layer left out"
+    ],
+    "layers": [
+     {
+      "name": "Wp_AK47_Champions3_Fire_FP_Trn_01",
+      "variants": 5,
+      "volumeDb": -1,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     },
+     {
+      "name": "Wp_AK47_Champions3_Fire_FP_Tail_01",
+      "variants": 5,
+      "volumeDb": -2,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     },
+     {
+      "name": "Wp_AK47_Fire_Mech_1",
+      "variants": 5,
+      "volumeDb": -8,
+      "delayMs": 20,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   }
+  ],
+  "rows": [],
+  "gainDb": -7.3,
+  "lengthMs": [
+   2477,
+   2431,
+   2552,
+   2443,
+   2388
+  ],
+  "targetDb": -13.33,
+  "anchor": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/AK47/Play_Wp_Gun_AK47_Fire",
+  "fullAuto": {
+   "intervalMs": 103,
+   "voices": 25
+  }
+ },
+ "kill": {
+  "mixes": [
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Champions3_1",
+      "variants": 1,
+      "volumeDb": -9,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Champions3_2",
+      "variants": 1,
+      "volumeDb": -9,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Champions3_3",
+      "variants": 1,
+      "volumeDb": -9,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Champions3_4",
+      "variants": 1,
+      "volumeDb": -9,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Champions3_5",
+      "variants": 1,
+      "volumeDb": -9,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   }
+  ],
+  "effect": [],
+  "standard": false,
+  "gainDb": 6.74
+ },
+ "rows": {
+  "equip": [
+   {
+    "at": 19,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Reload_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "198671857",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 44,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Charge_Rifle_Up_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "755656945",
+      "variants": 3,
+      "volumeDb": -19,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 309,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Fast2_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "898802846",
+      "variants": 3,
+      "volumeDb": -22,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 318,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Chg_Hndl_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Chg_Hndl_Grab_1",
+      "variants": 1,
+      "volumeDb": 1,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 403,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Chg_Hndl_Back_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "713353852",
+      "variants": 3,
+      "volumeDb": 1,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 604,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Charge_Rifle_Down_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "143577123",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 670,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Chg_Hndl_Fwd_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "955244899",
+      "variants": 3,
+      "volumeDb": 2,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 756,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunDown1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "641339091",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 997,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Grab_1",
+      "variants": 3,
+      "volumeDb": 2,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "inspect": [
+   {
+    "at": 39,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Inspect_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Inspect_Mvt_A_1",
+      "variants": 1,
+      "volumeDb": 4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 107,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "529567044",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 472,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Sequoia_SFX/Sequoia_Foley/Movement/Arm_Both/Play_Mvt_Sequoia_Impact_Light_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Mvt_Sequoia_S0_Impact_Light_01",
+      "variants": 3,
+      "volumeDb": -29,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 473,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Grab_1",
+      "variants": 3,
+      "volumeDb": 2,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 5897,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Swing_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "702755398",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 5986,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Inspect_Mvt_B_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Inspect_Mvt_B_1",
+      "variants": 1,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 11033,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Lower_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "263504647",
+      "variants": 3,
+      "volumeDb": -18.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 11039,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Inspect_Mvt_C_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Inspect_Mvt_C_1",
+      "variants": 1,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 11328,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Inspect_Mvt_D_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Inspect_Mvt_D_1",
+      "variants": 1,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 16052,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Swing_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "702755398",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 16141,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Inspect_Mvt_B_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Inspect_Mvt_B_1",
+      "variants": 1,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 20288,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Inspect_Mvt_C_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Inspect_Mvt_C_1",
+      "variants": 1,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 20404,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Swing_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "702755398",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 20488,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Inspect_Mvt_B_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Inspect_Mvt_B_1",
+      "variants": 1,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 0,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Champions3_RE/Play_Champions3_Inspect_Music_Loop",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Champions3_Inspect_Music_Intro",
+      "variants": 1,
+      "volumeDb": -1,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     },
+     {
+      "name": "Wp_Champions3_Inspect_Music_Loop_01",
+      "variants": 1,
+      "volumeDb": -1,
+      "delayMs": 1263,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "reload": [
+   {
+    "at": 33,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Reload_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "198671857",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 34,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "415895428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 353,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_MagOut_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "945216197",
+      "variants": 3,
+      "volumeDb": 0.7,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 405,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_Stress_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "931985174",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1012,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Fast_Ramp_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "807452615",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1178,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_MagIn_Start_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "190908654",
+      "variants": 3,
+      "volumeDb": 0.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1248,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Fast_Short_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "472887857",
+      "variants": 3,
+      "volumeDb": -20.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1335,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_MagIn_End_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "314405837",
+      "variants": 3,
+      "volumeDb": 1,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1551,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "415895428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1618,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Fast_Dramatic_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "987774498",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1673,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Chg_Hndl_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Chg_Hndl_Grab_1",
+      "variants": 1,
+      "volumeDb": 1,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1755,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Chg_Hndl_Back_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "713353852",
+      "variants": 3,
+      "volumeDb": 1,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1955,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Charge_Rifle_Down_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "143577123",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2023,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Chg_Hndl_Fwd_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "955244899",
+      "variants": 3,
+      "volumeDb": 2,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2192,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunDown1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "641339091",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2487,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Grab_1",
+      "variants": 3,
+      "volumeDb": 2,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "inspect@1": [
+   {
+    "at": 39,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Inspect_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Inspect_Mvt_A_1",
+      "variants": 1,
+      "volumeDb": 4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 107,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "529567044",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 472,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Sequoia_SFX/Sequoia_Foley/Movement/Arm_Both/Play_Mvt_Sequoia_Impact_Light_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Mvt_Sequoia_S0_Impact_Light_01",
+      "variants": 3,
+      "volumeDb": -29,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 473,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Grab_1",
+      "variants": 3,
+      "volumeDb": 2,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1547,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Swing_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "702755398",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1636,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Inspect_Mvt_B_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Inspect_Mvt_B_1",
+      "variants": 1,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3193,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Lower_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "263504647",
+      "variants": 3,
+      "volumeDb": -18.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3199,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Inspect_Mvt_C_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Inspect_Mvt_C_1",
+      "variants": 1,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3488,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ak47_RE/Play_Wp_AK47_Inspect_Mvt_D_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Inspect_Mvt_D_1",
+      "variants": 1,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ]
+ },
+ "actionGainDb": -4.75,
+ "guessed": [
+  "vandal: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/AK47/Play_Wp_Gun_AK47_Fire",
+  "phantom: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Carbine/Play_WP_Carbine_Sil_Fire",
+  "ghost: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Luger_Sil/Play_Wp_Gun_Luger_Sil_Fire",
+  "sheriff: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Revolver/Play_Wp_Gun_Revolver_Fire",
+  "operator: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Sniper_Operator/Play_Wp_Gun_Sniper_Operator_Fire",
+  "guardian: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/DMR/Play_Wp_DMR_Fire",
+  "reference (guessed): kills against openVaim default kills, actions against openVaim default vandal reload"
+ ]
+}
