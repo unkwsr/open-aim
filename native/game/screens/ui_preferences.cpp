@@ -22,7 +22,7 @@ namespace {
 std::string normalize_agent(std::string_view agent)
 {
     if (agent == "neon" || agent == "chamber" || agent == "reyna" || agent == "iso"
-        || agent == "raze" || agent == "cypher" || agent == "smonk") {
+        || agent == "raze" || agent == "cypher" || agent == "smonk" || agent == "hush") {
         return std::string(agent);
     }
     return "jett";
@@ -52,7 +52,7 @@ std::string UiPreferences::equipped_buddy(std::string_view weapon) const
     if (const auto it = buddies.find(weapon); it != buddies.end() && !it->second.empty()) {
         return it->second;
     }
-    return "radiant";
+    return "none"; // buddy-seasons-v1: a buddy is earned, never the default
 }
 
 void UiPreferences::equip_buddy(std::string_view weapon, std::string_view buddy_id)

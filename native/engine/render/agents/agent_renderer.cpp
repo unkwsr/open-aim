@@ -22,6 +22,7 @@
 
 #include <DirectXCollision.h>
 #include <d3dcompiler.h>
+#include "av/render/shader_cache.hpp"
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -69,13 +70,14 @@ struct alignas(16) ActorConstants {
     glm::vec4 outline_params;
     HeadMask head_mask{};
     glm::vec4 body_projection{};
+    glm::vec4 burn;
 };
 static_assert(sizeof(SceneConstants) == 176 && offsetof(SceneConstants, eye) == 64);
 static_assert(sizeof(glm::mat4) == 64 && sizeof(HeadMask) == 32);
 static_assert(offsetof(ActorConstants, options) == 64 * (1 + max_bones));
 static_assert(offsetof(ActorConstants, head_mask) == 64 * (1 + max_bones) + 80);
 static_assert(offsetof(ActorConstants, body_projection) == 16560);
-static_assert(sizeof(ActorConstants) == 16576 && sizeof(ActorConstants) <= 65536);
+static_assert(sizeof(ActorConstants) == 16592 && sizeof(ActorConstants) <= 65536);
 
 struct Model {
     ComPtr<ID3D11Buffer> vertex, index;
@@ -690,7 +692,7 @@ void require(HRESULT status, const char* action)
 ComPtr<ID3DBlob> compile(const char* entry, const char* profile)
 {
     ComPtr<ID3DBlob> code, diagnostics;
-    const auto status = D3DCompile(shader, sizeof(shader) - 1, "Agent shader", nullptr, nullptr,
+    const auto status = av::render::cached_compile(shader, sizeof(shader) - 1, "Agent shader", nullptr, nullptr,
                                   entry, profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0,
                                   &code, &diagnostics);
     if (FAILED(status) && diagnostics) {
@@ -1038,8 +1040,8 @@ struct Renderer::Data {
 
     fs::path folder;
     fs::path root;
-    fs::path local_kayo_pack;
-    std::map<std::string, fs::path, std::less<>> local_packs;
+    std::map<std::string, fs::path, std::less<>> local_packs;     // <agent>-local.pack: a body with its own rig
+    std::map<std::string, fs::path, std::less<>> extracted_packs; // <agent>.pack: a body on the shared rig
     std::map<std::string, fs::path, std::less<>> equipment;
     std::optional<cosmetic::Presentations> skins;
     std::unique_ptr<Rig> motion;
@@ -1302,17 +1304,22 @@ Model& Renderer::Data::model(ID3D11DeviceContext* context, std::string_view look
         model.index_count -= model.self_count;
         return models.emplace(id, std::move(model)).first->second;
     };
-    // The local Grenadier pack from assets-local replaces the stock KAY/O body when present.
-    if (look == "kayo" && !local_kayo_pack.empty()) {
+    // A local pack from assets-local replaces the stock KAY/O body, or adds an agent that has no
+    // upstream body (Hush). Without a readable pack, that agent draws as the default look.
+    if (const auto local = extracted_packs.find(look); local != extracted_packs.end()) {
         if (const auto found = models.find(look); found != models.end()) {
             return found->second;
         }
         try {
-            return models.emplace(look, upload(device.Get(), context, rig.mesh(local_kayo_pack))).first->second;
+            return models.emplace(look, upload(device.Get(), context, rig.mesh(local->second))).first->second;
         } catch (const std::exception& error) {
             av::log(av::LogLevel::warning, std::string("Could not load optional agent: ") + error.what());
-            local_kayo_pack.clear();
-            local_face_config.reset();
+            extracted_packs.erase(local);
+            if (look == "kayo") {
+                local_face_config.reset();
+            } else if (const auto listed = looks.find(look); listed != looks.end()) {
+                looks.erase(listed);
+            }
         }
     }
     if (look == "smonk" && !looks.contains(look) && looks.contains("clove")) look = "clove";
@@ -1450,8 +1457,13 @@ Renderer::Renderer(ID3D11Device* device, const fs::path& root)
                 av::log(av::LogLevel::warning, std::string("Local locomotion unavailable: ") + e.what());
             }
         }
-        if (const auto file = FileLayers::upward(root).resolve("content/agents/kayo.pack")) {
-            data_->local_kayo_pack = *file;
+        for (const auto id : extracted_agents) {
+            const auto name = std::string(id) + ".pack";
+            if (const auto file = layers.resolve(fs::path("content/agents") / name)) {
+                data_->extracted_packs.emplace(id, *file);
+            } else if (id != "kayo" && data_->looks.contains(id)) {
+                data_->extracted_packs.emplace(id, folder / name);
+            }
         }
         if (const auto file = find_kayo_face_atlas(root, "agent-effects/kayo-face.json")) {
             try {
@@ -1714,6 +1726,20 @@ std::optional<DeathClip> Renderer::death_clip(std::string_view region, std::stri
     return result;
 }
 
+bool Renderer::add_clip(const std::string& key, const nlohmann::json& clip)
+{
+    if (!data_) {
+        return false;
+    }
+    try {
+        data_->rig.add_clip(key, clip, -.02f);
+        return true;
+    } catch (const std::exception& e) {
+        av::log(av::LogLevel::warning, "Finisher clip " + key + ": " + e.what());
+        return false;
+    }
+}
+
 void Renderer::set_map(std::string_view id)
 {
     if (!data_) {
@@ -1941,6 +1967,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
                              float(bot.outline_color), 0};
         out_actor.outline_params = {bot.outline_width, bot.outline_strength,
                                     bot.outline_far_widen ? 1.f : 0.f, bot.red_display ? 1.f : 0.f};
+        out_actor.burn = {bot.burn_color, bot.burn};
         out_actor.outline_rgb = {0, 0, 0, 0};
         if (bot.outline_color_rgb) {
             out_actor.outline_rgb = {bot.outline_color_rgb->r, bot.outline_color_rgb->g,

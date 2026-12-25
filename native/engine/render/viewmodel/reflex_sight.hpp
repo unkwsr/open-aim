@@ -72,6 +72,8 @@ public:
     // ScopeTarget transform in the socket bone's local (centimeter) space, including mount offset.
     [[nodiscard]] glm::mat4 scope_target_matrix_in_socket() const;
 
+    // Whether draw() can put anything on the frame.
+    [[nodiscard]] bool draws(bool body_drawn_by_caller) const;
     // Draws the reflex housing (when visible for this skin/weapon) and holographic reticle/rays.
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               ID3D11DepthStencilView* depth, unsigned width, unsigned height,

@@ -60,6 +60,34 @@ TEST_CASE("vfx descriptor picks colors by chroma")
     CHECK_THROWS((void)av::vfx::parse_descriptor(sample(), "blue"));
 }
 
+TEST_CASE("vfx descriptor plays a finisher block's effects on the finisher event")
+{
+    auto document = sample();
+    document["finisher"] = nlohmann::json::parse(R"({
+      "duration": 2, "sound": "media/test/finisher.wav",
+      "effects": { "burst": { "type": "sprite", "bone": "Root", "extent": [10, 10], "color": [4, 2, 1] } } })");
+    const auto parsed = av::vfx::parse_descriptor(document, "standard");
+    REQUIRE(parsed.effects.size() == 3);
+    const auto& burst = parsed.effects[2];
+    CHECK(burst.name == "finisher:burst");
+    CHECK(burst.on_finisher);
+    CHECK_FALSE(burst.on_idle);
+    CHECK(burst.lifetime == doctest::Approx(2));
+    CHECK_FALSE(parsed.effects[0].on_finisher);
+}
+
+TEST_CASE("vfx descriptor reads the kill event")
+{
+    auto document = sample();
+    const auto name = document.at("effects").begin().key();
+    document["effects"][name]["on"] = nlohmann::json::array({"kill"});
+    const auto parsed = av::vfx::parse_descriptor(document, "standard");
+    const auto it = std::ranges::find(parsed.effects, name, &av::vfx::Effect::name);
+    REQUIRE(it != parsed.effects.end());
+    CHECK(it->on_kill);
+    CHECK_FALSE(it->on_idle);
+}
+
 TEST_CASE("vfx descriptor overrides fields per chroma and reads material parameters")
 {
     const auto document = nlohmann::json::parse(R"({
@@ -71,7 +99,7 @@ TEST_CASE("vfx descriptor overrides fields per chroma and reads material paramet
         "cull": "back", "fresnelSchlick": true,
         "distort": { "texture": "clouds.png", "scale": [1, 1], "scroll": [0.5, 0.5], "strength": 0.06, "srgb": true },
         "layers": [ { "texture": "a.png", "clamp": true, "clip": true, "power": 3, "bias": 0.8,
-                      "center": false, "srgb": true, "polar": true,
+                      "center": false, "srgb": true, "polar": true, "uvSet": 1,
                       "waveX": [1, 0.5, 0.2], "waveY": [2, 1, 0.1] } ],
         "radial": { "radius": 0.5, "density": 0.8, "noiseRadius": 0.3, "noiseDensity": 2.2,
                     "mult": 4, "power": 3 },
@@ -89,6 +117,7 @@ TEST_CASE("vfx descriptor overrides fields per chroma and reads material paramet
     REQUIRE(standard.effects.size() == 1);
     CHECK(standard.idle_bones == std::vector<std::string>{"DS_Orb", "DS_Turbine_Inner"});
     CHECK(standard.bloom.w == doctest::Approx(0.4));
+    CHECK_FALSE(standard.bloom_pass);
     const auto& base = standard.effects[0];
     CHECK(base.alpha == doctest::Approx(1));
     CHECK(base.gradient.y == doctest::Approx(4));
@@ -98,6 +127,7 @@ TEST_CASE("vfx descriptor overrides fields per chroma and reads material paramet
     CHECK_FALSE(base.layers[0].center);
     CHECK(base.layers[0].srgb);
     CHECK(base.layers[0].polar);
+    CHECK(base.layers[0].second_uv);
     CHECK(base.color.ramp_floor);
     CHECK(base.distort.texture == "clouds.png");
     CHECK(base.distort.strength == doctest::Approx(0.06));
@@ -396,6 +426,9 @@ TEST_CASE("vfx every registered skin descriptor parses for every chroma")
     const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
     const auto registry = av::read_json(root / "data/skins/registry.json");
     for (const auto& skin : registry.at("skins")) {
+        if (!skin.contains("vfx")) {
+            continue;
+        }
         const auto file = root / skin.at("vfx").get<std::string>();
         CAPTURE(skin.at("family").get<std::string>());
         REQUIRE(std::filesystem::is_regular_file(file));
@@ -585,6 +618,75 @@ TEST_CASE("Prelude ADS rings render circular across viewports and chromas")
             context->Unmap(staging.Get(), 0);
         }
     }
+}
+
+TEST_CASE("vfx bloom spreads light only for a pack that asks for it")
+{
+    using Microsoft::WRL::ComPtr;
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                        D3D11_SDK_VERSION, &device, nullptr, &context)));
+    const std::uint32_t pixel = 0xffffffffu;
+    const D3D11_SUBRESOURCE_DATA white{&pixel, 4, 0};
+    const D3D11_TEXTURE2D_DESC one{1, 1, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0},
+                                   D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE};
+    ComPtr<ID3D11Texture2D> texture;
+    ComPtr<ID3D11ShaderResourceView> view;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&one, &white, &texture)));
+    REQUIRE(SUCCEEDED(device->CreateShaderResourceView(texture.Get(), nullptr, &view)));
+    constexpr unsigned size = 256;
+    D3D11_TEXTURE2D_DESC desc{size, size, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0},
+                              D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET};
+    ComPtr<ID3D11Texture2D> target, staging;
+    ComPtr<ID3D11RenderTargetView> rtv;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &target)));
+    REQUIRE(SUCCEEDED(device->CreateRenderTargetView(target.Get(), nullptr, &rtv)));
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &staging)));
+    // A bright square of 4 cm, 20 cm away: about 73 pixels wide. Returns the brightness 10 pixels beside it and in the corner.
+    const auto draw = [&](bool pass) {
+        auto document = nlohmann::json::parse(R"({
+          "skin": "test", "idleBones": [], "film": true, "exposure": 0.36,
+          "bloom": { "threshold": 0, "strength": 0.17, "smoothness": 0, "size": 0.56 },
+          "levels": { "base": [], "vfx": ["dot"] },
+          "effects": { "dot": { "type": "sprite", "bone": "Root", "extent": [4, 4], "alpha": 1,
+            "layers": [ { "texture": "white.png" } ], "on": ["idle"], "color": { "standard": [20, 20, 20] } } } })");
+        document["bloom"]["pass"] = pass;
+        const nlohmann::json table = {{"textures", {"white.png"}}};
+        av::vfx::System system(device.Get(), av::vfx::parse_descriptor(document, "standard"), table, {},
+                               [&](const std::string&, bool) { return view.Get(); });
+        const float black[4]{0, 0, 0, 1};
+        context->ClearRenderTargetView(rtv.Get(), black);
+        const D3D11_VIEWPORT viewport{0, 0, float(size), float(size), 0, 1};
+        context->RSSetViewports(1, &viewport);
+        const auto projection = glm::perspectiveRH_ZO(glm::radians(70.f), 1.f, .01f, 20.f);
+        const std::vector<std::string> bones{"Root"};
+        const std::vector<glm::mat4> transforms{glm::translate(glm::mat4{1}, {0, 0, -.2f})};
+        REQUIRE(system.begin_hdr(context.Get(), rtv.Get(), nullptr));
+        system.draw(context.Get(), {projection, glm::mat4{1}, bones, transforms, 1, -1, -1, -1, -1, 0});
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        context->CopyResource(staging.Get(), target.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        REQUIRE(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+        const auto at = [&](unsigned x, unsigned y) {
+            return int(static_cast<const unsigned char*>(mapped.pData)[y * mapped.RowPitch + x * 4]);
+        };
+        unsigned edge = size / 2;
+        while (edge < size - 11 && at(edge, size / 2) > 150) ++edge;
+        const std::array<int, 3> seen{at(size / 2, size / 2), at(edge + 10, size / 2), at(2, 2)};
+        context->Unmap(staging.Get(), 0);
+        return seen;
+    };
+    const auto without = draw(false), with = draw(true);
+    CHECK(without[0] > 200);
+    CHECK(without[1] == 0);
+    CHECK(with[0] > 200);
+    CHECK(with[1] > 10);
+    CHECK(with[1] < 200);
+    CHECK(with[2] < with[1]); // a halo, not a white screen
 }
 
 TEST_CASE("Bot killed in the air plays its death clip on the death clock")
@@ -812,4 +914,227 @@ TEST_CASE("AgentWorldFx renders Reyna soul orb, devour beam, and dismiss screen 
     context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, 1.f, 0);
     fx.draw(context.Get(), rtv.Get(), dsv.Get(), w, h, cam, 0.5, 510, cy, {});
     CHECK(count_nonblack() > 100);
+
+    // Hush: a flying die and the Suspension zone (hush-kit-v1).
+    av::sim::AbilityState hu{};
+    hu.agent = av::sim::AgentId::hush;
+    hu.enabled = true;
+    hu.huDice[0].phase = av::sim::AbilityState::HushDiePhase::thrown;
+    hu.huDice[0].since = 480;
+    hu.huDice[0].position = {0.3, 1.5, -2.5};
+    hu.huBursts[2] = {{0.0, 1.0, -6.0}, 400};
+    context->ClearRenderTargetView(rtv.Get(), clear);
+    context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, 1.f, 0);
+    fx.draw(context.Get(), rtv.Get(), dsv.Get(), w, h, cam, 0.5, 510, hu, {});
+    CHECK(count_nonblack() > 100);
+}
+
+TEST_CASE("vfx particles follow a closed path and loop without a gap")
+{
+    using namespace av::vfx;
+    const auto spec = parse_particles(nlohmann::json{{"births", {0.f, .5f}}, {"life", 1.f},
+        {"location", {1.f, 2.f, 3.f}}, {"velocity", {10.f, 0.f, 0.f}}, {"lift", -100.f},
+        {"alphaCurve", {{0.f, 0.f}, {1.f, 1.f}}}, {"sizeCurve", {{0.f, 1.f, 1.f, 1.f}, {1.f, 3.f, 1.f, 1.f}}}}, "drip");
+    CHECK_FALSE(particle_at(spec, 1, .25f));
+    CHECK_FALSE(particle_at(spec, 0, 1.01f));
+    const auto half = particle_at(spec, 0, .5f);
+    REQUIRE(half);
+    CHECK(half->local[3].x == doctest::Approx(6.f));
+    CHECK(half->local[3].y == doctest::Approx(-2.f)); // Unreal Y is mirrored
+    CHECK(half->local[3].z == doctest::Approx(3.f));
+    CHECK(half->lift_seconds == doctest::Approx(-12.5f));
+    CHECK(half->alpha == doctest::Approx(.5f));
+    CHECK(half->size.x == doctest::Approx(2.f));
+
+    // Two births a half period apart with a life of one period always show exactly two.
+    const auto loop = parse_particles(nlohmann::json{{"births", {0.f, .5f}}, {"period", 1.f}, {"life", 1.f}}, "loop");
+    for (const float t : {0.f, .3f, .7f, 5.1f, 100.6f}) {
+        CHECK(particle_at(loop, 0, t).has_value());
+        CHECK(particle_at(loop, 1, t).has_value());
+    }
+}
+
+TEST_CASE("vfx particles repeat the same random picture and change with every shot")
+{
+    using namespace av::vfx;
+    const nlohmann::json source{{"births", {0.f}}, {"life", {1.f, 2.f}}, {"velocity", {{-50.f, -50.f, -50.f}, {50.f, 50.f, 50.f}}},
+                      {"drag", 4.f}, {"sphere", {2.f, 2.f, 1.f}}};
+    const auto spec = parse_particles(source, "spark");
+    const auto a = particle_at(spec, 0, .4f, 7), b = particle_at(spec, 0, .4f, 7), c = particle_at(spec, 0, .4f, 8);
+    REQUIRE((a && b && c));
+    CHECK(a->local == b->local);
+    CHECK(a->local != c->local);
+    const auto born = particle_at(spec, 0, 0.f, 7);
+    CHECK(glm::length(glm::vec3{born->local[3]}) == doctest::Approx(2.f).epsilon(.001));
+    CHECK_THROWS(parse_particles(nlohmann::json{{"births", nlohmann::json::array()}}, "none"));
+    CHECK_THROWS(parse_particles(nlohmann::json{{"life", 0.f}}, "dead"));
+}
+
+TEST_CASE("the effects of the hold start when the gun is ready, not when the draw's clip ends")
+{
+    namespace state = av::vfx::state;
+    CHECK(state::while_drawing(true, .99f, 1.f) == state::equip);
+    CHECK(state::while_drawing(true, 1.f, 1.f) == (state::equip | state::idle));
+    CHECK(state::while_drawing(false, 1.5f, 1.f) == state::equip); // packs without the game's effects stay as they are
+    CHECK(state::while_drawing(true, 1.5f, -1.f) == state::equip);
+}
+
+TEST_CASE("a reload hands over to the hold when the magazine is full")
+{
+    namespace state = av::vfx::state;
+    CHECK(state::while_reloading(true, false) == state::reload);
+    CHECK(state::while_reloading(true, true) == (state::reload | state::idle));
+    CHECK(state::while_reloading(false, true) == state::reload);
+}
+
+TEST_CASE("the gun eases from an action's last pose into the hold")
+{
+    namespace state = av::vfx::state;
+    CHECK(state::pose_left(0.f, true) == 1.f);
+    CHECK(state::pose_left(.15f, true) == doctest::Approx(.5f));
+    CHECK(state::pose_left(.3f, true) == 0.f);
+    CHECK(state::pose_left(.12f, false) == 0.f); // a shot does not wait
+    CHECK(state::pose_left(-1.f, true) == 0.f);
+}
+
+TEST_CASE("vfx descriptor reads particles, states and the skin's own muzzle flash")
+{
+    const nlohmann::json document{{"skin", "x"}, {"ownMuzzle", true}, {"levels", {{"vfx", {"drip"}}}},
+        {"effects", {{"drip", {{"type", "sprite"}, {"bone", "Root"}, {"color", {1.f, 1.f, 1.f}}, {"on", {"idle"}},
+            {"states", {"idle", "ads"}}, {"particles", {{"births", {0.f}}, {"period", 1.f}}}}}}}};
+    const auto descriptor = av::vfx::parse_descriptor(document, "standard");
+    CHECK(descriptor.own_muzzle);
+    REQUIRE(descriptor.effects.size() == 1);
+    CHECK(descriptor.effects[0].states == (av::vfx::state::idle | av::vfx::state::ads));
+    REQUIRE(descriptor.effects[0].particles);
+    CHECK(descriptor.effects[0].particles->period == 1.f);
+}
+
+TEST_CASE("vfx descriptor reads a skin's tracer and painted colors")
+{
+    nlohmann::json document{{"skin", "x"}, {"levels", {{"vfx", {"logo"}}}}, {"effects", {{"logo", {{"type", "sprite"},
+        {"bone", "Root"}, {"on", {"idle"}}, {"color", {{"rgb", {2.f, 2.f, 2.f}}, {"picture", "logo.png"}}}}}}}};
+    auto descriptor = av::vfx::parse_descriptor(document, "standard");
+    CHECK(!descriptor.tracer);
+    REQUIRE(descriptor.effects.size() == 1);
+    CHECK(descriptor.effects[0].color.picture == "logo.png");
+    document["tracer"] = {{"from", {1.f, 2.f, 20.f}}, {"to", {0.f, 0.f, 1.f}}, {"halfWidth", 5.f}};
+    descriptor = av::vfx::parse_descriptor(document, "standard");
+    REQUIRE(descriptor.tracer);
+    CHECK(descriptor.tracer->from.z == 20.f);
+    CHECK(descriptor.tracer->half_width == doctest::Approx(.1f)); // held to a sane width
+}
+
+TEST_CASE("vfx descriptor reads liquid, dissolve, flame and spray fields")
+{
+    const nlohmann::json document{{"skin", "x"}, {"levels", {{"vfx", {"water"}}}}, {"effects", {{"water", {{"type", "sprite"},
+        {"bone", "Root"}, {"on", {"fire"}}, {"color", {1.f, 1.f, 1.f}},
+        {"layers", {{{"texture", "mask.png"}, {"offsetCurve", {{0.f, 0.f, 0.f}, {1.f, .5f, -.25f}}}}}},
+        {"flow", {{"texture", "waves.png"}, {"width", 6.f}, {"opacity", .3f}}},
+        {"erode", {{"texture", "noise.png"}, {"hardness", 0.f}, {"curve", {{0.f, 0.f}, {1.f, 1.f}}}}},
+        {"flame", {{"texture", "noise.png"}, {"power", 0.f}, {"cut", {.2f, .6f}}, {"curve", {{0.f, 3.f, 7.f}}}}},
+        {"edgeV", {0.f, .1f, 0.f, .2f}}, {"softFade", 2.f}, {"afterShots", 3}, {"beforeShots", 9}, {"latestShot", true}}}}}};
+    const auto descriptor = av::vfx::parse_descriptor(document, "standard");
+    REQUIRE(descriptor.effects.size() == 1);
+    const auto& effect = descriptor.effects[0];
+    REQUIRE(effect.layers.size() == 1);
+    REQUIRE(effect.layers[0].offset_curve.size() == 2);
+    CHECK(effect.layers[0].offset_curve[1] == glm::vec3{1.f, .5f, -.25f});
+    CHECK(effect.flow.map.texture == "waves.png");
+    CHECK(effect.flow.opacity == doctest::Approx(.3f));
+    CHECK(effect.erode.hardness > 0.f); // a zero from the game must not divide the shader by zero
+    CHECK(effect.erode.curve.size() == 2);
+    CHECK(effect.flame.power > 0.f);
+    CHECK(effect.flame.cut == glm::vec2{.2f, .6f});
+    CHECK(effect.edge_v == glm::vec4{0.f, .1f, 0.f, .2f});
+    CHECK(effect.after_shots == 3);
+    CHECK(effect.before_shots == 9);
+    CHECK(effect.latest_shot);
+}
+
+TEST_CASE("vfx a flipped picture is mirrored and stays in place")
+{
+    using namespace av::vfx;
+    const auto plain = parse_particles(nlohmann::json{{"births", {0.f}}}, "flash");
+    const auto flipped = parse_particles(nlohmann::json{{"births", {0.f}}, {"flip", {0.f, 1.f}}}, "flash");
+    const auto a = particle_at(plain, 0, .1f), b = particle_at(flipped, 0, .1f);
+    REQUIRE((a && b));
+    CHECK(a->flip == glm::bvec2{false, false});
+    CHECK(b->flip == glm::bvec2{false, true});
+    CHECK(a->local == b->local);
+}
+
+TEST_CASE("vfx a script's rule asks the skin meter at the shot and waits between two bursts")
+{
+    const auto spec = [](nlohmann::json rule) {
+        return nlohmann::json{{"type", "sprite"}, {"bone", "Root"}, {"on", {"fire"}}, {"color", {1, 1, 1}},
+                              {"particles", {{"births", {0.f}}}}, {"shotRule", std::move(rule)}};
+    };
+    nlohmann::json document{{"skin", "x"}, {"levels", {{"vfx", {"cold", "hot"}}}}};
+    document["effects"]["cold"] = spec({{"meter", "after"}, {"lt", .3f}, {"cooldown", .2f}});
+    document["effects"]["hot"] = spec({{"meter", "after"}, {"gte", .3f}, {"cooldown", .2f}});
+    const auto descriptor = av::vfx::parse_descriptor(document, "standard");
+    REQUIRE(descriptor.effects.size() == 2);
+    const std::size_t cold = descriptor.effects[0].name == "cold" ? 0 : 1, hot = 1 - cold;
+    std::vector<float> last;
+    auto starts = av::vfx::shot_starts(descriptor.effects, 10.f, .9f, .1f, last);
+    CHECK(starts[cold]);
+    CHECK_FALSE(starts[hot]);
+    // Both share the timer, so the other burst waits as well.
+    starts = av::vfx::shot_starts(descriptor.effects, 10.1f, .2f, .5f, last);
+    CHECK_FALSE(starts[cold]);
+    CHECK_FALSE(starts[hot]);
+    starts = av::vfx::shot_starts(descriptor.effects, 10.25f, .2f, .5f, last);
+    CHECK_FALSE(starts[cold]);
+    CHECK(starts[hot]);
+}
+
+TEST_CASE("vfx melee effects belong to one light attack or to the heavy one")
+{
+    const auto effect = [](const char* event) {
+        const nlohmann::json document{{"skin", "x"}, {"levels", {{"vfx", {"a"}}}}, {"effects", {{"a", {
+            {"type", "sprite"}, {"bone", "Camera"}, {"arms", true}, {"color", {1, 1, 1}},
+            {"on", {event}}, {"particles", {{"births", {0.f}}}}}}}}};
+        return av::vfx::parse_descriptor(document, "standard").effects.at(0);
+    };
+    using av::vfx::shot_matches;
+    const auto second = effect("fire2");
+    CHECK(second.on_fire);
+    CHECK(second.primary_only);
+    CHECK_FALSE(shot_matches(second, false, 0));
+    CHECK(shot_matches(second, false, 1));
+    CHECK_FALSE(shot_matches(second, false, 2));
+    CHECK_FALSE(shot_matches(second, true, 1));
+    const auto heavy = effect("heavy");
+    CHECK(shot_matches(heavy, true, 0));
+    CHECK_FALSE(shot_matches(heavy, false, 0));
+    // A gun's plain fire effect still shows for every shot.
+    const auto any = effect("fire");
+    CHECK(shot_matches(any, false, 5));
+    CHECK(shot_matches(any, true, 0));
+}
+
+TEST_CASE("vfx swing textures can slide along both directions")
+{
+    const nlohmann::json document{{"skin", "x"}, {"levels", {{"vfx", {"a"}}}}, {"effects", {{"a", {
+        {"type", "sprite"}, {"bone", "Camera"}, {"arms", true}, {"color", {1, 1, 1}},
+        {"layers", nlohmann::json::array({{{"texture", "t-orm.png"},
+                                            {"offsetCurveV", {{0.f, 1.f}, {1.f, -1.f}}}}})},
+        {"on", {"fire1"}}, {"particles", {{"births", {0.f}}}}}}}}};
+    const auto effect = av::vfx::parse_descriptor(document, "standard").effects.at(0);
+    CHECK(effect.layers.at(0).offset_curve.empty());
+    REQUIRE(effect.layers.at(0).offset_curve_v.size() == 2);
+    CHECK(effect.layers.at(0).offset_curve_v[1].y == doctest::Approx(-1));
+}
+
+TEST_CASE("vfx particles can stay where a moving blade left them")
+{
+    const nlohmann::json rows{1, 0, 0, 5, 0, 1, 0, 6, 0, 0, 1, 7};
+    const auto spec = av::vfx::parse_particles(
+        nlohmann::json{{"births", {0.f, .1f}}, {"anchors", {rows, rows}}}, "trail");
+    REQUIRE(spec.anchors.size() == 2);
+    CHECK(spec.anchors[1][3].x == doctest::Approx(5));
+    CHECK(spec.anchors[1][3].z == doctest::Approx(7));
+    CHECK_THROWS(av::vfx::parse_particles(
+        nlohmann::json{{"births", {0.f, .1f}}, {"anchors", {rows}}}, "short"));
 }

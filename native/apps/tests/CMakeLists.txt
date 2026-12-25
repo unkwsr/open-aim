@@ -21,10 +21,14 @@ add_executable(aimval_tests
     sim_drill_move_dodge_tests.cpp
     sim_drill_trace.cpp
     sim_replay_tests.cpp
+    sim_record_tests.cpp
     ../client/loadout_rules.cpp
     sim_route_planner_tests.cpp
     sim_abilities.cpp
     sim_ability_trace.cpp
+    kill_banner_tests.cpp
+    render_glow_tests.cpp
+    skin_state_tests.cpp
 )
 # Allow the trace entry point to dispatch normal doctest invocations.
 set_property(SOURCE core_tests.cpp APPEND PROPERTY COMPILE_DEFINITIONS main=aimval_doctest_main)
@@ -33,7 +37,7 @@ set_property(SOURCE sim_weapon_trace.cpp APPEND PROPERTY COMPILE_DEFINITIONS mai
 target_link_libraries(aimval_tests PRIVATE doctest::doctest av_sim av_core)
 target_include_directories(aimval_tests PRIVATE ../../engine/sim/src)
 if(NOT AIMVAL_HEADLESS)
-    target_sources(aimval_tests PRIVATE ui_rml_tests.cpp)
+    target_sources(aimval_tests PRIVATE ui_rml_tests.cpp round_hud_tests.cpp)
     target_link_libraries(aimval_tests PRIVATE av_ui)
     target_sources(aimval_tests PRIVATE
         ../../game/screens/i18n.cpp
@@ -42,7 +46,7 @@ if(NOT AIMVAL_HEADLESS)
     )
     target_include_directories(aimval_tests PRIVATE ../../game/screens ../client)
     target_sources(aimval_tests PRIVATE ui_settings_tests.cpp)
-    target_link_libraries(aimval_tests PRIVATE av_player_settings)
+    target_link_libraries(aimval_tests PRIVATE av_player_settings basisu::basisu_encoder)
     target_sources(aimval_tests PRIVATE
         assets_image_tests.cpp
         assets_pack_tests.cpp
@@ -59,25 +63,29 @@ if(NOT AIMVAL_HEADLESS)
         render_skin_catalog_tests.cpp
         render_planted_turn_tests.cpp
         render_agent_combat_tests.cpp
+        shot_turn_tests.cpp part_spin_tests.cpp part_moves_tests.cpp buddy_swing_tests.cpp tangents_tests.cpp
         render_air_motion_tests.cpp
         render_melee_inspect_tests.cpp
         render_stride_tests.cpp
         render_viewmodel_tests.cpp
         render_viewmodel_crosshair_tests.cpp
         render_vfx_tests.cpp
+        render_shader_cache_tests.cpp
+        finisher_tests.cpp
         render_video_tests.cpp
         ../client/map_session.cpp
     )
     find_package(imgui CONFIG REQUIRED)
     target_link_libraries(aimval_tests PRIVATE av_assets av_input av_latency av_render
-        imgui::imgui meshoptimizer::meshoptimizer zstd::libzstd d3d11)
-    target_sources(aimval_tests PRIVATE playfix_tests.cpp ../client/drill_session.cpp ../client/loadout_rules.cpp
+        imgui::imgui meshoptimizer::meshoptimizer zstd::libzstd d3d11 d3dcompiler)
+    target_sources(aimval_tests PRIVATE skin_level_tests.cpp playfix_tests.cpp ../client/drill_session.cpp ../client/loadout_rules.cpp
         ../client/impact_emitters.cpp impact_emitters_tests.cpp
         ../client/drill_audio.cpp ../client/drill_draw.cpp ../../game/screens/creator_map.cpp
         creator_map_tests.cpp player_data_tests.cpp)
     target_sources(aimval_tests PRIVATE mode_presentation_tests.cpp
         ../client/ingame_hud.cpp ../client/ability_screen_fx.cpp ../client/agent_world_fx.cpp ../client/flash_fx.cpp ../client/raze_vfx.cpp ../client/bladestorm_vfx.cpp ../client/tourdeforce_vfx.cpp ../client/ability_world_fx.cpp
-        death_camera_tests.cpp ../client/death_camera.cpp)
+        death_camera_tests.cpp ../client/death_camera.cpp
+        studio_shot_tests.cpp)
     target_link_libraries(aimval_tests PRIVATE av_audio windowscodecs ole32)
 endif()
 target_compile_definitions(aimval_tests PRIVATE
@@ -167,7 +175,7 @@ add_executable(aimval_import_test
     ../import/agent_sources.cpp
     ../import/skin_plan.cpp
 )
-target_link_libraries(aimval_import_test PRIVATE av_assets av_core av_platform av_audio)
+target_link_libraries(aimval_import_test PRIVATE av_assets av_core av_platform av_render av_audio basisu::basisu_encoder)
 target_compile_definitions(aimval_import_test PRIVATE AIMVAL_TEST_WATCH_OVERRIDES=1)
 
 add_executable(aimval_installer_tests installer_tests.cpp)

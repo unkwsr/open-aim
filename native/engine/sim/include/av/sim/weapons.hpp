@@ -182,6 +182,7 @@ struct NaruKamiState {
     av::melee::NaruForm form{av::melee::NaruForm::katana};
     std::int64_t committed_tick{-1};
     bool was_melee{false};
+    bool keeps{false}; // knife-forms-v1: the shape stays when the knife is put away
 };
 
 struct WeaponState {
@@ -229,6 +230,7 @@ struct WeaponInput {
     bool inspect = false; // Edge.
     bool inspectHeld = false;
     bool naruKami = false;
+    std::array<double, 2> formSwap{}; // av::melee::Forms::swap, 0: a knife with one shape
     bool kuronamiMelee = false;
     bool holdFire = true;
     bool limitedAmmo = true; // Upstream drills can opt into unlimited ammo.

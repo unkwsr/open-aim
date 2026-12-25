@@ -2,10 +2,15 @@
 
 #include "av/core/file_layers.hpp"
 #include "drill_session.hpp"
+#include "kill_banner_fx.hpp"
+#include "kill_banner_looks.hpp"
+#include "kill_banner_umg.hpp"
+#include "kill_banner_wings.hpp"
 
 #include <array>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,7 +20,10 @@ namespace aimval {
 
 // Bottom center kill banner. The icon textures are extracted from VALORANT into the ignored
 // assets layer (ui/killbanner/<family>/); a missing family falls back to the default set.
-// Colors, layer order and widget animation timing come from data/ui/killbanner.json.
+// Layout, keyframes and rules come from VALORANT's widgets (data/ui/killbanner-umg.json, see
+// kill_banner_umg.hpp) and KillBannerData (data/ui/killbanner-families.json); skin links and
+// file names from data/ui/killbanner.json. Without killbanner-umg.json the older hand-tuned
+// recreation (killbanner.json layout/timing) draws instead.
 class KillBanner {
 public:
     KillBanner(ID3D11Device*, const std::filesystem::path& root);
@@ -44,6 +52,10 @@ private:
         float pip_radius_fraction{.539f};
         float headshot_offset_x{0.f};
         float headshot_offset_y{1.02f};
+        // Optional per-kill wing layers (data/<wings>) and headshot emblem swap.
+        std::string wings;
+        std::string headshot_emblem;
+        bool headshot_skull{true};
     };
     struct Family {
         std::string id;
@@ -54,6 +66,16 @@ private:
         Sprite ring;
         Sprite pip;
         Sprite headshot;
+        // Wing layers and their textures by file; a layer whose file is missing is skipped.
+        std::optional<kill_banner_wings::Wings> wings;
+        std::map<std::string, Sprite> wing_sprites;
+        Sprite headshot_emblem;
+        // KillBannerData (or killbanner.json when the game data has no entry).
+        kill_banner_umg::Family game;
+        std::array<std::string, 3> fx_tiers;
+        Sprite pip_glow;
+        Sprite frame_dissolve;
+        Sprite emblem_dissolve;
     };
     struct Entry {
         unsigned family{};
@@ -67,33 +89,62 @@ private:
         float opacity{1};
         float rotation{0};
         int atlas_cell{-1};
-        float padding{};
+        float dissolve{1.f};
+        std::array<float, 4> mask_rect{};
+    };
+    struct Mask {
+        const Sprite* sprite{};
+        float progress{1.f};
+        std::array<float, 4> rect{};
     };
 
     [[nodiscard]] unsigned family_for(std::string_view skin);
     [[nodiscard]] Config config_for(std::string_view id) const;
-    void load_config(const std::filesystem::path& root);
+    void load_config(const std::filesystem::path& root, bool painted);
     void load(Family& family);
     bool add(const std::filesystem::path& file, Sprite& sprite);
+    void load_wings(Family& family);
     bool add_first(const std::filesystem::path& first, const std::filesystem::path& second,
                    Sprite& sprite);
+    // First candidate that loads; decode errors are logged and skipped.
+    bool add_any(const std::vector<std::filesystem::path>& candidates, Sprite& sprite);
+    void load_umg(const std::filesystem::path& root);
+    void load_effects(Family& family);
+    void load_book(const std::string& name);
     void draw_sprite(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
                      unsigned height, const Sprite&, std::array<float, 4> rect,
-                     std::array<float, 4> tint, float opacity, float rotation = 0.f, int cell = -1);
+                     std::array<float, 4> tint, float opacity, float rotation = 0.f, int cell = -1,
+                     const Mask* mask = nullptr);
+    void draw_fx(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width, unsigned height,
+                 const Family&, double seconds, float cx, float cy, float px, float opacity);
+    void draw_legacy(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
+                     unsigned height, double seconds);
+    void draw_umg(ID3D11DeviceContext*, ID3D11RenderTargetView*, unsigned width,
+                  unsigned height, double seconds);
 
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     av::FileLayers layers_;
     std::string directory_{"ui/killbanner"};
     std::string default_family_{"default"};
     std::map<std::string, Config> configs_;
-    std::vector<std::pair<std::string, std::string>> skin_variants_;
-    std::vector<std::pair<std::string, std::string>> skin_families_;
+    // Skin to family, and the looks each family counts through.
+    kill_banner_looks::Table table_;
     std::vector<Family> families_;
     std::vector<Entry> active_;
+    // VALORANT widget data; nullopt = legacy recreation.
+    std::optional<kill_banner_umg::Spec> umg_;
+    kill_banner_umg::Banner banner_;
+    unsigned banner_family_{};
+    Sprite ring_dissolve_;
+    Sprite shadow_;
+    // Flipbook effects behind the frame, frame textures by file.
+    kill_banner_fx::Library fx_;
+    std::map<std::string, Sprite, std::less<>> fx_sprites_;
     Sprite banner23_;
     unsigned tier23_{};
     double born23_{-1.}, previous23_{-1.};
     std::string atlas_skin_;
+    std::string warm_skin_;
     std::array<double,2> atlas_seconds_{};
     std::array<int,2> atlas_intro_{};
     int atlas_fps_{}, atlas_fade_{};
@@ -106,6 +157,10 @@ private:
 
     // Layout fractions are relative to the banner height.
     std::vector<std::string> layer_order_{"frame", "ring", "pips", "emblem", "headshot"};
+    // Without a "wings" entry in layerOrder, wings draw right before the emblem.
+    bool wings_in_order_{};
+    std::filesystem::path data_root_;
+    bool warned_headshot_{};
     float frame_fraction_{1.f};
     float ring_fraction_{.703f};
     float emblem_width_fraction_{.297f};

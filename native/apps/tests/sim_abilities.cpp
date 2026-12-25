@@ -1,5 +1,6 @@
 #include "av/core/json.hpp"
 #include "av/sim/abilities.hpp"
+#include "av/sim/drill_round.hpp"
 #include "av/sim/hitscan.hpp"
 #include "sim_drill_fixture.hpp"
 
@@ -128,6 +129,16 @@ TEST_CASE("Cloudburst cast starts through the drill input")
     CHECK(round.ability_state().cloudburst.phase == 1);
     CHECK(round.abilities().fireBlocked);
     CHECK(round.result().shots == 0);
+}
+
+TEST_CASE("An older ruleset without Hush still loads, with Hush not available")
+{
+    auto ruleset = av::read_json(std::filesystem::path(AV_TEST_SOURCE_ROOT) / "data/rulesets/upstream.json");
+    CHECK(AbilityRules::load(ruleset).hush.available);
+    ruleset.at("abilities").erase("hush");
+    const auto rules = AbilityRules::load(ruleset);
+    CHECK_FALSE(rules.hush.available);
+    CHECK(rules.jett.tailwind.dashStateTicks > 0);
 }
 
 TEST_CASE("Ability rules fail loudly when the abilities object is missing")
@@ -578,6 +589,46 @@ TEST_CASE("Duel bot ability buttons expose press edges")
     CHECK(input.ePressed);
     CHECK(input.glideHeld);
     CHECK_FALSE(input.xPressed);
+}
+
+TEST_CASE("Hush: ids, rules and Displacement recharge")
+{
+    CHECK(agent_from_string("hush") == AgentId::hush);
+    CHECK(agent_name(AgentId::hush) == "hush");
+    CHECK(agent_from_string("paprika") == AgentId::none);
+
+    const auto rules = loaded_rules();
+    CHECK(rules.hush.flowTraceDistance == doctest::Approx(15));
+    CHECK(rules.hush.flowSpeed == doctest::Approx(22.5));
+    CHECK(rules.hush.flowWindupSeconds == doctest::Approx(0.7));
+    CHECK(rules.hush.ultRadius == doctest::Approx(7));
+
+    AbilityState state;
+    state.agent = AgentId::hush;
+    state.enabled = true;
+    hush_refill(state);
+    state.huDiceCharges[1] = 0;
+    std::vector<AbilityEvent> events;
+    ability_on_kill(state, rules, 1, events);
+    CHECK(state.huDiceCharges[1] == 0);
+    ability_on_kill(state, rules, 1, events);
+    CHECK(state.huDiceCharges[1] == 1);
+}
+
+TEST_CASE("Flashbulb: the weaker of the two angles counts, and distance only from 15 m on")
+{
+    const auto rules = loaded_rules().hush;
+    const auto seconds = [&](double yawDeg, double pitchDeg, double meters) {
+        constexpr double rad = std::numbers::pi / 180;
+        return flash_blind_hush(rules, {0, 0, 0}, yawDeg * rad, pitchDeg * rad, {0, 0, -meters});
+    };
+    CHECK(seconds(0, 0, 10) == doctest::Approx(1.5));
+    CHECK(seconds(45, 0, 15) == doctest::Approx(1.5));
+    CHECK(seconds(0, 0, 40) == doctest::Approx(0.75));
+    CHECK(seconds(60, 0, 15) == doctest::Approx(0.55).epsilon(0.01));
+    CHECK(seconds(60, 50, 15) == doctest::Approx(0.4155).epsilon(0.01)); // pitch alone, not both multiplied
+    CHECK(seconds(180, 0, 15) == doctest::Approx(0.03));
+    CHECK(seconds(180, 0, 40) == 0);
 }
 
 TEST_CASE("Reyna Devour, Dismiss, overheal and fire gate match reyna-kit.mjs")

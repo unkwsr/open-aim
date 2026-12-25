@@ -255,6 +255,8 @@ struct FlashBlind {
 };
 
 [[nodiscard]] FlashBlind flash_blind(const FlashRules& rules, const FlashBlindInput& input);
+// hush-kit-v2: Flashbulb. The game multiplies its distance curve by the weaker of the yaw and pitch curves.
+[[nodiscard]] double flash_blind_hush(const HushRules& rules, Vec3 eye, double yaw, double pitch, Vec3 source);
 [[nodiscard]] bool flash_counts_as_blind(const FlashRules& rules, const DrillFlash& flash);
 [[nodiscard]] Vec3 flash_arc_point(const FlashRules& rules, Vec3 origin, double yaw,
                                    bool right, double scale, double seconds);
@@ -328,6 +330,23 @@ struct DrillLife {
     std::optional<std::int64_t> seenTick, killTick, killFromTick;
     std::optional<bool> firstHit, secondHit, firstMoving;
     std::optional<Approach> approach;
+    // aim-telemetry-v1 (21 Dec 2026): per-target aim data for external coaches (drill_record.hpp).
+    std::optional<double> spawnAngleDeg; // Crosshair to head center when first seen (deg).
+    std::optional<std::int64_t> reactionTick; // First tick the view turns toward the target after seen.
+    std::optional<std::int64_t> firstHitTick; // Tick of the first shot that hit it.
+    std::uint32_t shots = 0, hits = 0;   // Shots attributed to this life (hits plus misses within 10 deg).
+    std::optional<double> missErrDeg;    // Median crosshair to head center angle of those misses (deg).
+    std::uint64_t onTargetTicks = 0, aliveTicks = 0; // Tracking drills only.
+    // aim-detail-v2 (21 Dec 2026): flick shape and finish per life (drill_record.hpp has the thresholds).
+    // Screen directions: x right, y up; offsets are crosshair minus head center.
+    std::optional<double> flickDirDeg;   // Direction of the first flick on screen, 0 right, 90 up (0..360).
+    std::optional<double> peakSpeedDps;  // Peak view speed during the first flick (deg/s).
+    std::optional<double> distanceM;     // Eye to head center when first seen (m).
+    std::optional<bool> movingWhenSeen;  // Head moved faster than 0.5 m/s on the tick it was seen.
+    std::optional<std::int64_t> onTargetTick, settleTick; // First on its hit shape; first of 4 steady ticks on it.
+    std::optional<std::uint32_t> corrections; // View reversals after the first flick stopped (set when it stops).
+    std::optional<double> missYawDeg, missPitchDeg; // Mean signed miss offset, + right of / above the head.
+    std::uint32_t headHits = 0, rushedShots = 0; // Shots on the head; attributed shots fired at > 60 deg/s.
 };
 
 struct DrillKillMark {
@@ -350,6 +369,10 @@ struct DrillRecord {
     std::vector<std::uint32_t> sampleTick, enemyStart, shots;
     std::vector<float> player, enemies; // player: x, z, yaw; enemies: id, x, z
     nlohmann::json preaim; // preaim-native-v1: OkAdunfX.js mv() result, null when not tracked
+    // aim-detail-v2: tracking drills: median signed lag (+ trails the target, ms) and median time from a
+    // target direction change back onto it (ms). accuracyHalves: hits/shots in each half of the round.
+    std::optional<double> trackingLagMs, trackingReacquireMs;
+    std::array<std::optional<double>, 2> accuracyHalves{};
 };
 
 struct DrillInput {
@@ -361,6 +384,7 @@ struct DrillInput {
     bool inspect = false;
     bool inspectHeld = false;
     bool naruKami = false;
+    std::array<double, 2> formSwap{};
     bool kuronamiMelee = false;
     std::optional<int> zoom;
     // M8 ability actions. Presses are edges; glide is the held jump button.

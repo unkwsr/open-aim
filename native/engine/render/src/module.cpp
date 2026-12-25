@@ -58,9 +58,16 @@ D3D11Renderer::D3D11Renderer(HWND window, bool stretched, SIZE fixed_size)
     : window_(window), stretched_(stretched), fixed_size_(fixed_size)
 {
     ComPtr<ID3D11DeviceContext> context;
-    const auto fast = fast_adapter();
-    if (!fast || FAILED(D3D11CreateDevice(fast.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0, nullptr,
-                                          0, D3D11_SDK_VERSION, &device_, nullptr, &context))) {
+    // Dev aid: AIMVAL_WARP=1 draws on the CPU, so test pictures do not take the GPU from a game.
+    const bool software = GetEnvironmentVariableW(L"AIMVAL_WARP", nullptr, 0) != 0;
+    if (software) {
+        require(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                  D3D11_SDK_VERSION, &device_, nullptr, &context),
+                "D3D11CreateDevice (WARP)");
+    }
+    const auto fast = software ? nullptr : fast_adapter();
+    if (!software && (!fast || FAILED(D3D11CreateDevice(fast.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0, nullptr,
+                                          0, D3D11_SDK_VERSION, &device_, nullptr, &context)))) {
         device_.Reset();
         context.Reset();
         require(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0,

@@ -403,6 +403,124 @@ void strafe_plan(Bot& bot, const StrafeBehavior& strafe)
     bot.strafeWaiting = false;
 }
 
+// hush-flow-bot-v2: airHop.flow = Hush's long dash on a tracking bot, flown like the player's own (hush.cpp):
+// a pause in the air, a push in a fixed direction with a lift, then her speed carries her on until she is
+// back on the ground and has slowed down. The path is flown ahead of time, so she only takes dashes that
+// stay in her box and touch nothing. True while it lasts (the hop physics rest).
+struct FlowPath {
+    double x, y, z, vx = 0, vy = 0, vz = 0;
+};
+
+// One tick of the flight. False once she is down and at running speed.
+bool fly_flow(FlowPath& p, const nlohmann::json& F, Vec3 way, double age)
+{
+    constexpr double dt = tick_seconds;
+    const double drive = F.value("drive", 0.4), run = F.value("runSpeed", 7.0);
+    if (age < drive) {
+        const double speed = F.value("speed", 22.5) * (1 - 0.0522 * std::pow(age / 0.4, 3));
+        p.vx = way.x * speed;
+        p.vz = way.z * speed;
+        p.vy = way.y * speed + F.value("lift", 5.0);
+    } else {
+        p.vy -= F.value("gravity", 20.19) * dt;
+        const double flat = std::hypot(p.vx, p.vz);
+        const double brake = p.y <= 0 ? F.value("friction", 4.75) * flat : F.value("airBrake", 13.0);
+        const double keep = flat > run ? std::max(run, flat - brake * dt) / flat : 1;
+        p.vx *= keep;
+        p.vz *= keep;
+    }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.z += p.vz * dt;
+    if (p.y <= 0) {
+        p.y = 0;
+        p.vy = std::max(p.vy, 0.0);
+    }
+    return age < drive || p.y > 0 || std::hypot(p.vx, p.vz) > run + 1e-6;
+}
+
+bool flow_step(Bot& bot, const nlohmann::json& H, const nlohmann::json& F, const Frame& frame)
+{
+    auto& s = bot.airHop;
+    const double windup = F.value("windup", 0.7);
+    const auto wait = [&] {
+        const auto& every = F.at("every");
+        return bot.rng.range(SceneRange{every.at(0).get<double>(), every.at(1).get<double>()});
+    };
+    if (s.flowAt < 0) s.flowAt = frame.elapsed + wait();
+    if (s.flow == 0) {
+        if (frame.elapsed < s.flowAt) return false;
+        const double box = F.value("box", H.at("box").get<double>());
+        const auto free = [&](const FlowPath& p) {
+            if (std::abs(p.x) > box || std::abs(p.z) > box) return false;
+            if (const auto it = H.find("avoid"); it != H.end() && it->is_array()) {
+                for (const auto& c : *it) {
+                    if (p.y < c.at("h").get<double>()
+                        && std::hypot(p.x - c.at("x").get<double>(), p.z - c.at("z").get<double>())
+                            < c.at("r").get<double>() + 0.5) return false;
+                }
+            }
+            if (const auto it = H.find("avoidRect"); it != H.end() && it->is_array()) {
+                for (const auto& q : *it) {
+                    if (p.y < q.at("h").get<double>()
+                        && p.x > q.at("x0").get<double>() - 0.5 && p.x < q.at("x1").get<double>() + 0.5
+                        && p.z > q.at("z0").get<double>() - 0.5 && p.z < q.at("z1").get<double>() + 0.5) return false;
+                }
+            }
+            return true;
+        };
+        const auto& pitches = F.contains("pitchDeg") ? F.at("pitchDeg") : nlohmann::json::array({-30.0, 20.0});
+        // A dash that dives into the floor ends early, and nobody uses her like that: she takes the first
+        // one that goes `reach` far, else the farthest of those that fit.
+        const double reach = F.value("reach", 0.0);
+        double best = -1;
+        for (int tries = 0; tries < 24 && best < reach; ++tries) {
+            // Mostly across the arena, as nobody dashes into the wall beside them.
+            const double a = std::atan2(-s.z, -s.x) + (bot.rng.next() - 0.5) * 2.4;
+            const double pitch = bot.rng.range(SceneRange{pitches.at(0).get<double>(), pitches.at(1).get<double>()})
+                * std::numbers::pi / 180;
+            const Vec3 way{std::cos(a) * std::cos(pitch), std::sin(pitch), std::sin(a) * std::cos(pitch)};
+            FlowPath path{s.x, std::max(0.0, s.y), s.z};
+            bool open = true;
+            for (int i = 0; open && fly_flow(path, F, way, i * tick_seconds); ++i) open = free(path) && i < 512;
+            const double far = std::hypot(path.x - s.x, path.z - s.z);
+            if (!open || !free(path) || far <= best) continue;
+            best = far;
+            s.flowX = way.x;
+            s.flowY = way.y;
+            s.flowZ = way.z;
+        }
+        if (best >= 0) {
+            s.flow = 1;
+            s.flowAt = frame.elapsed + windup;
+            s.vx = s.vy = s.vz = s.turn = 0;
+            s.hasPad = false;
+            return true;
+        }
+        s.flowAt = frame.elapsed + 0.1;
+        return false;
+    }
+    if (s.flow == 1) {
+        if (frame.elapsed < s.flowAt) return true;
+        s.flow = 2;
+        s.flowAge = 0;
+    }
+    FlowPath path{s.x, std::max(0.0, s.y), s.z, s.vx, s.vy, s.vz};
+    const bool flying = fly_flow(path, F, {s.flowX, s.flowY, s.flowZ}, s.flowAge * tick_seconds);
+    ++s.flowAge;
+    s.x = path.x;
+    s.y = path.y;
+    s.z = path.z;
+    s.vx = path.vx;
+    s.vy = path.vy;
+    s.vz = path.vz;
+    if (!flying) {
+        s.flow = 0;
+        s.flowAt = frame.elapsed + wait();
+    }
+    return true;
+}
+
 // port: app/site/next/js/BiMsX6Xn.js wN (bot-airhop-v1, bot-orbit-v1, bot-tracking-v1) @91eb5be
 void airhop_step(Bot& bot, const nlohmann::json& H, const Frame& frame)
 {
@@ -430,6 +548,18 @@ void airhop_step(Bot& bot, const nlohmann::json& H, const Frame& frame)
         s.turn = 0.0;
         s.hasPad = false;
         s.since = 0.0;
+    }
+    const auto place = [&] {
+        bot.view.position.x = s.x;
+        bot.view.position.z = s.z;
+        bot.view.offset.y += s.y;
+        bot.strafe.speed = std::hypot(s.vx, s.vz);
+        const bool air = s.y > 0.02 || s.vy > 0.0;
+        bot.jumpStart = air ? (bot.jumpStart >= 0.0 ? bot.jumpStart : frame.elapsed) : never;
+    };
+    if (const auto it = H.find("flow"); it != H.end() && it->is_object() && flow_step(bot, H, *it, frame)) {
+        place();
+        return;
     }
     const double sp = std::hypot(s.vx, s.vz);
     s.since += dt;
@@ -556,19 +686,16 @@ void airhop_step(Bot& bot, const nlohmann::json& H, const Frame& frame)
             }
         }
     }
-    s.x = std::clamp(nx, -box, box);
-    s.z = std::clamp(nz, -box, box);
+    // A dash may end outside the box she hops in: she runs back from there.
+    const double boxX = std::max(box, std::abs(s.x)), boxZ = std::max(box, std::abs(s.z));
+    s.x = std::clamp(nx, -boxX, boxX);
+    s.z = std::clamp(nz, -boxZ, boxZ);
     s.y = ny;
     if (s.y <= 0.0 && s.vy < 0.0) {
         s.y = 0.0;
         s.vy = 0.0;
     }
-    bot.view.position.x = s.x;
-    bot.view.position.z = s.z;
-    bot.view.offset.y += s.y;
-    bot.strafe.speed = std::hypot(s.vx, s.vz);
-    const bool air = s.y > 0.02 || s.vy > 0.0;
-    bot.jumpStart = air ? (bot.jumpStart >= 0.0 ? bot.jumpStart : frame.elapsed) : never;
+    place();
 }
 
 void orbit_step(Bot& bot, const StrafeBehavior& strafe, const nlohmann::json& G, const Frame& frame)
@@ -1154,11 +1281,13 @@ void update_bot(Bot& bot, const Frame& frame)
 {
     const auto old = bot.view.position + bot.view.offset;
     studio_crouch(bot, frame, tick_seconds);
-    bot.speedScale = tag_scale(bot, frame.settings);
+    bot.speedScale = tag_scale(bot, frame.settings) * bot.hush.moveScale;
     if (bot.actor->studioCrouch) {
         bot.speedScale *= 1 - (1 - frame.settings.crouchSpeedRatio) * bot.view.crouch;
     }
-    const bool cypherHold = bot.cypherHoldTick == frame.tick; // cypher-trap-stun-v1
+    const auto now = static_cast<std::int64_t>(frame.tick);
+    const bool cypherHold = bot.cypherHoldTick == now || now < bot.hush.holdUntil; // cypher-trap-stun-v1, hush-kit-v1
+    const bool noFire = now < bot.hush.noFireUntil || (bot.cypherHoldTick == now && bot.cypherDazed);
     const auto heldOffset = bot.view.offset;
     bot.view.offset = cypherHold ? heldOffset : Vec3{};
     bool crosshairHold = false;
@@ -1181,12 +1310,12 @@ void update_bot(Bot& bot, const Frame& frame)
         if (const auto* respawn = behavior.as<RespawnBehavior>()) {
             respawn_step(bot, *respawn, frame);
         } else if (cypherHold) {
-            if (const auto* shooter = behavior.as<ShooterBehavior>(); shooter && !bot.cypherDazed) {
+            if (const auto* shooter = behavior.as<ShooterBehavior>(); shooter && !noFire) {
                 update_shooter(bot, *shooter, frame);
             }
         } else if (crosshairHold) {
             if (const auto* shooter = behavior.as<ShooterBehavior>();
-                shooter && !bot.crosshairSensor.config->holdShooter) {
+                shooter && !noFire && !bot.crosshairSensor.config->holdShooter) {
                 update_shooter(bot, *shooter, frame);
             }
         } else if (const auto* cross = behavior.as<CrossBehavior>()) {
@@ -1202,7 +1331,7 @@ void update_bot(Bot& bot, const Frame& frame)
         } else if (const auto* decay = behavior.as<DecayBehavior>()) {
             decay_step(bot, *decay, frame);
         } else if (const auto* shooter = behavior.as<ShooterBehavior>()) {
-            update_shooter(bot, *shooter, frame);
+            if (!noFire) update_shooter(bot, *shooter, frame);
         } else if (const auto* replay = behavior.as<ReplayBehavior>(); replay && bot.view.alive) {
             if (bot.replayBorn != bot.view.bornTick) {
                 restart_replay(bot, *replay);

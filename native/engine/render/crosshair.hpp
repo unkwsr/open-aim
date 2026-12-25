@@ -5,6 +5,7 @@
 #include <array>
 #include <filesystem>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -24,6 +25,8 @@ struct CrosshairInput {
     bool ads{};
     bool warden_scope{};
     bool tour_scope{};
+    // The held skin. Its own zoomed scope picture (aim-ads/scope/<skin>.png) replaces the plain Warden's.
+    std::string scope_skin;
     bool shotgun{};
     bool spectating{};
     bool hit{};

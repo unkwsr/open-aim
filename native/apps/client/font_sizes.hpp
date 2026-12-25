@@ -49,12 +49,17 @@ inline constexpr bool font_hinting_available()
 }
 
 // Returns the largest regular bake (the font other code keeps as its handle).
+// bold_file: the family's own bold weight, used as it is in place of an emboldened file.
+// with_bold: false bakes one weight only (a display face that is heavy already).
 inline ImFont* add_font_sizes(ImFontAtlas& atlas, const std::filesystem::path& file,
                               const ImWchar* ranges = nullptr,
-                              std::initializer_list<float> sizes = hud_font_sizes)
+                              std::initializer_list<float> sizes = hud_font_sizes,
+                              const std::filesystem::path& bold_file = {}, bool with_bold = true)
 {
     auto* family = new FontFamily; // lives as long as the process, like the atlas fonts
+    const bool own_bold = !bold_file.empty();
     for (const bool bold : {false, true}) {
+        if (bold && !with_bold) break;
         for (const float px : sizes) {
             ImFontConfig config;
             config.OversampleH = 1;
@@ -62,13 +67,13 @@ inline ImFont* add_font_sizes(ImFontAtlas& atlas, const std::filesystem::path& f
             config.PixelSnapH = true;
 #ifdef IMGUI_ENABLE_FREETYPE
             config.FontBuilderFlags = ImGuiFreeTypeBuilderFlags_LightHinting |
-                (bold ? ImGuiFreeTypeBuilderFlags_Bold : 0);
+                (bold && !own_bold ? ImGuiFreeTypeBuilderFlags_Bold : 0);
 #else
-            if (bold) break; // stb cannot embolden; callers fall back to the regular bake
+            if (bold && !own_bold) break; // stb cannot embolden; callers fall back to the regular bake
             config.OversampleH = 3;
             config.PixelSnapH = false;
 #endif
-            if (auto* font = atlas.AddFontFromFileTTF(av::path_text(file).c_str(), px, &config, ranges)) {
+            if (auto* font = atlas.AddFontFromFileTTF(av::path_text(bold && own_bold ? bold_file : file).c_str(), px, &config, ranges)) {
                 (bold ? family->bold : family->regular).push_back(font);
             }
         }

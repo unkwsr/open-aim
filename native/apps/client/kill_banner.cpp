@@ -1,5 +1,7 @@
 #include "kill_banner.hpp"
 #include "av/core/custom_skins.hpp"
+#include "av/core/skin_levels.hpp"
+#include "av/core/kill_stage.hpp"
 #include "av/core/log.hpp"
 
 #include "av/assets/image.hpp"
@@ -25,8 +27,11 @@ constexpr char shader[] = R"HLSL(
         float opacity;
         float rotation;
         int atlasCell;
+        float dissolve;
+        float4 maskRect;
     };
     Texture2D sprite : register(t0);
+    Texture2D mask : register(t1);
     SamplerState spriteSampler : register(s0);
 
     float4 vs(uint id : SV_VertexID) : SV_Position {
@@ -43,9 +48,18 @@ constexpr char shader[] = R"HLSL(
         if (any(uv < 0) || any(uv > 1)) {
             discard;
         }
+        if (atlasCell == -2) uv.x = 1 - uv.x; // mirrored
         if (atlasCell >= 0) uv = (float2(atlasCell % 14, atlasCell / 14) + clamp(uv,.003,.997)) / float2(14,20);
         float4 color = sprite.Sample(spriteSampler, uv);
-        return float4(color.rgb * tint.rgb, color.a * tint.a * opacity);
+        float alpha = color.a * tint.a * opacity;
+        // AnimatedMaterialWidget dissolve: the mask (over the widget's box) reveals its dark
+        // texels first as the progress goes 0 -> 1.
+        if (dissolve < 1) {
+            float2 muv = saturate((position.xy - maskRect.xy) / max(maskRect.zw, 1));
+            float m = mask.Sample(spriteSampler, muv).r;
+            alpha *= saturate((dissolve * 1.1 - m) / 0.1);
+        }
+        return float4(color.rgb * tint.rgb, alpha);
     }
 )HLSL";
 
@@ -77,7 +91,7 @@ std::array<float, 4> rgba(const std::array<float, 3>& color, float alpha = 1.f)
 } // namespace
 
 KillBanner::KillBanner(ID3D11Device* device, const std::filesystem::path& root)
-    : device_(device), layers_(av::FileLayers::upward(root))
+    : device_(device), layers_(av::FileLayers::upward(root)), data_root_(root / "data")
 {
     const auto fx_path = root / "data/render/hit-fx.json";
     std::error_code error;
@@ -94,27 +108,18 @@ KillBanner::KillBanner(ID3D11Device* device, const std::filesystem::path& root)
             max_live_ = std::max(1u, banner.value("maxLive", max_live_));
         }
     }
+    // The widget data and killbanner-game.json go with the game's painted pictures. headshot_x.png comes with those; without
+    // it the pictures are the older ones, which killbanner.json tints and places.
+    const bool painted = layers_.resolve(std::filesystem::path(directory_) / default_family_ / "headshot_x.png").has_value();
     // Material colors, layer tinting and widget animation timing.
-    load_config(root);
+    load_config(root, painted);
+    // VALORANT's widget trees, keyframes and KillBannerData; legacy recreation without them.
+    if (painted) load_umg(root);
 
     // registry.json names the banner family a skin family uses, e.g. Prelude to Chaos -> demonstone.
     const auto registry = root / "data/skins/registry.json";
     if (std::filesystem::is_regular_file(registry, error)) {
-        const auto doc = av::read_json(registry);
-        for (const auto& entry : doc.value("skins", nlohmann::json::array())) {
-            const auto family = entry.value("family", std::string{});
-            const auto banner = entry.value("killBanner", std::string{});
-            if (!family.empty() && !banner.empty()) {
-                skin_families_.emplace_back(family, banner);
-            }
-            for (const auto& variant : entry.value("variants", nlohmann::json::array())) {
-                const auto vid = variant.value("id", std::string{});
-                const auto vbanner = variant.value("killBanner", std::string{});
-                if (!vid.empty() && !vbanner.empty()) {
-                    skin_variants_.emplace_back(vid, vbanner);
-                }
-            }
-        }
+        kill_banner_looks::add_registry(table_, av::read_json(registry));
     }
 
     const auto vs = compile("vs", "vs_5_0");
@@ -150,10 +155,13 @@ KillBanner::KillBanner(ID3D11Device* device, const std::filesystem::path& root)
     available_ = !families_.front().tiers.empty();
 }
 
-void KillBanner::load_config(const std::filesystem::path& root)
+void KillBanner::load_config(const std::filesystem::path& root, bool painted)
 {
-    const auto path = root / "data/ui/killbanner.json";
     std::error_code error;
+    auto path = root / "data/ui/killbanner-game.json";
+    if (!painted || !std::filesystem::is_regular_file(path, error)) {
+        path = root / "data/ui/killbanner.json";
+    }
     if (!std::filesystem::is_regular_file(path, error)) {
         return;
     }
@@ -176,6 +184,8 @@ void KillBanner::load_config(const std::filesystem::path& root)
             layer_order_ = std::move(order);
         }
     }
+    wings_in_order_ =
+        std::find(layer_order_.begin(), layer_order_.end(), "wings") != layer_order_.end();
 
     if (const auto it = doc.find("layout"); it != doc.end() && it->is_object()) {
         const auto& layout = *it;
@@ -264,17 +274,22 @@ void KillBanner::load_config(const std::filesystem::path& root)
                                                      config.pip_radius_fraction);
             config.headshot_offset_x = value.value("headshotOffsetX", config.headshot_offset_x);
             config.headshot_offset_y = value.value("headshotOffsetY", config.headshot_offset_y);
+            if (const auto wings = value.find("wings"); wings != value.end() && wings->is_string()) {
+                config.wings = wings->get<std::string>();
+            }
+            if (const auto hs = value.find("headshotEmblem");
+                hs != value.end() && hs->is_string()) {
+                config.headshot_emblem = hs->get<std::string>();
+            }
+            if (const auto skull = value.find("headshotSkull");
+                skull != value.end() && skull->is_boolean()) {
+                config.headshot_skull = skull->get<bool>();
+            }
             configs_[id] = config;
         }
     }
 
-    if (const auto it = doc.find("skins"); it != doc.end() && it->is_object()) {
-        for (const auto& [skin_id, banner] : it->items()) {
-            if (banner.is_string() && !skin_id.empty()) {
-                skin_variants_.emplace_back(skin_id, banner.get<std::string>());
-            }
-        }
-    }
+    kill_banner_looks::add_skins(table_, doc);
 }
 
 KillBanner::Config KillBanner::config_for(std::string_view id) const
@@ -321,6 +336,71 @@ bool KillBanner::add_first(const std::filesystem::path& first,
     return add(first, sprite) || add(second, sprite);
 }
 
+void KillBanner::load_wings(Family& family)
+{
+    family.wings.reset();
+    family.wing_sprites.clear();
+    const auto& relative = family.config.wings;
+    if (relative.empty()) {
+        return;
+    }
+    // "ui/killbanner-wings/yokai.json" under data/ (data/overrides first, like the textures).
+    const std::filesystem::path path(relative);
+    std::optional<std::filesystem::path> file;
+    std::error_code error;
+    if (!path.has_root_path() && *path.lexically_normal().begin() != "..") {
+        file = layers_.resolve(path);
+        if (!file && std::filesystem::is_regular_file(data_root_ / path, error)) {
+            file = data_root_ / path;
+        }
+    }
+    if (!file) {
+        av::log(av::LogLevel::warning, "Kill banner " + family.id + ": wings " + relative +
+                                           " not found under data/, drawing no wings");
+        return;
+    }
+    try {
+        family.wings = kill_banner_wings::parse(av::read_json(*file));
+    } catch (const std::exception& e) {
+        av::log(av::LogLevel::warning, "Kill banner " + family.id + ": wings " + relative +
+                                           " unreadable: " + e.what());
+        family.wings.reset();
+    }
+    if (!family.wings) {
+        av::log(av::LogLevel::warning, "Kill banner " + family.id + ": wings " + relative +
+                                           " has no usable tier, drawing no wings");
+        return;
+    }
+    const auto folder = std::filesystem::path(directory_).string() + "/";
+    std::size_t missing = 0;
+    for (const auto& tier : family.wings->tiers) {
+        for (const auto& layer : tier.layers) {
+            if (family.wing_sprites.contains(layer.file)) {
+                continue;
+            }
+            Sprite sprite;
+            try {
+                add(folder + layer.file, sprite);
+            } catch (const std::exception& e) {
+                av::log(av::LogLevel::warning, "Kill banner " + family.id + ": wing " +
+                                                   layer.file + " failed to load: " + e.what());
+                sprite = {};
+            }
+            if (!sprite.view) {
+                ++missing;
+            }
+            family.wing_sprites.emplace(layer.file, std::move(sprite));
+        }
+    }
+    if (missing) {
+        av::log(av::LogLevel::warning, "Kill banner " + family.id + ": " +
+                                           std::to_string(missing) + " of " +
+                                           std::to_string(family.wing_sprites.size()) +
+                                           " wing textures missing in " + directory_ +
+                                           ", those layers are skipped");
+    }
+}
+
 void KillBanner::load(Family& family)
 {
     if (family.loaded) {
@@ -330,7 +410,7 @@ void KillBanner::load(Family& family)
     family.config = config_for(family.id);
     const auto folder = std::filesystem::path(directory_).string() + "/" + family.id;
     const auto fallback = std::filesystem::path(directory_).string() + "/" + default_family_;
-    for (unsigned tier = 1; tier <= 5; ++tier) {
+    for (unsigned tier = 1; tier <= std::max(5u, table_.looks(family.id)); ++tier) {
         Sprite sprite;
         add(folder + "/kill" + std::to_string(tier) + ".png", sprite);
         if (!sprite.view && tier == 1) {
@@ -340,6 +420,24 @@ void KillBanner::load(Family& family)
             break;
         }
         family.tiers.push_back(std::move(sprite));
+    }
+    load_wings(family);
+    if (!family.config.headshot_emblem.empty()) {
+        bool loaded = false;
+        try {
+            loaded = add(std::filesystem::path(directory_).string() + "/" +
+                             family.config.headshot_emblem,
+                         family.headshot_emblem);
+        } catch (const std::exception& e) {
+            av::log(av::LogLevel::warning, std::string("Kill banner headshot emblem failed: ") +
+                                               e.what());
+        }
+        if (!loaded || !family.headshot_emblem.view) {
+            family.headshot_emblem = {};
+            av::log(av::LogLevel::warning, "Kill banner " + family.id + ": headshotEmblem " +
+                                               family.config.headshot_emblem +
+                                               " missing, using the normal emblem");
+        }
     }
     add_first(folder + "/frame.png", fallback + "/frame.png", family.frame);
     if (family.config.has_ring) {
@@ -352,29 +450,14 @@ void KillBanner::load(Family& family)
              family.headshot)) {
         add_first(folder + "/headshot.png", fallback + "/headshot.png", family.headshot);
     }
+    if (umg_) {
+        load_effects(family);
+    }
 }
 
 unsigned KillBanner::family_for(std::string_view skin)
 {
-    auto id = default_family_;
-    bool matched = false;
-    for (const auto& [variant, banner] : skin_variants_) {
-        if (skin == variant) {
-            id = banner;
-            matched = true;
-            break;
-        }
-    }
-    if (!matched) {
-        for (const auto& [family, banner] : skin_families_) {
-            if (skin == family ||
-                (skin.size() > family.size() && skin.starts_with(family) &&
-                 skin[family.size()] == '-')) {
-                id = banner;
-                break;
-            }
-        }
-    }
+    const auto id = table_.family(skin);
     for (unsigned index = 0; index < families_.size(); ++index) {
         if (families_[index].id == id) {
             return index;
@@ -398,6 +481,7 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
     // Clear transient state so a previous banner cannot resume after switching back.
     if (custom && custom->has('n')) {
         active_.clear();
+        banner_ = {};
         tier23_ = 0;
         previous23_ = seconds;
         return;
@@ -426,10 +510,11 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
     if (has_atlas && banner23_.view && width && height) {
         for (const auto& kill : kills) {
             if (!kill.skin.empty() && kill.skin != skin) continue;
-            tier23_ = kill.ordinal ? (kill.ordinal-1)%5+1 : std::clamp(kill.tier,1u,5u);
+            tier23_ = kill.ordinal ? av::kill_stage(kill.ordinal) : std::clamp(kill.tier,1u,5u);
             born23_ = kill.seconds;
         }
         active_.clear();
+        banner_ = {};
         const double age = seconds-born23_;
         const bool ace = tier23_ == 5;
         const double end = atlas_seconds_[ace ? 1 : 0];
@@ -448,23 +533,58 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
     if (!available_ || !width || !height) {
         return;
     }
+    // Load the equipped skin's art before its first kill, so that kill cannot hitch.
+    if (warm_skin_ != skin) {
+        warm_skin_ = skin;
+        static_cast<void>(family_for(skin));
+    }
     // The clock is the drill's tick time, which restarts at 0 with every new drill. A banner
     // born on the old clock would get a negative age: the headshot badge's 2x-to-1x intro then
     // scales without bound (a frozen, screen-filling red skull) and the banner never expires.
     std::erase_if(active_, [&](const Entry& entry) { return entry.born > seconds; });
-    if (!kills.empty()) {
-        for (const auto& kill : kills) {
-            if (!kill.skin.empty()) {
-                const auto* source = av::custom_skins::find(kill.skin);
-                if (source && source->has('n')) continue;
-            }
-            const auto family = family_for(kill.skin.empty() ? skin : std::string_view(kill.skin));
-            if (active_.size() >= max_live_) {
-                active_.erase(active_.begin());
-            }
-            active_.push_back({family, kill.tier, kill.headshot, seconds});
-        }
+    // The drill clock restarts with every drill: a banner from the old clock is dropped.
+    if (banner_.active && banner_.trigger > seconds) {
+        banner_ = {};
     }
+    for (const auto& kill : kills) {
+        if (!kill.skin.empty()) {
+            const auto* source = av::custom_skins::find(kill.skin);
+            if (source && source->has('n')) continue;
+        }
+        const auto family = family_for(kill.skin.empty() ? skin : std::string_view(kill.skin));
+        // kill-stage-sync-v1: the same look as the kill sound counts (av::kill_look).
+        const auto looks = table_.looks(families_[family].id);
+        const auto stage = kill.ordinal ? av::kill_look(kill.ordinal, looks)
+                                        : std::clamp(kill.tier, 1u, looks);
+        av::log(av::LogLevel::info,
+                "Kill banner: kill " + std::to_string(kill.ordinal) + " stage " +
+                    std::to_string(stage) + (kill.headshot ? " headshot" : " body") +
+                    " family " + families_[family].id);
+        if (umg_) {
+            // One live widget: a kill while it is up re-triggers it (VALORANT's flow between
+            // kills); another family starts a fresh banner.
+            if (banner_family_ != family) {
+                banner_.active = false;
+            }
+            banner_family_ = family;
+            kill_banner_umg::trigger(*umg_, banner_, stage, kill.headshot, seconds);
+            continue;
+        }
+        if (active_.size() >= max_live_) {
+            active_.erase(active_.begin());
+        }
+        active_.push_back({family, stage, kill.headshot, seconds});
+    }
+    if (umg_) {
+        draw_umg(context, target, width, height, seconds);
+    } else {
+        draw_legacy(context, target, width, height, seconds);
+    }
+}
+
+void KillBanner::draw_legacy(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                             unsigned width, unsigned height, double seconds)
+{
     std::erase_if(active_, [&](const Entry& entry) {
         return seconds - entry.born >= intro_seconds_;
     });
@@ -482,6 +602,9 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
             continue;
         }
         const auto age = seconds - entry.born;
+        // Headshot emblem swap (Sea of Stars), else the tier art.
+        const bool headshot_swap = entry.headshot && family.headshot_emblem.view;
+        const Sprite* emblem = headshot_swap ? &family.headshot_emblem : &sprite;
         const float opacity = age < fade_start_ ? 1.f
             : static_cast<float>(1 - std::clamp((age - fade_start_) / fade_seconds_, 0., 1.));
 
@@ -536,12 +659,12 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
 
         const auto draw_centered = [&](const Sprite& layer, float layer_width,
                                        float layer_height, std::array<float, 4> tint,
-                                       float layer_opacity) {
+                                       float layer_opacity, float dx = 0.f, float dy = 0.f) {
             if (!layer.view || !layer.width || !layer.height) {
                 return;
             }
-            const std::array<float, 4> rect{center_x - layer_width * .5f,
-                                            center_y - layer_height * .5f,
+            const std::array<float, 4> rect{center_x + dx - layer_width * .5f,
+                                            center_y + dy - layer_height * .5f,
                                             layer_width, layer_height};
             draw_sprite(context, target, width, height, layer, rect, tint,
                         layer_opacity);
@@ -561,8 +684,8 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
         const auto pip_height = native_h(family.pip) * wheel_scale;
         const auto pip_radius = base * config.pip_radius_fraction * wheel_scale;
         const auto pips = std::clamp(entry.tier, 1u, pip_count_);
-        const auto emblem_width = native_w(sprite) * emblem_scale;
-        const auto emblem_height = native_h(sprite) * emblem_scale;
+        const auto emblem_width = native_w(*emblem) * emblem_scale;
+        const auto emblem_height = native_h(*emblem) * emblem_scale;
 
         const auto aspect = [](const Sprite& layer, float fallback_ratio) {
             return (layer.width && layer.height)
@@ -589,8 +712,45 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
         // headshotOffsetY counts up from the banner bottom, so 1 sits at the emblem top.
         const auto mark_anchor = bottom - base * config.headshot_offset_y;
 
+        // Yokai wings: the stage's widget layers placed in frame units around the banner
+        // center (frame.png height = 1), intro from the kill, outro backwards at the end.
+        const auto draw_wings = [&] {
+            if (!family.wings) {
+                return;
+            }
+            const auto* tier = kill_banner_wings::tier_for_look(*family.wings, entry.tier);
+            if (!tier) {
+                return;
+            }
+            const auto frame_px = family.frame.view ? native_h(family.frame) : base;
+            const auto time = kill_banner_wings::timeline(*tier, age, intro_seconds_);
+            for (const auto& placed : kill_banner_wings::place(*family.wings, *tier, time)) {
+                const auto found = family.wing_sprites.find(tier->layers[placed.layer].file);
+                if (found == family.wing_sprites.end() || !found->second.view) {
+                    continue;
+                }
+                const auto w = placed.width * frame_px;
+                const auto h = placed.height * frame_px;
+                const std::array<float, 4> rect{center_x + placed.center_x * frame_px - w * .5f,
+                                                center_y + placed.center_y * frame_px - h * .5f,
+                                                w, h};
+                draw_sprite(context, target, width, height, found->second, rect,
+                            {placed.color[0], placed.color[1], placed.color[2], 1.f},
+                            opacity * placed.color[3], placed.rotation);
+            }
+        };
+        const bool skull = !headshot_swap || config.headshot_skull;
+        if (entry.headshot && skull && !mark.view && !warned_headshot_) {
+            warned_headshot_ = true;
+            av::log(av::LogLevel::warning, "Kill banner " + family.id + ": no headshot badge (" +
+                                               directory_ + "/" + config.headshot +
+                                               " missing), headshots only flicker the emblem");
+        }
+
         for (const auto& layer : layer_order_) {
-            if (layer == "frame") {
+            if (layer == "wings") {
+                draw_wings();
+            } else if (layer == "frame") {
                 draw_centered(family.frame, frame_width, frame_height,
                               config.frame_primary ? rgba(config.primary) : white, opacity);
             } else if (layer == "ring" && config.has_ring) {
@@ -611,9 +771,12 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
                                 angle + std::numbers::pi_v<float> * .5f);
                 }
             } else if (layer == "emblem") {
-                draw_centered(sprite, emblem_width, emblem_height, emblem_tint, opacity);
-            } else if (layer == "headshot" && entry.headshot && mark.view && mark.width &&
-                       mark.height) {
+                if (!wings_in_order_) {
+                    draw_wings();
+                }
+                draw_centered(*emblem, emblem_width, emblem_height, emblem_tint, opacity);
+            } else if (layer == "headshot" && entry.headshot && skull && mark.view &&
+                       mark.width && mark.height) {
                 std::array<float, 4> badge{center_x - mark_width * .5f +
                                                base * config.headshot_offset_x,
                                            mark_anchor - mark_height, mark_width, mark_height};
@@ -623,12 +786,346 @@ void KillBanner::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targ
     }
 }
 
+bool KillBanner::add_any(const std::vector<std::filesystem::path>& candidates, Sprite& sprite)
+{
+    for (const auto& file : candidates) {
+        if (file.empty()) {
+            continue;
+        }
+        try {
+            if (add(file, sprite) && sprite.view) {
+                return true;
+            }
+        } catch (const std::exception& e) {
+            av::log(av::LogLevel::warning,
+                    "Kill banner: " + file.generic_string() + " failed to load: " + e.what());
+        }
+        sprite = {};
+    }
+    return false;
+}
+
+void KillBanner::load_umg(const std::filesystem::path& root)
+{
+    const auto path = root / "data/ui/killbanner-umg.json";
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error)) {
+        av::log(av::LogLevel::warning, "Kill banner: data/ui/killbanner-umg.json missing, "
+                                       "drawing the legacy recreation");
+        return;
+    }
+    try {
+        umg_ = kill_banner_umg::parse(av::read_json(path));
+    } catch (const std::exception& e) {
+        av::log(av::LogLevel::warning,
+                std::string("Kill banner: killbanner-umg.json unreadable: ") + e.what());
+        umg_.reset();
+    }
+    if (!umg_) {
+        av::log(av::LogLevel::warning, "Kill banner: killbanner-umg.json has no IntroAnimation, "
+                                       "drawing the legacy recreation");
+        return;
+    }
+    const auto families = root / "data/ui/killbanner-families.json";
+    try {
+        if (std::filesystem::is_regular_file(families, error)) {
+            table_.game = av::read_json(families);
+        }
+    } catch (const std::exception& e) {
+        av::log(av::LogLevel::warning,
+                std::string("Kill banner: killbanner-families.json unreadable: ") + e.what());
+        table_.game = nlohmann::json{};
+    }
+    if (!table_.game.is_object()) {
+        av::log(av::LogLevel::warning, "Kill banner: no KillBannerData (killbanner-families.json), "
+                                       "colours and radii come from killbanner.json");
+    }
+    // Shared art: the wheel ring's top-down dissolve ramp and the shadow vignette.
+    const auto dir = std::filesystem::path(directory_).string() + "/";
+    const auto shared = [&](const char* fixed, const std::string& asset) {
+        return std::vector<std::filesystem::path>{
+            dir + default_family_ + "/" + fixed, dir + default_family_ + "/" + asset + ".png",
+            dir + "common/" + asset + ".png"};
+    };
+    if (!add_any(shared("ring_dissolve.png", umg_->ring_dissolve), ring_dissolve_)) {
+        av::log(av::LogLevel::info, "Kill banner: no ring dissolve (" + umg_->ring_dissolve +
+                                        ") in " + directory_ + ", the ring fades in without it");
+    }
+    if (!add_any(shared("shadow.png", umg_->shadow), shadow_)) {
+        av::log(av::LogLevel::info, "Kill banner: no shadow (" + umg_->shadow + ") in " +
+                                        directory_ + ", drawing none");
+    }
+    // Flame and spark flipbooks. Missing frames only cost their effect.
+    const auto effects = root / "data/ui/killbanner-fx.json";
+    try {
+        if (std::filesystem::is_regular_file(effects, error)) {
+            fx_ = kill_banner_fx::parse(av::read_json(effects));
+        }
+    } catch (const std::exception& e) {
+        av::log(av::LogLevel::warning,
+                std::string("Kill banner: killbanner-fx.json unreadable: ") + e.what());
+    }
+    for (const auto* name : {"HeroFlame", "XSparks", "LargeSparks"}) {
+        load_book(name);
+    }
+    av::log(av::LogLevel::info, "Kill banner: drawing VALORANT's KillBanner widget data (" +
+                                    std::to_string(table_.game.is_object()
+                                                       ? table_.game.size() : 0) +
+                                    " KillBannerData families)");
+}
+
+void KillBanner::load_book(const std::string& name)
+{
+    const auto book = fx_.books.find(name);
+    if (book == fx_.books.end()) {
+        return;
+    }
+    unsigned absent = 0;
+    for (const auto& [tick, texture] : book->second.frames) {
+        if (!texture.empty() && !fx_sprites_.contains(texture)) {
+            Sprite sprite;
+            absent += !add_any({std::filesystem::path(directory_) / texture}, sprite);
+            fx_sprites_.emplace(texture, std::move(sprite));
+        }
+    }
+    if (absent) {
+        av::log(av::LogLevel::info, "Kill banner: " + std::to_string(absent) + " frames of " +
+                                        name + " missing in " + directory_);
+    }
+}
+
+void KillBanner::load_effects(Family& family)
+{
+    namespace kb = kill_banner_umg;
+    const auto& config = family.config;
+    auto game = kb::family_from(table_.game, family.id);
+    if (!game) {
+        // Older families without game data: killbanner.json's fractions of the 256 px design.
+        kb::Family fallback;
+        fallback.primary = config.primary;
+        fallback.slice_radius = config.pip_radius_fraction * 2.f * 256.f;
+        const float mark = umg_->mark_box * umg_->mark_scale;
+        fallback.headshot_offset = {config.headshot_offset_x * 256.f,
+                                    128.f - mark * .5f - config.headshot_offset_y * 256.f};
+        game = fallback;
+        av::log(av::LogLevel::info, "Kill banner " + family.id +
+                                        ": no KillBannerData, using killbanner.json values");
+    }
+    game->has_ring = config.has_ring;
+    family.game = *game;
+    const nlohmann::json* entry = nullptr;
+    if (table_.game.is_object()) {
+        for (const auto& [key, value] : table_.game.items()) {
+            if (kb::normalized(key) == kb::normalized(family.id)) {
+                entry = &value;
+                break;
+            }
+        }
+    }
+    family.fx_tiers = kill_banner_fx::tier_books(fx_, entry);
+    for (const auto& name : family.fx_tiers) {
+        load_book(name);
+    }
+
+    const auto dir = std::filesystem::path(directory_).string() + "/";
+    const auto own = dir + family.id + "/";
+    const auto base = dir + default_family_ + "/";
+    const auto named = [](const std::string& folder, const std::string& asset) {
+        return asset.empty() ? std::filesystem::path{}
+                             : std::filesystem::path(folder + kb::asset_name(asset) + ".png");
+    };
+    std::string missing;
+    const auto note = [&](const char* what) {
+        missing += missing.empty() ? what : std::string(", ") + what;
+    };
+    if (!add_any({own + "pip_glow.png", named(own, game->pip_glow)}, family.pip_glow)) {
+        note("pip glow");
+    }
+    if (!add_any({own + "frame_dissolve.png", named(own, game->frame_dissolve),
+                  base + "frame_dissolve.png", named(base, umg_->frame_dissolve)},
+                 family.frame_dissolve)) {
+        note("frame dissolve");
+    }
+    if (!add_any({own + "emblem_dissolve.png", named(own, game->emblem_dissolve),
+                  base + "emblem_dissolve.png", named(base, umg_->emblem_dissolve)},
+                 family.emblem_dissolve)) {
+        note("emblem dissolve");
+    }
+    if (!missing.empty()) {
+        av::log(av::LogLevel::info, "Kill banner " + family.id + ": no " + missing + " art in " +
+                                        directory_ + ", those effects are skipped");
+    }
+}
+
+void KillBanner::draw_fx(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                         unsigned width, unsigned height, const Family& family, double seconds,
+                         float cx, float cy, float px, float opacity)
+{
+    for (const auto& layer :
+         kill_banner_fx::evaluate(fx_, *umg_, banner_, family.fx_tiers, seconds)) {
+        const auto found = fx_sprites_.find(layer.texture);
+        if (found == fx_sprites_.end() || !found->second.view) {
+            continue;
+        }
+        const float w = layer.width * px;
+        const float h = layer.height * px;
+        const std::array<float, 4> rect{cx + layer.x * px - w * .5f, cy + layer.y * px - h * .5f,
+                                        w, h};
+        draw_sprite(context, target, width, height, found->second, rect,
+                    rgba(family.game.primary), opacity,
+                    layer.angle * std::numbers::pi_v<float> / 180.f, layer.mirrored ? -2 : -1);
+    }
+}
+
+void KillBanner::draw_umg(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                          unsigned width, unsigned height, double seconds)
+{
+    namespace kb = kill_banner_umg;
+    const auto& spec = *umg_;
+    if (!kb::alive(spec, banner_, seconds)) {
+        banner_.active = false;
+        return;
+    }
+    if (banner_family_ >= families_.size()) {
+        banner_ = {};
+        return;
+    }
+    const auto& family = families_[banner_family_];
+    const auto& config = family.config;
+    const auto pose = kb::evaluate(spec, banner_, family.game, seconds);
+    if (!pose.visible || family.tiers.empty()) {
+        return;
+    }
+    // Design pixels to screen: BannerHolder scale times the 1080p HUD scale, centred on the
+    // BannerScaleBox anchor (50% x, 80% y), GlobalHolder translation on top.
+    const float px = spec.holder_scale * static_cast<float>(height) / 1080.f;
+    const float anchor_x = static_cast<float>(width) * spec.anchor_x;
+    const float anchor_y = static_cast<float>(height) * spec.anchor_y;
+    const float cx = anchor_x + pose.x * px;
+    const float cy = anchor_y + pose.y * px;
+    const float opacity = pose.opacity;
+    const auto white = std::array<float, 4>{1, 1, 1, 1};
+    const auto box = [](float x, float y, float w, float h) {
+        return std::array<float, 4>{x - w * .5f, y - h * .5f, w, h};
+    };
+
+    // Shadow (UI_Hud_Killbanner_VignetteFlat), behind everything.
+    if (shadow_.view) {
+        const float size = spec.shadow_size * px;
+        draw_sprite(context, target, width, height, shadow_, box(cx, cy, size, size), white,
+                    opacity * pose.shadow_opacity);
+    }
+
+    draw_fx(context, target, width, height, family, seconds, cx, cy, px, opacity);
+
+    // FrameMaterial: native size, untinted, dissolving in once per shown banner.
+    if (family.frame.view) {
+        const auto rect = box(cx, cy, family.frame.width * px, family.frame.height * px);
+        const Mask dissolve{&family.frame_dissolve, pose.frame_dissolve, rect};
+        draw_sprite(context, target, width, height, family.frame, rect, white, opacity, 0.f, -1,
+                    &dissolve);
+    }
+
+    // KillBanner_Wheel: ring (untinted, top-down dissolve) then the pips in the SpinHolder.
+    const float wheel_opacity = opacity * pose.wheel_opacity;
+    if (config.has_ring && family.ring.view) {
+        const auto rect = box(cx, cy, family.ring.width * px * pose.wheel_scale_x,
+                              family.ring.height * px * pose.wheel_scale_y);
+        const Mask dissolve{&ring_dissolve_, pose.ring_dissolve, rect};
+        draw_sprite(context, target, width, height, family.ring, rect, white, wheel_opacity, 0.f,
+                    -1, &dissolve);
+    }
+    if (config.has_pip && family.pip.view) {
+        const std::array<float, 4> glow{pose.glow_tint[0], pose.glow_tint[1], pose.glow_tint[2],
+                                        1.f};
+        for (const auto& pip : pose.pips) {
+            const float radians = pip.angle * std::numbers::pi_v<float> / 180.f;
+            const float local = -pip.radius + pip.offset; // up the slice, negative = outward
+            const float x = cx - local * std::sin(radians) * px * pose.wheel_scale_x;
+            const float y = cy + local * std::cos(radians) * px * pose.wheel_scale_y;
+            const float sx = px * pose.wheel_scale_x * pip.scale_x;
+            const float sy = px * pose.wheel_scale_y * pip.scale_y;
+            if (family.pip_glow.view) {
+                draw_sprite(context, target, width, height, family.pip_glow,
+                            box(x, y, family.pip_glow.width * sx, family.pip_glow.height * sy),
+                            glow, wheel_opacity * pip.glow_opacity, radians);
+            }
+            draw_sprite(context, target, width, height, family.pip,
+                        box(x, y, family.pip.width * sx, family.pip.height * sy), white,
+                        wheel_opacity * pip.up_opacity, radians);
+        }
+    }
+
+    // KillBadgeMaterial: the emblem (headshotEmblem on a headshot) and the headshot mark on it.
+    const auto index = std::min<std::size_t>(banner_.kills ? banner_.kills - 1 : 0,
+                                             family.tiers.size() - 1);
+    const bool swap = banner_.headshot && family.headshot_emblem.view;
+    const Sprite& emblem = swap ? family.headshot_emblem : family.tiers[index];
+    const float bx = px * pose.badge_scale_x;
+    const float by = px * pose.badge_scale_y;
+    const auto emblem_rect = box(cx, cy, emblem.width * bx, emblem.height * by);
+    const float badge_box = std::max(spec.mark_box, 1.f);
+    const auto badge_rect = box(cx, cy, std::max(emblem.width * 1.f, badge_box) * bx,
+                                std::max(emblem.height * 1.f, badge_box) * by);
+    const Mask badge_mask{&family.emblem_dissolve, pose.badge_dissolve, badge_rect};
+    draw_sprite(context, target, width, height, emblem, emblem_rect, pose.emblem_color, opacity,
+                0.f, -1, &badge_mask);
+
+    const auto& mark = family.headshot.view ? family.headshot : families_.front().headshot;
+    const bool show_mark = pose.headshot && (!swap || config.headshot_skull);
+    if (show_mark && !mark.view && !warned_headshot_) {
+        warned_headshot_ = true;
+        av::log(av::LogLevel::warning, "Kill banner " + family.id + ": no headshot mark (" +
+                                           directory_ + "/" + config.headshot +
+                                           " missing), headshots only flicker the emblem");
+    }
+    if (show_mark && mark.view && pose.reticle_opacity > 0.f) {
+        // HeadshotReticleHolder scales about the emblem centre, so the offset scales with it.
+        const float rx = bx * pose.reticle_scale_x;
+        const float ry = by * pose.reticle_scale_y;
+        draw_sprite(context, target, width, height, mark,
+                    box(cx + pose.mark_offset[0] * rx, cy + pose.mark_offset[1] * ry,
+                        pose.mark_size * rx, pose.mark_size * ry),
+                    pose.mark_color, opacity * pose.reticle_opacity, 0.f, -1, &badge_mask);
+    }
+
+    // OptionalEffects (Yokai wings), painted last, outside the GlobalHolder drop.
+    if (family.wings) {
+        if (const auto* tier = kill_banner_wings::tier_for_look(*family.wings, banner_.kills)) {
+            const float frame_px = family.frame.view ? family.frame.height * px : 256.f * px;
+            const auto time = kill_banner_wings::timeline(
+                *tier, seconds - banner_.trigger, kb::lifetime(spec, banner_.kills));
+            for (const auto& placed : kill_banner_wings::place(*family.wings, *tier, time)) {
+                const auto found = family.wing_sprites.find(tier->layers[placed.layer].file);
+                if (found == family.wing_sprites.end() || !found->second.view) {
+                    continue;
+                }
+                draw_sprite(context, target, width, height, found->second,
+                            box(anchor_x + placed.center_x * frame_px,
+                                anchor_y + placed.center_y * frame_px, placed.width * frame_px,
+                                placed.height * frame_px),
+                            {placed.color[0], placed.color[1], placed.color[2], 1.f},
+                            opacity * placed.color[3], placed.rotation);
+            }
+        }
+    }
+}
+
 void KillBanner::draw_sprite(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                              unsigned width, unsigned height, const Sprite& sprite,
                              std::array<float, 4> rect, std::array<float, 4> tint, float opacity,
-                             float rotation, int cell)
+                             float rotation, int cell, const Mask* mask)
 {
+    const bool masked = mask && mask->sprite && mask->sprite->view && mask->progress < 1.f;
+    if (masked && mask->progress <= 0.f) {
+        return;
+    }
+    if (!(opacity * tint[3] > 1e-3f)) {
+        return;
+    }
     Constants constants{};
+    constants.dissolve = masked ? mask->progress : 1.f;
+    constants.mask_rect = masked ? mask->rect : std::array<float, 4>{};
     constants.rect = rect;
     constants.tint = tint;
     constants.opacity = opacity;
@@ -663,11 +1160,13 @@ void KillBanner::draw_sprite(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     context->PSSetShader(ps_.Get(), nullptr, 0);
     context->UpdateSubresource(constants_.Get(), 0, nullptr, &constants, 0, 0);
     context->PSSetConstantBuffers(0, 1, constants_.GetAddressOf());
-    context->PSSetShaderResources(0, 1, sprite.view.GetAddressOf());
+    ID3D11ShaderResourceView* views[2] = {sprite.view.Get(),
+                                          masked ? mask->sprite->view.Get() : nullptr};
+    context->PSSetShaderResources(0, 2, views);
     context->PSSetSamplers(0, 1, sampler_.GetAddressOf());
     context->Draw(3, 0);
-    ID3D11ShaderResourceView* none = nullptr;
-    context->PSSetShaderResources(0, 1, &none);
+    ID3D11ShaderResourceView* none[2] = {nullptr, nullptr};
+    context->PSSetShaderResources(0, 2, none);
     context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
     context->RSSetState(nullptr);
 }

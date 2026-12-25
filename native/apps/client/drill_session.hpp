@@ -6,6 +6,8 @@
 #include "av/core/tour_de_force_presentation.hpp"
 #include "av/core/hit_animation.hpp"
 #include "drill_audio.hpp"
+#include "av/core/reload_tail.hpp"
+#include "av/core/skin_state.hpp"
 #include "av/input/raw_input.hpp"
 #include "loadout_rules.hpp"
 #include "av/sim/drill_history.hpp"
@@ -50,6 +52,7 @@ struct AgentParts {
     case AgentId::raze: return {"raze-player-arms", "raze-kit"};
     case AgentId::cypher: return {"cypher-player-arms", "cypher-kit"};
     case AgentId::smonk: return {"smonk-player-arms", ""};
+    case AgentId::hush: return {"hush-player-arms", "hush-kit"};
     default: return {"jett-player-arms", ""};
     }
 }
@@ -63,12 +66,17 @@ struct AgentParts {
 struct DrillSkin {
     std::filesystem::path pack;
     std::string id;
+    int level{}; // skin-levels-v1: another level is another model
+    bool operator==(const DrillSkin&) const = default;
 };
 
 [[nodiscard]] DrillSkin select_drill_skin(const std::filesystem::path& root,
     const std::wstring& weapon, const std::wstring& selected);
 
 void set_viewmodel_fire(av::ViewmodelInput& view, const av::sim::WeaponState& previous,
+                       const av::sim::WeaponState& current, double alpha,
+                       const av::sim::WeaponDefinition& weapon);
+void set_viewmodel_recoil(av::ViewmodelInput& view, const av::sim::WeaponState& previous,
                        const av::sim::WeaponState& current, double alpha,
                        const av::sim::WeaponDefinition& weapon);
 
@@ -182,6 +190,9 @@ struct DrillTracer {
     bool tourdeforce{false};
     // tracer1p-v1: VALORANT's first-person beam (Original tracers). beam_alpha < 0 = not a beam.
     float beam_alpha{-1};
+    av::sim::Vec3 beam_from{15, 3, .3}; // HDR color at birth and at the end of its life
+    av::sim::Vec3 beam_to{1, 1, 1};
+    double beam_half_width{.02};
     float beam_forward{};
     // contrail-v1: Operator (1), Marshal (2) and Outlaw (3) contrails, 0 for none.
     std::uint8_t contrail{};
@@ -274,6 +285,8 @@ struct DrillBotDeath {
     std::uint32_t id;
     std::string_view region; // Headshot, Legshot or Normal
     double damage;
+    // skin-finishers-v1: the kill that cleared the drill (FinisherTrigger), which plays the skin's finisher.
+    bool finisher{};
 };
 
 struct DrillKillEvent {
@@ -555,6 +568,8 @@ public:
     }
     [[nodiscard]] const DrillShotEffects& shot_effects() const { return shot_effects_; }
     [[nodiscard]] std::span<const DrillKillEvent> kill_events() const { return kill_events_; }
+    // skin-finishers-v1: the results wait until the finisher has played (a click or jump skips it).
+    void hold_win(double seconds) { win_hold_ = std::clamp(seconds, win_coast_seconds, 4.0); }
     [[nodiscard]] std::span<const DrillBotDeath> bot_deaths() const { return bot_deaths_; }
     [[nodiscard]] std::optional<double> floor_below(double x, double y, double z) const
     {
@@ -649,6 +664,8 @@ private:
     av::sim::DrillRound round_;
     // bot-tracking-v1 (OkAdunfX.js av __tnf): tracking scoring + rules.trackNoFire.
     bool track_no_fire_ = drill_.doc.rules.scoring == "tracking" && drill_.doc.rules.extras.value("trackNoFire", false);
+    // track-moves-v1: rules.trackMoves keeps the abilities that only move the player.
+    bool track_moves_ = track_no_fire_ && drill_.doc.rules.extras.value("trackMoves", false);
     bool blip_was_ = false;
     double blip_next_ = 0;
     double track_last_tick_ = -1;
@@ -672,6 +689,7 @@ private:
         double smokeReleased = -1;
     };
     mutable JettHands jett_hands_;
+    mutable av::vm::ReloadTail reload_tail_; // reload-tail-v1
     std::array<std::string, 3> slot_keys_{"1", "2", "3"};
     // ability-key-labels-v1: the keys bound to C / Q / E / X (the ability bar showed the default letters).
     std::array<std::string, 4> ability_keys_{"C", "Q", "E", "X"};
@@ -689,11 +707,18 @@ private:
     static constexpr double skip_fade_seconds = .2;
     std::optional<double> win_age_; // win-coast-v1
     static constexpr double win_coast_seconds = .7;
+    double win_hold_{win_coast_seconds};
+    bool win_released_{}; // skin-finishers-v1: the last shot's button was let go
     PlayerDeath player_death_;
     std::vector<DrillKillEvent> kill_events_;
+    // kill-feed-v1: kills of the last seconds; Entry::age holds the kill's fx_time() until presentation().
+    std::vector<kill_feed::Entry> kill_feed_;
+    void add_to_kill_feed(const CombatParticipantReport& bot, bool by_player, bool headshot);
     std::vector<DrillBotDeath> bot_deaths_;
-    double multikill_seconds_{3}, last_kill_time_{-1e9};
-    unsigned kill_streak_{};
+    double last_kill_time_{-1e9};
+    // Skin state (av/core/skin_state.hpp): one random seed per round and the kill finisher trigger.
+    std::uint32_t round_seed_{std::random_device{}()};
+    av::skin_state::FinisherTrigger finisher_;
     av::ViewAngles view_;
     // iso-duel-hud-native-v1: this session's Kill Contract record (iso-duel-hud.mjs session).
     struct IsoDuelSession {
