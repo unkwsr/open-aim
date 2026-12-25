@@ -73,5 +73,9 @@
   {"id":"gaias-vengeance-vandal-all-standard","weapon":"vandal","name":"Gaia's Vengeance Vandal","family":"gaias-vengeance-vandal-all","variant":"Standard","swatch":"#cab4bc"},
   {"id":"gaias-vengeance-vandal-all-blue","weapon":"vandal","name":"Gaia's Vengeance Vandal","family":"gaias-vengeance-vandal-all","variant":"Blue","swatch":"#867a61"},
   {"id":"gaias-vengeance-vandal-all-green","weapon":"vandal","name":"Gaia's Vengeance Vandal","family":"gaias-vengeance-vandal-all","variant":"Green","swatch":"#728261"},
-  {"id":"gaias-vengeance-vandal-all-orange","weapon":"vandal","name":"Gaia's Vengeance Vandal","family":"gaias-vengeance-vandal-all","variant":"Orange","swatch":"#946c46"}
+  {"id":"gaias-vengeance-vandal-all-orange","weapon":"vandal","name":"Gaia's Vengeance Vandal","family":"gaias-vengeance-vandal-all","variant":"Orange","swatch":"#946c46"},
+  {"id":"singularity-vandal-all-standard","weapon":"vandal","name":"Singularity Vandal","family":"singularity-vandal-all","variant":"Standard","swatch":"#7d727f"},
+  {"id":"singularity-vandal-all-red","weapon":"vandal","name":"Singularity Vandal","family":"singularity-vandal-all","variant":"Red","swatch":"#9b4d49"},
+  {"id":"singularity-vandal-all-white","weapon":"vandal","name":"Singularity Vandal","family":"singularity-vandal-all","variant":"White","swatch":"#dbd8ba"},
+  {"id":"singularity-vandal-all-blue","weapon":"vandal","name":"Singularity Vandal","family":"singularity-vandal-all","variant":"Blue","swatch":"#667380"}
 ]
