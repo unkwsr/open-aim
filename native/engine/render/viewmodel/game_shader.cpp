@@ -301,6 +301,19 @@ ComPtr<ID3D11Buffer> constant_buffer(ID3D11Device* device, std::size_t bytes, co
     return buffer;
 }
 
+// A table of colors: a few rows (or columns), one for each color of the skin.
+bool few_rows(ID3D11ShaderResourceView* view)
+{
+    if (!view) return false;
+    ComPtr<ID3D11Resource> resource;
+    view->GetResource(&resource);
+    ComPtr<ID3D11Texture2D> picture;
+    if (FAILED(resource.As(&picture))) return false;
+    D3D11_TEXTURE2D_DESC desc{};
+    picture->GetDesc(&desc);
+    return std::min(desc.Width, desc.Height) < 32;
+}
+
 // A cube picture of a material: "AVCUBE01", then format (DXGI), size and mips as 32 bit numbers,
 // then every mip with its six faces, biggest first.
 ComPtr<ID3D11ShaderResourceView> cube_picture(ID3D11Device* device, std::span<const std::byte> file)
@@ -941,7 +954,9 @@ std::shared_ptr<Loaded> make(ID3D11Device* device, const json& spec, const Mater
             D3D11_SAMPLER_DESC desc{};
             desc.Filter = nearest ? D3D11_FILTER_MIN_MAG_MIP_POINT : D3D11_FILTER_ANISOTROPIC;
             desc.MaxAnisotropy = 8;
-            desc.MaxLOD = D3D11_FLOAT32_MAX;
+            // Tables of colors have one size only in the game ("mips" names the ones with more). Our smaller copies mix
+            // their few rows, so a white gun glowed pink.
+            desc.MaxLOD = nearest && !item.value("mips", false) && few_rows(t.view) ? 0.f : D3D11_FLOAT32_MAX;
             desc.AddressU = mode(edges[0]);
             desc.AddressV = desc.AddressW = mode(edges[1]);
             require(device->CreateSamplerState(&desc, &t.own), "Create a sampler");
