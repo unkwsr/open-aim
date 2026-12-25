@@ -246,6 +246,17 @@ int find_effect_bone(std::span<const std::string> names, std::string_view bone)
     return -1;
 }
 
+// A sight's frame that never dies in the game was written with the length of the draw, 1.6 s, and went out while still aiming.
+void let_sights_stay(std::span<Effect> effects)
+{
+    constexpr float draw_length = 1.6f;
+    for (auto& effect : effects) {
+        if (!effect.on_ads || !effect.game_shader.is_object() || !effect.particles || effect.particles->period > 0.f) continue;
+        auto& life = effect.particles->life;
+        if (std::abs(life.x - draw_length) < 1e-4f && std::abs(life.y - draw_length) < 1e-4f) life = {lasting_life, lasting_life};
+    }
+}
+
 void bridge_gaps(std::span<Effect> effects)
 {
     constexpr float longest_gap = .06f;
@@ -504,6 +515,7 @@ Descriptor parse_descriptor(const json& source, std::string_view chroma)
         }
         result.effects.push_back(std::move(effect));
     }
+    let_sights_stay(result.effects);
     bridge_gaps(result.effects);
     return result;
 }
