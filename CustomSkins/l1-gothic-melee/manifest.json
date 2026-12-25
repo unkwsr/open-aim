@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "id": "l1-gothic-melee",
+  "name": "Ruin Dagger",
+  "weapon": "melee",
+  "swatch": "#a97736",
+  "files": {
+    "ui/thumbnail.png": {
+      "bytes": 98131,
+      "sha256": "8aaf731531f99f2283b7c4a0df253653da50e6042d2feec52e76c9d7ba56e4db"
+    },
+    "viewmodel/l1-gothic-melee.pack": {
+      "bytes": 5252452,
+      "sha256": "4389351ba49f1cd46f9307284805e8a5a7aa4a43d1de6b1ccc7b44e1a4d2ff9c"
+    },
+    "audio/attack1.wav": {
+      "bytes": 149804,
+      "sha256": "b0bd56f9620f179acdabed0baa2f7cd1858073190bb9148ec10e7676b65a3890"
+    },
+    "audio/attack2.wav": {
+      "bytes": 149804,
+      "sha256": "8b4443b36ef8bd558c98196daed50edc38c9f75e7877c4c98589a393ac51d139"
+    },
+    "audio/attack3.wav": {
+      "bytes": 149804,
+      "sha256": "6f9b9e4b729ec262019b6618204027e90c5e7c6948da0218347751a80d04e414"
+    },
+    "audio/equip.wav": {
+      "bytes": 280364,
+      "sha256": "d5fc1eb14b49633e1e8592f6ddeb7ecd1da824b34d6ec21c33bdf56c2fd7a918"
+    },
+    "audio/heavy.wav": {
+      "bytes": 316844,
+      "sha256": "6fdea8d5daa9174fb6f651ce44213fd482820949e491532dbe909afc3decc63e"
+    },
+    "audio/inspect.wav": {
+      "bytes": 823724,
+      "sha256": "a101e2f37832f0a9ab389bf0407d647f7354711abf8490187de13f49494180b4"
+    }
+  }
+}

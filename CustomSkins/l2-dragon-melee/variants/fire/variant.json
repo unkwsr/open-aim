@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "name": "With VFX",
+  "swatch": "#ff5414",
+  "files": {
+    "effects/attack1.bin": {
+      "bytes": 292224,
+      "sha256": "912cd8e671f82b9d7f8280e2ed6451f2e042ee73f72fdd40ab3b9f5b020a10f6"
+    },
+    "effects/attack1.hlsl": {
+      "bytes": 1014,
+      "sha256": "2bff0b9a100d31ee0b514cb0a225d321c4ac7e0f79029f1465a100d15b5de13b"
+    },
+    "effects/attack1.json": {
+      "bytes": 195,
+      "sha256": "996a437132d516965951e940d64294ba64b082c2f32daa5a75e09e6457812466"
+    },
+    "effects/attack2.bin": {
+      "bytes": 284544,
+      "sha256": "ea10fe3f8a7baa8fd20c8f03ae7e1f2df2d547fab222f018d3f9c4fcccbb1df6"
+    },
+    "effects/attack2.hlsl": {
+      "bytes": 1014,
+      "sha256": "2bff0b9a100d31ee0b514cb0a225d321c4ac7e0f79029f1465a100d15b5de13b"
+    },
+    "effects/attack2.json": {
+      "bytes": 195,
+      "sha256": "1b94cfbd9c80b59f4fbb4f4ca388a0ad5e66d400748d576baecf755b33ce9cc1"
+    },
+    "effects/attack3.bin": {
+      "bytes": 249216,
+      "sha256": "cae854ef8f98dc4c58ea6ba0e4814a5cda1e100b1d5eec5782ebe6f7f7c858c7"
+    },
+    "effects/attack3.hlsl": {
+      "bytes": 1014,
+      "sha256": "2bff0b9a100d31ee0b514cb0a225d321c4ac7e0f79029f1465a100d15b5de13b"
+    },
+    "effects/attack3.json": {
+      "bytes": 195,
+      "sha256": "da475b4c05ca3dce26bccd95e0338fec259c234e122d1ef542632c46dc72ff7c"
+    },
+    "effects/blade.bin": {
+      "bytes": 692352,
+      "sha256": "748531e03672e4c55267de32143a6c23807fa7b285f887f7d4b6c94550513038"
+    },
+    "effects/blade.hlsl": {
+      "bytes": 1031,
+      "sha256": "5290b9565c35ba2f0d4164cfd34e242abf8c20439f60d731858288f968dfe7a3"
+    },
+    "effects/blade.json": {
+      "bytes": 185,
+      "sha256": "79579de628a50db9ae8f96696d43a16bfcc20ec2aceae33b5fea62ecead25725"
+    },
+    "effects/equip.bin": {
+      "bytes": 254080,
+      "sha256": "84d17819f14feea178d6b2b14f94d340fd24a6bbc42772229172ca2b40b7a54c"
+    },
+    "effects/equip.hlsl": {
+      "bytes": 1014,
+      "sha256": "2bff0b9a100d31ee0b514cb0a225d321c4ac7e0f79029f1465a100d15b5de13b"
+    },
+    "effects/equip.json": {
+      "bytes": 194,
+      "sha256": "08a31ec73cfab932c0284443724112cd5b66762833ecac6689b81363090defdc"
+    },
+    "effects/heavy.bin": {
+      "bytes": 89728,
+      "sha256": "f4529a144416aa985aad8893da0334a0f4c16ed92de8ab371dcd377cbe92a71a"
+    },
+    "effects/heavy.hlsl": {
+      "bytes": 1014,
+      "sha256": "2bff0b9a100d31ee0b514cb0a225d321c4ac7e0f79029f1465a100d15b5de13b"
+    },
+    "effects/heavy.json": {
+      "bytes": 193,
+      "sha256": "db0578c2a2a0b7a83b05fa3c512fb94d5a760b9542e88403199ecfbf77eca948"
+    },
+    "effects/meshes.json": {
+      "bytes": 134,
+      "sha256": "a3480062788ca94dd4b6738102c11158a0d26fcb05b686e074e21f3abe5ef030"
+    },
+    "effects/teeth.bin": {
+      "bytes": 501888,
+      "sha256": "22b6fc4dabb5a8256e4722f0006fa8c9002e60e937204c4d047eb6e90f726b84"
+    },
+    "effects/teeth.hlsl": {
+      "bytes": 1031,
+      "sha256": "5290b9565c35ba2f0d4164cfd34e242abf8c20439f60d731858288f968dfe7a3"
+    },
+    "effects/teeth.json": {
+      "bytes": 185,
+      "sha256": "79579de628a50db9ae8f96696d43a16bfcc20ec2aceae33b5fea62ecead25725"
+    },
+    "audio/attack1.wav": {
+      "bytes": 149804,
+      "sha256": "d87b8b9a24b842cf0a9698d8189c92e70b7044e4acd9eba01746a6645e41550b"
+    },
+    "audio/attack2.wav": {
+      "bytes": 149804,
+      "sha256": "288c35513da51b74ea7a189de0229550489ef4f232e537a925be55f7100f2924"
+    },
+    "audio/attack3.wav": {
+      "bytes": 149804,
+      "sha256": "8e331979e5b2cd1fbabef0cd3257f30c1f9b973b080e0d5f44f1739be5ed0490"
+    },
+    "audio/equip.wav": {
+      "bytes": 280364,
+      "sha256": "e973a2baa303b2a61b002f46fda8844360f53fff48a668cb0c66fcaa0ebae29d"
+    },
+    "audio/heavy.wav": {
+      "bytes": 316844,
+      "sha256": "278a3175aa202823a63bc9f93fa9674f95c9e726db277ece6a261d8005b38e60"
+    },
+    "audio/inspect.wav": {
+      "bytes": 823724,
+      "sha256": "0cdd6e01574abe588a54caaac2de6ebcb33a22d199890860671ce309238fc195"
+    }
+  }
+}

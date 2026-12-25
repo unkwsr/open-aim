@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "name": "Copper",
+  "swatch": "#d66c39",
+  "files": {
+    "effects/attack1.tint.json": {
+      "bytes": 55,
+      "sha256": "ee16b8ffd715d4fdb932f34acad1e2209f6d86afa4c43b892c547650982fa066"
+    },
+    "effects/attack2.tint.json": {
+      "bytes": 55,
+      "sha256": "ee16b8ffd715d4fdb932f34acad1e2209f6d86afa4c43b892c547650982fa066"
+    },
+    "effects/attack3.tint.json": {
+      "bytes": 55,
+      "sha256": "ee16b8ffd715d4fdb932f34acad1e2209f6d86afa4c43b892c547650982fa066"
+    },
+    "effects/attack4.tint.json": {
+      "bytes": 55,
+      "sha256": "ee16b8ffd715d4fdb932f34acad1e2209f6d86afa4c43b892c547650982fa066"
+    },
+    "effects/attack5.tint.json": {
+      "bytes": 55,
+      "sha256": "ee16b8ffd715d4fdb932f34acad1e2209f6d86afa4c43b892c547650982fa066"
+    },
+    "effects/attack6.tint.json": {
+      "bytes": 55,
+      "sha256": "ee16b8ffd715d4fdb932f34acad1e2209f6d86afa4c43b892c547650982fa066"
+    },
+    "effects/equip.tint.json": {
+      "bytes": 55,
+      "sha256": "ee16b8ffd715d4fdb932f34acad1e2209f6d86afa4c43b892c547650982fa066"
+    },
+    "effects/heavy.tint.json": {
+      "bytes": 55,
+      "sha256": "ee16b8ffd715d4fdb932f34acad1e2209f6d86afa4c43b892c547650982fa066"
+    },
+    "effects/inspect.tint.json": {
+      "bytes": 55,
+      "sha256": "ee16b8ffd715d4fdb932f34acad1e2209f6d86afa4c43b892c547650982fa066"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 55846,
+      "sha256": "b78ed542b133c17a4485939c1629c0260d5362ce72c723ac78dff85961fc91d1"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 5252066,
+      "sha256": "b1996cb188a4f47104a18e49e6793ad08332706c599d2d220a119dfba068552f"
+    }
+  }
+}
