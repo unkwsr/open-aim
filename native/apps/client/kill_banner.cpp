@@ -59,6 +59,12 @@ constexpr char shader[] = R"HLSL(
             float m = mask.Sample(spriteSampler, muv).r;
             alpha *= saturate((dissolve * 1.1 - m) / 0.1);
         }
+        // The soft shadow (-3): on a dark ground its falloff has only a few 8 bit steps, which showed as rings.
+        // Up to one step of noise on the blended color (hence the division by alpha) hides their edges.
+        if (atlasCell == -3 && alpha > 0) {
+            float noise = frac(52.9829189 * frac(dot(floor(position.xy), float2(0.06711056, 0.00583715))));
+            return float4(color.rgb * tint.rgb + noise * saturate(alpha * 25) / (255 * alpha), alpha);
+        }
         return float4(color.rgb * tint.rgb, alpha);
     }
 )HLSL";
@@ -1013,7 +1019,7 @@ void KillBanner::draw_umg(ID3D11DeviceContext* context, ID3D11RenderTargetView* 
     if (shadow_.view) {
         const float size = spec.shadow_size * px;
         draw_sprite(context, target, width, height, shadow_, box(cx, cy, size, size), white,
-                    opacity * pose.shadow_opacity);
+                    opacity * pose.shadow_opacity, 0.f, -3);
     }
 
     draw_fx(context, target, width, height, family, seconds, cx, cy, px, opacity);
