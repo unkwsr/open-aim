@@ -41,6 +41,38 @@ TEST_CASE("Wave HUD shows current group and countdown")
     CHECK(text.value == "Cleared");
 }
 
+// raze-ult-hud-native-v1
+TEST_CASE("Counter Raze ult HUD prompts for the dot, then shows the result")
+{
+    using Hold = av::sim::DrillRazeIntercept::Hold;
+    av::sim::DrillRazeIntercept raze;
+    raze.attempt = 1;
+    raze.launchT = 2.0;
+    const auto title = [&] { return aimval::raze_intercept_hud_text(raze).title; };
+    CHECK(title() == "AIM AT THE MIDDLE DOT TO START");
+    raze.hold = Hold::hold;
+    CHECK(title() == "HOLD: MOVE WHEN THE DOT IS GREEN");
+    raze.hold = Hold::left;
+    CHECK(title() == "LEFT THE MIDDLE: NEW WALL, AIM AT THE DOT");
+    raze.hold = Hold::free;
+    raze.t = 2.5;
+    CHECK(title() == "KILL RAZE IN THE AIR, BEFORE HER ROCKET");
+    raze.fired = true;
+    CHECK(title() == "KILL RAZE, THEN DISMISS HER ROCKET");
+    raze.killed = true;
+    CHECK(title() == "DISMISS: ROCKET INCOMING");
+    raze.result = "hit";
+    CHECK(title() == "ROCKET HIT: TRY AGAIN");
+    CHECK_FALSE(aimval::raze_intercept_hud_text(raze).win);
+    raze.result = "win";
+    raze.wins = raze.streak = raze.best = 1;
+    raze.tries = 2;
+    const auto text = aimval::raze_intercept_hud_text(raze);
+    CHECK(text.win);
+    CHECK(text.title == "RAZE KILLED + ROCKET DISMISSED: SUCCESS");
+    CHECK(text.sub == "ATTEMPT 1  \xc2\xb7  1/2 SUCCESS  \xc2\xb7  STREAK 1  \xc2\xb7  BEST 1");
+}
+
 namespace {
 
 using namespace aimval;

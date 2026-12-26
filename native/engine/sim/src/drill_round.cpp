@@ -551,6 +551,12 @@ struct DrillRound::State {
         std::optional<Vec3> boomPos;
         std::int64_t boomTick = -1;
         std::vector<Satchel> packs;
+        // raze-ult-hud-native-v1 (raze-intercept.mjs razeAfter): this attempt's result and the totals.
+        std::string result;
+        bool winAir = false;
+        std::int64_t killTick = -1;
+        double lastY = 0.0; // her height on her last live tick
+        int wins = 0, tries = 0, streak = 0, best = 0;
     };
     std::optional<RazeInterceptState> razeIntercept;
 
@@ -2171,6 +2177,20 @@ struct DrillRound::State {
         view.razeAnim = std::move(anim);
     }
 
+    // raze-ult-hud-native-v1 (raze-intercept.mjs finish + counted): the first result counts.
+    static void finish_raze_intercept(RazeInterceptState& s, std::string_view kind)
+    {
+        if (!s.result.empty()) return;
+        s.result = kind;
+        ++s.tries;
+        if (kind == "win") {
+            ++s.wins;
+            s.best = std::max(s.best, ++s.streak);
+        } else {
+            s.streak = 0;
+        }
+    }
+
     void step_raze_intercept(Vec3 eye)
     {
         if (!razeIntercept || !razeIntercept->active) return;
@@ -2193,6 +2213,10 @@ struct DrillRound::State {
             s.fired = false;
             s.rocketActive = false;
             s.finished = false;
+            s.result.clear();
+            s.winAir = false;
+            s.killTick = -1;
+            s.lastY = 0.0;
             s.equipped = false;
             s.launcher = false;
             s.jumpFire = -1;
@@ -2254,6 +2278,20 @@ struct DrillRound::State {
                 s.redo = true;
             }
         }
+        // raze-ult-hud-native-v1 (razeAfter): shots resolve after this step, so a kill is seen on the
+        // next tick; s.now and s.lastY are still those of the tick she died on.
+        if (!actor && s.attempt > 0 && s.killTick < 0 && s.result.empty()) {
+            const auto dead = std::ranges::find_if(actors, [&](const Bot& b) {
+                return b.view.id == s.actorId && b.view.bornTick == s.bornTick;
+            });
+            if (dead != actors.end() && dead->killedTick >= static_cast<std::int64_t>(s.bornTick)) {
+                s.killTick = dead->killedTick;
+                if (!s.fired) {
+                    s.winAir = s.lastY > .6 && s.now >= s.launchT;
+                    finish_raze_intercept(s, s.winAir ? "win" : "early-kill");
+                }
+            }
+        }
         const double t = static_cast<double>(tick - s.startTick) * tick_seconds;
         s.now = t;
         // raze-bot-sounds-v1 (aim-audio/raze-intercept.mjs observe): levels as the web plays them.
@@ -2292,6 +2330,7 @@ struct DrillRound::State {
                     s.velocity = (next - pos) * 32.0;
                 }
                 actor->view.position = pos;
+                s.lastY = pos.y;
                 actor->view.offset = {0.0, 0.0, 0.0};
                 // Her own look until she is up, then onto the player, who may have moved.
                 const double want = std::atan2(player.position.x - pos.x, player.position.z - pos.z);
@@ -2352,6 +2391,7 @@ struct DrillRound::State {
             }
             if (t >= s.seconds && !s.rocketActive && !s.fired) {
                 s.finished = true;
+                finish_raze_intercept(s, "missed");
                 actor->view.alive = actor->view.visible = false;
                 actor->expiredTick = tick;
             }
@@ -2406,6 +2446,13 @@ struct DrillRound::State {
                 sound("raze-intercept/explode", boom, .65);
                 s.rocketActive = false;
                 s.finished = true;
+                // Win after her shot = Raze killed, then Dismiss against that rocket, and no damage.
+                const bool killed = s.killTick >= 0;
+                const bool dismissed = killed && ability.reDismissAt >= s.killTick;
+                finish_raze_intercept(s, health <= 0.0 ? "hit"
+                    : dismissed && dealt <= 0.0        ? "win"
+                    : killed                           ? "no-dismiss"
+                                                       : "missed");
                 if (actor && actor->view.alive) {
                     actor->view.alive = actor->view.visible = false;
                     actor->expiredTick = tick;
@@ -4027,6 +4074,27 @@ std::optional<DrillHoldDot> DrillRound::hold_dot() const
             : s.green == State::HoldDotState::Green::bot ? (!s.seenTick && since <= 1280)
             : (since <= 96));
     return DrillHoldDot{s.pos, s.deg, s.wait, free, visible};
+}
+std::optional<DrillRazeIntercept> DrillRound::raze_intercept() const
+{
+    if (!state_->razeIntercept || state_->razeIntercept->attempt == 0) return std::nullopt;
+    const auto& s = *state_->razeIntercept;
+    using Hold = DrillRazeIntercept::Hold;
+    DrillRazeIntercept out;
+    out.hold = s.holdState == 1 ? Hold::hold : s.holdState == 2 ? Hold::free
+             : s.holdState == 3 ? Hold::left : Hold::wait;
+    out.t = s.now;
+    out.launchT = s.launchT;
+    out.fired = s.fired;
+    out.killed = s.killTick >= 0;
+    out.winAir = s.winAir;
+    out.result = s.result;
+    out.attempt = s.attempt;
+    out.wins = s.wins;
+    out.tries = s.tries;
+    out.streak = s.streak;
+    out.best = s.best;
+    return out;
 }
 std::vector<Vec3> DrillRound::copycat_rockets() const
 {

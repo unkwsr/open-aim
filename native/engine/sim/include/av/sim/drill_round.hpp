@@ -392,6 +392,21 @@ struct DrillIsoDuel {
     std::uint32_t duels = 0; // duels started so far
 };
 
+// raze-ult-hud-native-v1 (port: raze-intercept.mjs state read by aim-audio/raze-intercept.mjs observe):
+// the COUNTER RAZE ULT attempt, its result and the session totals.
+struct DrillRazeIntercept {
+    enum class Hold : std::uint8_t { wait, hold, free, left };
+    Hold hold = Hold::wait;
+    double t = 0.0;       // seconds since the hold was met
+    double launchT = 0.0; // first satchel blast
+    bool fired = false;
+    bool killed = false;
+    bool winAir = false;  // killed in the air before her rocket
+    std::string result;   // "", "win", "hit", "early-kill", "no-dismiss" or "missed"
+    int attempt = 0;
+    int wins = 0, tries = 0, streak = 0, best = 0;
+};
+
 // hold-dot-native-v1 (port: app/site/local/hold-dot.mjs, hold-dot-display.mjs)
 struct DrillHoldDot {
     Vec3 position{};
@@ -444,6 +459,8 @@ public:
     [[nodiscard]] std::optional<DrillWaves> wave_state() const;
     [[nodiscard]] std::optional<DrillHoldDot> hold_dot() const;
     [[nodiscard]] std::optional<DrillIsoDuel> iso_duel() const; // iso-arena-native-v1
+    // raze-ult-hud-native-v1: nullopt in other drills and before the first Raze.
+    [[nodiscard]] std::optional<DrillRazeIntercept> raze_intercept() const;
     [[nodiscard]] std::vector<Vec3> copycat_rockets() const;
     // copycat-smoke-native-v1 (OkAdunfX.js __aimCopycatZones): live copycat Cloudburst smokes
     // (landing spot, tick thrown) for the Jett cloud renderer.
