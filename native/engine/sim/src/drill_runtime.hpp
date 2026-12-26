@@ -42,6 +42,8 @@ struct MoveDodgeState {
     int side = 0;
     double sideEnd = -1e9;
     double rev = -1e9;
+    std::int64_t dashSince = -1; // The Dash dashHits counts for, by its first tick.
+    int dashHits = 0;
 };
 
 struct MoveDodgeRules {
@@ -53,7 +55,7 @@ struct MoveDodgeRules {
     double adadWindow = -1; // -1 means use lagT
     double adadGap = 0.15;
     bool adadHeads = false;
-    int dashMaxHits = 1;
+    double dashMaxHits = 1;
     double dashLand = 0.5;
 };
 
@@ -79,6 +81,8 @@ inline MoveDodgeRules move_dodge_rules(const nlohmann::json& extras)
     opt_number("strafeMiss", rules.strafeMiss);
     number("adadWindow", rules.adadWindow);
     number("adadGap", rules.adadGap);
+    number("dashMaxHits", rules.dashMaxHits);
+    number("dashLand", rules.dashLand);
     if (const auto it = extras.find("adadHeads"); it != extras.end() && it->is_boolean()) {
         rules.adadHeads = it->get<bool>();
     }
@@ -196,7 +200,24 @@ inline double aim_strafe_miss(const MoveDodgeState& state, const MoveDodgeRules&
     return aim_strafe_miss(state, rules, pos, t, aimErrorDeg, aim_move_dodge_basis(pos, botPos));
 }
 
-// port: __aimMoveDodge without the Jett Dash branch (the drill sim has no Dash state).
+// jett-dash-dodge-v1 (port: __aimMoveDodge, the twPhase === 3 branch): all bots together land at most
+// dashMaxHits body hits in one Dash, and only a dashLand share of Dashes can be hit at all.
+// It replaces aim_move_dodge for a hit while dashing. since is the first tick of the Dash.
+inline MoveDodgeShot aim_dash_dodge(MoveDodgeState& state, const MoveDodgeRules& rules,
+                                    std::int64_t since, MoveDodgeShot shot)
+{
+    if (state.dashSince != since) {
+        state.dashSince = since;
+        state.dashHits = 0;
+    }
+    if (state.dashHits >= rules.dashMaxHits || aim_md_rand(since, "dash", 1) >= rules.dashLand) {
+        return {false, shot.zone, shot.hits};
+    }
+    ++state.dashHits;
+    return {true, HitZone::body, 1};
+}
+
+// port: __aimMoveDodge without the Jett Dash branch (aim_dash_dodge).
 // botEye is the bot position plus offset; the player's chest is position.y + 1.2.
 inline MoveDodgeShot aim_move_dodge(const MoveDodgeState& state, const MoveDodgeRules& rules,
                                     Vec3 pos, std::int64_t t, std::uint32_t botId,

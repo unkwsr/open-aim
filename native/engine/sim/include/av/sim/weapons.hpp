@@ -71,7 +71,8 @@ struct TriggerRule {
 // replay-rules-v1 (19 Dec 2026): a recorded run only plays back right under the rules it was played
 // with. Raise this whenever a change alters how a round plays, and keep the old way for lower numbers.
 // 1: up to 1.6.1 (recordings without a number). 2: player-hit-slow-v1 and exact-fire-v1.
-inline constexpr int round_rules_version = 2;
+// 3: jett-dash-dodge-v1.
+inline constexpr int round_rules_version = 3;
 
 class WeaponRules {
 public:
