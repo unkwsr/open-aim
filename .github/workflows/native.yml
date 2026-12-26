@@ -1,0 +1,105 @@
+name: Native engine
+
+# Builds the C++ engine (native/) on Windows and runs its CTest suite. No VALORANT files are on the runner:
+# tests that need them skip through their own guards (SKIP_RETURN_CODE 77 or a missing AIMVAL_ASSETS).
+on:
+  push:
+    branches: [main]
+    paths: ['native/**', '.github/workflows/native.yml']
+  pull_request:
+    paths: ['native/**', '.github/workflows/native.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: native
+    steps:
+      # The runner context is not available in job-level env, so the tools folder is set here.
+      - name: Set tools folder
+        working-directory: .
+        run: '"AIMVAL_TOOLS=$env:RUNNER_TEMP/aimval-tools" >> $env:GITHUB_ENV'
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      # vcpkg binary cache: the first run builds every library (slow), later runs reuse them.
+      - name: Restore engine libraries
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/aimval-tools/binary-cache
+          key: engine-libraries-dynamic-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: engine-libraries-dynamic-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-
+
+      - name: Bootstrap tools
+        run: ./tools/bootstrap.ps1
+
+      - name: Configure (dev)
+        id: configure
+        run: |
+          . ./tools/devshell.ps1
+          cmake --preset dev
+          if ($LASTEXITCODE) {
+            Get-ChildItem build/dev -Filter 'vcpkg-manifest-install.log' -ErrorAction Ignore | Get-Content -Tail 120
+            throw "Configure failed"
+          }
+
+      # Also after a failed build: the next run continues with the libraries that did build.
+      - name: Keep engine libraries
+        if: always() && hashFiles('native/vcpkg.json') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/aimval-tools/binary-cache
+          key: engine-libraries-dynamic-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-configuration.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Build (dev)
+        run: |
+          . ./tools/devshell.ps1
+          # -k 0: report every target that fails to compile, not only the first.
+          cmake --build --preset dev -- -k 0
+          if ($LASTEXITCODE) { throw "Build failed" }
+
+      # Also after a failed build, so the tests whose targets did build still report.
+      - name: Test (ctest --preset dev)
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        run: |
+          . ./tools/devshell.ps1
+          ctest --preset dev
+          if ($LASTEXITCODE) { throw "Tests failed" }
+
+      - name: Build release client and importer
+        id: release
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        run: |
+          . ./tools/devshell.ps1
+          cmake --preset release
+          if ($LASTEXITCODE) { throw "Release configure failed" }
+          cmake --build --preset release --target aimval aimval_import
+          if ($LASTEXITCODE) { throw "Release build failed" }
+
+      - name: Upload binaries
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-windows-x64-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            native/build/release/apps/client/*.exe
+            native/build/release/apps/client/*.dll
+            native/build/release/apps/client/data/
+            native/build/release/apps/import/*.exe
+            native/build/release/apps/import/*.dll

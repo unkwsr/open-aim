@@ -1,0 +1,26 @@
+/* vc-ui icons: the one icon look (vc-ui/icons.js holds the shapes). 1em, currentColor, SOLID glyphs on a 24 grid with
+   knocked-out details (VALORANT HUD style). The symbol paths carry their own fill/stroke; the svg only sets size and colour.
+   On state (.vci--fill or an active/pressed/on parent): toggles (bookmark, heart) fill in; everything else just takes the
+   active colour from its parent. .vci-m + --vci-m-NAME draws the same shape with CSS only (pseudo elements). */
+:where(.vci){display:inline-block;width:1em;height:1em;flex:none;vertical-align:-.14em;overflow:visible;pointer-events:none}
+:root:not(#vc) .vci{fill:currentColor!important;stroke:none!important;shape-rendering:geometricPrecision}
+:root:not(#vc) .vci use{fill:inherit;stroke:inherit}
+:root:not(#vc) .vci--fill,
+:root:not(#vc) :is(.is-active,.on,.is-on,[aria-pressed="true"],[aria-selected="true"],[aria-current="page"])>.vci:not(.vci--line){--vci-fill:currentColor}
+:where(.vci--sm){width:.8em;height:.8em}
+:where(.vci--lg){width:1.25em;height:1.25em}
+:root:not(#vc) .vci--thin{--vci-lw:2.2}
+:root:not(#vc) .vci--bold{--vci-lw:3}
+/* CSS-only form: an element (or its pseudo) painted with the icon's mask */
+.vci-m{display:inline-block;width:1em;height:1em;flex:none;vertical-align:-.14em;background:currentColor;
+  -webkit-mask:var(--vci-m) center/contain no-repeat;mask:var(--vci-m) center/contain no-repeat}
+/* Adopted glyph buttons (Vue text we don't own): the glyph goes, the icon is painted from its mask */
+:root[data-vc-native]:not(#vc):not(#vd):not(#ve):not(#vf) body :is(.hall-sens-stepper button,.st-sens-step,.al-pause-sens-stepper button){font-size:0!important;line-height:0!important;display:grid!important;place-items:center!important}
+:root[data-vc-native]:not(#vc):not(#vd) body :is(.hall-sens-stepper button,.st-sens-step,.al-pause-sens-stepper button)::before{content:""!important;display:block;width:10px;height:10px;background:currentColor;-webkit-mask:var(--vci-m-caret-u) center/contain no-repeat;mask:var(--vci-m-caret-u) center/contain no-repeat}
+:root[data-vc-native]:not(#vc):not(#vd) body :is(.hall-sens-stepper button,.st-sens-step,.al-pause-sens-stepper button)[data-action$="-down"]::before{-webkit-mask-image:var(--vci-m-caret-d);mask-image:var(--vci-m-caret-d)}
+:root[data-vc-native]:not(#vc):not(#vd) body .st-sens-step::before{width:12px;height:12px}
+/* adopted svgs: openVaim's own sizes stay, our solid look wins */
+:root[data-vc-native]:not(#vc):not(#vd) body svg.vci[data-vci]{width:var(--vci-size,16px);height:var(--vci-size,16px)}
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-search>svg.vci{--vci-size:15px}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-toggle-arrow.vci{--vci-size:12px}
+:root[data-vc-native]:not(#vc):not(#vd) body .es-discord-panel-action .vci{width:12px;height:12px;vertical-align:-2px}

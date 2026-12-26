@@ -2,6 +2,8 @@
 
 #include "av/render/static_map.hpp"
 #include "naru_kami_fx.hpp"
+#include "../vfx/descriptor.hpp"
+#include "av/core/skin_state.hpp"
 
 #include <array>
 #include <cstdint>
@@ -9,6 +11,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 #include <string_view>
 
 struct ID3D11Device;
@@ -32,16 +36,27 @@ struct ViewmodelInput {
     bool holoflare_event_alien{}; // grip at the start of the active montage
     bool melee_transform{};
     bool melee_from_kunai{};
+    bool melee_form_now{}; // knife-forms-v1: the knife is in its other shape (melee_kunai: the shape the move began in)
     float fire_burst_span{}; // Time between the first and latest shot in the burst.
     float fire_interval_seconds{};
     unsigned fire_burst_index{};
     bool fire_heavy{};
     float reload_seconds{-1};
+    bool reload_done{}; // reload-tail-v1: the gun is ready again, only the rest of the clip still plays
     float equip_seconds{-1};
     bool tourdeforce_initial_equip{}; // actual new acquisition; never ordinary slot reselect
     float inspect_seconds{-1};
     unsigned eliminations{};
     float elimination_seconds{-1};
+    // Skin state inputs (av/core/skin_state.hpp, docs/SKINS_VFX.md "Skin state and finishers").
+    std::uint64_t total_kills{};
+    int ammo{-1};
+    int magazine_size{-1};
+    std::uint32_t round_seed{};
+    // Seconds since this round's kill finisher started (-1: none) and a count that changes when a
+    // new finisher starts (frame_loop plays the finisher sound once per change).
+    float finisher_seconds{-1};
+    unsigned finisher_event{};
     bool left_handed{};
     float fov_horizontal{70};
     float aim_yaw{};
@@ -84,6 +99,9 @@ struct ViewmodelInput {
     bool tint_enabled{true};
     // A/B switch for KAY/O 1P arms model in Duels.
     bool kayo_arms_enabled{true};
+    // Weapon glow (glow.hpp): -1 leaves the frame as before this setting existed (no extra bloom,
+    // a skin's own vfx.json bloom as authored), 0 off, 1 low, 2 medium, 3 high.
+    int glow_level{-1};
     // agent-kits-v1: hide gun while Reyna/Iso/Raze ability hands are busy.
     bool hidden{false};
     bool streaming_arms{}; // Neutral hands while a different gun is still being prepared.
@@ -92,6 +110,14 @@ struct ViewmodelInput {
     std::string ability_clip;
     float ability_clip_time{0.f};
     float ability_clip_weight{0.f};
+    // Hush: the hands are casting, so the gun is away even when her kit is not on this PC.
+    bool hidden_without_kit{false};
+    // Effects at her hands while a kit clip plays: content/finishers/<name>.pack, seconds since it began.
+    struct AbilityEffect {
+        std::string name;
+        float seconds{};
+    };
+    std::vector<AbilityEffect> ability_effects;
     // agent-arms-v1: 1P arms of the round's agent ("jett-player-arms", "reyna-player-arms", ...).
     // Empty = the weapon pack's own arms.
     std::string player_arms;
@@ -103,6 +129,10 @@ struct ViewmodelInput {
     float muzzle_firing_error{};
     std::optional<bool> muzzle_zoomed;
     MapCamera world_camera{};
+    // The light where the player stands, for parts with their game's own shader: hue (brightness 1) and how bright the
+    // place is. Below 0: the light all guns get. A test, AIMVAL_GUN_PLACE=1 with --shot fills it.
+    bool without_effects{}; // checks: the gun alone, to tell its effects from it
+    std::array<float, 4> spot_light{1, 1, 1, -1};
     bool fixed_fire_pose{false};
     // jett-ult-v1: Blade Storm throw state from AbilityView.
     int bladestorm_knives{5};
@@ -112,10 +142,36 @@ struct ViewmodelInput {
     float bladestorm_return{-1.f};
     // Vertical projection scale used for the HUD this frame. Zero keeps mesh-only alignment.
     float ads_hud_projection{};
+    // collection-large-v1: Collection stills (--studio). Draws the gun only, no arms or muzzle
+    // flash. Its own axes are squared to the camera (barrel to -x, top to +y), then `studio_view`
+    // and `studio_projection` (column-major, view space in metres) place and project it.
+    bool studio{};
+    std::array<float, 16> studio_view{};
+    std::array<float, 16> studio_projection{};
     bool empty_reload{};
     bool reload_per_round{};
     float reload_duration_seconds{-1.f};
 };
+
+// The skin state inputs one viewmodel frame carries.
+[[nodiscard]] inline skin_state::Inputs skin_state_inputs(const ViewmodelInput& input) noexcept
+{
+    skin_state::Inputs in;
+    in.round_kills = input.eliminations;
+    in.total_kills = input.total_kills;
+    in.ammo = input.ammo;
+    in.magazine_size = input.magazine_size;
+    in.ads = input.ads;
+    in.fire_seconds = input.fire_seconds;
+    in.reload_seconds = input.reload_seconds;
+    in.equip_seconds = input.equip_seconds;
+    in.inspect_seconds = input.inspect_seconds;
+    in.since_kill = input.eliminations ? input.elimination_seconds : -1.f;
+    in.seed = input.round_seed;
+    in.time = input.seconds;
+    in.finisher_seconds = input.finisher_seconds;
+    return in;
+}
 
 class Viewmodel {
 public:
@@ -145,12 +201,26 @@ public:
     [[nodiscard]] std::optional<std::array<float, 3>> knife_marker_view_position(unsigned index) const;
     [[nodiscard]] std::optional<std::array<float, 3>> arm_bone_in_gun_space(std::string_view name) const;
     [[nodiscard]] const NaruKamiSnapshot* naru_fx_snapshot() const;
+    // The skin's own bullet tracer (docs/SKINS_VFX.md), when it has one.
+    [[nodiscard]] const std::optional<vfx::TracerColor>& tracer_color() const;
+    // The skin's state rules (null without any) and kill finisher (null without one, or when the
+    // chosen skin level does not have the finisher yet).
+    [[nodiscard]] std::shared_ptr<const skin_state::Program> skin_state_program() const;
+    // How often the skin's charge broke at a shot (skin_state::Meter::Crack).
+    [[nodiscard]] unsigned skin_cracks() const;
+    [[nodiscard]] const skin_state::Finisher* finisher() const;
+    // reload-tail-v1: whether the reload clip still has something to show at this age once the gun is ready.
+    [[nodiscard]] bool reload_tail(float seconds) const;
     void draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
               unsigned width, unsigned height, const ViewmodelInput& input);
 
 private:
     struct Impl;
+    // knife-forms-v1: the pack that shows this frame, and whether the inspect in the input belongs to it.
+    [[nodiscard]] std::pair<Impl*, bool> form(const ViewmodelInput& input) const;
     std::unique_ptr<Impl> impl_;
+    std::unique_ptr<Impl> other_; // the knife's other shape
+    Impl* shown_{};
 };
 
 }

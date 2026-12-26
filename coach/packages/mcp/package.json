@@ -1,0 +1,20 @@
+{
+  "name": "@vaim-coach/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "stdio MCP server, thin client of the Local API. Read-only DB + inbox fallback when Coach is down.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "2.0.1-r.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@vaim-coach/coach": "workspace:*",
+    "@vaim-coach/contracts": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

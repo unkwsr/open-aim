@@ -3,6 +3,7 @@
 #include "av/assets/image.hpp"
 #include "av/assets/pack.hpp"
 #include "av/core/file_layers.hpp"
+#include "av/core/log.hpp"
 #include "av/render/d3d11_renderer.hpp"
 
 #include <d3dcompiler.h>
@@ -12,7 +13,10 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <functional>
+#include <map>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 
 namespace av {
@@ -220,6 +224,8 @@ struct Crosshair::Impl {
     ComPtr<ID3D11ShaderResourceView> housing;
     ComPtr<ID3D11ShaderResourceView> warden_housing;
     ComPtr<ID3D11ShaderResourceView> tour_housing;
+    std::function<ComPtr<ID3D11ShaderResourceView>(const std::string&, const char*)> upload;
+    std::map<std::string, ComPtr<ID3D11ShaderResourceView>> skin_housings; // null: the skin has none
     ComPtr<ID3D11SamplerState> sampler;
 };
 
@@ -254,8 +260,9 @@ Crosshair::Crosshair(ID3D11Device* device, const std::filesystem::path& root, bo
     if (!scope_texture) {
         return;
     }
-    const auto layers = FileLayers::from_content(root);
-    const auto upload_scope = [&](const char* relative, const char* label)
+    const auto upload_scope = [device = ComPtr<ID3D11Device>(device),
+                               layers = FileLayers::from_content(root)](
+                                  const std::string& relative, const char* label)
         -> ComPtr<ID3D11ShaderResourceView> {
         const auto file = layers.resolve(relative);
         if (!file) {
@@ -292,6 +299,7 @@ Crosshair::Crosshair(ID3D11Device* device, const std::filesystem::path& root, bo
     sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
     sampler.MaxLOD = D3D11_FLOAT32_MAX;
     require(device->CreateSamplerState(&sampler, &gpu.sampler), "Create scope sampler");
+    gpu.upload = upload_scope;
 }
 
 Crosshair::~Crosshair() = default;
@@ -302,6 +310,21 @@ void Crosshair::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
 {
     if (!width || !height) {
         return;
+    }
+    // Read when the skin is first held, not on the first zoom.
+    ID3D11ShaderResourceView* skin_housing = nullptr;
+    if (impl_->upload && !input.scope_skin.empty()) {
+        auto found = impl_->skin_housings.find(input.scope_skin);
+        if (found == impl_->skin_housings.end()) {
+            ComPtr<ID3D11ShaderResourceView> view;
+            try {
+                view = impl_->upload("aim-ads/scope/" + input.scope_skin + ".png", "skin scope overlay");
+            } catch (const std::exception& error) {
+                log(LogLevel::warning, "Scope picture of " + input.scope_skin + ": " + error.what());
+            }
+            found = impl_->skin_housings.emplace(input.scope_skin, std::move(view)).first;
+        }
+        skin_housing = found->second.Get();
     }
     // Upstream draws no crosshair hit marker: body and head feedback are the
     // separate hit-feedback pools plus the impact sprite (app/site/aim-audio/hit-feedback.mjs
@@ -317,8 +340,9 @@ void Crosshair::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     Constants cb;
     cb.center = {static_cast<float>(width / 2) + std::round(input.offset_x * width),
                  static_cast<float>(height / 2) + std::round(input.offset_y * height)};
-    const auto& scope_srv = input.tour_scope ? gpu.tour_housing
-        : input.warden_scope ? gpu.warden_housing : gpu.housing;
+    ID3D11ShaderResourceView* const scope_srv = input.tour_scope ? gpu.tour_housing.Get()
+        : !input.warden_scope ? gpu.housing.Get()
+        : skin_housing ? skin_housing : gpu.warden_housing.Get();
     cb.stretch = std::clamp(input.stretch, .25f, 4.f);
     cb.scope = scope;
     cb.count = static_cast<unsigned>(rects.size());
@@ -355,7 +379,7 @@ void Crosshair::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     context->PSSetShader(gpu.ps.Get(), nullptr, 0);
     context->UpdateSubresource(gpu.constants.Get(), 0, nullptr, &cb, 0, 0);
     context->PSSetConstantBuffers(0, 1, gpu.constants.GetAddressOf());
-    context->PSSetShaderResources(0, 1, scope_srv.GetAddressOf());
+    context->PSSetShaderResources(0, 1, &scope_srv);
     context->PSSetSamplers(0, 1, gpu.sampler.GetAddressOf());
     context->Draw(3, 0);
     context->OMSetBlendState(nullptr, nullptr, UINT_MAX);

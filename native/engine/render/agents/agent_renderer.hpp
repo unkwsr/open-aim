@@ -6,6 +6,7 @@
 #include "av/render/static_map.hpp"
 
 #include <glm/vec2.hpp>
+#include <nlohmann/json_fwd.hpp>
 #include <glm/vec3.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -19,6 +20,9 @@
 #include <string_view>
 
 namespace av::agents {
+
+// Agents whose body can come from the player's own VALORANT install (aimval_import --agent-rig).
+inline constexpr std::string_view extracted_agents[] = {"kayo", "hush"};
 
 struct Instance {
     unsigned id{};
@@ -87,6 +91,9 @@ struct Instance {
     // bot-ragdoll-v1: a killed bot playing a VALORANT death clip when death_seconds >= 0.
     std::string_view death_clip;
     double death_seconds{-1};
+    // skin-finishers-v1: 0 whole .. 1 burnt away; the burning edge has this colour.
+    float burn{};
+    glm::vec3 burn_color{1};
     // Equipped skin id for a remote player. Only an exact local 3P pack is used.
     std::string_view skin;
     bool first_person{};
@@ -122,6 +129,8 @@ public:
     // Normal; side is Front, Rear, Left or Right. Empty until the clip pack is found.
     [[nodiscard]] std::optional<DeathClip> death_clip(std::string_view region,
                                                       std::string_view side, double damage);
+    // skin-finishers-v1: a victim's animation in the same format. False when it does not fit the rig.
+    bool add_clip(const std::string& key, const nlohmann::json& clip);
 
     [[nodiscard]] bool available() const;
     void reset();

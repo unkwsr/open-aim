@@ -46,8 +46,14 @@ public:
     // beside the descriptor or in aim-viewmodel, so a skin pack never duplicates them.
     [[nodiscard]] Inputs skin3p(const std::string& id) const;
     [[nodiscard]] bool has_skin3p(const std::string& id) const;
+    // skin-finishers-v1: aim-finishers/<id>.json, .bin and pictures.
+    [[nodiscard]] std::set<std::string> finishers() const;
+    [[nodiscard]] Inputs finisher(const std::string& id) const;
     // Local-only extracted mesh staging: tools/agents/import-kayo-rig.cjs writes these blobs.
     [[nodiscard]] Inputs staged_agent(const std::filesystem::path& folder) const;
+    // Only the effect files of one skin: <id>.vfx.json, <id>.vfx.bin and the pictures they name, without `known` ones.
+    [[nodiscard]] Inputs effects(const std::filesystem::path& folder, const std::string& id,
+                                 const std::set<std::string>& known = {}) const;
     // Collection sight device packs (content/sights/<id>.pack). Every file a routed device
     // needs is copied into its own pack so the renderer never reads the upstream folder.
     [[nodiscard]] std::set<std::string> sights() const;

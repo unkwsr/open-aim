@@ -304,6 +304,7 @@
     // No Sign out here: the lobby's account menu already has it.
     bar.append(refreshButton(), codeBox());
     title.parentElement.append(bar);
+    title.parentElement.classList.add("es-has-toolbar"); // the theme reads the class instead of a :has()
   }
 
   function message(panel, value) {
@@ -1092,6 +1093,8 @@
   let downloaded = null; // Set of codes, read once
   const loadDownloads = () => (downloaded ? Promise.resolve(downloaded) : api.downloads().then((list) => (downloaded = new Set(list))).catch(() => (downloaded = new Set())));
   if (api?.downloads) loadDownloads();
+  // vc-ui workshop: cards elsewhere (vc-ui/workshop.js, playlists) download too; read the list again after any change.
+  window.addEventListener("aim-downloads-changed", () => { downloaded = null; loadDownloads(); });
   const DL_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
   function downloadButton(code) {
     code = String(code).toLowerCase();
@@ -1153,6 +1156,13 @@
     const share = drawer.querySelector(".es-share-main");
     acts.append(like, save);
     if (api.download) acts.append(downloadButton(code));
+    if (window.__aimPlaylist) { // playlist-mix-v1: into a playlist from here; it is downloaded when the playlist starts
+      const pl = document.createElement("button");
+      pl.type = "button"; pl.className = "pw-gbtn es-act-pl"; pl.title = "Add to playlist";
+      pl.innerHTML = '<svg class="vci" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><use href="#vci-playlist-add"/></svg><span>Playlist</span>';
+      pl.onclick = () => window.__aimPlaylist.add(String(code).toLowerCase(), pl);
+      acts.append(pl);
+    }
     if (share) { acts.append(share); drawer.querySelector(".es-share")?.remove(); }
     drawer.append(acts);
     // Readable spawn name in the red line above the title.

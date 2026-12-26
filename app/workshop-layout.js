@@ -381,6 +381,8 @@
 
   function sync() {
     if (playing()) return;
+    // vc-ui: vc-ui/workshop.js draws the whole browse page; only the helpers above stay in use.
+    if (window.__vcWorkshop && document.querySelector("section.pw.vcw-on")) return;
     const pw = document.querySelector("section.pw");
     if (!pw) return;
     const stage = pw.querySelector(":scope > .pw-stage");
@@ -397,7 +399,7 @@
   const schedule = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; sync(); }); };
   const start = () => {
     window.__aimWatchPage?.(() => { if (!playing()) schedule(); }, { childList: true, subtree: true });
-    load();
+    if (!document.documentElement.hasAttribute("data-vc-native")) load(); // vc-ui: vc-ui/workshop.js loads the catalog
     document.addEventListener("click", (e) => { if (e.target.closest?.(".es-refresh")) setTimeout(() => load(true), 900); }, true);
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();

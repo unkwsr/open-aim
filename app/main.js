@@ -88,8 +88,13 @@ const HIDE_CSS = `
 // Restyled in-game menus (compact cards instead of full-screen text).
 const UI_CSS = fs.readFileSync(path.join(__dirname, "ui.css"), "utf-8");
 // Esports broadcast look for the whole app (lobby, results, HUD, menus, studio).
+// vc-ui-v1: one CSS + one JS file per rebuilt area, loaded after openVaim's own (app/vc-ui/<area>.css|js).
+const VC_SCREENS = ["icons", "scene", "shell", "lobby", "collection", "drillview", "screens", "career", "ranked", "workshop", "metal", "round", "motion", "replays", "feel"];
 // match-lobby-v1: VALORANT Training as one screen (match-lobby.js / match-lobby.css).
-const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css", "movement-hud.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
+const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css", "movement-hud.css", "vc-ui/vc-fonts.css", "vc-ui/vc-theme.css", ...VC_SCREENS.map((n) => `vc-ui/${n}.css`), "vc-ui/endscreen.css", "vc-ui/polish.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
+// vc-ui-v1: openVaim design system v2 (tokens, kit, decor, bundled OFL fonts) loads after the theme,
+// and html[data-vc-native] tells Coach's adapter that this build draws the v2 UI itself (no runtime skin).
+const VC_UI_JS = `document.documentElement.setAttribute("data-vc-native", "1");\n` + fs.readFileSync(path.join(__dirname, "vc-ui/vc-choreo.js"), "utf-8");
 const drillPlan = require("./drill-plan"); // drill-plan-v1: bot spots for the lobby's drill map
 const drill3d = require("./drill-3d"); // workshop-3d-v1: 3D card pictures in the Community Workshop
 const DRILL_3D_DIR = () => path.join(app.getPath("userData"), "drill-3d");
@@ -97,6 +102,7 @@ const DRILL_3D_DIR = () => path.join(app.getPath("userData"), "drill-3d");
 // <code>.json = { item, scene }. They are listed in VALORANT Training (lobby map "My scenarios"), so playlists can use them,
 // and their scene is served from disk: playing one costs no workshop read.
 const DOWNLOAD_DIR = () => path.join(app.getPath("userData"), "workshop-downloads");
+const runLook = require("./run-look.js"); // run-look-v1
 let nativeRoundApi = null; // run-replay-v1: native-round.js register() result (run files, Watch)
 let downloadedDrills = null; // Map code -> { item, scene, downloaded: true }
 function downloads() {
@@ -116,7 +122,8 @@ function downloads() {
 const downloadedList = () => [...downloads().values()].sort((a, b) => b.at - a.at);
 const MATCH_LOBBY_JS = fs.readFileSync(path.join(__dirname, "match-lobby.js"), "utf-8");
 // playlist-v1 (3 Dec 2026): Playlists in the lobby, drills played back to back (playlist.js / playlist.css).
-const PLAYLIST_JS = fs.readFileSync(path.join(__dirname, "playlist.js"), "utf-8");
+// playlist-mix-v1: drill-catalog.js = every drill from every source, playlist-core.js = the rules without the page.
+const PLAYLIST_JS = ["drill-catalog.js", "playlist-core.js", "playlist.js"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n;\n");
 // workshop-layout-v1 (3 Dec 2026): Community Workshop as "featured + shelves" (workshop-layout.js / .css).
 const WORKSHOP_LAYOUT_JS = fs.readFileSync(path.join(__dirname, "workshop-layout.js"), "utf-8");
 // Offline only: hides sign-in, leaderboards, cloud sync and the site's play counts.
@@ -125,7 +132,12 @@ const OFFLINE_CSS = fs.readFileSync(path.join(__dirname, "offline.css"), "utf-8"
 const LOBBY_BAR_JS = fs.readFileSync(path.join(__dirname, "lobby-bar.js"), "utf-8");
 const FRAME_METER_JS = fs.readFileSync(path.join(__dirname, "frame-meter.js"), "utf-8");
 // In-game agent picker (N): Jett or Neon, restarts the round with the pick.
-const AGENT_PICKER_JS = fs.readFileSync(path.join(__dirname, "agent-picker.js"), "utf-8");
+// local-agents-v1: agents extracted from the player's own VALORANT files, only offered while they are there.
+const { localAgents, localAgentFile } = require("./local-agents.js");
+const LOCAL_AGENT_DIR = require("./custom-skins.js").locations(app).nativeDir;
+const COLLECTION_LARGE = "/aim-ui/collection/large/"; // collection-large-v1
+const AGENT_PICKER_JS = `window.__aimLocalAgents = ${JSON.stringify(localAgents(LOCAL_AGENT_DIR))};\n` +
+  fs.readFileSync(path.join(__dirname, "agent-picker.js"), "utf-8");
 // Settings › General › Mouse: "2x zoom (toggle scope)" choice (second click or 2x key only).
 const SCOPE_ZOOM_SETTING_JS = fs.readFileSync(path.join(__dirname, "scope-zoom-setting.js"), "utf-8");
 const NATIVE_VIDEO_SETTING_JS = fs.readFileSync(path.join(__dirname, "native-video-setting.js"), "utf-8"); // native-video-v1
@@ -142,6 +154,7 @@ const STARTUP_SCREEN_JS = fs.readFileSync(path.join(__dirname, "startup-screen.j
 const PAGE_WATCH_JS = fs.readFileSync(path.join(__dirname, "page-watch.js"), "utf-8");
 // Keep lobby wheel input native so Chromium can scroll without a JavaScript frame loop.
 const VIDEO_SETTINGS_JS = fs.readFileSync(path.join(__dirname, "video-settings.js"), "utf-8");
+const CONTENT_API_JS = fs.readFileSync(path.join(__dirname, "content-api.js"), "utf-8"); // on-demand-content-v1
 const NATIVE_ROUND_UI_JS = fs.readFileSync(path.join(__dirname, "native-round-ui.js"), "utf-8"); // native-round-v1
 // Interface: Performance / Enhanced (Settings > Video > Smoothness).
 const INTERFACE_MODE_JS = fs.readFileSync(path.join(__dirname, "interface-mode.js"), "utf-8");
@@ -272,6 +285,7 @@ else window.__aimLang = { ready: true, code: "en", t: s => s, protect() {} }; })
 const UI_SCRIPTS = [
   ["PAGE WATCH", PAGE_WATCH_JS],
   ["HAS CLASSES", HAS_CLASSES_JS],
+  ["CONTENT API", CONTENT_API_JS],
   ["AUDIO MIX", AUDIO_MIX_JS],
   ["LANGUAGE", LANGUAGE_JS],
   ["SNIPER SCOPES", SNIPER_SCOPES_JS],
@@ -290,6 +304,7 @@ const UI_SCRIPTS = [
   // test tool; installed builds leave it out.
   ...(app.isPackaged ? [] : [["DETAILED PERFORMANCE", "import('/local/performance-meter.mjs').catch(error => console.error('Performance meter:', error));"]]),
   ["VIDEO SETTINGS", VIDEO_SETTINGS_JS],
+  ["VC UI", VC_UI_JS],
   ["LOBBY BAR", LOBBY_BAR_JS],
   ["AIMVAL CARD", AIMVAL_CARD_JS],
   ["COLLECTION", COLLECTION_JS],
@@ -317,6 +332,7 @@ const UI_SCRIPTS = [
   ["RELEASE UPDATES", RELEASE_UPDATES_JS],
   ["VALORANT IMPORT", VALORANT_IMPORT_JS],
   ["BRAND NAME", BRAND_NAME_JS],
+  ...VC_SCREENS.map((n) => [`VC ${n.toUpperCase()}`, fs.readFileSync(path.join(__dirname, `vc-ui/${n}.js`), "utf-8")]),
 ];
 // The startup screen goes in on its own, straight away (see createWindow).
 // Test copy: with the recorder on, each script runs under its own name so the slow-frame
@@ -351,6 +367,13 @@ function registerSkinLibrary() {
   });
   ipcMain.on("aim:skins:cancel", (event,id) => {
     if (trusted(event)) library.cancel(id);
+  });
+  // A skin was downloaded or deleted on demand (content-store.js): what Collection shows now.
+  ipcMain.handle("aim:content:skins", event => {
+    if (!trusted(event)) return;
+    const fresh = loader.refresh();
+    prepareLobbyScripts(fresh);
+    return {list:fresh.list,more:fresh.more,levels:fresh.levels};
   });
   let pending = false;
   ipcMain.handle("aim:skins:change", async (event,action,id) => {
@@ -391,7 +414,8 @@ function registerSkinLibrary() {
 
 function prepareLobbyScripts(catalog) {
   customSkinCatalog = catalog;
-  const skins = ["NATIVE SKIN CATALOG", "window.__aimFolderSkins = " + JSON.stringify(catalog.list) + ";"];
+  const skins = ["NATIVE SKIN CATALOG", "window.__aimFolderSkins = " + JSON.stringify(catalog.list) + ";\nwindow.__aimMoreSkins = " + JSON.stringify(catalog.more || []) + ";\nwindow.__aimSkinLevels = " + JSON.stringify(catalog.levels || []) +
+    ";\nwindow.__aimSkinStateParts = " + (catalog.stateParts === true) + ";"];
   UI_SCRIPT_BATCH = [skins, ...UI_SCRIPTS].map(([name, source]) => uiScriptRun(name, source)).join("\n");
   BROWSER_BODY = `<script>${noCloseTag(STARTUP_SCREEN_RUN, "script")}</script><script>${noCloseTag(UI_SCRIPT_BATCH, "script")}</script>`;
 }
@@ -744,7 +768,8 @@ if (!app.requestSingleInstanceLock()) {
   process.exit(0);
 }
 
-if (app.isPackaged && process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_FILE) {
+if (app.isPackaged && process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_FILE &&
+    !fs.existsSync(path.join(process.resourcesPath, "local-build"))) {
   try {
     const { recoverInterruptedPatch } = require("./patch-apply.cjs");
     if (!recoverInterruptedPatch(path.dirname(app.getPath("exe")), app.getPath("userData"))) process.exit(0);
@@ -799,6 +824,9 @@ ipcMain.on("aim:display:set", (event, mode) => {
 // Above the refresh rate, the game's own "Unlimited" frame mode takes over.
 if (!VSYNC) app.commandLine.appendSwitch("disable-gpu-vsync");
 app.commandLine.appendSwitch("force_high_performance_gpu");
+// coach-switch-v1: the AI coach, off and not downloaded until the player switches it on (coach-link.js).
+const coachLink = require("./coach-link").setup({ app, ipcMain, dialog, BrowserWindow, web: [MODS, OUT], getWindow: () => mainWindow && !mainWindow.isDestroyed() ? mainWindow : null,
+  trusted: (event) => { try { return event.sender === mainWindow?.webContents && event.senderFrame === event.sender.mainFrame && new URL(event.senderFrame.url).origin === ORIGIN; } catch { return false; } } });
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
@@ -830,9 +858,11 @@ function safeJoin(root, urlPath, fallback = "index.html") {
 }
 const MISSING_FILE = path.join(OUT, "\0missing"); // isFile() is false for it, so the request gets a 404
 function diskPath(urlPath) {
+  const local = safeJoin(OUT, decode(urlPath));
   const thumbnail = customSkinCatalog.thumbnail(urlPath);
-  if (thumbnail) return thumbnail;
-  return safeJoin(OUT, decode(urlPath)) || MISSING_FILE;
+  // skin-tiles-v1: a picture made on this PC for a download's tile (framed like the rest) wins over its thumbnail
+  if (thumbnail) return local && isFile(local) ? local : thumbnail;
+  return local || MISSING_FILE;
 }
 
 function decode(s) {
@@ -1028,7 +1058,9 @@ async function handle(req, res) {
     return;
   }
   if (requested.startsWith(STUDIO_PATH)) {
-    const file = safeJoin(STUDIO_DIR, requested.slice(STUDIO_PATH.length) || "/"); // path-guard-v1
+    // vc-ui r11 (creator-vc-v1): the Creator page shares the game's vc-ui fonts, tokens/kit and shared header (.vc-sh).
+    const shared = /^\/studio\/vc-ui\/(vc-fonts\.css|vc-theme\.css|shell\.css|drillview\.css|drillview\.js|scene\.js)$/.exec(requested);
+    const file = shared ? path.join(__dirname, "vc-ui", shared[1]) : safeJoin(STUDIO_DIR, requested.slice(STUDIO_PATH.length) || "/"); // path-guard-v1
     if (!file || !isFile(file)) {
       res.writeHead(404).end();
       return;
@@ -1268,6 +1300,27 @@ async function handle(req, res) {
       } catch {}
     }
   }
+  if (requested === "/api/local/local-agents") {
+    sendJson(req, res, localAgents(LOCAL_AGENT_DIR));
+    return;
+  }
+  // collection-large-v1: the Collection stage's large stills, drawn on this PC from the installed packs
+  // (native/assets-local/collection-large, never in git). Missing ones 404 and the stage keeps the small picture.
+  if (requested.startsWith(COLLECTION_LARGE)) {
+    const file = safeJoin(path.join(LOCAL_AGENT_DIR, "assets-local", "collection-large"), requested.slice(COLLECTION_LARGE.length), "");
+    if (!file || !isFile(file)) { res.writeHead(404).end(); return; }
+    const body = fs.readFileSync(file);
+    res.writeHead(200, { "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream", "Content-Length": body.length, "Cache-Control": "no-cache" });
+    res.end(req.method === "HEAD" ? undefined : body);
+    return;
+  }
+  const agentFile = localAgentFile(LOCAL_AGENT_DIR, requested);
+  if (agentFile) {
+    const body = fs.readFileSync(agentFile);
+    res.writeHead(200, { "Content-Type": MIME[path.extname(agentFile)] || "application/octet-stream", "Content-Length": body.length, "Cache-Control": "no-cache" });
+    res.end(req.method === "HEAD" ? undefined : body);
+    return;
+  }
   if (requested.endsWith(SHOT_LOOP_FILE)) {
     const override = safeJoin(MODS, requested, ""); // path-guard-v1
     const file = override && isFile(override) ? override : resolve(requested)[1];
@@ -1351,6 +1404,7 @@ function isLocal(url) {
   }
 }
 
+const { uiScale } = require("./ui-scale.js");
 function createWindow(url) {
   // fullscreen-start-v1 (16 Dec 2026): made fullscreen from the start for Display mode 0/1. It used to open
   // maximized and switch to fullscreen right after showing, and that resize held up the loading screen.
@@ -1363,6 +1417,16 @@ function createWindow(url) {
     webPreferences: { backgroundThrottling: false, preload: path.join(__dirname, "preload.js") },
   });
   if (!startFull) win.maximize();
+  // ui-scale-v1: the pages are laid out for 1920x1080. A bigger window shows the same layout bigger, instead of the same
+  // small text with more empty space (2560x1440 = 133%). Smaller windows keep 100%. The Studio is an editor: more room helps it.
+  const fitScale = () => {
+    if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+    let studio = false; try { studio = /^\/(aim\/)?studio(\/|$)/.test(new URL(win.webContents.getURL()).pathname); } catch {}
+    const [w, h] = win.getContentSize(), to = studio ? 1 : uiScale(w, h);
+    if (Math.abs(win.webContents.getZoomFactor() - to) > 0.004) win.webContents.setZoomFactor(to);
+  };
+  for (const event of ["resize", "enter-full-screen", "leave-full-screen", "restore"]) win.on(event, fitScale);
+  for (const event of ["did-navigate", "dom-ready"]) win.webContents.on(event, fitScale);
   // Game pages: show the window once the theme and startup screen are in, so the
   // half-loaded lobby never flashes first. The fallback keeps it from staying hidden.
   let shown = false;
@@ -1466,6 +1530,14 @@ ipcMain.on("aim:app:quit", (event) => {
   if (mainWindow && event.sender === mainWindow.webContents) app.quit();
 });
 
+// build-label-v1: app/build.json {"commit","date"} is written when a build is installed; "" without it.
+function buildLabel() {
+  try {
+    const { commit, date } = JSON.parse(fs.readFileSync(path.join(__dirname, "build.json"), "utf8"));
+    return [commit, date].filter((v) => typeof v === "string" && /^[\w .:-]{1,24}$/.test(v)).join(" · ");
+  } catch { return ""; }
+}
+
 // Desktop shell info for window.aimDesktop (preload.js): VSync state and the
 // refresh rate of each display, which the game's frame settings show.
 ipcMain.on("aim:shell:info", (event) => {
@@ -1474,6 +1546,7 @@ ipcMain.on("aim:shell:info", (event) => {
   const primary = screen.getPrimaryDisplay();
   event.returnValue = {
     version: app.getVersion(),
+    build: buildLabel(),
     vsync: VSYNC,
     vsyncSaved: false,
     installed: app.isPackaged, // release-no-test-keys-v1
@@ -1715,7 +1788,7 @@ async function downloadDrill(code) {
 }
 // playlist-share-v1 (5 Dec 2026): share a playlist as a short code (PL-XXXXXXXX) on the workshop service. Your own Creator
 // drills (and drills you got from someone's shared playlist) travel inside it; official and Community drills go by code.
-const haveDrill = (code) => !!(trainingSet.scenes[code] || trainingSet.items.some((i) => i.shareCode === code) || downloads().has(code) || studio.all().some((e) => e.item.shareCode === code));
+const haveDrill = (code) => !!(resolve(SCENE_PREFIX + code)[1] /* the game's own scenes, e.g. Target Workshop tasks */ || trainingSet.scenes[code] || trainingSet.items.some((i) => i.shareCode === code) || downloads().has(code) || studio.all().some((e) => e.item.shareCode === code));
 ipcMain.handle("aim:playlist:share", async (_event, pl) => {
   if (!pl || typeof pl !== "object" || !Array.isArray(pl.items)) throw new Error("Invalid playlist.");
   const items = pl.items.slice(0, 20).filter((i) => i && /^[a-f0-9]{16}$/i.test(String(i.code || ""))).map((i) => ({ code: String(i.code).toLowerCase(), rounds: i.rounds, ...(i.rank ? { rank: String(i.rank) } : {}) }));
@@ -1812,33 +1885,40 @@ ipcMain.handle("aim:workshop:submitScore", async (_event, code, round, played) =
   return keepBoard(code, posted);
 });
 async function uploadRun(code, boardScore) {
-  const file = nativeRoundApi?.lastRun(code);
-  if (!file) return false;
-  const text = fs.readFileSync(file, "utf8");
-  const run = JSON.parse(text);
+  const last = nativeRoundApi?.lastRun(code);
+  if (!last) return false;
+  const run = JSON.parse(fs.readFileSync(last.file, "utf8"));
   if (Math.round(Number(run?.result?.score)) !== boardScore) return false; // not the round that made the place
   // run-upload-no-paths-v1 (17 Dec 2026): the engine's local folders (recordDir, the map's collision file path)
   // name the player's Windows account and never leave this PC. Watching needs neither field.
   delete run.recordDir;
   if (typeof run.collision === "string") run.collision = path.basename(run.collision.replace(/\\/g, "/"));
-  const gz = require("zlib").gzipSync(Buffer.from(JSON.stringify(run), "utf8")).toString("base64");
-  const res = await workshopRequest("/v1/workshop/" + code + "/run", { method: "POST", authorized: true, body: { run: gz } });
-  return !!res?.kept;
+  const post = async (value) => !!(await workshopRequest("/v1/workshop/" + code + "/run", { method: "POST", authorized: true,
+    body: { run: require("zlib").gzipSync(Buffer.from(JSON.stringify(value), "utf8")).toString("base64") } }))?.kept;
+  // run-look-v1: with the skins it was played with. A service that refuses the extra field still gets the plain run.
+  if (last.look) try { if (await post({ ...run, look: last.look })) return true; } catch (error) { console.warn("[runs] upload with skins failed:", error.message); }
+  return post(run);
 }
 // run-replay-v1: Watch #place on a ranked board. The run is saved where the engine can read it, and the next
 // native round of this drill plays it (native-round.js); the page then starts the drill as Play does.
-ipcMain.handle("aim:workshop:watchRun", async (_event, code, place, name) => {
+// run-look-v1: the first call only reads the run and lists its guns and skins. Once the page knows which of them are on
+// this PC it calls again with wear = { skins, label }, which starts the run just read.
+let readRun = null; // { code, place, file, run }
+ipcMain.handle("aim:workshop:watchRun", async (_event, code, place, name, wear) => {
   if (!/^[a-f0-9]{16}$/i.test(String(code || "")) || !(Number.isInteger(place) && place >= 1 && place <= 10)) throw new Error("Invalid run.");
   if (!nativeRoundApi) throw new Error("Watch needs the native 3D engine.");
   code = String(code).toLowerCase();
+  const start = (skins, label) => nativeRoundApi.watch({ code, file: readRun.file, agent: readRun.run.agent, place, name: String(name || "").slice(0, 60),
+    label: String(label || "").slice(0, 60), skins, levels: skins ? runLook.clean(readRun.run.look)?.levels : null });
+  if (wear && readRun?.code === code && readRun.place === place) { start(wear.skins, wear.label); return { ok: true }; }
   const data = await workshopRequest("/v1/workshop/" + code + "/run?place=" + place, {});
   const text = require("zlib").gunzipSync(Buffer.from(String(data?.gz || ""), "base64")).toString("utf8");
   const run = JSON.parse(text);
   fs.mkdirSync(nativeRoundApi.runDir, { recursive: true });
   const file = path.join(nativeRoundApi.runDir, "watch-" + code + "-" + place + ".json");
   fs.writeFileSync(file, text);
-  nativeRoundApi.watch({ code, file, agent: run.agent, place, name: String(name || "").slice(0, 60) });
-  return { ok: true, score: data.score, agent: run.agent };
+  readRun = { code, place, file, run: { agent: run.agent, look: run.look } };
+  return { ok: true, score: data.score, agent: run.agent, look: runLook.used(run) };
 });
 // Moderator: set a drill's cover (base64 JPEG/PNG/WebP) or reset it (image null).
 ipcMain.handle("aim:workshop:cover", async (_event, code, image, type) => {
@@ -2228,11 +2308,11 @@ app.whenReady().then(async () => {
     return;
   }
   // game-files-v1: the setup leaves out the big files (maps, skins, native packs); fetch any that are missing.
-  let gameFilesWindow = { close() {} };
-  if (app.isPackaged && process.platform !== "darwin") { // mac-setup.js did this
+  let gameFilesWindow = { close() {} }, contentFetch = globalThis.fetch;
+  if (app.isPackaged || process.env.AIM_CONTENT_TEST) {
     const testServer = /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(process.env.OPENVAIM_UPDATE_TEST_SERVER || "") ? process.env.OPENVAIM_UPDATE_TEST_SERVER : null;
-    gameFilesWindow = await require("./game-files").ensure({ app, BrowserWindow, ipcMain,
-      fetchImpl: testServer ? (url, init) => globalThis.fetch(String(url).replace("https://github.com", testServer), init) : globalThis.fetch });
+    if (testServer) contentFetch = (url, init) => globalThis.fetch(String(url).replace("https://github.com", testServer), init);
+    if (app.isPackaged && process.platform !== "darwin") gameFilesWindow = await require("./game-files").ensure({ app, BrowserWindow, ipcMain, fetchImpl: contentFetch }); // the Mac: mac-setup.js did this
   }
   const skinProgress = require("./skin-progress.js").create(BrowserWindow);
   try {
@@ -2254,9 +2334,15 @@ app.whenReady().then(async () => {
     return;
   }
   registerSkinLibrary();
+  // on-demand-content-v1: skins and maps the player downloads from Collection and the drill list.
+  const content = require("./content-store").register({ app, ipcMain, getWindow: () => mainWindow, fetchImpl: contentFetch,
+    trusted: (event) => !!mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents && event.senderFrame === event.sender.mainFrame && new URL(event.senderFrame.url).origin === ORIGIN,
+    inRound: () => !!nativeRoundApi?.inRound(), engineFilesChanged: (kind) => { if (kind === "skin") nativeRoundApi?.skinsChanged(); } });
   mainWindow = createWindow(ORIGIN + START_PATH);
+  coachLink.startWith(mainWindow);
   skinProgress.close();
   gameFilesWindow.close();
+  content.repair();
   // In-app updater (from 1.3.0): checks GitHub releases in the installed app only.
   require(process.platform === "darwin" ? "./mac-update" : "./release-updates").register(() => mainWindow);
   if (process.platform === "win32") require("./aimval-install").register(() => mainWindow); // aimval-install-v1

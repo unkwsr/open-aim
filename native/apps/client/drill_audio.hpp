@@ -1,7 +1,12 @@
 #pragma once
 
+#include "kill_banner_looks.hpp"
+
 #include "av/audio/bank.hpp"
+#include "av/core/skin_state.hpp"
 #include "av/sim/drill_round.hpp"
+
+#include <memory>
 
 namespace aimval {
 
@@ -27,6 +32,8 @@ public:
               bool silent_movement = false, bool ability_weapon = false,
               bool suppress_land = false, bool tourdeforce_initial_equip = false);
     void preload(std::string_view weapon, std::string skin);
+    // Loads a skin's sounds without switching the weapon to them yet.
+    void warm(std::string_view weapon, const std::string& skin) { bank_.preload(mixer, weapon, skin); }
     void set_volume(float master, float effects);
     void set_feedback_sounds(bool hit_sound, bool kill_sound);
     void set_kill_volume(float kill) noexcept { bank_.set_kill_volume(kill); }
@@ -35,6 +42,9 @@ public:
     void play_hit_kit();
     // bot-tracking-blip-v2: BOT TRACKING on-target tick (app/site/aim-audio/track-blip/blip.wav, gain .45).
     void track_blip();
+    // skin-finishers-v1: files of content/audio/aim-audio/finishers at the victim.
+    void finisher(std::span<const std::string> files, glm::vec3 source);
+    void stop_finisher() { mixer.stop(av::audio::VoiceGroup::finisher); }
     void set_announcer_volume(float volume);
     bool announcer(std::string_view event);
     void listen(const av::sim::MovementPose&);
@@ -49,6 +59,12 @@ public:
     void gun_inspect(std::string_view weapon);
     void confirm_hit(std::string_view weapon, bool headshot);
     void confirm_kill(std::string_view weapon, std::string_view skin, unsigned stage);
+    // Skin state (av/core/skin_state.hpp): the held skin's rules and the latest frame's inputs.
+    // Sound rules swap the local player's fire, kill, equip, reload and inspect sounds.
+    void set_skin_state(std::shared_ptr<const av::skin_state::Program> program,
+                        const av::skin_state::Inputs& inputs);
+    // A skin file (kill finisher), resolved like registry audio. False when it did not play.
+    bool play_skin_sound(const std::string& file, float gain);
     std::size_t start_ambience(std::string_view map);
     void stop_ambience();
     void pause_round()
@@ -113,7 +129,11 @@ private:
               av::audio::StockCueContext stock = {}, std::vector<std::uint64_t>* remote_action_voices = nullptr);
     void trace(std::string message) const;
     av::audio::Bank bank_;
+    kill_banner_looks::Table banner_looks_; // kill sounds count like the skin's banner
     std::string skin_;
+    std::shared_ptr<const av::skin_state::Program> skin_program_;
+    av::skin_state::Inputs skin_inputs_;
+    bool skin_sound_override(av::audio::Cue cue);
     std::map<std::string, std::string, std::less<>> skins_;
     struct ActorFoley {
         std::uint64_t tick{}, born{};
@@ -154,8 +174,9 @@ private:
     std::uint64_t marshal_foley_first_{}, marshal_foley_last_{};
     void cancel_marshal_reload_foley();
     std::int64_t melee_tick_{-1};
+    av::melee::NaruForm melee_form_{av::melee::NaruForm::katana};
     std::uint64_t folder_inspect_voice_{};
-    bool equipped_{}, gun_inspecting_{}, stock_equip_{};
+    bool equipped_{}, gun_inspecting_{}, stock_equip_{}, hands_taken_{};
     std::uint32_t equip_count_{};
     bool airborne_{};
     double airborne_height_{}, step_time_{};

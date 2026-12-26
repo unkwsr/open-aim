@@ -76,9 +76,10 @@ struct FalloffCurve {
 // so the bank adds one only when every file it names resolves through the content layers.
 struct LocalSkin {
     std::string weapon;
-    std::string id;           // variant ids start with this prefix
+    std::string id;           // variant ids start with this prefix, or one color's full id
     std::string directory;    // media/<directory>/
     std::string fire;         // fire file stem, numbered 1..variants when variants > 1
+    std::string fire_extension = ".wav"; // the mixer also reads .flac, .mp3 and .ogg
     std::string kill_extension;
     float fire_gain = 1;
     float kill_gain = .65f;
@@ -89,6 +90,14 @@ struct LocalSkin {
     std::vector<Clip> equip;
     std::vector<std::vector<Clip>> reload;
     std::vector<std::vector<Clip>> inspect;
+    // level-actions-v1: the rows of a level whose equip, reload or inspect clip is not the top
+    // level's. The game plays that level's own clip (often the plain gun's) with its own sounds.
+    // They replace the row lists of levels.json. Key: level number from 1.
+    std::map<int, std::vector<std::vector<Clip>>> equip_levels, reload_levels;
+    std::map<int, std::vector<std::vector<Clip>>> inspect_levels;
+    // Melee skins: one row list per light attack, then the heavy attack. They have no shots or kills.
+    std::vector<std::vector<std::vector<Clip>>> attacks;
+    std::vector<std::vector<Clip>> heavy;
 };
 
 class Bank {
@@ -152,11 +161,12 @@ private:
     };
     void add_stock_audio(const nlohmann::json& manifest);
     std::map<std::string, StockWeapon, std::less<>> stock_audio_;
-    void add_local_skins(const nlohmann::json& registry);
+    void add_local_skins(const nlohmann::json& registry, std::vector<LocalSkin>& into);
     std::vector<FileLayers> layers_;
     std::map<std::string, std::optional<std::filesystem::path>, std::less<>> resolved_;
     std::optional<std::chrono::steady_clock::time_point> holo_last_shot_;
     std::vector<LocalSkin> local_skins_;
+    std::vector<LocalSkin> looks_; // level-looks-v1: lower levels with their own sounds, by pack id
     struct AmbientEmitter {
         std::filesystem::path path;
         bool spatial{};
@@ -187,6 +197,11 @@ private:
     };
     std::map<std::string, LayeredAudio, std::less<>> layered_audio_;
     unsigned rotation_{};
+    // inspect-press-again-v1: the local player's inspect voices, by clip.
+    using Voices = std::map<std::string, std::uint64_t, std::less<>>;
+    Voices inspect_voices_;
+    // cancelled-moves-v1: a new move ends the sounds of the one it takes over from. Returns the music that goes on.
+    Voices take_over(Mixer& mixer, VoiceGroup group, bool own_inspect);
     int previous_body_{-1}, previous_head_{-1}, previous_step_{-1};
 };
 

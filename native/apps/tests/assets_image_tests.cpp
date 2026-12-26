@@ -1,8 +1,10 @@
 #include "av/assets/image.hpp"
 
+#include <basisu/encoder/basisu_gpu_texture.h>
 #include <doctest/doctest.h>
 #include <zstd.h>
 
+#include <cstdlib>
 #include <cstring>
 
 namespace {
@@ -247,4 +249,20 @@ TEST_CASE("native BC1 and BC3 KTX2 preserve mips, block bytes and sRGB usage")
     auto bad_bc3 = build_native_ktx2(138, 8, 8, {pattern_bytes(64, 29), pattern_bytes(8, 97)});
     CHECK_THROWS_WITH((void)assets::decode_ktx2(bad_bc3, assets::ImageUsage::color),
                       doctest::Contains("native BC3 KTX2 mip range"));
+}
+
+TEST_CASE("smaller mips are the average of the pixels above, colors as light")
+{
+    namespace assets = av::assets;
+    const auto make = [] { return assets::Texture{assets::TextureFormat::rgba8, true, {{4, 2, {
+        0, 0, 0, 0, 255, 255, 255, 255, 10, 20, 30, 40, 10, 20, 30, 40,
+        0, 0, 0, 0, 255, 255, 255, 255, 10, 20, 30, 40, 10, 20, 30, 41}}}}; };
+    auto color = make(), plain = make();
+    assets::build_mips(color, true);
+    assets::build_mips(plain, false);
+    REQUIRE(color.mips.size() == 3);
+    CHECK(color.mips[1].bytes == std::vector<std::uint8_t>{188, 188, 188, 128, 10, 20, 30, 40});
+    CHECK(plain.mips[1].bytes == std::vector<std::uint8_t>{128, 128, 128, 128, 10, 20, 30, 40});
+    CHECK(color.mips[2].width == 1);
+    CHECK_THROWS(assets::build_mips(color, true)); // has its mips already
 }

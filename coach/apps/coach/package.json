@@ -1,0 +1,30 @@
+{
+  "name": "@vaim-coach/coach",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Coach: the process that runs in the game (src/embed), Local API, DuckDB, clip viewer.",
+  "exports": {
+    "./data": "./src/api/index.ts"
+  },
+  "scripts": {
+    "build": "pnpm --filter @vaim-coach/adapter-openvaim --filter @vaim-coach/viewer run build && node build-embed.mjs",
+    "smoke": "electron smoke/embed.cjs"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "2.0.1-r.1"
+  },
+  "optionalDependencies": {
+    "@duckdb/node-bindings-win32-x64": "2.0.1-r.1"
+  },
+  "devDependencies": {
+    "@vaim-coach/adapter-openvaim": "workspace:*",
+    "@vaim-coach/contracts": "workspace:*",
+    "@vaim-coach/drills": "workspace:*",
+    "@vaim-coach/replay": "workspace:*",
+    "@vaim-coach/viewer": "workspace:*",
+    "electron": "45.8.2",
+    "esbuild": "^0.28.2",
+    "zod": "^4.6.7"
+  }
+}

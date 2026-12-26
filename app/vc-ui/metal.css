@@ -1,0 +1,9 @@
+/* the rendered gold word (metal.js) lies exactly on the text it replaces; the text stays for readers and as the fallback */
+.vc-eog-metal{grid-area:1/1;display:block;pointer-events:none}
+.vc-eog-word.is-metal>:is(.vc-eog-w,.vc-eog-c){visibility:hidden}
+.vc-e2-sc{position:relative}
+.vc-e2-sc.is-metal>span{visibility:hidden}
+.vc-e2-metal{position:absolute;pointer-events:none;left:0;top:0}
+/* the word opens like every other result; the clip leaves room for the gold that runs below it */
+html[data-vc-native]:not([data-vc-motion=off]):not(#vc):not(#es):not(#ve):not(#vf) body .al-result-overlay.vc-eog.vc-eog-rec:not(.vc-static) .vc-eog-word.is-metal{animation-name:vc-r-gword}
+@keyframes vc-r-gword{from{clip-path:inset(50% -300px)}to{clip-path:inset(-60px -300px -340px)}}

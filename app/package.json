@@ -9,7 +9,8 @@
   "scripts": {
     "prestart": "node ../scripts/build-scenarios.mjs",
     "start": "electron .",
-    "prebuild": "node ../scripts/build-scenarios.mjs && node ../scripts/content-list.mjs && node ../scripts/copy-vc-runtime.mjs",
+    "coach": "node ../scripts/build-coach.mjs",
+    "prebuild": "node ../scripts/build-scenarios.mjs && node ../scripts/content-list.mjs && node ../scripts/copy-vc-runtime.mjs && node ../scripts/build-coach.mjs",
     "build": "electron-builder --win portable nsis",
     "build:mac": "node ../scripts/build-scenarios.mjs && electron-builder --mac --config build/mac.cjs",
     "check": "node ../scripts/build-scenarios.mjs --check",
@@ -31,10 +32,13 @@
       "*.css",
       "training-set.json",
       "content-list.json",
+      "build.json",
       "i18n/**/*",
       "package.json",
       "studio/**/*",
+      "vc-ui/**/*",
       "build/icon.ico",
+      "build/coach-package/coach-package.json",
       "!worker-trace-main.cjs",
       "!*.bak*",
       "!**/*.bak*",
@@ -44,7 +48,11 @@
     "extraResources": [
       {
         "from": "../base",
-        "to": "base"
+        "to": "base",
+        "filter": [
+          "**/*",
+          "!aim-maps/**"
+        ]
       },
       {
         "from": "../site_meta.json",
@@ -57,7 +65,8 @@
           "**/*",
           "!**/source.json",
           "!aim-maps/**",
-          "!aim-viewmodel/**"
+          "!aim-viewmodel/**",
+          "!media/**"
         ]
       },
       {

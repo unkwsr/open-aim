@@ -1,0 +1,284 @@
+/* vc-ui end screen: one screen. The word of the end-of-match cut lands in the header while the tone folds up behind it,
+   then the stats build up from there: result and score, the numbers that matter, what to work on, the details, the run.
+   Markup: round.js renderSummary. Canvas is 1920 x 1080 (zoomed to fit); --S is the moment the word starts to travel.
+   Names of keyframes start with vc-r- so that any key can skip them. */
+html[data-vc-native]:not(#vc):not(#es):not(#ve) body .al-result-overlay.vc-eog{
+  --card:linear-gradient(180deg,rgba(24,36,48,.9),rgba(13,20,28,.94));--hair:rgba(236,232,225,.16);--gold:#e3b368;--gold-hi:#fbe6c4;--e:var(--vc-tone);--e-rgb:var(--vc-tone-rgb);
+  &.vc-eog-rec{--e:var(--gold);--e-rgb:255,184,56}
+  .vc-eog-grade{background:radial-gradient(40% 62% at 79% 36%,rgba(var(--e-rgb),.2),transparent 74%),linear-gradient(90deg,rgba(9,14,18,.93),rgba(9,14,18,.86) 58%,rgba(9,14,18,.5)),linear-gradient(180deg,transparent 40%,rgba(9,13,17,.92) 84%)}
+  .vc-eog-streaks{opacity:.12}
+  .vc-eog-pane.is-stats{display:none!important}
+  &[data-vc-kind=loss] .vc-eog-hero{z-index:2} /* its shake makes it a layer of its own */
+
+  /* header: the tone that filled the screen, folded up behind the word */
+  .vc-e2-top{left:0;top:0;width:1920px;height:176px}
+  .vc-e2-back{position:absolute;inset:0;z-index:1;pointer-events:none;>i{display:block}}
+  .vc-e2-fold{position:absolute;left:-1000px;right:-1000px;top:-600px;height:776px;transform-origin:0 0;
+    background:linear-gradient(90deg,transparent,rgba(var(--e-rgb),.42) 28%,rgba(var(--e-rgb),.24) 52%,rgba(var(--e-rgb),.05) 74%),linear-gradient(180deg,#0f1922,#131f2a);
+    &::after{content:"";position:absolute;inset:0;background:rgb(var(--e-rgb));opacity:.2;
+      -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='192' height='192'%3E%3Cpath d='M96 0L192 96L96 192L0 96Z' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E") 0 100%/192px 192px;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='192' height='192'%3E%3Cpath d='M96 0L192 96L96 192L0 96Z' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E") 0 100%/192px 192px}}
+  .vc-e2-top-l{position:absolute;left:-1000px;right:-1000px;top:176px;height:4px;transform-origin:1096px 50%;background:linear-gradient(90deg,var(--e) 58%,rgba(var(--e-rgb),.2))}
+  .vc-e2-who{position:absolute;left:calc(var(--ww,620px) + 66px);top:52px;display:grid;gap:16px;white-space:nowrap;
+    &::before{content:"";position:absolute;left:-24px;top:-2px;bottom:-2px;width:5px;background:var(--e);transform:skewX(-10deg)}
+    >b{font:800 46px/.86 var(--vc-display)!important;text-transform:uppercase;color:#fff}
+    p{display:flex;margin:0!important}
+    p span{font:500 20px/1.2 var(--vc-font)!important;color:var(--vc-paper)!important}
+    p span+span::before{content:"";display:inline-block;width:6px;height:6px;margin:0 14px;vertical-align:.18em;background:var(--e);rotate:45deg}}
+
+  /* a card: cut corner, a lit top edge */
+  .vc-e2-p{background:var(--card);clip-path:polygon(0 0,100% 0,100% calc(100% - 20px),calc(100% - 20px) 100%,0 100%);
+    &::before{content:"";position:absolute;left:0;top:0;right:0;height:3px;background:linear-gradient(90deg,var(--c,var(--e)),rgba(236,232,225,.14) 70%);transform-origin:0 50%}}
+
+  /* score */
+  .vc-e2-score{left:96px;top:208px;width:560px;height:384px;padding:30px 32px 0;box-sizing:border-box;background:linear-gradient(118deg,rgba(var(--e-rgb),.26),rgba(var(--e-rgb),.05) 52%),var(--card)}
+  .vc-e2-sc{display:flex;align-items:baseline;gap:12px;font:900 148px/.74 var(--vc-display)!important;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap;
+    span{font:inherit!important;color:inherit} small{font:600 26px/1 var(--vc-font)!important;color:var(--dim)}}
+  &.vc-eog-rec .vc-e2-sc span{color:transparent;background:linear-gradient(180deg,#fff7de 10%,var(--gold) 60%,#d39f38);-webkit-background-clip:text;background-clip:text;padding-bottom:.2em;margin-bottom:-.2em}
+  .vc-e2-st{--st:var(--vc-paper);display:flex;align-items:center;gap:16px;margin-top:24px;white-space:nowrap;
+    >b{position:relative;overflow:hidden;padding:9px 22px 8px 20px;font:900 32px/.9 var(--vc-display)!important;letter-spacing:.02em!important;text-transform:uppercase;color:#121a22;background:var(--st);clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%)}
+    >span{font:500 19px/1.1 var(--vc-font)!important;color:var(--vc-paper)}
+    &.is-best{--st:linear-gradient(180deg,var(--gold-hi),#dba65a)} &.is-up{--st:var(--vc-teal)} &.is-down{--st:#ff8a93}
+    >b::after{content:"";position:absolute;inset:0;background:linear-gradient(104deg,transparent 40%,#fff 50%,transparent 60%);transform:translateX(120%)}}
+  .vc-e2-bars{position:absolute;left:32px;right:32px;bottom:24px;height:118px}
+  .vc-e2-bars-r{position:relative;display:flex;align-items:flex-end;gap:6px;height:100%;
+    >span{position:relative;flex:1;height:100%;display:flex;align-items:flex-end}
+    >span>i{position:relative;display:block;width:100%;background:linear-gradient(180deg,rgba(168,190,212,.5),rgba(168,190,212,.2));transform-origin:50% 100%;
+      b{position:absolute;left:0;right:0;bottom:8px;text-align:center;font:600 17px/1 var(--vc-font-cond)!important;color:var(--vc-paper)}}
+    >.is-me>i{background:linear-gradient(180deg,color-mix(in srgb,var(--e) 80%,#fff),var(--e));b{font:800 21px/1 var(--vc-display)!important;text-transform:uppercase;color:#121a22}}}
+  .vc-e2-line{position:absolute;left:0;right:0;height:2px;margin-bottom:-1px;background:repeating-linear-gradient(90deg,var(--l) 0 8px,transparent 8px 14px);transform-origin:0 50%;
+    &.is-avg{--l:rgba(236,232,225,.7)} &.is-best{--l:var(--gold)}
+    span{position:absolute;left:0;bottom:5px;font:600 17px/1 var(--vc-font-cond)!important;color:var(--vc-paper)!important;text-shadow:0 0 5px #0d151d,0 0 9px #0d151d} b{font:inherit!important;color:inherit}
+    &.is-best span{color:var(--gold-hi)!important}}
+  .vc-e2-none{margin:44px 0 0!important;max-width:380px;font:500 20px/1.4 var(--vc-font)!important;color:var(--dim)}
+
+  /* the numbers that matter */
+  .vc-e2-tiles{left:672px;top:208px;width:600px;height:384px;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:16px;
+    &.is-n1{grid-template-columns:1fr} &.is-n2{grid-template-columns:1fr}}
+  .vc-e2-tile{--c:#8fa3b8;position:relative;padding:18px 22px 0;box-sizing:border-box;
+    &.is-t0{--c:var(--vc-coral)} &.is-t1{--c:#e9dcc0} &.is-t2{--c:var(--vc-teal)} &.is-t3{--c:var(--gold)}}
+  .vc-e2-tile-h{display:flex;justify-content:space-between;align-items:center;min-height:26px;
+    span{font:600 19px/1 var(--vc-font)!important;color:var(--vc-paper)!important}
+    em{padding:5px 10px 5px 9px;font:700 17px/.9 var(--vc-font-cond)!important;color:#121a22;background:var(--c);clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%)}}
+  .vc-e2-tile-v{display:block;margin-top:16px;font:900 68px/.76 var(--vc-display)!important;color:#fff;font-variant-numeric:tabular-nums;span{font:inherit!important;color:inherit}}
+  .vc-e2-d{display:flex;align-items:center;gap:7px;margin:15px 0 0!important;white-space:nowrap;
+    span{font:500 17px/1 var(--vc-font)!important;color:var(--dim)!important} b{font:700 17px/1 var(--vc-font)!important;color:var(--k)}
+    i{width:12px;height:10px;background:var(--k);clip-path:polygon(50% 0,100% 100%,0 100%);&.is-dn{rotate:180deg}}
+    &.is-up{--k:var(--vc-teal)} &.is-down{--k:#ff8a93}}
+  .vc-e2-g{position:absolute;left:22px;right:22px;bottom:20px;height:10px;background:rgba(236,232,225,.14);
+    >i{position:absolute;display:block}}
+  .vc-e2-g-f{left:0;top:0;height:100%;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 45%,transparent),var(--c));transform-origin:0 50%}
+  .vc-e2-g-k{top:0;width:3px;height:100%;margin-left:-1px;background:#101922}
+  .vc-e2-g-a{top:-5px;width:4px;height:20px;margin-left:-2px;background:#fff;box-shadow:0 0 0 2px #101922}
+
+  /* what to work on / going well */
+  .vc-e2-say{top:608px;height:172px;padding:20px 26px 0;box-sizing:border-box;
+    &.is-fix{--c:var(--vc-coral);left:96px;width:776px;background:linear-gradient(100deg,rgba(255,70,85,.22),rgba(255,70,85,.03) 55%),var(--card)}
+    &.is-well{--c:var(--vc-teal);left:888px;width:384px}
+    &.is-alone{left:96px;width:1176px}
+    >h2{font-size:26px!important;color:#fff}}
+  .vc-e2-say-l{display:grid;gap:12px 28px;margin-top:18px}
+  .is-fix>.vc-e2-say-l.is-n2,.is-alone>.vc-e2-say-l.is-n2{grid-template-columns:1fr 1fr}
+  .vc-e2-say-r{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start;
+    >b{font:900 46px/.8 var(--vc-display)!important;color:#ff7d88;white-space:nowrap;font-variant-numeric:tabular-nums}
+    >p{display:grid;gap:4px;margin:-2px 0 0!important}
+    strong{font:700 19px/1.1 var(--vc-font)!important;color:#fff} span{font:500 17px/1.22 var(--vc-font)!important;color:var(--dim)!important} em{font:600 17px/1.2 var(--vc-font)!important;color:var(--gold-hi)}}
+  .is-well .vc-e2-say-r{grid-template-columns:88px 1fr;>b{font-size:34px!important;line-height:1.1!important;color:var(--vc-teal)}}
+
+  /* the agent with the hit split, on a plane of the tone, and the details under it */
+  .vc-e2-trim{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:visible;fill:none;.is-t{stroke:var(--e);stroke-opacity:.75;stroke-width:1.6} .is-c{fill:var(--e)} .is-d{fill:rgba(9,14,18,.62);fill-opacity:calc(1 - var(--i) * .16)}}
+  .vc-e2-plane{position:absolute;left:1288px;top:0;width:536px;height:780px;clip-path:polygon(34% 0,100% 0,66% 100%,0 100%);background:linear-gradient(180deg,rgba(var(--e-rgb),.1),rgba(var(--e-rgb),.5) 40%,rgba(var(--e-rgb),.12))}
+  .vc-eog-agent{left:930px;top:-14px;-webkit-mask:linear-gradient(180deg,#000 54%,transparent 66%);mask:linear-gradient(180deg,#000 54%,transparent 66%)}
+  .vc-eog-hit{--x:calc(930px + var(--hit-hx,53)*10.79px);&.is-head{--c:var(--gold);top:calc(-14px + var(--hit-hy,19)*9.8px + 40px)} &.is-body{--x:calc(930px + var(--hit-bx,54)*10.79px);top:calc(180px + var(--hit-hy,19)*9.8px)}
+    >b{font-size:76px!important}}
+  .vc-e2-det{left:1288px;top:608px;width:536px;height:172px;padding:9px 24px 0;box-sizing:border-box;--c:#8fa3b8;
+    >div{display:grid;grid-template-columns:1fr auto 92px;align-items:center;gap:14px;height:38px;border-bottom:1px solid var(--hair);&:last-child{border:0}}
+    span{font:600 18px/1 var(--vc-font)!important;color:var(--vc-paper)!important} em{font:500 17px/1 var(--vc-font)!important;color:var(--dim)}
+    b{text-align:right;font:800 27px/1 var(--vc-display)!important;color:#fff;white-space:nowrap;font-variant-numeric:tabular-nums} .is-up b{color:var(--vc-teal)} .is-down b{color:#ff8a93}}
+  .vc-eog-run{top:800px;height:140px;&::before{background:linear-gradient(180deg,rgba(18,28,38,.92),rgba(9,14,19,.94));box-shadow:inset 0 1px 0 var(--hair)}}
+  .vc-eog-run-h{top:16px} .vc-eog-run-leg{top:18px} .vc-eog-tl{top:84px}
+
+  /* other views sit bottom left, next to the actions */
+  .vc-eog-tabs{left:74px;right:auto;top:auto;bottom:52px;&::before,.vc-eog-tabmeta{display:none} &:not(:has(.vc-eog-tab:not([hidden])~.vc-eog-tab:not([hidden]))){display:none}}
+  .al-result-head>div:first-child{bottom:20px} .al-run-guest{bottom:6px}
+  .al-bots-card{left:96px!important;top:216px!important;width:1000px!important;height:700px!important}
+  >.al-pm{top:216px!important;height:720px!important} .al-ps{top:216px!important;height:700px!important}
+  &:not([data-vc-tab=summary]) .vc-eog-pane.is-summary{display:block;>:not(.vc-e2-top){visibility:hidden}}
+}
+
+/* ---------- the sequence. 0 the word leaves the centre · +60 the tone folds into the header · +180 score · +330 numbers ·
+   +700 work on this · +850 details, run · the last bar and NEW RECORD land on the same beat */
+@keyframes vc-r-e2fold{0%{opacity:0;transform:scaleY(2.2)}30%{opacity:1}100%{opacity:1;transform:none}}
+@keyframes vc-r-e2line{from{transform:scaleX(0)}}
+@keyframes vc-r-e2who{from{clip-path:inset(-10px calc(100% + 40px) -10px -40px)}to{clip-path:inset(-10px -10px -10px -40px)}}
+@keyframes vc-r-e2card{0%{opacity:0;clip-path:polygon(0 0,0 0,0 100%,0 100%,0 100%)}30%{opacity:1}100%{opacity:1;clip-path:polygon(0 0,100% 0,100% calc(100% - 20px),calc(100% - 20px) 100%,0 100%)}}
+@keyframes vc-r-e2drop{0%{opacity:0;transform:translateY(-34px);clip-path:polygon(0 0,100% 0,100% 0,100% 0,0 0)}100%{opacity:1;transform:none;clip-path:polygon(0 0,100% 0,100% calc(100% - 20px),calc(100% - 20px) 100%,0 100%)}}
+@keyframes vc-r-e2up{from{opacity:0;transform:translateY(26px)}}
+@keyframes vc-r-e2keep{0%,100%{clip-path:inset(-2000px)}}
+@keyframes vc-r-e2fly{0%{transform:none}100%{transform:var(--g)}}
+@keyframes vc-r-e2bar{from{transform:scaleY(0)}}
+@keyframes vc-r-e2me{0%{transform:scaleY(0)}72%{transform:scaleY(1.07)}100%{transform:none}}
+@keyframes vc-r-e2hit{0%{filter:none;opacity:.25}20%{filter:brightness(2.4);opacity:1}100%{filter:none;opacity:1}}
+@keyframes vc-r-e2slam{0%{opacity:0;transform:scale(1.7)}55%{opacity:1;transform:scale(.96)}100%{opacity:1;transform:none}}
+@keyframes vc-r-e2shine{from{transform:translateX(-120%)}to{transform:translateX(120%)}}
+@keyframes vc-r-e2tick{from{opacity:0;transform:translateY(-22px)}}
+@keyframes vc-r-e2plane{from{clip-path:polygon(34% 0,34% 0,0 100%,0 100%)}to{clip-path:polygon(34% 0,100% 0,66% 100%,0 100%)}}
+@keyframes vc-r-e2amove{0%{opacity:1;transform:translate(-510px,204px)}100%{opacity:1;transform:none}}
+@keyframes vc-r-e2astep{0%{opacity:0;transform:translate(-510px,324px) scale(1.06)}100%{opacity:1;transform:translate(-510px,204px)}}
+@media (prefers-reduced-motion:no-preference){
+html[data-vc-native]:not([data-vc-motion=off]):not(#vc):not(#es):not(#ve) body .al-result-overlay.vc-eog:not(.vc-static):not(.vc-eog-tabbed){
+  .vc-eog-agent{animation:vc-r-e2astep 560ms var(--vc-ease) calc(1240ms) both,vc-r-e2amove 640ms cubic-bezier(.6,0,.2,1) var(--S) forwards}
+  &[data-vc-kind=loss] .vc-eog-agent{animation:vc-r-agent 560ms var(--vc-ease) calc(var(--S) + 160ms) both}
+  &[data-vc-kind=win]{
+    .vc-eog-hero>.vc-eog-gold{animation:vc-r-e2keep calc(var(--S) + 640ms) linear backwards}
+    .vc-eog-gold-rule{animation:vc-r-draw 520ms var(--vc-ease-snap) calc(1430ms) both,vc-r-eoff 200ms linear var(--S) forwards}
+    .vc-eog-gold>b{transform-origin:0 0;animation:vc-r-plate 380ms var(--vc-ease-snap) calc(1450ms) both,vc-r-e2fly 640ms cubic-bezier(.6,0,.2,1) var(--S) forwards}
+    .vc-e2-st>b{animation:vc-r-eon 1ms linear calc(var(--S) + 640ms) both}
+  }
+  &[data-vc-kind=loss] .vc-e2-st>b{animation:vc-r-e2slam 340ms cubic-bezier(.3,0,.2,1) calc(var(--S) + 1060ms) both}
+  .vc-e2-fold{animation:vc-r-e2fold 560ms cubic-bezier(.6,0,.2,1) var(--S) both}
+  .vc-e2-top-l{animation:vc-r-e2line 620ms var(--vc-ease-snap) calc(var(--S) + 380ms) both}
+  .vc-e2-trim path{animation:vc-r-fade 220ms linear calc(var(--S) + 760ms + var(--i) * 26ms) both}
+  .vc-e2-plane{animation:vc-r-e2plane 620ms var(--vc-ease-snap) calc(var(--S) + 240ms) both}
+  .vc-eog-pane.is-summary:not(.is-re){
+    .vc-eog-l{animation:none}
+    .vc-e2-who{animation:vc-r-e2who 460ms var(--vc-ease-snap) calc(var(--S) + 460ms) both}
+    .vc-e2-score{animation:vc-r-e2card 480ms var(--vc-ease-snap) calc(var(--S) + 220ms) both}
+    .vc-e2-bars-r>span>i{animation:vc-r-e2bar 380ms var(--vc-ease) calc(var(--S) + 480ms + var(--i) * 45ms) both}
+    .vc-e2-bars-r>.is-me>i{animation:vc-r-e2me 420ms cubic-bezier(.3,.7,.3,1) calc(var(--S) + 900ms) both}
+    .vc-e2-line{animation:vc-r-e2line 460ms var(--vc-ease-snap) calc(var(--S) + 620ms) both}
+    .vc-e2-line.is-best>span{animation:vc-r-e2hit 700ms linear calc(var(--S) + 1090ms) both}
+    .vc-e2-st>b::after{animation:vc-r-e2shine 620ms linear calc(var(--S) + 1360ms) both}
+    .vc-e2-st>span{animation:vc-r-e2up 340ms var(--vc-ease) calc(var(--S) + 1200ms) both}
+    .vc-e2-tile{animation:vc-r-e2drop 420ms var(--vc-ease) calc(var(--S) + 340ms + var(--i) * 80ms) both}
+    .vc-e2-tile-h em{animation:vc-r-e2slam 300ms cubic-bezier(.3,0,.2,1) calc(var(--S) + 900ms + var(--i) * 80ms) both}
+    .vc-e2-g-f{animation:vc-r-e2line 700ms cubic-bezier(.2,.75,.25,1) calc(var(--S) + 480ms + var(--i) * 80ms) both}
+    .vc-e2-g-a{animation:vc-r-e2tick 300ms var(--vc-ease) calc(var(--S) + 1040ms + var(--i) * 80ms) both}
+    .vc-e2-d{animation:vc-r-e2up 320ms var(--vc-ease) calc(var(--S) + 780ms + var(--i) * 80ms) both}
+    .vc-eog-hit{animation:vc-r-fade 200ms linear calc(var(--S) + 620ms) both;>i{transform-origin:0 50%;animation:vc-r-e2line 420ms var(--vc-ease-snap) calc(var(--S) + 640ms) both}}
+    .vc-eog-hit.is-body{animation-delay:calc(var(--S) + 740ms);>i{animation-delay:calc(var(--S) + 760ms)}}
+    .vc-e2-say.is-fix{animation:vc-r-e2card 460ms var(--vc-ease-snap) calc(var(--S) + 820ms) both}
+    .vc-e2-say.is-well{animation:vc-r-e2card 420ms var(--vc-ease-snap) calc(var(--S) + 960ms) both}
+    .vc-e2-say-r{animation:vc-r-e2up 360ms var(--vc-ease) calc(var(--S) + 960ms + sibling-index() * 90ms) both}
+    .vc-e2-det{animation:vc-r-e2card 420ms var(--vc-ease-snap) calc(var(--S) + 1000ms) both;>div{animation:vc-r-e2up 300ms var(--vc-ease) calc(var(--S) + 1120ms + var(--i) * 60ms) both}}
+    .vc-eog-run{animation:vc-r-band 420ms var(--vc-ease) calc(var(--S) + 1060ms) both}
+    .vc-eog-seg{animation:vc-r-draw 160ms linear calc(var(--S) + 1200ms + min(var(--i),14) * 38ms) both}
+    .vc-eog-tl>.vc-eog-k{animation:vc-r-pop 220ms var(--vc-ease) calc(var(--S) + 1260ms + min(var(--i,14),14) * 38ms) both}
+    :is(.vc-eog-seg-t,.vc-eog-seg-tag,.vc-eog-k-n,.vc-eog-end,.vc-eog-run-leg){animation:vc-r-fade 300ms linear calc(var(--S) + 1700ms) both}
+  }
+  /* a drill of a playlist: where you are, and one big plate that goes on to the next drill (its picture, its name, the time left) */
+  &.vc-eog-pl{
+    .vc-eog-foot{gap:28px} .vc-eog-hints{gap:18px} .vc-eog-acts{gap:26px}
+    .vc-eog-plb{display:flex;align-items:center;gap:9px;padding:12px 0;color:rgba(236,232,225,.82);cursor:pointer;background:none;border:0;>span:last-child{font:600 19px/1 var(--vc-font)!important} &:is(:hover,:focus-visible){color:#fff;.vc-kbd{background:var(--vc-paper);color:#0f1923}}}
+    .vc-eog-plbar{display:grid;gap:11px;width:230px;p{margin:0;display:grid;gap:5px;text-align:right} b{font:900 25px/1 var(--vc-display)!important;text-transform:uppercase;color:#fff;overflow:hidden;white-space:nowrap;text-overflow:ellipsis} p span{font:500 16px/1 var(--vc-font)!important;color:rgba(236,232,225,.72)}}
+    .vc-eog-plsteps{display:flex;gap:5px;i{flex:1;height:8px;transform:skewX(-24deg);background:rgba(236,232,225,.2);&.is-done{background:var(--vc-paper)} &.is-now{background:linear-gradient(90deg,var(--vc-coral) calc(var(--f)*100%),rgba(255,70,85,.3) 0)} &.is-gone{opacity:.35}}}
+    .vc-eog-plnext.vc-cta{width:460px;height:92px;padding:0 34px 0 0!important;gap:20px;justify-content:flex-start!important;overflow:hidden}
+    .vc-eog-plpic{position:relative;z-index:1;align-self:stretch;width:138px;height:100%;margin:0;flex:none;background-color:#10202c;background-position:center;background-size:cover;clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%)}
+    .vc-eog-pltxt{position:relative;z-index:1;display:grid;gap:7px;min-width:0;flex:1;text-align:left;&:first-child{padding-left:34px}
+      small{font:600 17px/1 var(--vc-font)!important;letter-spacing:0!important;text-transform:none!important;color:rgba(255,255,255,.88)} strong{font:900 36px/.95 var(--vc-display)!important;text-transform:uppercase;color:#fff;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
+    .vc-chev{position:relative;z-index:1}
+    .vc-eog-pltime{position:absolute;z-index:1;left:0;right:0;bottom:0;height:6px;background:#fff;transform:scaleX(0);transform-origin:0 50%}
+    .is-auto .vc-eog-pltime{transform:none;transition:transform 8s linear}}
+  .vc-eog-acts>*{animation-delay:calc(var(--S) + 1240ms + min(sibling-index(),3) * 70ms)}
+  .vc-eog-hints{animation-delay:calc(var(--S) + 1400ms)}
+}}
+
+/* the plane belongs to the stats screen, and with no kill there are no tiles, so the score takes their room */
+html[data-vc-native]:not(#vc):not(#es):not(#ve) body .al-result-overlay.vc-eog{
+  &:not([data-vc-tab=summary]) :is(.vc-e2-plane,.vc-e2-trim .is-d){display:none}
+}
+
+/* ---------- a new record: black and champagne gold ----------
+   --metal is a plain gradient until metal.js brings a rendered sheet of liquid gold (--sheet). */
+html[data-vc-native]:not(#vc):not(#es):not(#ve) body .al-result-overlay.vc-eog.vc-eog-rec{
+  --gold:var(--g3);--gold-hi:var(--g5);--e:var(--g3);--e-rgb:212,163,79;--vc-tone:var(--g3);--vc-tone-rgb:212,163,79;--vc-tone-hi:var(--g5);--vc-tone-lo:var(--g2);--vc-gold:var(--g3);--vc-gold-hi:var(--g4);
+  --metal:var(--sheet,linear-gradient(180deg,var(--g5),var(--g4) 30%,var(--g3) 56%,var(--g2) 78%,var(--g3))) 0 0/100% 100%;
+  :is(.vc-eog-w,.vc-eog-c){background:var(--metal);-webkit-background-clip:text;background-clip:text}
+  .vc-eog-g{text-shadow:0 0 90px rgba(217,140,60,.28)}
+  .vc-eog-word{filter:drop-shadow(0 3px 0 #2c1705) drop-shadow(0 18px 26px rgba(0,0,0,.7))}
+  .vc-e2-sc span{background:var(--metal);-webkit-background-clip:text;background-clip:text}
+  :is(.vc-eog-gold>b,.vc-e2-st>b){color:#14110a!important;background:var(--metal);clip-path:polygon(18px 0,34% 0,calc(34% + 5px) 5px,66% 5px,calc(66% + 5px) 0,100% 0,calc(100% - 18px) 100%,66% 100%,calc(66% - 5px) calc(100% - 5px),34% calc(100% - 5px),calc(34% - 5px) 100%,0 100%)!important}
+  .vc-e2-trim .is-d{fill:#0d0b0a}
+  .vc-e2-fold{background:linear-gradient(90deg,#0b0a0a 46%,rgba(11,10,10,.86) 60%,rgba(11,10,10,.62) 72%,rgba(11,10,10,.93) 100%),linear-gradient(180deg,rgba(11,10,10,0) 40%,rgba(11,10,10,.5)),var(--sheet,none) 100% 100%/2100px 190px no-repeat,#0b0a0a;
+    &::after{background:none;opacity:1;-webkit-mask:none;mask:none;inset:auto 1080px 14px 1096px;height:1px;box-shadow:0 0 0 0 transparent;background:linear-gradient(90deg,rgba(212,163,79,.55),rgba(212,163,79,.12))}}
+  .vc-e2-top-l{background:linear-gradient(90deg,var(--g2) 34%,var(--g3) 44%,var(--g5) 50%,var(--g3) 57%,var(--g2) 80%);height:3px}
+  .vc-e2-plane{background:linear-gradient(180deg,rgba(38,14,2,.05),rgba(30,12,3,.5) 52%,rgba(12,9,8,.96)),linear-gradient(100deg,rgba(40,16,3,.12) 25%,rgba(22,10,4,.8) 90%),var(--sheet,linear-gradient(180deg,var(--g2),var(--g1))) 0 0/100% 100%}
+  .vc-eog-run::before{background:linear-gradient(180deg,rgba(33,26,20,.92),rgba(14,12,11,.94))}
+  .vc-eog-k.is-hs{background:linear-gradient(#0a0f14 0 0) 50%/6px 6px no-repeat,var(--g3)}
+  .vc-eog-hit.is-head{--c:var(--g5)}
+  .vc-e2-bars-r>.is-me>i{background:linear-gradient(180deg,var(--g4),var(--g3) 30%,var(--g2))}
+  .vc-e2-tiles{background:linear-gradient(180deg,#26231f,#131214)!important;box-shadow:inset 0 2px 0 var(--g2)}
+  .vc-e2-det{--card:linear-gradient(180deg,rgba(34,31,28,.94),rgba(17,16,18,.96))}
+  .vc-eog-flood{background:#0a0a0c}
+  .vc-eog-grade{background:radial-gradient(44% 60% at 79% 34%,rgba(223,192,122,.14),transparent 74%),linear-gradient(90deg,rgba(11,11,13,.95),rgba(11,12,14,.9) 58%,rgba(11,11,12,.6)),linear-gradient(180deg,transparent 40%,rgba(8,9,11,.94) 84%)}
+}
+
+/* ---------- more in every block: history and next step per number, place among your runs, one mark per hit, raw counts ---------- */
+html[data-vc-native]:not(#vc):not(#es):not(#ve) body .al-result-overlay.vc-eog{
+  .vc-e2-tile{padding-top:15px}
+  .vc-e2-tile-v{margin-top:12px;font-size:62px!important} .vc-e2-d{margin-top:11px!important}
+  .vc-e2-g{bottom:33px}
+  .vc-e2-ft{position:absolute;left:22px;right:22px;bottom:10px;display:flex;justify-content:space-between;gap:8px;margin:0!important;white-space:nowrap;
+    span{font:500 15px/1 var(--vc-font)!important;color:rgba(236,232,225,.82)!important} .is-new{color:var(--gold-hi)!important;font-weight:600!important}}
+  .vc-e2-hits{left:1624px;top:548px;width:200px;display:flex;justify-content:flex-end;gap:3px;
+    i{flex:0 1 6px;height:18px;background:rgba(236,232,225,.92);transform:skewX(-14deg);box-shadow:0 0 0 1px rgba(9,14,18,.5);&.is-h{background:var(--vc-coral)}}}
+  .vc-e2-raw{left:96px;top:962px;display:flex;gap:34px;
+    >div{display:grid;gap:9px;padding-left:14px;box-shadow:inset 3px 0 0 var(--hair)}
+    b{font:800 34px/.8 var(--vc-display)!important;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap} span{font:500 16px/1 var(--vc-font)!important;color:rgba(236,232,225,.78)!important;white-space:nowrap}}
+  &:has(.vc-eog-tab:not([hidden])~.vc-eog-tab:not([hidden])) .vc-e2-raw{display:none}
+}
+@media (prefers-reduced-motion:no-preference){
+html[data-vc-native]:not([data-vc-motion=off]):not(#vc):not(#es):not(#ve) body .al-result-overlay.vc-eog:not(.vc-static):not(.vc-eog-tabbed) .vc-eog-pane.is-summary:not(.is-re){
+  .vc-e2-ft{animation:vc-r-fade 280ms linear calc(var(--S) + 1060ms) both}
+  .vc-e2-hits i{animation:vc-r-e2bar 200ms var(--vc-ease) calc(var(--S) + 860ms + var(--i) * 22ms) both}
+  .vc-e2-raw>div{animation:vc-r-e2up 320ms var(--vc-ease) calc(var(--S) + 1240ms + var(--i) * 60ms) both}
+}}
+
+/* ---------- fewer boxes. The score stands free, your runs against the average are the big graph beside it, the four numbers share
+   one slab cut by slants, and what to work on is type on the same ground ---------- */
+html[data-vc-native]:not(#vc):not(#es):not(#ve) body .al-result-overlay.vc-eog{
+  .vc-e2-score{left:96px;top:212px;width:410px;height:226px;padding:0;background:none!important;clip-path:none;&::before{content:none}}
+  .vc-e2-sc{margin-top:4px;span{padding-top:.08em!important;margin-top:-.08em!important}font-size:142px!important;filter:drop-shadow(0 6px 16px rgba(4,8,13,.5))}
+  .vc-e2-st{flex-direction:column;align-items:flex-start;gap:13px;margin-top:26px;>b{font-size:36px!important}>span{font-size:19px!important}}
+
+  .vc-e2-runs{left:528px;top:206px;width:744px;height:232px;display:flex;flex-direction:column;gap:12px}
+  .vc-e2-runs-h{display:flex;align-items:baseline;gap:22px;height:28px;white-space:nowrap;
+    h2{font-size:28px!important;color:#fff;margin-right:auto!important}
+    p{display:flex;align-items:baseline;gap:7px;margin:0!important;max-width:none} p b{font:900 28px/1 var(--vc-display)!important;color:#fff} .is-up b{color:var(--vc-teal)} .is-down b{color:#ff8a93}
+    p span{font:500 17px/1 var(--vc-font)!important;color:var(--vc-paper)!important}
+    .is-hr{align-items:center;i{width:22px;height:3px;background:#7fd0ff}}}
+  .vc-e2-runs .vc-e2-bars-r{flex:1;height:auto;gap:7px;border-bottom:2px solid rgba(236,232,225,.4);
+    >span>i{background:linear-gradient(180deg,rgba(148,172,198,.62),rgba(148,172,198,.24))}
+    >.is-over>i{background:linear-gradient(180deg,rgba(222,234,246,.9),rgba(190,208,228,.42));b{color:#101922}}
+    >.is-me>i{background:repeating-linear-gradient(-62deg,rgba(255,255,255,.16) 0 6px,transparent 6px 14px),linear-gradient(180deg,color-mix(in srgb,var(--e) 76%,#fff),var(--e));b{font-size:24px!important}}
+    >.is-ghost:not(.is-me)>i{background:rgba(148,172,198,.16)}}
+  .vc-e2-line{height:3px;z-index:2;&.is-avg{--l:#fff} span{left:0;right:auto;bottom:7px;padding:4px 8px;font-size:17px!important;background:rgba(9,14,19,.82);text-shadow:none}
+    b{font-weight:700!important}}
+  .vc-e2-hr{position:absolute;inset:0;width:100%;height:100%;z-index:1;overflow:visible;polyline{fill:none;stroke:#7fd0ff;stroke-width:3;vector-effect:non-scaling-stroke;stroke-linejoin:bevel;filter:drop-shadow(0 1px 2px #0b1118)}}
+
+  .vc-e2-tiles,.vc-e2-tiles:is(.is-n1,.is-n2){left:96px;top:458px;width:1176px;height:146px;display:grid;grid-template-columns:repeat(4,1fr);gap:0;background:linear-gradient(180deg,#24323f,#141d26);clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);&.is-n1{grid-template-columns:1fr}&.is-n2{grid-template-columns:1fr 1fr}&.is-n3{grid-template-columns:repeat(3,1fr)}}
+  .vc-e2-tile{padding:16px 26px 0;background:none;clip-path:none;
+    &::before{left:0;top:-10px;right:auto;bottom:-10px;height:auto;width:3px;background:rgba(9,14,19,.9);transform:skewX(-9deg)} &:first-child::before{content:none}}
+  .vc-e2-tile-h{min-height:24px}
+  .vc-e2-tile-v{position:absolute;left:26px;top:50px;margin:0;font-size:52px!important;&.is-long{top:54px;font-size:42px!important}}
+  .vc-e2-d{position:absolute;right:26px;top:53px;display:grid;grid-template-columns:auto auto;justify-content:end;justify-items:end;gap:5px 6px;margin:0!important;text-align:right;span{grid-column:1/-1;font-size:15px!important} b{grid-column:2;font-size:19px!important} i{grid-column:1} i{align-self:center}}
+  .vc-e2-g{left:26px;right:26px;bottom:31px;height:9px} .vc-e2-ft{left:26px;right:26px;bottom:9px}
+
+  .vc-e2-say{top:620px;height:160px;padding:16px 26px 0;
+    &.is-fix{clip-path:none;padding-left:0;background:none;&::before{content:none}} &.is-well{padding-left:32px;background:none;clip-path:none;&::before{left:0;top:4px;bottom:10px;right:auto;width:3px;height:auto;background:var(--hair);transform:skewX(-9deg)}}
+    >h2::before{content:"";display:inline-block;width:12px;height:20px;margin-right:11px;vertical-align:-1px;background:var(--c);transform:skewX(-14deg)}}
+  .vc-e2-say-l{margin-top:16px}
+  .vc-e2-det{top:612px;height:168px}
+  .vc-eog-pane.is-summary:not(:has(.vc-e2-tiles)) .vc-e2-say{top:470px;height:300px}
+}
+@keyframes vc-r-e2draw{from{stroke-dasharray:0 2}to{stroke-dasharray:2 0}}
+@media (prefers-reduced-motion:no-preference){
+html[data-vc-native]:not([data-vc-motion=off]):not(#vc):not(#es):not(#ve) body .al-result-overlay.vc-eog:not(.vc-static):not(.vc-eog-tabbed) .vc-eog-pane.is-summary:not(.is-re){
+  .vc-e2-score{animation:vc-r-e2keep calc(var(--S) + 640ms) linear both}
+  .vc-e2-sc{animation:vc-r-e2up 420ms var(--vc-ease) calc(var(--S) + 220ms) both}
+  .vc-e2-runs .vc-e2-bars-r{animation:vc-fade 260ms linear calc(var(--S) + 360ms) backwards}
+  .vc-e2-runs-h{animation:vc-r-e2up 360ms var(--vc-ease) calc(var(--S) + 380ms) both}
+  .vc-e2-tiles{animation:vc-r-e2who 520ms var(--vc-ease-snap) calc(var(--S) + 560ms) backwards}
+  .vc-e2-tile{animation:vc-r-e2up 360ms var(--vc-ease) calc(var(--S) + 640ms + var(--i) * 80ms) both}
+  .vc-e2-say{animation:vc-r-e2up 420ms var(--vc-ease) calc(var(--S) + 900ms) both}
+  .vc-e2-hr polyline{stroke-dasharray:2 0;animation:vc-r-e2draw 700ms var(--vc-ease) calc(var(--S) + 980ms) both}
+}}

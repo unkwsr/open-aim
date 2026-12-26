@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agents/agent_renderer.hpp"
+#include "finisher/finisher.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -38,7 +39,8 @@ public:
         for (auto it = corpses_.begin(); it != corpses_.end();) {
             auto& c = it->second;
             const double age = now - c.t0;
-            if ((age >= c.settle + linger && c.y <= c.floor) || age >= max_life) {
+            if (c.finisher ? age >= c.finisher->length
+                           : (age >= c.settle + linger && c.y <= c.floor) || age >= max_life) {
                 it = corpses_.erase(it);
                 continue;
             }
@@ -118,10 +120,47 @@ public:
         return true;
     }
 
+    // finish(): a body that just started dying plays a finisher instead. With a clip the victim
+    // faces its killer, as VALORANT turns it; without one it keeps its own death clip.
+    struct Finish {
+        glm::vec3 feet;
+        float yaw;
+    };
+    std::optional<Finish> finish(std::uint32_t id, std::shared_ptr<const av::finisher::Script> script,
+                                 std::string clip, double player_x, double player_z)
+    {
+        const auto found = corpses_.find(id);
+        if (found == corpses_.end()) return std::nullopt;
+        auto& c = found->second;
+        const auto yaw = static_cast<float>(std::atan2(player_x - c.drawn.position.x, player_z - c.drawn.position.z));
+        if (!clip.empty()) {
+            c.key = *keys_.insert(std::move(clip)).first;
+            const double frames = script->clip.at("frames").get<double>();
+            c.hold = std::max(0.0, (frames - 1) / frames * script->clip.at("duration").get<double>() - 1e-4);
+            c.drawn.yaw = yaw;
+        }
+        c.drawn.outline = false;
+        c.y = c.floor; // the effect stands on the ground, so an airborne victim does too
+        c.drawn.position.y = static_cast<float>(c.y);
+        c.finisher = std::move(script);
+        c.finish_yaw = yaw;
+        c.feet = c.drawn.position;
+        return Finish{c.feet, yaw};
+    }
+
     void emit(std::vector<av::agents::Instance>& out) const
     {
         for (const auto& [id, c] : corpses_) {
             auto instance = c.drawn;
+            if (c.finisher) {
+                const auto body = c.finisher->body(static_cast<float>(c.last_t));
+                if (body.hidden) continue;
+                const float s = std::sin(c.finish_yaw), k = std::cos(c.finish_yaw);
+                instance.position = c.feet + glm::vec3{k * body.offset.x + s * body.offset.z, body.offset.y,
+                                                       -s * body.offset.x + k * body.offset.z};
+                instance.burn = body.burn;
+                instance.burn_color = body.color;
+            }
             instance.death_clip = c.key;
             instance.death_seconds = c.shown;
             out.push_back(instance);
@@ -149,6 +188,9 @@ private:
         std::string_view key;
         double t0{}, y{}, vy{}, floor{}, hold{}, settle{};
         double last_t{}, shown{};
+        std::shared_ptr<const av::finisher::Script> finisher;
+        float finish_yaw{};
+        glm::vec3 feet{};
     };
     struct Live {
         av::agents::Instance drawn;

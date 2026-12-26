@@ -33,7 +33,7 @@ function fakeNative(t, platform) {
     electron: { app }, fs, path, net: { createServer },
     child_process: { spawn: spawn('win32') },
     './mac-engine': { createServer, available: () => true, spawnEngine: spawn('wine') },
-    './custom-skins.js': { current: () => ({ env: {} }) },
+    './run-look.js': require('../app/run-look.js'), './custom-skins.js': { current: () => ({ env: {} }) },
   };
   const module = { exports: {} };
   vm.runInNewContext(source, {

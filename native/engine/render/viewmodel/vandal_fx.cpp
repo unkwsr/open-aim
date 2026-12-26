@@ -8,6 +8,7 @@
 #endif
 #include <d3d11.h>
 #include <d3dcompiler.h>
+#include "av/render/shader_cache.hpp"
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -948,11 +949,11 @@ std::unique_ptr<VandalFx> VandalFx::create(ID3D11Device* device, const assets::P
     require(device->CreateBlendState(&add, &impl->additive_blend), "Create VandalFx blend");
 
     ComPtr<ID3DBlob> vs_code, ps_code, err;
-    if (FAILED(D3DCompile(kVandalFxShader, sizeof(kVandalFxShader) - 1, "vandal_fx", nullptr, nullptr,
+    if (FAILED(av::render::cached_compile(kVandalFxShader, sizeof(kVandalFxShader) - 1, "vandal_fx", nullptr, nullptr,
                           "vs_main", "vs_5_0", D3DCOMPILE_ENABLE_STRICTNESS, 0, &vs_code, &err))) {
         throw std::runtime_error(err ? static_cast<const char*>(err->GetBufferPointer()) : "VandalFx VS failed");
     }
-    if (FAILED(D3DCompile(kVandalFxShader, sizeof(kVandalFxShader) - 1, "vandal_fx", nullptr, nullptr,
+    if (FAILED(av::render::cached_compile(kVandalFxShader, sizeof(kVandalFxShader) - 1, "vandal_fx", nullptr, nullptr,
                           "ps_main", "ps_5_0", D3DCOMPILE_ENABLE_STRICTNESS, 0, &ps_code, &err))) {
         throw std::runtime_error(err ? static_cast<const char*>(err->GetBufferPointer()) : "VandalFx PS failed");
     }

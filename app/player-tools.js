@@ -9,16 +9,26 @@
   // ---------- shared panel ----------
   let currentPanel = null;
 
+  let backTo = null; // what had the focus before the panel opened
+
   function closePanel() {
-    currentPanel?.remove();
+    if (!currentPanel) return;
+    currentPanel.remove();
     currentPanel = null;
+    if (backTo?.isConnected) backTo.focus({ preventScroll: true });
+    backTo = null;
   }
+  // Escape closes the panel also when nothing in it has the focus.
+  window.addEventListener("keydown", (event) => {
+    if (!currentPanel || event.key !== "Escape" || currentPanel.contains(event.target)) return;
+    event.preventDefault(); event.stopImmediatePropagation(); closePanel();
+  }, true);
 
   function showPanel(title, subtitle) {
     closePanel();
     const shade = document.createElement("div");
     shade.className = "es-tool-shade";
-    shade.innerHTML = `<section class="es-tool" role="dialog" aria-label="${title}">
+    shade.innerHTML = `<section class="es-tool" role="dialog" aria-modal="true" aria-label="${title}">
       <header class="es-tool-head"><div><h2>${title}</h2><p>${subtitle}</p></div>
       <button type="button" class="es-tool-x" aria-label="Close">✕</button></header>
       <div class="es-tool-body"></div></section>`;
@@ -32,7 +42,9 @@
       });
     }
     document.body.appendChild(shade);
+    backTo = document.activeElement;
     currentPanel = shade;
+    const panel = shade.querySelector(".es-tool"); panel.tabIndex = -1; panel.focus({ preventScroll: true });
     return shade.querySelector(".es-tool-body");
   }
 

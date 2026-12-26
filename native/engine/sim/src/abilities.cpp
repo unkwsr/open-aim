@@ -9,14 +9,6 @@
 #include <stdexcept>
 
 namespace av::sim {
-namespace {
-
-using json = nlohmann::json;
-
-int ticks_for(double seconds)
-{
-    return std::max(0, static_cast<int>(std::llround(seconds * tick_rate)));
-}
 
 double sample_curve(const std::vector<std::array<double, 2>>& curve, double time)
 {
@@ -35,6 +27,15 @@ double sample_curve(const std::vector<std::array<double, 2>>& curve, double time
         }
     }
     return curve.back()[1];
+}
+
+namespace {
+
+using json = nlohmann::json;
+
+int ticks_for(double seconds)
+{
+    return std::max(0, static_cast<int>(std::llround(seconds * tick_rate)));
 }
 
 // port: app/site/local/jett-kit.mjs (updraftTimeCurve) @f74986c
@@ -82,6 +83,7 @@ AgentId agent_from_string(std::string_view id)
     if (id == "raze") return AgentId::raze;
     if (id == "cypher") return AgentId::cypher;
     if (id == "smonk") return AgentId::smonk;
+    if (id == "hush") return AgentId::hush;
     return AgentId::none;
 }
 
@@ -96,6 +98,7 @@ std::string_view agent_name(AgentId id)
     case AgentId::raze: return "raze";
     case AgentId::cypher: return "cypher";
     case AgentId::smonk: return "smonk";
+    case AgentId::hush: return "hush";
     default: return "none";
     }
 }
@@ -357,6 +360,92 @@ AbilityRules AbilityRules::load(const json& ruleset)
         out.dartRadius = cy.at("dartRadius").get<double>();
         out.dartPingInterval = cy.at("dartPingInterval").get<double>();
         out.dartAssistSeconds = cy.at("dartAssistSeconds").get<double>();
+    }
+    // An older ruleset beside a newer engine has no "hush" block: every other agent still plays.
+    if (const auto found = doc.find("hush"); found != doc.end()) {
+        const auto& hush = *found;
+        auto& out = rules.hush;
+        out.available = true;
+const auto read = [&hush](const char* key, auto& value) { hush.at(key).get_to(value); };
+        read("killsToRecharge", out.killsToRecharge);
+        read("flowWindupSeconds", out.flowWindupSeconds);
+        read("flowHandsSeconds", out.flowHandsSeconds);
+        read("flowJumpCheckSeconds", out.flowJumpCheckSeconds);
+        read("flowTraceDistance", out.flowTraceDistance);
+        read("flowDriveSeconds", out.flowDriveSeconds);
+        read("flowSpeed", out.flowSpeed);
+        read("flowAccel", out.flowAccel);
+        read("flowLiftSpeed", out.flowLiftSpeed);
+        read("flowMaxClimbSpeed", out.flowMaxClimbSpeed);
+        read("flowMaxUpSpeed", out.flowMaxUpSpeed);
+        read("flowSideDamping", out.flowSideDamping);
+        read("flowBlockedSpeedScale", out.flowBlockedSpeedScale);
+        read("flowSpeedCurve", out.flowSpeedCurve);
+        read("flowLiftCurve", out.flowLiftCurve);
+        read("flowGravityCurve", out.flowGravityCurve);
+        read("diceEquipSeconds", out.diceEquipSeconds);
+        read("diceThrowUnequipSeconds", out.diceThrowUnequipSeconds);
+        read("diceRedirectUnequipSeconds", out.diceRedirectUnequipSeconds);
+        read("diceThrowSpeed", out.diceThrowSpeed);
+        read("diceThrowArcDeg", out.diceThrowArcDeg);
+        read("diceGravity", out.diceGravity);
+        read("diceBounciness", out.diceBounciness);
+        read("diceFriction", out.diceFriction);
+        read("diceStopSpeed", out.diceStopSpeed);
+        read("diceFuseSeconds", out.diceFuseSeconds);
+        read("diceHoverSeconds", out.diceHoverSeconds);
+        read("diceRadius", out.diceRadius);
+        read("diceSentSpeed", out.diceSentSpeed);
+        read("diceAimScale", out.diceAimScale);
+        read("diceSentSeconds", out.diceSentSeconds);
+        read("diceHeldSentSeconds", out.diceHeldSentSeconds);
+        read("diceSetback", out.diceSetback);
+        read("diceAimRange", out.diceAimRange);
+        read("diceHeldAimRange", out.diceHeldAimRange);
+        read("flashWindupSeconds", out.flashWindupSeconds);
+        read("flashBlindSeconds", out.flashBlindSeconds);
+        read("flashMinShare", out.flashMinShare);
+        read("flashDistanceCurve", out.flashDistanceCurve);
+        read("flashPitchCurve", out.flashPitchCurve);
+        read("flashYawCurve", out.flashYawCurve);
+        read("pullWindupSeconds", out.pullWindupSeconds);
+        read("pullRadius", out.pullRadius);
+        read("pullSeconds", out.pullSeconds);
+        read("pullSpeed", out.pullSpeed);
+        read("pullCenterDistance", out.pullCenterDistance);
+        read("pullSideMove", out.pullSideMove);
+        read("pullBackMove", out.pullBackMove);
+        read("pullSlamDistance", out.pullSlamDistance);
+        read("pullBumpGap", out.pullBumpGap);
+        read("pullTagSeconds", out.pullTagSeconds);
+        read("pullTagMoveScale", out.pullTagMoveScale);
+        read("concussSeconds", out.concussSeconds);
+        read("concussMoveCurve", out.concussMoveCurve);
+        read("concussRateCurve", out.concussRateCurve);
+        read("ultEquipSeconds", out.ultEquipSeconds);
+        read("ultReequipSeconds", out.ultReequipSeconds);
+        read("ultSeconds", out.ultSeconds);
+        read("ultTravelSeconds", out.ultTravelSeconds);
+        read("ultCommitSeconds", out.ultCommitSeconds);
+        read("ultSpeed", out.ultSpeed);
+        read("ultSpeedRecovery", out.ultSpeedRecovery);
+        read("ultGravity", out.ultGravity);
+        read("ultTurnRate", out.ultTurnRate);
+        read("ultTurnDegPerSec", out.ultTurnDegPerSec);
+        read("ultOrbRadius", out.ultOrbRadius);
+        read("ultHitRadius", out.ultHitRadius);
+        read("ultRadius", out.ultRadius);
+        read("ultWallDistance", out.ultWallDistance);
+        read("ultWallProbeRadius", out.ultWallProbeRadius);
+        read("ultWallNormalShare", out.ultWallNormalShare);
+        read("ultWallSpeedScale", out.ultWallSpeedScale);
+        read("ultSpeedByAngle", out.ultSpeedByAngle);
+        read("ultLiftSeconds", out.ultLiftSeconds);
+        read("ultLiftHeight", out.ultLiftHeight);
+        read("ultLiftMaxStep", out.ultLiftMaxStep);
+        read("ultLiftCurve", out.ultLiftCurve);
+        read("ultUnequipSeconds", out.ultUnequipSeconds);
+        read("ultTimeoutUnequipSeconds", out.ultTimeoutUnequipSeconds);
     }
     return rules;
 }
@@ -757,7 +846,20 @@ void ability_after_movement(AbilityState& state, const AbilityRules& rules, std:
 void ability_on_kill(AbilityState& state, const AbilityRules& rules, int kills,
                      std::vector<AbilityEvent>& events)
 {
-    if (!state.enabled || kills <= 0 || state.agent != AgentId::jett) {
+    if (!state.enabled || kills <= 0) {
+        return;
+    }
+    if (state.agent == AgentId::hush) {
+        if (state.huDiceCharges[1] > 0) return;
+        state.huKills += kills;
+        if (state.huKills >= rules.hush.killsToRecharge) {
+            state.huKills = 0;
+            state.huDiceCharges[1] = 1;
+            events.push_back({AbilityEventType::refill, AbilitySlot::e, 1, "kills"});
+        }
+        return;
+    }
+    if (state.agent != AgentId::jett) {
         return;
     }
     const auto& tailwind = rules.jett.tailwind;
@@ -900,6 +1002,27 @@ AbilityView ability_view(const AbilityState& state, const AbilityRules& rules,
         view.cypherCamYaw = state.cyCam.yaw;
         view.cypherCamPitch = state.cyCam.pitch;
         view.fireBlocked = view.cypherHandsBusy;
+    }
+    if (state.agent == AgentId::hush) {
+        using Die = AbilityState::HushDiePhase;
+        using Flow = AbilityState::HushFlowPhase;
+        view.hushHandsBusy = hush_hands_busy(state, tick);
+        view.hushEquipping = state.huEquip;
+        view.hushFlowCharges = state.huFlowCharges;
+        view.hushFlowActive = state.huFlow != Flow::none;
+        if (state.huFlow == Flow::windup) {
+            view.hushFlowRing = static_cast<float>(std::clamp(static_cast<double>(tick - state.huFlowSince)
+                * tick_seconds / rules.hush.flowWindupSeconds, 0.0, 1.0));
+        }
+        view.hushDiceCharges = state.huDiceCharges;
+        for (std::size_t i = 0; i < state.huDice.size(); ++i) {
+            view.hushDiceOut[i] = state.huDice[i].phase == Die::thrown || state.huDice[i].phase == Die::held;
+        }
+        view.hushUltCharges = state.huUltCharges;
+        view.hushUltOut = state.huOrb.has_value() || state.huEquip == 3;
+        view.hushUltSeconds = state.huUltUntil > tick
+            ? static_cast<float>(static_cast<double>(state.huUltUntil - tick) * tick_seconds) : 0.f;
+        view.fireBlocked = view.hushHandsBusy;
     }
     return view;
 }

@@ -109,7 +109,7 @@ bool is_duel_code(std::string_view code)
 {
     return code == "a17a0060000001c0" || code == "a17a0070000001c1" ||
            code == "b07c4a1e8d2f0612" || code == "b07c4a1e8d2f0613" ||
-           code == "b07c4a1e8d2f0614";
+           code == "b07c4a1e8d2f0614" || code == "b07c4a1e8d2f0615";
 }
 
 // Port: app/match-lobby.js:211 ORDER @ 91eb5be.

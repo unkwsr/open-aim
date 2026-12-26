@@ -10,6 +10,7 @@
 #include "av/core/json.hpp"
 
 #include <d3dcompiler.h>
+#include "av/render/shader_cache.hpp"
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -229,7 +230,7 @@ ComPtr<ID3DBlob> compile_hlsl(const char* src, const char* entry, const char* ta
 {
     ComPtr<ID3DBlob> blob;
     ComPtr<ID3DBlob> err;
-    const HRESULT hr = D3DCompile(src, std::strlen(src), nullptr, nullptr, nullptr,
+    const HRESULT hr = av::render::cached_compile(src, std::strlen(src), nullptr, nullptr, nullptr,
                                   entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &blob, &err);
     if (FAILED(hr)) {
         const char* msg = err ? static_cast<const char*>(err->GetBufferPointer()) : "HLSL error";
@@ -1880,6 +1881,16 @@ glm::mat4 ReflexSight::scope_target_matrix_in_socket() const
     if (bi < 0) return glm::mat4{1};
     return glm::translate(glm::mat4{1}, {0.f, 0.f, impl_->mount_z_cm}) *
            impl_->bones[static_cast<std::size_t>(bi)].world;
+}
+
+bool ReflexSight::draws(bool body_drawn_by_caller) const
+{
+    const auto& s = *impl_;
+    if (!s.ready || (s.housing_only && (!s.scope_print || !s.current_enabled || !s.current_open))) return false;
+    if (s.housing_visible && s.vb && s.ib && std::ranges::any_of(s.groups, [&](const DeviceGroup& g) {
+            return !(body_drawn_by_caller && g.role == DeviceGroup::Role::body);
+        })) return true;
+    return !s.housing_only && s.current_open && s.current_enabled && s.current_open_at > kReflexUnset;
 }
 
 void ReflexSight::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,

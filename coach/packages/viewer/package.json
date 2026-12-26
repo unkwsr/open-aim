@@ -1,0 +1,21 @@
+{
+  "name": "@vaim-coach/viewer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Canvas2D minimap clip viewer (v1). Data only via ClipTrack contracts.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@vaim-coach/contracts": "workspace:*",
+    "@vaim-coach/ui-theme": "workspace:*"
+  },
+  "scripts": {
+    "build": "node build.mjs --minify"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "three": "0.187.0"
+  }
+}

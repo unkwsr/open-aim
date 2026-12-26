@@ -759,7 +759,9 @@ Inputs Sources::viewmodel(const std::string& id) const
         append(inputs, require(normalized), {},
                is_image(ref) ? std::optional{usage_for(ref)} : std::nullopt);
     }
-    if ((is_sigil_2026 || is_sigil_2025) && id.ends_with("-mvp")) {
+    const auto model = read_json(vm_json_path.path);
+    const bool own_outline = model.contains("gun") && model["gun"].contains("sigilOutline"); // imported VCT knives
+    if (((is_sigil_2026 || is_sigil_2025) && id.ends_with("-mvp")) || own_outline) {
         for (const auto* tex : {"vct-2026-sigil-outline-smoke.png", "vct-2026-sigil-outline-scroll.png"}) {
             if (auto src = resolve(dir + tex)) {
                 append(inputs, std::move(*src), {}, ImageUsage::linear);
@@ -790,6 +792,29 @@ Inputs Sources::skin3p(const std::string& id) const
             throw std::runtime_error("missing skin 3P texture " + ref + " for " + id);
         }
         append(inputs, std::move(*source), ref, usage_for(ref));
+    }
+    return inputs;
+}
+
+std::set<std::string> Sources::finishers() const
+{
+    std::set<std::string> result;
+    for (const auto& name : names("aim-finishers")) {
+        if (name.ends_with(".json")) result.insert(name.substr(0, name.size() - 5));
+    }
+    return result;
+}
+
+Inputs Sources::finisher(const std::string& id) const
+{
+    const std::string dir = "aim-finishers/";
+    Inputs inputs;
+    append(inputs, require(dir + id + ".json"), "finisher.json");
+    append(inputs, require(dir + id + ".bin"), "finisher.bin");
+    std::set<std::string> refs;
+    find_references(read_json(require(dir + id + ".json").path), refs);
+    for (const auto& ref : refs) {
+        if (!ref.ends_with(".bin")) append(inputs, require(dir + ref), ref, usage_for(ref));
     }
     return inputs;
 }
@@ -902,17 +927,40 @@ Inputs Sources::staged_agent(const fs::path& folder) const
         }
         append(inputs, {name, file}, name);
     }
-    for (const auto& [name, usage] : {std::pair{"kayo-albedo.png", ImageUsage::color},
-                                     std::pair{"kayo-orm.png", ImageUsage::linear},
-                                     std::pair{"kayo-mask.png", ImageUsage::linear}}) {
+    // mesh.json names this agent's textures. The team mask is optional.
+    const auto description = read_json(folder / "mesh.json");
+    for (const auto& [logical, usage] : {std::pair{"albedo", ImageUsage::color},
+                                        std::pair{"orm", ImageUsage::linear},
+                                        std::pair{"mask", ImageUsage::linear}}) {
+        if (!description.contains(logical) && std::string_view(logical) == "mask") {
+            continue;
+        }
+        const auto name = description.at(logical).get<std::string>();
         const auto file = folder / name;
-        if (!fs::is_regular_file(file)) {
+        if (fs::path(name).filename() != name || !fs::is_regular_file(file)) {
             throw std::runtime_error("missing extracted agent texture " + file.string());
         }
-        const std::string_view file_name(name);
-        const std::string_view logical = file_name.starts_with("kayo-albedo") ? "albedo"
-            : file_name.starts_with("kayo-orm") ? "orm" : "mask";
-        append(inputs, {name, file}, std::string(logical), usage);
+        append(inputs, {name, file}, logical, usage);
+    }
+    return inputs;
+}
+
+Inputs Sources::effects(const fs::path& folder, const std::string& id,
+                        const std::set<std::string>& known) const
+{
+    Inputs inputs;
+    std::set<std::string> refs;
+    for (const auto* extension : {".vfx.json", ".vfx.bin"}) {
+        const auto name = "aim-viewmodel/" + id + extension;
+        append(inputs, {name, folder / (id + extension)}, name);
+    }
+    find_references(read_json(folder / (id + ".vfx.json")), refs);
+    for (const auto& ref : refs) {
+        if (known.contains("aim-viewmodel/" + ref) && !fs::is_regular_file(folder / ref)) continue;
+        if (!is_image(ref) || fs::path(ref).filename() != ref || !fs::is_regular_file(folder / ref)) {
+            throw std::runtime_error("missing effect picture " + ref);
+        }
+        append(inputs, {"aim-viewmodel/" + ref, folder / ref}, "aim-viewmodel/" + ref, usage_for(ref));
     }
     return inputs;
 }

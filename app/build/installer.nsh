@@ -2,6 +2,70 @@
 !include "LogicLib.nsh"
 
 !ifndef BUILD_UNINSTALLER
+  ; keep-content-v1 (22 Dec 2026): the old uninstaller deletes the whole install folder, with every map and skin the
+  ; player downloaded. Put those folders next to the install folder first and back afterwards; the game only downloads
+  ; what is missing or changed. If setup is cut off in between, the next setup puts them back.
+  Var /GLOBAL aimOldDir
+  Var /GLOBAL aimKept
+
+  !macro aimKeep FOLDER
+    ${If} ${FileExists} "$aimOldDir\resources\${FOLDER}\*.*"
+    ${AndIfNot} ${FileExists} "$aimKept\${FOLDER}\*.*"
+      Rename "$aimOldDir\resources\${FOLDER}" "$aimKept\${FOLDER}"
+    ${EndIf}
+  !macroend
+  !macro aimPutBack FOLDER
+    ${If} ${FileExists} "$aimKept\${FOLDER}\*.*"
+      ClearErrors
+      ${IfNot} ${FileExists} "$INSTDIR\resources\${FOLDER}\*.*"
+        Rename "$aimKept\${FOLDER}" "$INSTDIR\resources\${FOLDER}"
+      ${EndIf}
+      ; Another drive, or the folder exists: robocopy merges and keeps what setup just installed.
+      ${If} ${FileExists} "$aimKept\${FOLDER}\*.*"
+        nsExec::Exec '"$SYSDIR\robocopy.exe" "$aimKept\${FOLDER}" "$INSTDIR\resources\${FOLDER}" /E /MOVE /XC /XN /XO /R:2 /W:1'
+        Pop $0
+      ${EndIf}
+    ${EndIf}
+  !macroend
+  !macro aimContentFolders DO
+    !insertmacro ${DO} "native\assets-local"
+    !insertmacro ${DO} "site\aim-maps"
+    !insertmacro ${DO} "site\aim-viewmodel"
+    !insertmacro ${DO} "site\media"
+    !insertmacro ${DO} "base\aim-maps"
+  !macroend
+  ; electron-builder defines INSTALL_REGISTRY_KEY after this file is read, so the functions wait for customHeader.
+  !macro customHeader
+  Function aimKeepContent
+    ReadRegStr $aimOldDir SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
+    ${If} $aimOldDir == ""
+      StrCpy $aimOldDir $INSTDIR
+    ${EndIf}
+    StrCpy $aimKept "$aimOldDir-kept"
+    ${If} ${FileExists} "$aimOldDir\resources\app.asar"
+      nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM aimval-engine.exe'
+      Pop $0
+      CreateDirectory "$aimKept\native"
+      CreateDirectory "$aimKept\site"
+      CreateDirectory "$aimKept\base"
+      !insertmacro aimContentFolders aimKeep
+    ${EndIf}
+    ClearErrors
+  FunctionEnd
+  Function aimRestoreContent
+    CreateDirectory "$INSTDIR\resources\native"
+    CreateDirectory "$INSTDIR\resources\site"
+    CreateDirectory "$INSTDIR\resources\base"
+    !insertmacro aimContentFolders aimPutBack
+    ; Only empty folders go; anything that could not be moved stays for the next setup.
+    RMDir "$aimKept\native"
+    RMDir "$aimKept\site"
+    RMDir "$aimKept\base"
+    RMDir "$aimKept"
+    ClearErrors
+  FunctionEnd
+  !macroend
+
   ; update-banner-v1 (17 Dec 2026): an in-app update runs this setup silently (/S --updated), so for about a minute
   ; the game was gone with nothing on screen, and players clicking the shortcut got "Problem with Shortcut".
   ; Show a small window for the whole install; it closes when the files are in (customInstall) or setup ends.
@@ -14,6 +78,10 @@
     ; keeps resources\native locked and the old uninstaller fails ("Failed to uninstall old application files: 2").
     nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM aimval-engine.exe'
     Pop $0
+    ; Silent setups have no pages; with pages this waits until the player pressed Install (AimInstFilesPre).
+    ${If} ${Silent}
+      Call aimKeepContent
+    ${EndIf}
   !macroend
 
   ; update-locked-files-v1: a player's update to 1.6.0 stopped with "Error launching installer" then "Failed to
@@ -41,6 +109,7 @@
   ; "Missing Shortcut" box (issues #40, #66; cause unknown, not antivirus). Check once the files are in and say
   ; so plainly. Silent in-app updates skip the box.
   !macro customInstall
+    Call aimRestoreContent
     ${If} ${Silent}
     ${AndIf} ${isUpdated}
       Banner::destroy
@@ -72,6 +141,7 @@
     Function AimInstFilesPre
       ${IfNot} ${Silent}
         Call instFilesPre
+        Call aimKeepContent
       ${EndIf}
     FunctionEnd
   !macroend
@@ -130,6 +200,8 @@
       RMDir /r "$APPDATA\AimTrainer"
       RMDir /r "$APPDATA\aim-trainer"
       RMDir /r "$APPDATA\AimTrainer-Backups"
+      ; coach-switch-v1: the downloaded AI coach. Its replays and statistics stay.
+      RMDir /r "$APPDATA\VaimCoach\app"
       ${If} $installMode == "all"
         SetShellVarContext all
       ${EndIf}

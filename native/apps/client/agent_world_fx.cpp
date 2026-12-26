@@ -245,6 +245,14 @@ float4 ps(Out input) : SV_Target {
         if (nv < 0.) col *= .92;
         return float4(col, saturate(alpha * a));
     }
+    if (mode == 19) { // hush-kit-v1: one of her dice, a key-lit cube with glowing edges and a pip on each face
+        float d = dot(n, normalize(float3(.35, .8, .45))) * .5 + .5;
+        float2 q = abs(input.uv - .5) * 2.;
+        float edge = smoothstep(.74, .90, max(q.x, q.y));
+        float pip = 1. - smoothstep(.24, .34, length(q));
+        float3 c = tint.rgb * (.30 + .55 * d);
+        return float4(lerp(c, lerp(tint.rgb, float3(1., .92, 1.), .7), max(edge, pip)), 1.);
+    }
     return float4(tint.rgb * a, a); // 11 flat, additive (iso-bot-shield.mjs:119 hexMat)
 }
 )";
@@ -588,7 +596,7 @@ std::filesystem::path find_local_dir(const std::filesystem::path& root, const ch
 } // namespace
 
 AgentWorldFx::AgentWorldFx(ID3D11Device* device, const std::filesystem::path& root)
-    : device_(device)
+    : device_(device), root_(root)
 {
     const auto mvs = compile(mesh_shader, "vs", "vs_5_0");
     const auto mps = compile(mesh_shader, "ps", "ps_5_0");
@@ -648,6 +656,29 @@ AgentWorldFx::AgentWorldFx(ID3D11Device* device, const std::filesystem::path& ro
     D3D11_BUFFER_DESC ib{UINT(indices.size() * 2), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER};
     D3D11_SUBRESOURCE_DATA idata{indices.data()};
     require(device->CreateBuffer(&ib, &idata, &sphere_index_), "orb index buffer");
+
+    // Hush's die (hush-kit-v1): a cube of half size 1, four corners a face so the edges stay sharp.
+    std::vector<float> die_verts;
+    std::vector<std::uint16_t> die_indices;
+    for (int face = 0; face < 6; ++face) {
+        const int axis = face / 2, first = face * 4;
+        const float sign = face % 2 ? -1.f : 1.f;
+        for (int corner = 0; corner < 4; ++corner) {
+            const float u = corner == 1 || corner == 2 ? 1.f : 0.f, v = corner >= 2 ? 1.f : 0.f;
+            float p[3]{}, n[3]{};
+            p[axis] = n[axis] = sign;
+            p[(axis + 1) % 3] = u * 2.f - 1.f;
+            p[(axis + 2) % 3] = v * 2.f - 1.f;
+            die_verts.insert(die_verts.end(), {p[0], p[1], p[2], n[0], n[1], n[2], u, v});
+        }
+        for (const int i : {0, 1, 2, 0, 2, 3}) die_indices.push_back(std::uint16_t(first + i));
+    }
+    const D3D11_BUFFER_DESC die_vb{UINT(die_verts.size() * sizeof(float)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER};
+    const D3D11_SUBRESOURCE_DATA die_vdata{die_verts.data()};
+    require(device->CreateBuffer(&die_vb, &die_vdata, &die_), "die vertex buffer");
+    const D3D11_BUFFER_DESC die_ib{UINT(die_indices.size() * 2), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER};
+    const D3D11_SUBRESOURCE_DATA die_idata{die_indices.data()};
+    require(device->CreateBuffer(&die_ib, &die_idata, &die_index_), "die index buffer");
 
     // Unit capsule for the bot shield (iso-bot-shield.mjs:27-28: 60 x 44.65 x 50 cm at .97 m).
     {
@@ -1331,7 +1362,7 @@ void AgentWorldFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* ta
         std::any_of(bots.begin(), bots.end(), [](const av::sim::DrillBot& b) { return b.alive && b.isoShield; });
     const bool agent_fx = state.agent == av::sim::AgentId::reyna ||
         state.agent == av::sim::AgentId::iso || state.agent == av::sim::AgentId::raze ||
-        state.agent == av::sim::AgentId::cypher;
+        state.agent == av::sim::AgentId::cypher || (state.agent == av::sim::AgentId::hush && state.enabled);
     if (!agent_fx && !any_shield && !raze_bot) {
         reset();
         if (copycats) copycat_vfx_->draw(context, target, depth, width, height, camera, double(tick) * av::sim::tick_seconds);
@@ -1362,6 +1393,8 @@ void AgentWorldFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* ta
         draw_raze(context, &matrix.m[0][0], camera, seconds, tick, state);
     } else if (state.agent == av::sim::AgentId::cypher) {
         draw_cypher(context, &matrix.m[0][0], camera, seconds, tick, state, bots);
+    } else if (state.agent == av::sim::AgentId::hush) {
+        draw_hush(context, target, depth, width, height, &matrix.m[0][0], camera, seconds, tick, state);
     }
     if (raze_bot) draw_raze_bot(context, &matrix.m[0][0], seconds, tick, *raze_bot);
     draw_bot_shields(context, &matrix.m[0][0], camera, seconds, bots);
@@ -2388,6 +2421,253 @@ void AgentWorldFx::draw_cypher(ID3D11DeviceContext* context, const float* vp,
     // 5. Revealed bots: drawn by the agent renderer's x-ray pass (frame_loop.cpp cypher-reveal-xray-v1).
     (void)bots;
     (void)camera;
+}
+
+// hush-kit-v1: Hush's dice, bursts, Suspension and the Flow anchor, drawn with this file's own shapes (no
+// game art). Sizes follow data/rulesets/upstream.json "hush": Displacement 5.75 m, Suspension 7 m for 4 s.
+// Each part gives way to the game's own effect when its pack is installed.
+void AgentWorldFx::draw_hush(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                             ID3D11DepthStencilView* depth, unsigned width, unsigned height, const float* vp,
+                             const av::MapCamera& camera, double seconds, std::int64_t tick,
+                             const av::sim::AbilityState& state)
+{
+    if (!hush_fx_) {
+        static constexpr std::string_view names[]{
+            "hush-flow-windup", "hush-flow-burst", "hush-flash-windup", "hush-flash-pop", "hush-pull-windup",
+            "hush-pull-pop", "hush-die-q", "hush-die-e", "hush-die-q-held", "hush-die-e-held", "hush-die-q-sent",
+            "hush-die-e-sent", "hush-orb", "hush-lift"};
+        hush_fx_ = av::finisher::Library::of(device_.Get(), root_);
+        hush_fx_->load(names);
+    }
+    using namespace DirectX;
+    using Die = av::sim::AbilityState::HushDiePhase;
+    using Flow = av::sim::AbilityState::HushFlowPhase;
+    constexpr float pull_radius = 5.75f, lift_radius = 7.f, lift_seconds = 4.f;
+    const auto age_of = [&](std::int64_t since) { return float(double(tick - since) * av::sim::tick_seconds); };
+    const auto forward = av::map_forward(camera.yaw, camera.pitch);
+    const XMVECTOR f = XMVectorSet(forward[0], forward[1], forward[2], 0.f);
+    const XMVECTOR r = XMVector3Normalize(XMVector3Cross(f, XMVectorSet(0.f, 1.f, 0.f, 0.f)));
+    XMFLOAT3 right{}, up{};
+    XMStoreFloat3(&right, r);
+    XMStoreFloat3(&up, XMVector3Cross(r, f));
+    const float right_v[3]{right.x, right.y, right.z}, up_v[3]{up.x, up.y, up.z};
+    const float flat_x[3]{1.f, 0.f, 0.f}, flat_z[3]{0.f, 0.f, 1.f};
+
+    const auto glow = [&](const av::sim::Vec3& at, float size, const float tint[4], int mode, bool flat = false) {
+        context->RSSetState(no_cull_.Get());
+        context->OMSetBlendState(additive_.Get(), nullptr, UINT_MAX);
+        context->OMSetDepthStencilState(depth_read_.Get(), 0);
+        bind_quad(context);
+        const float center[3]{float(at.x), float(at.y), float(at.z)};
+        quad(context, vp, center, flat ? flat_x : right_v, flat ? flat_z : up_v, size, tint, mode);
+    };
+    // How much of a streak is left this close to the eye: what trails behind a die that leaves the hand
+    // would fill the screen. `half` is how far the light reaches along `along`.
+    const av::sim::Vec3 eye{camera.eye[0], camera.eye[1], camera.eye[2]};
+    const auto clear_of_eye = [&](const av::sim::Vec3& at, const av::sim::Vec3& along, double half) {
+        const double nearest = std::clamp(glm::dot(eye - at, along), -half, half);
+        return float(std::clamp((glm::length(at + along * nearest - eye) - .35) / .5, 0., 1.));
+    };
+    // A soft ball drawn long and thin.
+    const auto streak = [&](const av::sim::Vec3& at, const float along[3], const float across[3], float length,
+                            float width, const float color[4]) {
+        const float left = clear_of_eye(at, {along[0], along[1], along[2]}, length);
+        if (left <= 0.f) return;
+        const float tint[4]{color[0], color[1], color[2], color[3] * left};
+        const float thin = width / length;
+        const float w[3]{across[0] * thin, across[1] * thin, across[2] * thin};
+        context->RSSetState(no_cull_.Get());
+        context->OMSetBlendState(additive_.Get(), nullptr, UINT_MAX);
+        context->OMSetDepthStencilState(depth_read_.Get(), 0);
+        bind_quad(context);
+        const float center[3]{float(at.x), float(at.y), float(at.z)};
+        quad(context, vp, center, along, w, length, tint, 8);
+    };
+    const auto cube = [&](const av::sim::Vec3& at, float size, float spin, const float tint[4]) {
+        bind_mesh(context);
+        XMFLOAT4X4 m{};
+        XMStoreFloat4x4(&m, XMMatrixScaling(size, size, size) * XMMatrixRotationRollPitchYaw(.6f + spin, spin * .7f, .5f + spin * .4f)
+            * XMMatrixTranslation(float(at.x), float(at.y), float(at.z)));
+        mesh(context, vp, &m.m[0][0], die_.Get(), sizeof(float) * 8, die_index_.Get(), 36,
+             tint, 19, float(seconds), 1.f, 1.f, nullptr, nullptr, false, true);
+    };
+    const auto ball = [&](const av::sim::Vec3& at, float size, const float tint[4]) {
+        bind_mesh(context);
+        XMFLOAT4X4 m{};
+        XMStoreFloat4x4(&m, XMMatrixScaling(size, size, size) * XMMatrixTranslation(float(at.x), float(at.y), float(at.z)));
+        mesh(context, vp, &m.m[0][0], sphere_.Get(), sizeof(float) * 8, sphere_index_.Get(), sphere_count_,
+             tint, 11, float(seconds), 1.f, 1.f, nullptr, nullptr, false, true);
+    };
+
+    const auto vec = [](const av::sim::Vec3& v) { return glm::vec3{float(v.x), float(v.y), float(v.z)}; };
+    // The game's own effect, `since` the tick it began. False when it is not on this PC.
+    const auto own = [&](std::string_view name, const av::sim::Vec3& at, const av::sim::Vec3& way, std::int64_t since,
+                         const av::sim::Vec3& speed = {}) {
+        const auto effect = hush_fx_->ready(name);
+        if (!effect) return false;
+        // `seconds` runs between the ticks; an effect must not step with them.
+        const float age = float(seconds - double(since) * av::sim::tick_seconds);
+        if (age >= 0.f) {
+            effect->draw(context, target, depth, width, height, camera, av::finisher::placement(vec(at), vec(way)), age,
+                         {.drift = vec(speed)});
+            context->OMSetRenderTargets(1, &target, depth);
+            context->RSSetState(no_cull_.Get());
+        }
+        return true;
+    };
+    const av::sim::Vec3 ahead{forward[0], 0, forward[2]};
+    const auto level = [](av::sim::Vec3 way) { way.y = 0; return way; };
+
+    // Flow: a light at the anchor while she charges, streaks past her while she flies, a ring where she lands.
+    const av::sim::Vec3 anchor = state.huFlowAnchor;
+    const float flow_age = age_of(state.huFlowSince);
+    const av::sim::Vec3 toward = level(state.huFlowWay);
+    const bool own_burst = state.huFlowDashAt >= 0 && own("hush-flow-burst", anchor, toward, state.huFlowDashAt);
+    // 15 m away the game's own effect alone is hard to see, so our light stays around it, dimmer.
+    if (state.huFlow == Flow::windup || (state.huFlow != Flow::none && !own_burst)) {
+        const bool drawn = state.huFlow == Flow::windup && own("hush-flow-windup", anchor, ahead, state.huFlowSince);
+        const float in = state.huFlow == Flow::windup ? std::clamp(flow_age / .7f, 0.f, 1.f) : 1.f, dim = drawn ? .6f : 1.f;
+        const float ring[4]{1.f, .45f, .85f, dim * (.45f + .55f * in)}, core[4]{1.f, .40f, .85f, dim * (.55f + .45f * in)};
+        glow(state.huFlowAnchor + av::sim::Vec3{0, -.9, 0}, 3.2f - 1.4f * in, ring, 5, true);
+        glow(anchor, 1.f + 1.f * in, core, 8);
+        streak(anchor + av::sim::Vec3{0, 1.2, 0}, up_v, right_v, 5.f, .22f + .2f * in, core);
+    }
+    if (state.huFlow == Flow::dash) {
+        const av::sim::Vec3 dir = state.huFlowWay;
+        // From the start of the push to a little past the anchor, whichever way her lift carries her.
+        const double left = glm::length(anchor - state.huFlowFrom) - 22.5 * flow_age;
+        {
+            const av::sim::Vec3 side = glm::normalize(std::abs(dir.y) > .95 ? glm::cross(dir, av::sim::Vec3{1, 0, 0})
+                                                                             : glm::cross(dir, av::sim::Vec3{0, 1, 0}));
+            const av::sim::Vec3 over = glm::cross(side, dir);
+            const float along[3]{float(dir.x), float(dir.y), float(dir.z)};
+            const float in = std::clamp(flow_age / .08f, 0.f, 1.f);
+            // Fixed in the world, .45 m apart along the path, so they rush past at her own speed.
+            const int first = std::max(0, int((left - 9.) / .45)), last = int((left + 3.) / .45);
+            for (int i = first; i <= last; ++i) {
+                const double a = double(i) * 2.399963, out = 1.1 + .35 * double(i * 7 % 5);
+                const av::sim::Vec3 off = side * (std::cos(a) * out) + over * (std::sin(a) * out);
+                const av::sim::Vec3 at = anchor - dir * (double(i) * .45) + off;
+                const av::sim::Vec3 across = glm::normalize(glm::cross(dir, off));
+                const float wide[3]{float(across.x), float(across.y), float(across.z)};
+                const float tint[4]{1.f, .45f + .1f * float(i % 4), .88f, .85f * in};
+                streak(at, along, wide, 2.6f, .05f, tint);
+            }
+        }
+    } else if (!own_burst && state.huFlow == Flow::none && state.huFlowSince > 0 && flow_age >= 0.f && flow_age < .4f) {
+        const float u = flow_age / .4f;
+        const float ring[4]{1.f, .5f, .88f, .9f * (1.f - u)};
+        glow(state.huFlowAnchor + av::sim::Vec3{0, -.9, 0}, 1.2f + 4.f * u, ring, 5, true);
+    }
+
+    // The dice: Flashbulb is pale and hot, Displacement is violet.
+    for (std::size_t i = 0; i < state.huDice.size(); ++i) {
+        const auto& die = state.huDice[i];
+        if (die.phase == Die::none) continue;
+        const float age = age_of(die.since);
+        static constexpr std::string_view names[2][4]{
+            {"hush-die-q", "hush-die-q-held", "hush-die-q-sent", "hush-flash-windup"},
+            {"hush-die-e", "hush-die-e-held", "hush-die-e-sent", "hush-pull-windup"}};
+        const int stage = die.phase == Die::thrown ? 0 : die.phase == Die::held ? 1 : die.phase == Die::directed ? 2 : 3;
+        const bool flies = stage == 0 || stage == 2;
+        const bool drawn = own(names[i][stage], die.position, stage == 2 ? die.velocity : flies ? level(die.velocity) : ahead,
+                               die.since, flies ? die.velocity : av::sim::Vec3{});
+        const float shell[4]{i == 0 ? .95f : .42f, i == 0 ? .80f : .16f, i == 0 ? .92f : .62f, 1.f};
+        const float shine[4]{i == 0 ? 1.f : .62f, i == 0 ? .72f : .28f, i == 0 ? .92f : 1.f, .55f};
+        if (die.phase == Die::windup) {
+            const float life = i == 0 ? .5f : .8f, u = std::clamp(age / life, 0.f, 1.f);
+            const float hot[4]{shine[0], shine[1], shine[2], .5f + .5f * u};
+            glow(die.position, .45f + 1.1f * u, hot, 8);
+            if (i == 1) { // the reach of the pull, shown before it goes off
+                const float reach[4]{.70f, .30f, 1.f, .25f + .45f * u};
+                glow(die.position, 2.f * pull_radius / .85f, reach, 5);
+            }
+            if (!drawn) cube(die.position, .09f * (1.f - .4f * u), float(seconds) * 14.f, shell);
+            continue;
+        }
+        // The line she would send it along: bright to the first wall, faint behind it, a ring on the wall.
+        const av::sim::Vec3 path = die.guide - die.position;
+        if (const double long_way = glm::length(path); die.phase == Die::thrown && long_way > .5) {
+            const av::sim::Vec3 dir = path / long_way;
+            const float along[3]{float(dir.x), float(dir.y), float(dir.z)};
+            for (double at = 1; at < long_way; at += 1.2) {
+                const av::sim::Vec3 spot = die.position + dir * at;
+                const av::sim::Vec3 cross = glm::cross(dir, av::sim::Vec3{camera.eye[0], camera.eye[1], camera.eye[2]} - spot);
+                const double wide = glm::length(cross);
+                if (wide < 1e-3) continue;
+                const float across[3]{float(cross.x / wide), float(cross.y / wide), float(cross.z / wide)};
+                const float dim = die.guideWall >= 0 && at > die.guideWall ? .2f : .75f;
+                const float tint[4]{shine[0], shine[1], shine[2], dim};
+                streak(spot, along, across, .7f, .06f, tint);
+            }
+            if (die.guideWall >= 0) glow(die.position + dir * std::max(0., die.guideWall - .05), .5f, shine, 5);
+        }
+        // A die that just left the hand is still so close that its light would tint the whole view.
+        const float halo_in = flies ? float(std::clamp((glm::length(die.position - eye) - 1.5) / 2., 0., 1.)) : 1.f;
+        const float halo[4]{shine[0], shine[1], shine[2], shine[3] * halo_in};
+        glow(die.position, die.phase == Die::held ? .55f : .60f, halo, 8);
+        // The game's dice draw a ribbon behind them, which the effect packs cannot: a streak stands in for it.
+        if (const double speed = glm::length(die.velocity); drawn && flies && speed > 1.) {
+            const av::sim::Vec3 dir = die.velocity / speed, back = die.position - dir * .45;
+            const av::sim::Vec3 cross = glm::cross(dir, av::sim::Vec3{camera.eye[0], camera.eye[1], camera.eye[2]} - back);
+            if (const double wide = glm::length(cross); wide > 1e-3) {
+                const float along[3]{float(dir.x), float(dir.y), float(dir.z)};
+                const float across[3]{float(cross.x / wide), float(cross.y / wide), float(cross.z / wide)};
+                streak(back, along, across, 1.1f, .10f, shine);
+            }
+        }
+        if (!drawn) cube(die.position, die.phase == Die::held ? .06f : .08f, float(seconds) * (die.phase == Die::held ? 1.6f : 9.f), shell);
+    }
+
+    // Suspension on its way.
+    if (state.huOrb && !own("hush-orb", state.huOrb->position, state.huOrb->velocity, state.huOrb->born,
+                            state.huOrb->velocity)) {
+        const float shine[4]{1.f, .38f, .82f, .75f}, core[4]{1.f, .86f, .97f, 1.f}, ring[4]{.85f, .35f, 1.f, .5f};
+        const float beat = .5f + .5f * std::sin(float(seconds) * 18.f);
+        glow(state.huOrb->position, 1.25f + .15f * beat, shine, 8);
+        glow(state.huOrb->position, .85f + .2f * beat, ring, 5);
+        ball(state.huOrb->position, .14f, core);
+    }
+
+    // Bursts: flash, pull, lift.
+    if (const auto& flash = state.huBursts[0]; flash.tick >= 0) {
+        own("hush-flash-pop", flash.position, {}, flash.tick); // small: the white light below is what one sees
+        const float u = age_of(flash.tick) / .28f;
+        if (u >= 0.f && u < 1.f) {
+            const float white[4]{1.f, .94f, 1.f, 1.f - u}, ring[4]{1.f, .6f, .9f, .8f * (1.f - u)};
+            glow(flash.position, 1.6f + 3.2f * u, white, 8);
+            glow(flash.position, 1.f + 5.f * u, ring, 5);
+        }
+    }
+    if (const auto& pull = state.huBursts[1]; pull.tick >= 0) {
+        const float dim = own("hush-pull-pop", pull.position, {}, pull.tick) ? .6f : 1.f;
+        const float u = age_of(pull.tick) / .5f;
+        if (u >= 0.f && u < 1.f) {
+            const float left = (1.f - u) * (1.f - u); // the ring falls into the middle with the bodies
+            const float ring[4]{.72f, .32f, 1.f, .75f * dim * (1.f - .5f * u)}, core[4]{.60f, .25f, 1.f, .8f * dim * (1.f - u)};
+            glow(pull.position, 2.f * pull_radius / .85f * std::max(.05f, left), ring, 5);
+            glow(pull.position, .8f + 1.6f * u, core, 8);
+        }
+    }
+    if (const auto& lift = state.huBursts[2]; lift.tick >= 0) {
+        const bool drawn = own("hush-lift", lift.position, {}, lift.tick);
+        const float age = age_of(lift.tick);
+        if (age >= 0.f && age < lift_seconds) {
+            const float in = std::clamp(age / .25f, 0.f, 1.f), out = std::clamp((lift_seconds - age) / .5f, 0.f, 1.f);
+            const float grow = 1.f - (1.f - in) * (1.f - in), beat = .85f + .15f * std::sin(age * 5.f);
+            const float shell[4]{.80f, .30f, .85f, .50f * out * beat}, haze[4]{.55f, .16f, .60f, .30f * out};
+            const float spark[4]{1.f, .62f, .92f, .95f * out};
+            glow(lift.position, 2.f * lift_radius / .85f * grow, shell, 5);
+            if (!drawn) glow(lift.position, 2.f * lift_radius * grow, haze, 8);
+            for (int i = 0; i < 28; ++i) { // motes rising through the zone, the same for every frame rate
+                const float a = float(i) * 2.399963f, out_to = lift_radius * std::sqrt((float(i) + .5f) / 28.f) * grow;
+                const float rise = std::fmod(age * .9f + float(i) * .37f, 3.f);
+                const av::sim::Vec3 at = lift.position + av::sim::Vec3{std::cos(a) * out_to, rise - 1.5f, std::sin(a) * out_to};
+                glow(at, .20f + .08f * float(i % 3), spark, 8);
+            }
+        }
+    }
+    bind_mesh(context);
 }
 
 void AgentWorldFx::draw_raze_bot(ID3D11DeviceContext* context, const float* vp, double seconds,

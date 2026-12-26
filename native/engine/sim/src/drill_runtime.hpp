@@ -362,6 +362,21 @@ struct Bot {
     IsoDuelBotState isoDuel; // iso-duel-bot-native-v1
     std::int64_t cypherHoldTick = -1; // cypher-trap-stun-v1: tethered/zapped this tick -> no moving
     bool cypherDazed = false;          // zapped: no shooting either
+    // hush-kit-v1: Displacement and Suspension move the bot by a shift on top of its own behavior, so
+    // its route stays intact; when they end it walks (or falls) back onto it.
+    struct HushEffect {
+        std::uint64_t born = 0;
+        Vec3 shift{};
+        Vec3 pullTo{};
+        std::int64_t pullUntil = -1;
+        bool pullDone = false; // in the middle or against something; others can still hit it
+        std::int64_t concussUntil = -1;
+        double moveScale = 1, fireScale = 1; // while concussed or thrown off balance
+        std::int64_t liftAt = -1, liftUntil = -1;
+        double liftFrom = 0, liftHeight = 0, fall = 0;
+        std::int64_t holdUntil = -1;   // no moving
+        std::int64_t noFireUntil = -1; // no shooting (flashed, pulled or levitating)
+    } hush;
     double reactScale = 1; // iso-duel-bot-v2: replay.reactScale on the shooter's reaction
     double replayVy = 0;
     // copycat-anim-native-v1: replay.moves ([ms, age, look, dir] per frame) read once per behavior.
@@ -414,6 +429,11 @@ struct Bot {
         bool hasPad = false;
         double padX = 0, padZ = 0;
         double since = 0;
+        // hush-flow-bot-v1: 0 hopping, 1 levitating before the dash, 2 dashing and flying on.
+        int flow = 0;
+        double flowAt = -1; // next cast, or the end of the running phase
+        double flowX = 0, flowY = 0, flowZ = 0; // the direction of the push
+        int flowAge = 0; // ticks into the dash
     } airHop;
 
     // A flash thrown from a cross stop (M5.6). Pop is in the settings' flash rules.

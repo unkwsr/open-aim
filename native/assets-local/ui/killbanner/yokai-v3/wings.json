@@ -1,0 +1,12039 @@
+{
+ "source": "VALORANT Yokai_KB_Anim_1..6 widgets (UMG), times in seconds",
+ "tiers": [
+  {
+   "tier": 1,
+   "widget": "v3_Yokai_KB_Anim_1_C",
+   "layers": [
+    {
+     "name": "Image_126",
+     "texture": "FantasySovereign_Wings",
+     "imageSize": {
+      "X": 256,
+      "Y": 256
+     },
+     "slotType": "HorizontalBoxSlot",
+     "parent": "HorizontalBox_0",
+     "renderTransform": {
+      "Scale": {
+       "X": 0,
+       "Y": 1
+      }
+     }
+    },
+    {
+     "name": "Image_43",
+     "texture": "FantasySovereign_Wings",
+     "imageSize": {
+      "X": 256,
+      "Y": 256
+     },
+     "slotType": "HorizontalBoxSlot",
+     "parent": "HorizontalBox_0",
+     "renderTransform": {
+      "Scale": {
+       "X": 0,
+       "Y": 1
+      }
+     }
+    },
+    {
+     "name": "Tails_1A",
+     "texture": "Yokai_Tails_1A",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 37,
+      "Top": -17.465694,
+      "Right": 26,
+      "Bottom": 50
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_1a.png"
+    },
+    {
+     "name": "Tails_5A",
+     "texture": "Yokai_Tails_5A",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": -1,
+      "Top": -5.161743,
+      "Right": 50,
+      "Bottom": 45
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_5a.png"
+    },
+    {
+     "name": "Tails_5B",
+     "texture": "Yokai_Tails_5B",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 52.99578,
+      "Top": -5.501502,
+      "Right": 50,
+      "Bottom": 45
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_5b.png"
+    },
+    {
+     "name": "Yokai_Anim_01_Assets",
+     "container": "CanvasPanel",
+     "slotType": "OverlaySlot",
+     "parent": "Holder",
+     "renderTransform": {
+      "Scale": {
+       "X": 3,
+       "Y": 3
+      }
+     }
+    },
+    {
+     "name": "HorizontalBox_0",
+     "container": "HorizontalBox",
+     "slotType": "OverlaySlot",
+     "parent": "Holder"
+    },
+    {
+     "name": "Holder",
+     "container": "Overlay",
+     "parent": null
+    }
+   ],
+   "animations": {
+    "Hide": {
+     "displayFps": 20,
+     "start": 0,
+     "end": 5.000016666666666,
+     "tracks": [
+      {
+       "target": "Holder",
+       "kind": "Byte",
+       "property": "Visibility",
+       "channels": {
+        "ByteCurve": [
+         [
+          0,
+          1,
+          "linear"
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Show": {
+     "displayFps": 20,
+     "start": 0,
+     "end": 5.000016666666666,
+     "tracks": [
+      {
+       "target": "Holder",
+       "kind": "Byte",
+       "property": "Visibility",
+       "channels": {
+        "ByteCurve": [
+         [
+          0,
+          3,
+          "linear"
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "wingmove": {
+     "displayFps": 20,
+     "start": -0.1,
+     "end": 0.1,
+     "tracks": [
+      {
+       "target": "Image_126",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1,
+          90,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Image_43",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1,
+          -90,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Yokai_Animation_Intro": {
+     "displayFps": 20,
+     "start": -0.15,
+     "end": 0.25135,
+     "tracks": [
+      {
+       "target": "Tails_5A",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5A",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          14,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -10,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          21,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5B",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5B",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          -14.80559,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -10.36186,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          -20.67662,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_1A",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_1A",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          28.2817,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          11.99778,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          40.13238,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          0.1,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          0.1,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Yokai_Blade_Animation_Outro": {
+     "displayFps": 20,
+     "start": -0.5,
+     "end": 0.05001666666666667,
+     "tracks": [],
+     "events": []
+    }
+   },
+   "tree": {
+    "name": "Holder",
+    "type": "Overlay",
+    "props": {
+     "bIsVariable": true
+    },
+    "children": [
+     {
+      "name": "Yokai_Anim_01_Assets",
+      "type": "CanvasPanel",
+      "props": {
+       "RenderTransform": {
+        "Scale": {
+         "X": 3,
+         "Y": 3
+        }
+       }
+      },
+      "slot": {
+       "HorizontalAlignment": "EHorizontalAlignment::HAlign_Center",
+       "VerticalAlignment": "EVerticalAlignment::VAlign_Center"
+      },
+      "children": [
+       {
+        "name": "Tails_1A",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_1A"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 37,
+           "Top": -17.46569,
+           "Right": 26,
+           "Bottom": 50
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_5A",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_5A"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": -1,
+           "Top": -5.16174,
+           "Right": 50,
+           "Bottom": 45
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_5B",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_5B"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 52.99578,
+           "Top": -5.5015,
+           "Right": 50,
+           "Bottom": 45
+          }
+         }
+        }
+       }
+      ]
+     },
+     {
+      "name": "HorizontalBox_0",
+      "type": "HorizontalBox",
+      "slot": {
+       "HorizontalAlignment": "EHorizontalAlignment::HAlign_Center",
+       "VerticalAlignment": "EVerticalAlignment::VAlign_Center"
+      },
+      "children": [
+       {
+        "name": "Image_126",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ImageSize": {
+           "X": 256,
+           "Y": 256
+          },
+          "ResourceObject": "FantasySovereign_Wings"
+         },
+         "RenderTransform": {
+          "Scale": {
+           "X": 0,
+           "Y": 1
+          }
+         }
+        }
+       },
+       {
+        "name": "Spacer_59",
+        "type": "Spacer",
+        "props": {
+         "Size": {
+          "X": 60,
+          "Y": 1
+         }
+        }
+       },
+       {
+        "name": "Image_43",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ImageSize": {
+           "X": 256,
+           "Y": 256
+          },
+          "ResourceObject": "FantasySovereign_Wings"
+         },
+         "RenderTransform": {
+          "Scale": {
+           "X": 0,
+           "Y": 1
+          }
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tier": 2,
+   "widget": "v3_Yokai_KB_Anim_2_C",
+   "layers": [
+    {
+     "name": "Image_126",
+     "texture": "FantasySovereign_Wings",
+     "imageSize": {
+      "X": 256,
+      "Y": 256
+     },
+     "slotType": "HorizontalBoxSlot",
+     "parent": "HorizontalBox_0",
+     "renderTransform": {
+      "Scale": {
+       "X": 0,
+       "Y": 1
+      }
+     }
+    },
+    {
+     "name": "Image_43",
+     "texture": "FantasySovereign_Wings",
+     "imageSize": {
+      "X": 256,
+      "Y": 256
+     },
+     "slotType": "HorizontalBoxSlot",
+     "parent": "HorizontalBox_0",
+     "renderTransform": {
+      "Scale": {
+       "X": 0,
+       "Y": 1
+      }
+     }
+    },
+    {
+     "name": "Tails_1A",
+     "texture": "Yokai_Tails_1A",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 28,
+      "Top": -17.465698,
+      "Right": 26,
+      "Bottom": 50
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_1a.png"
+    },
+    {
+     "name": "Tails_2C",
+     "texture": "Yokai_Tails_2C",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 0.687584,
+      "Top": -7.5,
+      "Right": 28,
+      "Bottom": 41
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_2c.png"
+    },
+    {
+     "name": "Tails_2D",
+     "texture": "Yokai_Tails_2D",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 55.989124,
+      "Top": -7.5,
+      "Right": 28,
+      "Bottom": 41
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_2d.png"
+    },
+    {
+     "name": "Yokai_Anim_01_Assets",
+     "container": "CanvasPanel",
+     "slotType": "OverlaySlot",
+     "parent": "Holder",
+     "renderTransform": {
+      "Scale": {
+       "X": 3,
+       "Y": 3
+      }
+     }
+    },
+    {
+     "name": "HorizontalBox_0",
+     "container": "HorizontalBox",
+     "slotType": "OverlaySlot",
+     "parent": "Holder"
+    },
+    {
+     "name": "Holder",
+     "container": "Overlay",
+     "parent": null
+    }
+   ],
+   "animations": {
+    "Hide": {
+     "displayFps": 20,
+     "start": 0,
+     "end": 5.000016666666666,
+     "tracks": [
+      {
+       "target": "Holder",
+       "kind": "Byte",
+       "property": "Visibility",
+       "channels": {
+        "ByteCurve": [
+         [
+          0,
+          1,
+          "linear"
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Show": {
+     "displayFps": 20,
+     "start": 0,
+     "end": 5.000016666666666,
+     "tracks": [
+      {
+       "target": "Holder",
+       "kind": "Byte",
+       "property": "Visibility",
+       "channels": {
+        "ByteCurve": [
+         [
+          0,
+          3,
+          "linear"
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "wingmove": {
+     "displayFps": 20,
+     "start": -0.1,
+     "end": 0.1,
+     "tracks": [
+      {
+       "target": "Image_126",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1,
+          90,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Image_43",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1,
+          -90,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Yokai_Animation_Intro": {
+     "displayFps": 20,
+     "start": -0.15,
+     "end": 0.25135,
+     "tracks": [
+      {
+       "target": "Tails_5A",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5A",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          14,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          2.6,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -10,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          50,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0.95,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0.95,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5B",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5B",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          -14.80559,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          -2.6,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -10.36186,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          -50,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0.95,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0.95,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_1A",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_1A",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Yokai_Blade_Animation_Outro": {
+     "displayFps": 20,
+     "start": -0.5,
+     "end": 0.05001666666666667,
+     "tracks": [],
+     "events": []
+    }
+   },
+   "tree": {
+    "name": "Holder",
+    "type": "Overlay",
+    "props": {
+     "bIsVariable": true
+    },
+    "children": [
+     {
+      "name": "Yokai_Anim_01_Assets",
+      "type": "CanvasPanel",
+      "props": {
+       "RenderTransform": {
+        "Scale": {
+         "X": 3,
+         "Y": 3
+        }
+       }
+      },
+      "slot": {
+       "HorizontalAlignment": "EHorizontalAlignment::HAlign_Center",
+       "VerticalAlignment": "EVerticalAlignment::VAlign_Center"
+      },
+      "children": [
+       {
+        "name": "Tails_1A",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_1A"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 28,
+           "Top": -17.4657,
+           "Right": 26,
+           "Bottom": 50
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_2C",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_2C"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 0.68758,
+           "Top": -7.5,
+           "Right": 28,
+           "Bottom": 41
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_2D",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_2D"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 55.98912,
+           "Top": -7.5,
+           "Right": 28,
+           "Bottom": 41
+          }
+         }
+        }
+       }
+      ]
+     },
+     {
+      "name": "HorizontalBox_0",
+      "type": "HorizontalBox",
+      "slot": {
+       "HorizontalAlignment": "EHorizontalAlignment::HAlign_Center",
+       "VerticalAlignment": "EVerticalAlignment::VAlign_Center"
+      },
+      "children": [
+       {
+        "name": "Image_126",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ImageSize": {
+           "X": 256,
+           "Y": 256
+          },
+          "ResourceObject": "FantasySovereign_Wings"
+         },
+         "RenderTransform": {
+          "Scale": {
+           "X": 0,
+           "Y": 1
+          }
+         }
+        }
+       },
+       {
+        "name": "Spacer_59",
+        "type": "Spacer",
+        "props": {
+         "Size": {
+          "X": 60,
+          "Y": 1
+         }
+        }
+       },
+       {
+        "name": "Image_43",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ImageSize": {
+           "X": 256,
+           "Y": 256
+          },
+          "ResourceObject": "FantasySovereign_Wings"
+         },
+         "RenderTransform": {
+          "Scale": {
+           "X": 0,
+           "Y": 1
+          }
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tier": 3,
+   "widget": "v3_Yokai_KB_Anim_3_C",
+   "layers": [
+    {
+     "name": "Image_126",
+     "texture": "FantasySovereign_Wings",
+     "imageSize": {
+      "X": 256,
+      "Y": 256
+     },
+     "slotType": "HorizontalBoxSlot",
+     "parent": "HorizontalBox_0",
+     "renderTransform": {
+      "Scale": {
+       "X": 0,
+       "Y": 1
+      }
+     }
+    },
+    {
+     "name": "Image_43",
+     "texture": "FantasySovereign_Wings",
+     "imageSize": {
+      "X": 256,
+      "Y": 256
+     },
+     "slotType": "HorizontalBoxSlot",
+     "parent": "HorizontalBox_0",
+     "renderTransform": {
+      "Scale": {
+       "X": 0,
+       "Y": 1
+      }
+     }
+    },
+    {
+     "name": "Tails_1A",
+     "texture": "Yokai_Tails_1A",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 33,
+      "Top": -17,
+      "Right": 26,
+      "Bottom": 50
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_1a.png"
+    },
+    {
+     "name": "Tails_3A",
+     "texture": "Yokai_Tails_3A",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": -1,
+      "Top": -4.657322,
+      "Right": 40,
+      "Bottom": 35
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_3a.png"
+    },
+    {
+     "name": "Tails_3B",
+     "texture": "Yokai_Tails_3B",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 52.5,
+      "Top": -5.083635,
+      "Right": 40,
+      "Bottom": 35
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_3b.png"
+    },
+    {
+     "name": "Yokai_Anim_01_Assets",
+     "container": "CanvasPanel",
+     "slotType": "OverlaySlot",
+     "parent": "Holder",
+     "renderTransform": {
+      "Scale": {
+       "X": 3,
+       "Y": 3
+      }
+     }
+    },
+    {
+     "name": "HorizontalBox_0",
+     "container": "HorizontalBox",
+     "slotType": "OverlaySlot",
+     "parent": "Holder"
+    },
+    {
+     "name": "Holder",
+     "container": "Overlay",
+     "parent": null
+    }
+   ],
+   "animations": {
+    "Hide": {
+     "displayFps": 20,
+     "start": 0,
+     "end": 5.000016666666666,
+     "tracks": [
+      {
+       "target": "Holder",
+       "kind": "Byte",
+       "property": "Visibility",
+       "channels": {
+        "ByteCurve": [
+         [
+          0,
+          1,
+          "linear"
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Show": {
+     "displayFps": 20,
+     "start": 0,
+     "end": 5.000016666666666,
+     "tracks": [
+      {
+       "target": "Holder",
+       "kind": "Byte",
+       "property": "Visibility",
+       "channels": {
+        "ByteCurve": [
+         [
+          0,
+          3,
+          "linear"
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "wingmove": {
+     "displayFps": 20,
+     "start": -0.1,
+     "end": 0.1,
+     "tracks": [
+      {
+       "target": "Image_126",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1,
+          90,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Image_43",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1,
+          -90,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Yokai_Animation_Intro": {
+     "displayFps": 20,
+     "start": -0.15,
+     "end": 0.25135,
+     "tracks": [
+      {
+       "target": "Tails_5A",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5A",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          14,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          3.5,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -10,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          30,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          13,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0.95,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0.95,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5B",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5B",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          -14.80559,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          -3.5,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -10.36186,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          -30,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          -13,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0.95,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0.95,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_1A",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_1A",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Yokai_Blade_Animation_Outro": {
+     "displayFps": 20,
+     "start": -0.5,
+     "end": 0.05001666666666667,
+     "tracks": [],
+     "events": []
+    }
+   },
+   "tree": {
+    "name": "Holder",
+    "type": "Overlay",
+    "props": {
+     "bIsVariable": true
+    },
+    "children": [
+     {
+      "name": "Yokai_Anim_01_Assets",
+      "type": "CanvasPanel",
+      "props": {
+       "RenderTransform": {
+        "Scale": {
+         "X": 3,
+         "Y": 3
+        }
+       }
+      },
+      "slot": {
+       "HorizontalAlignment": "EHorizontalAlignment::HAlign_Center",
+       "VerticalAlignment": "EVerticalAlignment::VAlign_Center"
+      },
+      "children": [
+       {
+        "name": "Tails_1A",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_1A"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 33,
+           "Top": -17,
+           "Right": 26,
+           "Bottom": 50
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_3A",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_3A"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": -1,
+           "Top": -4.65732,
+           "Right": 40,
+           "Bottom": 35
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_3B",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_3B"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 52.5,
+           "Top": -5.08364,
+           "Right": 40,
+           "Bottom": 35
+          }
+         }
+        }
+       }
+      ]
+     },
+     {
+      "name": "HorizontalBox_0",
+      "type": "HorizontalBox",
+      "slot": {
+       "HorizontalAlignment": "EHorizontalAlignment::HAlign_Center",
+       "VerticalAlignment": "EVerticalAlignment::VAlign_Center"
+      },
+      "children": [
+       {
+        "name": "Image_126",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ImageSize": {
+           "X": 256,
+           "Y": 256
+          },
+          "ResourceObject": "FantasySovereign_Wings"
+         },
+         "RenderTransform": {
+          "Scale": {
+           "X": 0,
+           "Y": 1
+          }
+         }
+        }
+       },
+       {
+        "name": "Spacer_59",
+        "type": "Spacer",
+        "props": {
+         "Size": {
+          "X": 60,
+          "Y": 1
+         }
+        }
+       },
+       {
+        "name": "Image_43",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ImageSize": {
+           "X": 256,
+           "Y": 256
+          },
+          "ResourceObject": "FantasySovereign_Wings"
+         },
+         "RenderTransform": {
+          "Scale": {
+           "X": 0,
+           "Y": 1
+          }
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tier": 4,
+   "widget": "v3_Yokai_KB_Anim_4_C",
+   "layers": [
+    {
+     "name": "Image_126",
+     "texture": "FantasySovereign_Wings",
+     "imageSize": {
+      "X": 256,
+      "Y": 256
+     },
+     "slotType": "HorizontalBoxSlot",
+     "parent": "HorizontalBox_0",
+     "renderTransform": {
+      "Scale": {
+       "X": 0,
+       "Y": 1
+      }
+     }
+    },
+    {
+     "name": "Image_43",
+     "texture": "FantasySovereign_Wings",
+     "imageSize": {
+      "X": 256,
+      "Y": 256
+     },
+     "slotType": "HorizontalBoxSlot",
+     "parent": "HorizontalBox_0",
+     "renderTransform": {
+      "Scale": {
+       "X": 0,
+       "Y": 1
+      }
+     }
+    },
+    {
+     "name": "Tails_4C",
+     "texture": "Yokai_Tails_4C",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 19,
+      "Top": -15,
+      "Right": 28,
+      "Bottom": 51
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "renderTransform": {
+      "Angle": 12
+     },
+     "file": "yokai-v3/tails_4c.png"
+    },
+    {
+     "name": "Tails_4D",
+     "texture": "Yokai_Tails_4D",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 61.5,
+      "Top": -15,
+      "Right": 28,
+      "Bottom": 51
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "renderTransform": {
+      "Angle": -12
+     },
+     "file": "yokai-v3/tails_4d.png"
+    },
+    {
+     "name": "Tails_4E",
+     "texture": "Yokai_Tails_4E",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Top": 13.777325,
+      "Right": 45,
+      "Bottom": 35
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "renderTransform": {
+      "Translation": {
+       "X": 3.8,
+       "Y": 0
+      },
+      "Scale": {
+       "X": 0.7,
+       "Y": 0.7
+      },
+      "Angle": 16
+     },
+     "file": "yokai-v3/tails_4e.png"
+    },
+    {
+     "name": "Tails_4F",
+     "texture": "Yokai_Tails_4F",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 66,
+      "Top": 11.547215,
+      "Right": 45,
+      "Bottom": 35
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "renderTransform": {
+      "Translation": {
+       "X": -3.8,
+       "Y": 2.2
+      },
+      "Scale": {
+       "X": 0.7,
+       "Y": 0.7
+      },
+      "Angle": -16
+     },
+     "file": "yokai-v3/tails_4f.png"
+    },
+    {
+     "name": "Yokai_Anim_01_Assets",
+     "container": "CanvasPanel",
+     "slotType": "OverlaySlot",
+     "parent": "Holder",
+     "renderTransform": {
+      "Scale": {
+       "X": 3,
+       "Y": 3
+      }
+     }
+    },
+    {
+     "name": "HorizontalBox_0",
+     "container": "HorizontalBox",
+     "slotType": "OverlaySlot",
+     "parent": "Holder"
+    },
+    {
+     "name": "Holder",
+     "container": "Overlay",
+     "parent": null
+    }
+   ],
+   "animations": {
+    "Hide": {
+     "displayFps": 20,
+     "start": 0,
+     "end": 5.000016666666666,
+     "tracks": [
+      {
+       "target": "Holder",
+       "kind": "Byte",
+       "property": "Visibility",
+       "channels": {
+        "ByteCurve": [
+         [
+          0,
+          1,
+          "linear"
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Show": {
+     "displayFps": 20,
+     "start": 0,
+     "end": 5.000016666666666,
+     "tracks": [
+      {
+       "target": "Holder",
+       "kind": "Byte",
+       "property": "Visibility",
+       "channels": {
+        "ByteCurve": [
+         [
+          0,
+          3,
+          "linear"
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "wingmove": {
+     "displayFps": 20,
+     "start": -0.1,
+     "end": 0.1,
+     "tracks": [
+      {
+       "target": "Image_126",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1,
+          90,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Image_43",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1,
+          -90,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Yokai_Animation_Intro": {
+     "displayFps": 20,
+     "start": -0.15365,
+     "end": 0.25001666666666666,
+     "tracks": [
+      {
+       "target": "Tails_6D",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15308,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15308,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15308,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.03255,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6D",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15365,
+          -14.73897,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          -3.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15365,
+          -23.38915,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          2.2,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15365,
+          -52.62794,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          -24,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15365,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0.7,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15365,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0.7,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15365,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15365,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6C",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15308,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15308,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15308,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.03255,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6C",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15365,
+          14.73897,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          3.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15365,
+          -23.38915,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15365,
+          52.62794,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          24,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15365,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0.7,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15365,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0.7,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15365,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15365,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_4C",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.1535,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11498,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.1535,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11498,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.1535,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11498,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.1535,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11498,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_4C",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1535,
+          14.80559,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11498,
+          2.2,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1535,
+          -10.36186,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11498,
+          0.7,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.1535,
+          20.67662,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11498,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1535,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11498,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1535,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11498,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.1535,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11498,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.1535,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11498,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_4D",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15365,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11545,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15365,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11545,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15365,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11545,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15365,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11545,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_4D",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15365,
+          -14.80559,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11545,
+          -2.2,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15365,
+          -10.36186,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11545,
+          0.7,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15365,
+          -20.67662,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11545,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15365,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11545,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15365,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11545,
+          0.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15365,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11545,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15365,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11545,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Yokai_Blade_Animation_Outro": {
+     "displayFps": 20,
+     "start": -0.5,
+     "end": 0.05001666666666667,
+     "tracks": [],
+     "events": []
+    }
+   },
+   "tree": {
+    "name": "Holder",
+    "type": "Overlay",
+    "props": {
+     "bIsVariable": true
+    },
+    "children": [
+     {
+      "name": "Yokai_Anim_01_Assets",
+      "type": "CanvasPanel",
+      "props": {
+       "RenderTransform": {
+        "Scale": {
+         "X": 3,
+         "Y": 3
+        }
+       }
+      },
+      "slot": {
+       "HorizontalAlignment": "EHorizontalAlignment::HAlign_Center",
+       "VerticalAlignment": "EVerticalAlignment::VAlign_Center"
+      },
+      "children": [
+       {
+        "name": "Tails_4C",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_4C"
+         },
+         "RenderTransform": {
+          "Angle": 12
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 19,
+           "Top": -15,
+           "Right": 28,
+           "Bottom": 51
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_4D",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_4D"
+         },
+         "RenderTransform": {
+          "Angle": -12
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 61.5,
+           "Top": -15,
+           "Right": 28,
+           "Bottom": 51
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_4F",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_4F"
+         },
+         "RenderTransform": {
+          "Translation": {
+           "X": -3.8,
+           "Y": 2.2
+          },
+          "Scale": {
+           "X": 0.7,
+           "Y": 0.7
+          },
+          "Angle": -16
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 66,
+           "Top": 11.54721,
+           "Right": 45,
+           "Bottom": 35
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_4E",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_4E"
+         },
+         "RenderTransform": {
+          "Translation": {
+           "X": 3.8,
+           "Y": 0
+          },
+          "Scale": {
+           "X": 0.7,
+           "Y": 0.7
+          },
+          "Angle": 16
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Top": 13.77732,
+           "Right": 45,
+           "Bottom": 35
+          }
+         }
+        }
+       }
+      ]
+     },
+     {
+      "name": "HorizontalBox_0",
+      "type": "HorizontalBox",
+      "slot": {
+       "HorizontalAlignment": "EHorizontalAlignment::HAlign_Center",
+       "VerticalAlignment": "EVerticalAlignment::VAlign_Center"
+      },
+      "children": [
+       {
+        "name": "Image_126",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ImageSize": {
+           "X": 256,
+           "Y": 256
+          },
+          "ResourceObject": "FantasySovereign_Wings"
+         },
+         "RenderTransform": {
+          "Scale": {
+           "X": 0,
+           "Y": 1
+          }
+         }
+        }
+       },
+       {
+        "name": "Spacer_59",
+        "type": "Spacer",
+        "props": {
+         "Size": {
+          "X": 60,
+          "Y": 1
+         }
+        }
+       },
+       {
+        "name": "Image_43",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ImageSize": {
+           "X": 256,
+           "Y": 256
+          },
+          "ResourceObject": "FantasySovereign_Wings"
+         },
+         "RenderTransform": {
+          "Scale": {
+           "X": 0,
+           "Y": 1
+          }
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tier": 5,
+   "widget": "v3_Yokai_KB_Anim_5_C",
+   "layers": [
+    {
+     "name": "Image_126",
+     "texture": "FantasySovereign_Wings",
+     "imageSize": {
+      "X": 256,
+      "Y": 256
+     },
+     "slotType": "HorizontalBoxSlot",
+     "parent": "HorizontalBox_0",
+     "renderTransform": {
+      "Scale": {
+       "X": 0,
+       "Y": 1
+      }
+     }
+    },
+    {
+     "name": "Image_43",
+     "texture": "FantasySovereign_Wings",
+     "imageSize": {
+      "X": 256,
+      "Y": 256
+     },
+     "slotType": "HorizontalBoxSlot",
+     "parent": "HorizontalBox_0",
+     "renderTransform": {
+      "Scale": {
+       "X": 0,
+       "Y": 1
+      }
+     }
+    },
+    {
+     "name": "Tails_1A",
+     "texture": "Yokai_Tails_1A",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 38,
+      "Top": -16.471792,
+      "Right": 26,
+      "Bottom": 50
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_1a.png"
+    },
+    {
+     "name": "Tails_5A",
+     "texture": "Yokai_Tails_5A",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 5,
+      "Top": -2,
+      "Right": 40,
+      "Bottom": 35
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_5a.png"
+    },
+    {
+     "name": "Tails_5B",
+     "texture": "Yokai_Tails_5B",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 58,
+      "Top": -3,
+      "Right": 40,
+      "Bottom": 35
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_5b.png"
+    },
+    {
+     "name": "Tails_6_Explosion",
+     "texture": "Yokai_Tails_6_Explosion",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 22.299143,
+      "Top": 8,
+      "Right": 60,
+      "Bottom": 60
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_6_explosion.png"
+    },
+    {
+     "name": "Tails_6C",
+     "texture": "Yokai_Tails_6C",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 0.5,
+      "Top": 17.5,
+      "Right": 40
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_6c.png"
+    },
+    {
+     "name": "Tails_6D",
+     "texture": "Yokai_Tails_6D",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 65,
+      "Top": 17.5,
+      "Right": 40
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_6d.png"
+    },
+    {
+     "name": "Yokai_Anim_01_Assets",
+     "container": "CanvasPanel",
+     "slotType": "OverlaySlot",
+     "parent": "Holder",
+     "renderTransform": {
+      "Scale": {
+       "X": 3,
+       "Y": 3
+      }
+     }
+    },
+    {
+     "name": "HorizontalBox_0",
+     "container": "HorizontalBox",
+     "slotType": "OverlaySlot",
+     "parent": "Holder"
+    },
+    {
+     "name": "Holder",
+     "container": "Overlay",
+     "parent": null
+    }
+   ],
+   "animations": {
+    "Hide": {
+     "displayFps": 20,
+     "start": 0,
+     "end": 5.000016666666666,
+     "tracks": [
+      {
+       "target": "Holder",
+       "kind": "Byte",
+       "property": "Visibility",
+       "channels": {
+        "ByteCurve": [
+         [
+          0,
+          1,
+          "linear"
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Show": {
+     "displayFps": 20,
+     "start": 0,
+     "end": 5.000016666666666,
+     "tracks": [
+      {
+       "target": "Holder",
+       "kind": "Byte",
+       "property": "Visibility",
+       "channels": {
+        "ByteCurve": [
+         [
+          0,
+          3,
+          "linear"
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "wingmove": {
+     "displayFps": 20,
+     "start": -0.1,
+     "end": 0.1,
+     "tracks": [
+      {
+       "target": "Image_126",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1,
+          90,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Image_43",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1,
+          -90,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Yokai_Animation_Intro": {
+     "displayFps": 20,
+     "start": -0.15,
+     "end": 0.25135,
+     "tracks": [
+      {
+       "target": "Tails_5A",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5A",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1,
+          14,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1,
+          -10,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.1,
+          21,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5B",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5B",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          -14.80559,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -10.36186,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          -20.67662,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6D",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.0296,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6D",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          -14.73897,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -23.38915,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          -52.62794,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6C",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.0296,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6C",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          14.73897,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -23.38915,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          52.62794,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_1A",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_1A",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          0.25133,
+          0.5,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6_Explosion",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6_Explosion",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -2.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          0.25,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1.75,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          0.25,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1.75,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Yokai_Animation_Outro": {
+     "displayFps": 20,
+     "start": -0.15,
+     "end": 0.25135,
+     "tracks": [
+      {
+       "target": "Tails_1A",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_1A",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          0.25133,
+          0.5,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5A",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5A",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1,
+          14,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1,
+          -10,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.1,
+          21,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5B",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5B",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          -14.80559,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -10.36186,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          -20.67662,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6_Explosion",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6_Explosion",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          0.25,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1.75,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          0.25,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1.75,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6C",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.0296,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6C",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          14.73897,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -23.38915,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          52.62794,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6D",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.0296,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6D",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          -14.73897,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -23.38915,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          -52.62794,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0.9,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25133,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    }
+   },
+   "tree": {
+    "name": "Holder",
+    "type": "Overlay",
+    "props": {
+     "bIsVariable": true
+    },
+    "children": [
+     {
+      "name": "Yokai_Anim_01_Assets",
+      "type": "CanvasPanel",
+      "props": {
+       "RenderTransform": {
+        "Scale": {
+         "X": 3,
+         "Y": 3
+        }
+       }
+      },
+      "slot": {
+       "HorizontalAlignment": "EHorizontalAlignment::HAlign_Center",
+       "VerticalAlignment": "EVerticalAlignment::VAlign_Center"
+      },
+      "children": [
+       {
+        "name": "Tails_1A",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_1A"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 38,
+           "Top": -16.47179,
+           "Right": 26,
+           "Bottom": 50
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_5A",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_5A"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 5,
+           "Top": -2,
+           "Right": 40,
+           "Bottom": 35
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_5B",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_5B"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 58,
+           "Top": -3,
+           "Right": 40,
+           "Bottom": 35
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_6D",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_6D"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 65,
+           "Top": 17.5,
+           "Right": 40
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_6C",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_6C"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 0.5,
+           "Top": 17.5,
+           "Right": 40
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_6_Explosion",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_6_Explosion"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 22.29914,
+           "Top": 8,
+           "Right": 60,
+           "Bottom": 60
+          }
+         }
+        }
+       }
+      ]
+     },
+     {
+      "name": "HorizontalBox_0",
+      "type": "HorizontalBox",
+      "slot": {
+       "HorizontalAlignment": "EHorizontalAlignment::HAlign_Center",
+       "VerticalAlignment": "EVerticalAlignment::VAlign_Center"
+      },
+      "children": [
+       {
+        "name": "Image_126",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ImageSize": {
+           "X": 256,
+           "Y": 256
+          },
+          "ResourceObject": "FantasySovereign_Wings"
+         },
+         "RenderTransform": {
+          "Scale": {
+           "X": 0,
+           "Y": 1
+          }
+         }
+        }
+       },
+       {
+        "name": "Spacer_59",
+        "type": "Spacer",
+        "props": {
+         "Size": {
+          "X": 60,
+          "Y": 1
+         }
+        }
+       },
+       {
+        "name": "Image_43",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ImageSize": {
+           "X": 256,
+           "Y": 256
+          },
+          "ResourceObject": "FantasySovereign_Wings"
+         },
+         "RenderTransform": {
+          "Scale": {
+           "X": 0,
+           "Y": 1
+          }
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tier": 6,
+   "widget": "v3_Yokai_KB_Anim_6_C",
+   "layers": [
+    {
+     "name": "Emblem",
+     "texture": "Yokai_Emblem_Standard",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 10.158859,
+      "Top": 10.900432,
+      "Right": 80,
+      "Bottom": 80
+     },
+     "parent": "Yokai_Anim_01_Assets"
+    },
+    {
+     "name": "Emblem_B",
+     "texture": "Yokai_Emblem_Standard_B",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 21.723696,
+      "Top": 20.42522,
+      "Right": 58,
+      "Bottom": 58
+     },
+     "parent": "Yokai_Anim_01_Assets"
+    },
+    {
+     "name": "Image_126",
+     "texture": "FantasySovereign_Wings",
+     "imageSize": {
+      "X": 256,
+      "Y": 256
+     },
+     "slotType": "HorizontalBoxSlot",
+     "parent": "HorizontalBox_0",
+     "renderTransform": {
+      "Scale": {
+       "X": 0,
+       "Y": 1
+      }
+     }
+    },
+    {
+     "name": "Image_43",
+     "texture": "FantasySovereign_Wings",
+     "imageSize": {
+      "X": 256,
+      "Y": 256
+     },
+     "slotType": "HorizontalBoxSlot",
+     "parent": "HorizontalBox_0",
+     "renderTransform": {
+      "Scale": {
+       "X": 0,
+       "Y": 1
+      }
+     }
+    },
+    {
+     "name": "Tails_5A",
+     "texture": "Yokai_Tails_5A",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 2.75,
+      "Top": 14,
+      "Right": 40,
+      "Bottom": 35
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_5a.png"
+    },
+    {
+     "name": "Tails_5B",
+     "texture": "Yokai_Tails_5B",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 57,
+      "Top": 14,
+      "Right": 40,
+      "Bottom": 35
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_5b.png"
+    },
+    {
+     "name": "Tails_6_Explosion",
+     "texture": "Yokai_Tails_6_Explosion",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 20,
+      "Top": 16,
+      "Right": 60,
+      "Bottom": 60
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_6_explosion.png"
+    },
+    {
+     "name": "Tails_6A",
+     "texture": "Yokai_Tails_6A",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 60,
+      "Top": 50,
+      "Right": 34,
+      "Bottom": 22
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_6a.png"
+    },
+    {
+     "name": "Tails_6B",
+     "texture": "Yokai_Tails_6B",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 7,
+      "Top": 50,
+      "Right": 34,
+      "Bottom": 22
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_6b.png"
+    },
+    {
+     "name": "Tails_6C",
+     "texture": "Yokai_Tails_6C",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": -0.5,
+      "Top": 32,
+      "Right": 40
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_6c.png"
+    },
+    {
+     "name": "Tails_6D",
+     "texture": "Yokai_Tails_6D",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Left": 61.5,
+      "Top": 32,
+      "Right": 40
+     },
+     "parent": "Yokai_Anim_01_Assets",
+     "file": "yokai-v3/tails_6d.png"
+    },
+    {
+     "name": "Yokai_Frame",
+     "texture": "Yokai_Frame_BG",
+     "slotType": "CanvasPanelSlot",
+     "offsets": {
+      "Bottom": 100
+     },
+     "parent": "Yokai_Anim_01_Assets"
+    },
+    {
+     "name": "Yokai_Anim_01_Assets",
+     "container": "CanvasPanel",
+     "slotType": "OverlaySlot",
+     "parent": "Holder",
+     "renderTransform": {
+      "Scale": {
+       "X": 3,
+       "Y": 3
+      }
+     }
+    },
+    {
+     "name": "HorizontalBox_0",
+     "container": "HorizontalBox",
+     "slotType": "OverlaySlot",
+     "parent": "Holder"
+    },
+    {
+     "name": "Holder",
+     "container": "Overlay",
+     "parent": null
+    }
+   ],
+   "animations": {
+    "Hide": {
+     "displayFps": 20,
+     "start": 0,
+     "end": 5.000016666666666,
+     "tracks": [
+      {
+       "target": "Holder",
+       "kind": "Byte",
+       "property": "Visibility",
+       "channels": {
+        "ByteCurve": [
+         [
+          0,
+          1,
+          "linear"
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Show": {
+     "displayFps": 20,
+     "start": 0,
+     "end": 5.000016666666666,
+     "tracks": [
+      {
+       "target": "Holder",
+       "kind": "Byte",
+       "property": "Visibility",
+       "channels": {
+        "ByteCurve": [
+         [
+          0,
+          3,
+          "linear"
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "wingmove": {
+     "displayFps": 20,
+     "start": -0.1,
+     "end": 0.1,
+     "tracks": [
+      {
+       "target": "Image_126",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1,
+          90,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Image_43",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.1,
+          -90,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.1,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.1,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Yokai_Animation_Intro": {
+     "displayFps": 20,
+     "start": -0.15,
+     "end": 0.25001666666666666,
+     "tracks": [
+      {
+       "target": "Emblem",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Yokai_Frame",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5A",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          -0.35,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5A",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          14.80559,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -10.36186,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          20.67662,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5B",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          -0.35,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5B",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          -14.80559,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -10.36186,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          -20.67662,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6D",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.03,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6D",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          -14.73897,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -23.38915,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          -1.7,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          -52.62794,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6C",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.03,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6C",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          14.73897,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -23.38915,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          -1.7,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          52.62794,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6B",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6B",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          0.05,
+          -8.57977,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          0.05,
+          -36.54004,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          0.05,
+          28.85875,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          0.05,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          0.05,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6A",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6A",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          0.05,
+          8.57977,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          0.05,
+          -36.54004,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          0.05,
+          -28.85875,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          0.05,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          0.05,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Image_140",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -2.8,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          0.25,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1.75,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          0.25,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1.75,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Image_140",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Image_227",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    },
+    "Yokai_Animation_Outro": {
+     "displayFps": 20,
+     "start": -0.15,
+     "end": 0.25001666666666666,
+     "tracks": [
+      {
+       "target": "Emblem",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Yokai_Frame",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5A",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          -0.35,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5A",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          14.80559,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -10.36186,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          20.67662,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5B",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          -0.35,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_5B",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          -14.80559,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -10.36186,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          -20.67662,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.11667,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6D",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.03,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6D",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          -14.73897,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -23.38915,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          -1.7,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          -52.62794,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6C",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          -0.14943,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.03,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6C",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          -0.15,
+          14.73897,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          -0.15,
+          -23.38915,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          -1.7,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          -0.15,
+          52.62794,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6B",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6B",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          0.05,
+          -8.57977,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          -1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          0.05,
+          -36.54004,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          0.05,
+          28.85875,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          0.05,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          0.05,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6A",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          0,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Tails_6A",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          0.05,
+          8.57977,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          0.05,
+          -36.54004,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          0.05,
+          -28.85875,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          0.05,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          0.05,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Image_140",
+       "kind": "2DTransform",
+       "property": "RenderTransform",
+       "channels": {
+        "Translation": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Translation[1]": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Rotation": [
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale": [
+         [
+          -0.15,
+          0.25,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1.75,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Scale[1]": [
+         [
+          -0.15,
+          0.25,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1.75,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "Shear[1]": [
+         [
+          -0.15,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      },
+      {
+       "target": "Image_140",
+       "kind": "Color",
+       "property": "ColorAndOpacity",
+       "channels": {
+        "RedCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "GreenCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "BlueCurve": [
+         [
+          0.25,
+          1,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ],
+        "AlphaCurve": [
+         [
+          -0.15,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.05,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ],
+         [
+          0.25,
+          0,
+          "cubic",
+          [
+           0,
+           0
+          ]
+         ]
+        ]
+       }
+      }
+     ],
+     "events": []
+    }
+   },
+   "tree": {
+    "name": "Holder",
+    "type": "Overlay",
+    "props": {
+     "bIsVariable": true
+    },
+    "children": [
+     {
+      "name": "Yokai_Anim_01_Assets",
+      "type": "CanvasPanel",
+      "props": {
+       "RenderTransform": {
+        "Scale": {
+         "X": 3,
+         "Y": 3
+        }
+       }
+      },
+      "slot": {
+       "HorizontalAlignment": "EHorizontalAlignment::HAlign_Center",
+       "VerticalAlignment": "EVerticalAlignment::VAlign_Center"
+      },
+      "children": [
+       {
+        "name": "Emblem_B",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Emblem_Standard_B"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 21.7237,
+           "Top": 20.42522,
+           "Right": 58,
+           "Bottom": 58
+          }
+         }
+        }
+       },
+       {
+        "name": "Emblem",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Emblem_Standard"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 10.15886,
+           "Top": 10.90043,
+           "Right": 80,
+           "Bottom": 80
+          }
+         }
+        }
+       },
+       {
+        "name": "Yokai_Frame",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Frame_BG"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Bottom": 100
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_5A",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_5A"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 2.75,
+           "Top": 14,
+           "Right": 40,
+           "Bottom": 35
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_5B",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_5B"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 57,
+           "Top": 14,
+           "Right": 40,
+           "Bottom": 35
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_6D",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_6D"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 61.5,
+           "Top": 32,
+           "Right": 40
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_6C",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_6C"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": -0.5,
+           "Top": 32,
+           "Right": 40
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_6B",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_6B"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 7,
+           "Top": 50,
+           "Right": 34,
+           "Bottom": 22
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_6A",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_6A"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 60,
+           "Top": 50,
+           "Right": 34,
+           "Bottom": 22
+          }
+         }
+        }
+       },
+       {
+        "name": "Tails_6_Explosion",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ResourceObject": "Yokai_Tails_6_Explosion"
+         }
+        },
+        "slot": {
+         "LayoutData": {
+          "Offsets": {
+           "Left": 20,
+           "Top": 16,
+           "Right": 60,
+           "Bottom": 60
+          }
+         }
+        }
+       }
+      ]
+     },
+     {
+      "name": "HorizontalBox_0",
+      "type": "HorizontalBox",
+      "slot": {
+       "HorizontalAlignment": "EHorizontalAlignment::HAlign_Center",
+       "VerticalAlignment": "EVerticalAlignment::VAlign_Center"
+      },
+      "children": [
+       {
+        "name": "Image_126",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ImageSize": {
+           "X": 256,
+           "Y": 256
+          },
+          "ResourceObject": "FantasySovereign_Wings"
+         },
+         "RenderTransform": {
+          "Scale": {
+           "X": 0,
+           "Y": 1
+          }
+         }
+        }
+       },
+       {
+        "name": "Spacer_59",
+        "type": "Spacer",
+        "props": {
+         "Size": {
+          "X": 60,
+          "Y": 1
+         }
+        }
+       },
+       {
+        "name": "Image_43",
+        "type": "Image",
+        "props": {
+         "Brush": {
+          "ImageSize": {
+           "X": 256,
+           "Y": 256
+          },
+          "ResourceObject": "FantasySovereign_Wings"
+         },
+         "RenderTransform": {
+          "Scale": {
+           "X": 0,
+           "Y": 1
+          }
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

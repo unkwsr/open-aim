@@ -18,6 +18,7 @@ import {
   isDot, dotRadius, dotHeight, dotColor, DOT_HEIGHT, DOT_MAX_HEIGHT, TARGET_SIZES, newDot, dotWallSnap,
   botKind, baitTrigger, LOCK_AGENTS,
 } from "./drill.js";
+import { localAgents } from "./local-agents.js";
 import { arenaSize, arenaRect, setArenaRect, ARENA_REACH, ARENA_MIN, arenaWallHeight, surfaceFor, darkArena, targetColor, arenaSurface, setArenaSurface, SURFACES, ARENA_COLOR_KEYS, arenaColor, customArenaColor } from "./arena.js";
 import { resizePiece, wallDepth, createPieceSnap, MIN_SIZE, MAX_SIZE } from './transform.js';
 const FREE = { hardMin: MIN_SIZE, hardMax: MAX_SIZE }; // studio-free-size: what the number boxes accept
@@ -68,6 +69,7 @@ const ICON = {
   peek: '<path d="M3 3v18h7V3z" fill="currentColor" fill-opacity=".25"/><circle cx="16" cy="6" r="2.4"/><path d="M16 9v6M16 15l-2 5M16 15l2 5M13 11h6"/>',
   cross: '<circle cx="8" cy="5" r="2.4"/><path d="M8 8v6M8 14l-2 6M8 14l3 5M5 10h6M14 12h8M19 9l3 3-3 3"/>',
   patrol: '<circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h5a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h8" stroke-dasharray="2 2.5"/>',
+  bait: '<circle cx="9" cy="5" r="2.6"/><path d="M9 8v7M9 15l-2.5 6M9 15l2.5 6M5 11h8"/><circle cx="19" cy="8" r="3"/><path d="M19 3v2.5M19 10.5V13M14.5 8h2M21.5 8h1.5"/>',
   copycat: '<circle cx="7" cy="5" r="2.2"/><path d="M7 8v6M7 14l-2 6M7 14l2 6M4 10h6"/><circle cx="17" cy="5" r="2.2" stroke-dasharray="1.5 1.5"/><path d="M17 8v6M17 14l-2 6M17 14l2 6M14 10h6" stroke-dasharray="1.5 1.5"/>',
   hunter: '<circle cx="9" cy="5" r="2.4"/><path d="M9 8l-1 6M8 14l-3 6M8 14l3 2 1 4M5 10l4-1 4 2M15 12h7M19 9l3 3-3 3"/>', // rush-bot-v1
   mirror: '<circle cx="6" cy="5" r="2.2"/><path d="M6 8v6M6 14l-2 6M6 14l2 6M3 10h6"/><circle cx="18" cy="5" r="2.2"/><path d="M18 8v6M18 14l-2 6M18 14l2 6M15 10h6M12 2v20" stroke-dasharray="2 2"/>', // mirror-bot-v1
@@ -443,68 +445,160 @@ async function refreshDrills() {
   if (changed) try { S.drills = await api.list(); } catch {}
 }
 
-function summary(d) {
-  const bots = d.items.filter((i) => i.kind === "bot").length;
-  const zones = d.items.filter((i) => i.kind === "targets").length;
-  const goal = { score: "Score kills", clear: "Clear them all", track: "Tracking" }[d.round.goal];
-  const parts = [];
-  if (bots) parts.push(`${bots} bot${bots > 1 ? "s" : ""}`);
-  if (zones) parts.push(`${zones} target zone${zones > 1 ? "s" : ""}`);
-  parts.push(`${d.round.time} s`, goal);
-  return parts.join(" · ");
+let screenRevision = 0;
+// creator-vc-v1 (vc-ui r11): the Creator home in the game's vc-ui look. It draws at once (header, hero, your drills
+// "loading"), so opening the Creator never waits on a blank page, then fills the list. An editor left open (reload,
+// app closed, a Play that never started) is offered on the hero as a clear choice, Continue draft / New drill,
+// instead of reopening by surprise.
+let libIntro = true;
+const placeName = (place) => BOXYARDS.find((b) => b.id === place)?.label || placeLabel(place);
+const placeArt = (place) => (!place || place === "range" ? "/local/loading/maps/range.cover.webp"
+  : BOXYARDS.some((b) => b.id === place) ? "/local/loading/maps/mydrills.cover.webp"
+  : catalog.find((m) => m.id === place)?.cover || `/aim-maps/${place}.cover.webp`);
+function readDraft() {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null");
+    return d?.drill && Array.isArray(d.drill.items) && d.drill.round && typeof d.drill.place === "string" ? d : null;
+  } catch { return null; }
+}
+async function resumeDraft(draft) {
+  S.draftOffer = null;
+  await openDrill(draft.drill);
+  if (S.screen !== "editor") return;
+  S.saved = typeof draft.saved === "string" ? draft.saved : "";
+  S.sel = draft.sel === "start" || S.drill.items.some((i) => i.id === draft.sel) ? draft.sel : null;
+  renderSide(); updateTop(); draw(); rememberEditor();
+  await takeRecording();
+}
+const toLobby = () => { try { sessionStorage.setItem("aim-from-studio", "1"); sessionStorage.setItem("es-ml-picker", "1"); } catch {} location.assign("/aim"); };
+// A vc-ui button: the label sits in its own span (the kit's hover stripes and sheen hang off the first child).
+const vcBtn = (cls, label, onclick, iconName, extra = {}) => h("button", { type: "button", class: cls, onclick, ...extra }, h("span", {}, iconName ? ic(iconName) : null, label));
+// The slim client bar shared by the home and the editor: back, the mark, then the page's own controls.
+function vcTop(back, ...right) {
+  return h("header", { class: "top vcs-top" },
+    back,
+    h("div", { class: "brand vcs-brand", "aria-hidden": "true" }, h("i", { class: "vcs-mark" }), h("b", {}, "openVaim")),
+    ...right);
+}
+// creator-home-v2: every drill is shown by its own layout (vc-ui/drillview.js, the picture the Drills browser uses),
+// built here from the Creator's drill, so an edit or an unsaved draft shows at once.
+const DV = window.__vcDrill;
+function layoutOf(d) {
+  const items = d.items || [], at = (p) => [p.x, p.z], bots = items.filter((i) => i.kind === "bot"), zones = items.filter((i) => i.kind === "targets"), zone = zones[0];
+  const count = bots.length || zones.reduce((n, z) => n + (z.count || 1), 0), base = { count, seconds: d.round.time, weapon: d.round.weapon };
+  if (zone && !bots.length) return { ...base, map: null, bots: [], starts: [], boxes: [], floor: [], field: { x: zone.x, y: zone.lift, z: zone.z, w: zone.width, h: zone.height, cols: 0, rows: 0, alive: Math.max(1, zone.count || 1), r: TARGET_SIZES[zone.size] || 0.2, shrinks: false } };
+  const start = d.start, starts = [start, ...(start.spots || [])].map((s) => [s.x, s.z, ((s.facing || 0) * Math.PI) / 180]);
+  const onMapPlace = MAPS.slice(0, 12).some(([id]) => id === d.place), boxes = items.filter((i) => (i.kind === "block" && i.h > 0.5) || i.kind === "wall").map((i) => [i.x, i.z, i.kind === "wall" ? i.length : i.w, i.kind === "wall" ? 0.4 : i.d, ((i.turn || 0) * Math.PI) / 180]);
+  let floor = [];
+  if (!onMapPlace) {
+    const a = arenaRect(d), pts = [...starts, ...bots.flatMap((b) => [b, ...(b.route || [])].map(at)), ...boxes], pad = 5, lo = (k) => Math.min(...pts.map((p) => p[k])) - pad, hi = (k) => Math.max(...pts.map((p) => p[k])) + pad;
+    const x0 = Math.max(a.x0, lo(0)), x1 = Math.min(a.x1, hi(0)), z0 = Math.max(a.z0, lo(1)), z1 = Math.min(a.z1, hi(1));
+    floor = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+  }
+  return { ...base, map: onMapPlace ? d.place : null, starts, boxes, floor, people: true, moving: bots.some((b) => b.route?.length > 1),
+    bots: [...bots.flatMap((b) => [b.route?.length > 1 ? b.route.map(at) : [at(b)], ...(b.spots || []).map((s) => [at(s)])]), ...zones.map((z) => [at(z)])] };
+}
+const layoutPic = (d, big) => {
+  const c = h("canvas", { "aria-hidden": "true" });
+  if (DV) DV.mount(c, "", { layout: layoutOf(d), ...(big ? { fw: 0.94, fh: 0.84, unit: 6, pad: 3 } : { fw: 0.92, fh: 0.84, unit: 4.5, pad: 4 }) });
+  return c;
+};
+const drillFacts = (d) => {
+  const bots = d.items.filter((i) => i.kind === "bot").length, zones = d.items.filter((i) => i.kind === "targets").length, n = (v, w) => `${v} ${w}${v === 1 ? "" : "s"}`;
+  return [placeName(d.place), bots ? n(bots, "bot") : "", zones ? n(zones, "target area") : "", !bots && !zones ? "Nothing to shoot yet" : "", `${d.round.time} s`, { score: "Score kills", clear: "Clear them all", track: "Tracking" }[d.round.goal]].filter(Boolean);
+};
+const editedAt = (entry) => { const t = Date.parse(String(entry.updated || "").replace(" ", "T")); return Number.isFinite(t) ? t : 0; };
+const editedText = (entry) => (editedAt(entry) && DV ? `Edited ${DV.ago(editedAt(entry))}` : "");
+const recordOf = (entry) => (DV && entry.code ? DV.record([entry.code]) : null);
+const factList = (d) => h("p", { class: "vch-facts" }, drillFacts(d).map((f) => h("span", {}, f)));
+function recordLine(rec, cls = "vch-rec") {
+  if (!rec) return h("p", { class: cls + " is-none" }, "Not played yet");
+  return h("p", { class: cls }, h("b", {}, rec.bestText), h("span", {}, rec.best == null ? "no finished run" : "best"), h("span", {}, `${rec.n} ${rec.n === 1 ? "run" : "runs"}, last ${DV.ago(rec.lastAt)}`));
+}
+const startFrom = (place, kind) => { const d = starterDrill(place, kind); d.name = ruText(d.name); openDrill(d, true); };
+// The stage: your unsaved draft, else the drill you edited last, else a first drill to start from.
+function libHero(draft, latest, loaded) {
+  const d = draft?.drill || latest?.drill || null, sample = d || starterDrill("range", "duel");
+  const discard = () => { S.draftOffer = null; forgetEditor(); toast("Draft discarded."); showLibrary(); };
+  const info = draft
+    ? [h("p", { class: "vch-kick" }, "Unsaved draft"), h("h2", { "data-aim-no-translate": true, title: d.name || "" }, d.name || "Untitled drill"), factList(d),
+        h("p", { class: "vch-note" }, "You left this one open in the editor. It is kept until you save or discard it."),
+        h("div", { class: "vch-acts" }, vcBtn("vc-cta vcs-go", "Continue draft", () => resumeDraft(draft), null, { "data-vcs": "continue" }), vcBtn("vc-btn vcs-new", "New drill", newDrillDialog, null, { "data-vcs": "new" }), h("button", { type: "button", class: "vch-link vcs-discard", onclick: discard }, "Discard draft"))]
+    : d ? [h("p", { class: "vch-kick" }, editedText(latest) || "Your latest drill"), h("h2", { "data-aim-no-translate": true, title: latest.name }, latest.name), factList(d), recordLine(recordOf(latest), "vch-best"),
+        h("div", { class: "vch-acts" }, vcBtn("vc-cta vcs-go", "Play", () => play(latest.code)), vcBtn("vc-btn", "Edit", () => openDrill(d)))]
+    : [h("p", { class: "vch-kick" }, loaded ? "Your first drill" : "Reading your drills"), h("h2", {}, "Build a drill"),
+        h("p", { class: "vch-note" }, "Pick a place, put bots or targets in it, press Play. It is saved on this PC and comes first in VALORANT Training."),
+        h("div", { class: "vch-acts" }, vcBtn("vc-cta vcs-go", "New drill", newDrillDialog, null, { "data-vcs": "new" }), h("button", { type: "button", class: "vch-link", onclick: () => startFrom("range", "duel") }, "Open this strafe duel"))];
+  return h("section", { class: "vch-hero", "aria-label": draft ? "Your unsaved draft" : d ? "Your latest drill" : "New drill", style: `--pic:url("${placeArt(sample.place)}")` },
+    h("div", { class: "vch-stage" }, layoutPic(sample, true)), h("div", { class: "vch-text" }, info));
+}
+const LIB_SORTS = [["edited", "Last edited", (a, b) => editedAt(b) - editedAt(a)], ["played", "Most played", (a, b) => (recordOf(b)?.n || 0) - (recordOf(a)?.n || 0) || editedAt(b) - editedAt(a)], ["name", "Name", (a, b) => a.name.localeCompare(b.name)]];
+// Ready-made beginnings, each with a picture of what you get.
+function startersRow() {
+  return h("section", { class: "vch-starters" }, h("header", {}, h("h2", {}, "Start from"), h("p", {}, "Opens in the editor, you change what you like")),
+    h("div", { class: "vch-startlist" }, STARTERS.range.filter(([id]) => id !== "blank").map(([id, label, text]) => h("button", { type: "button", onclick: () => startFrom("range", id) },
+      h("span", { class: "vch-pic", style: `--pic:url("${placeArt("range")}")` }, layoutPic(starterDrill("range", id))), h("b", {}, label), h("small", {}, text)))));
 }
 
-let screenRevision = 0;
 async function showLibrary({ fromEditor = false } = {}) {
   // Only the editor's explicit Drills action may replace an active editing view.
   if (S.screen === 'editor' && !fromEditor) { rememberEditor(); return; }
-  forgetEditor();
+  if (fromEditor) S.draftOffer = null;
+  // The draft on offer stays kept until you pick Continue, New drill or Discard.
+  if (!S.draftOffer) forgetEditor();
   const revision = ++screenRevision;
   S.screen = "library";
   S.drill = null;
   stopLoop();
   view3d?.dispose(); view3d = null;
-  await refreshDrills();
-  let runs = [];
-  if (S.libTab === "runs") try { runs = await api.runs(); } catch {}
-  if (revision !== screenRevision || S.screen !== 'library') return;
-  const tab = (id, label, count) => h("button", {
-    class: "lib-tab" + (S.libTab === id ? " on" : ""), role: "tab", "aria-selected": String(S.libTab === id),
-    onclick: () => { if (S.libTab !== id) { S.libTab = id; showLibrary(); } },
-  }, label, count ? h("span", { class: "muted" }, count) : null);
+  const intro = libIntro;
+  libIntro = false;
+  const kick = h("p", { class: "vc-sh-kicker" }, "Reading your drills…");
+  const heroBox = h("div", { class: "vch-heroslot" }, S.draftOffer ? libHero(S.draftOffer) : null);
+  const barBox = h("div", { class: "vch-bar" }), listBox = h("div", { class: "vch-list" }), startBox = h("div", {});
   app.textContent = "";
   app.append(
-    h("header", { class: "top" },
-      h("button", { class: "btn ghost", onclick: () => { try { sessionStorage.setItem("aim-from-studio", "1"); sessionStorage.setItem("es-ml-picker", "1"); } catch {} location.assign("/aim"); }, title: "Back to the lobby" }, ic("back"), "Lobby"),
-      h("div", { class: "brand" }, h("b", {}, "Studio"), h("span", {}, "Make your own drills")),
+    vcTop(vcBtn("vc-btn vcs-back", "Lobby", toLobby, "back", { title: "Back to the lobby (Esc)" }),
       h("div", { class: "grow" }),
-      h("button", { class: "btn primary", onclick: newDrillDialog }, ic("plus"), "New drill")),
-    h("main", { class: "library" },
-      h("div", { class: "steps" },
-        h("div", { class: "step" }, h("i", {}, "1"), h("div", {}, h("b", {}, "Pick a place"), h("span", {}, "The training range or any map."))),
-        h("div", { class: "step" }, h("i", {}, "2"), h("div", {}, h("b", {}, "Drop in bots"), h("span", {}, "Choose what they do, drag them where you want."))),
-        h("div", { class: "step" }, h("i", {}, "3"), h("div", {}, h("b", {}, "Press Play"), h("span", {}, "It saves and starts. Results go in your history.")))),
-      h("div", { class: "lib-head", role: "tablist" }, tab("drills", "My drills", S.drills.length), tab("runs", "Runs", S.libTab === "runs" ? runs.length : 0)),
-      S.libTab === "runs" ? [
-        h("div", { class: "cards" }, runs.map(runCard)),
-        runs.length ? null : h("p", { class: "empty-note" }, "No saved runs yet. Record a Copycat bot's run, then press Save to library to reuse it on other copycats."),
-      ] : [
-        h("div", { class: "cards" },
-          h("button", { class: "card new-card", onclick: newDrillDialog }, h("span", {}, ic("plus"), "New drill")),
-          S.drills.map(drillCard)),
-        S.drills.length ? null : h("p", { class: "empty-note" }, "No drills yet. Your drills also show up first in VALORANT Training in the lobby."),
-      ]));
+      vcBtn("vc-btn-primary vcs-topnew", "New drill", newDrillDialog, "plus")),
+    h("main", { class: "library vcs-home vc-root" + (intro ? " vcs-in" : "") },
+      h("header", { class: "vc-sh vch-sh" },
+        h("div", { class: "vc-sh-row" }, h("div", { class: "vc-sh-main" }, h("h1", { class: "vc-sh-title" }, "Creator"), kick),
+          h("div", { class: "vc-sh-meta" }, h("div", { class: "vc-sh-keys" }, h("kbd", { class: "vc-kbd" }, "N"), h("span", {}, "New drill"), h("kbd", { class: "vc-kbd" }, "Esc"), h("span", {}, "Lobby"))))),
+      heroBox, barBox, listBox, startBox));
+  await refreshDrills();
+  let runs = [];
+  try { runs = api.runs ? await api.runs() : []; } catch {}
+  if (revision !== screenRevision || S.screen !== 'library') return;
+  const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`, played = S.drills.reduce((n, e) => n + (recordOf(e)?.n || 0), 0);
+  kick.textContent = S.drills.length ? `${many(S.drills.length, "drill")}${runs.length ? ` and ${many(runs.length, "saved run")}` : ""} on this PC${played ? `, played ${many(played, "time")}` : ""}. They come first in VALORANT Training.` : "Your own drills, saved on this PC";
+  const newest = [...S.drills].sort(LIB_SORTS[0][2])[0];
+  if (!S.draftOffer) heroBox.replaceChildren(libHero(null, newest, true));
+  const paint = () => {
+    const tab = (id, label, count) => h("button", { type: "button", class: S.libTab === id ? "is-on" : "", role: "tab", "aria-selected": String(S.libTab === id), onclick: () => { if (S.libTab !== id) { S.libTab = id; paint(); } } }, label, h("em", {}, String(count)));
+    const sort = LIB_SORTS.find((x) => x[0] === S.libSort) || LIB_SORTS[0], find = h("input", { type: "search", placeholder: "Find a drill", "aria-label": "Find a drill", value: S.libFind || "" });
+    find.addEventListener("input", () => { S.libFind = find.value; fill(sort); });
+    barBox.replaceChildren(...(!S.drills.length && !runs.length ? [] : [h("div", { class: "vch-tabs", role: "tablist" }, tab("drills", "My drills", S.drills.length), tab("runs", "Copycat runs", runs.length)),
+      S.libTab === "drills" && S.drills.length > 2 ? h("div", { class: "vch-sort", role: "group", "aria-label": "Sort" }, LIB_SORTS.map((x) => h("button", { type: "button", class: x === sort ? "is-on" : "", "aria-pressed": String(x === sort), onclick: () => { S.libSort = x[0]; paint(); } }, x[1]))) : null,
+      S.libTab === "drills" && S.drills.length > 8 ? find : null].filter(Boolean)));
+    fill(sort);
+  };
+  const fill = (sort) => {
+    if (S.libTab === "runs") { listBox.replaceChildren(runs.length ? h("div", { class: "vch-cards" }, runs.map(runCard)) : h("p", { class: "vch-quiet" }, "No saved runs yet. Record a Copycat bot's run, then press Save to library to use it on other copycats.")); return; }
+    const q = (S.libFind || "").trim().toLowerCase(), list = [...S.drills].sort(sort[2]).filter((e) => !q || e.name.toLowerCase().includes(q) || placeName(e.drill.place).toLowerCase().includes(q));
+    listBox.replaceChildren(...(list.length ? [h("div", { class: "vch-cards" }, list.map(drillCard))] : S.drills.length ? [h("p", { class: "vch-quiet" }, `No drill matches “${S.libFind}”.`)] : []));
+  };
+  paint();
+  startBox.replaceChildren(startersRow());
 }
 
 // A saved copycat run in the library: its path, rename and delete.
 function runCard(run) {
-  return h("article", { class: "card run-card" },
-    h("div", { class: "art run-art" }, runThumb(run.track, 220, 96), h("span", { class: "place" }, placeLabel(run.place))),
-    h("div", { class: "body" }, h("h3", { "data-aim-no-translate": true }, run.name), h("p", {}, runSummary(run.track))),
-    h("div", { class: "actions" },
-      h("button", { class: "btn small", onclick: () => renameRun(run) }, ic("edit"), "Rename"),
-      h("div", { class: "grow" }),
-      h("button", { class: "btn small icon danger", title: "Delete", "aria-label": `Delete ${run.name}`, onclick: () => deleteRun(run) }, ic("trash"))));
+  return h("article", { class: "vch-card is-run" },
+    h("div", { class: "vch-pic", style: `--pic:url("${placeArt(run.place)}")` }, runThumb(run.track, 260, 140)),
+    h("h3", { "data-aim-no-translate": true, title: run.name }, run.name), h("p", { class: "vch-facts" }, h("span", {}, placeLabel(run.place))), h("p", { class: "vch-rec is-none" }, runSummary(run.track)),
+    h("div", { class: "vch-cardacts" }, vcBtn("vc-btn", "Rename", () => renameRun(run)), h("span", { class: "grow" }),
+      h("button", { type: "button", class: "vch-icon is-del", title: "Delete", "aria-label": `Delete ${run.name}`, onclick: () => deleteRun(run) }, ic("trash"))));
 }
 async function renameRun(run) {
   const name = await askName("Rename run", "Drills already using this run keep their copy.", run.name, "Rename");
@@ -520,20 +614,16 @@ async function deleteRun(run) {
 }
 
 function drillCard(entry) {
-  const d = entry.drill;
-  const map = d.place !== "range";
-  return h("article", { class: "card drill-card" },
-    h("div", { class: "art" + (map ? "" : " range"), style: map ? `background-image:url(/aim-maps/${d.place}.cover.webp)` : "" },
-      h("span", { class: "place" }, map ? mapLabel(d.place) : "Training range")),
-    h("div", { class: "body" }, h("h3", { "data-aim-no-translate": true }, entry.name), h("p", {}, summary(d))),
-    h("div", { class: "actions" },
-      h("div", { class: "drill-main-actions" },
-        h("button", { class: "btn primary small", onclick: () => play(entry.code) }, ic("play"), "Play"),
-        h("button", { class: "btn small", onclick: () => openDrill(d) }, ic("edit"), "Edit"),
-        workshop ? h("button", { class: "btn small", onclick: () => publishDrill(entry) }, "Publish") : null),
-      h("div", { class: "drill-utility-actions" },
-        h("button", { class: "btn small icon", title: "Make a copy", "aria-label": "Make a copy", onclick: () => copyDrill(d) }, ic("copy")),
-        h("button", { class: "btn small icon danger", title: "Delete", "aria-label": "Delete", onclick: () => deleteDrill(entry) }, ic("trash")))));
+  const d = entry.drill, rec = recordOf(entry), pic = layoutPic(d);
+  const card = h("article", { class: "vch-card" },
+    h("button", { type: "button", class: "vch-pic", style: `--pic:url("${placeArt(d.place)}")`, "aria-label": `Edit ${entry.name}`, title: "Edit", onclick: () => openDrill(d) }, pic, h("span", {}, editedText(entry))),
+    h("h3", { "data-aim-no-translate": true, title: entry.name }, entry.name), factList(d), recordLine(rec),
+    h("div", { class: "vch-cardacts" },
+      vcBtn("vc-btn is-play", "Play", () => play(entry.code)), vcBtn("vc-btn", "Edit", () => openDrill(d)), workshop ? vcBtn("vc-btn", "Publish", () => publishDrill(entry)) : null, h("span", { class: "grow" }),
+      h("button", { type: "button", class: "vch-icon", title: "Make a copy", "aria-label": `Copy ${entry.name}`, onclick: () => copyDrill(d) }, ic("copy")),
+      h("button", { type: "button", class: "vch-icon is-del", title: "Delete", "aria-label": `Delete ${entry.name}`, onclick: () => deleteDrill(entry) }, ic("trash"))));
+  if (DV) { card.addEventListener("pointerenter", () => DV.open(pic, true)); card.addEventListener("pointerleave", () => DV.open(pic, false)); }
+  return card;
 }
 
 // Errors from the desktop side arrive wrapped ("Error invoking remote method '…': Error: …");
@@ -801,12 +891,13 @@ function newDrillDialog() {
     openDrill(drill, true);
   };
   const scrim = h("div", { class: "scrim", onclick: (e) => e.target === scrim && close() },
-    h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-label": "New drill" },
+    h("div", { class: "dialog vcs-newbox", role: "dialog", "aria-modal": "true", "aria-label": "New drill" },
       h("h2", {}, "New drill"),
       h("p", { class: "sub" }, "Where do you want to train? You can change everything later."),
-      h("h3", {}, "1 · Place"), placesBox,
-      h("h3", {}, "2 · Start with"), startersBox,
-      h("div", { class: "foot" }, h("button", { class: "btn", onclick: close }, "Cancel"), h("button", { class: "btn primary", onclick: create }, "Create"))));
+      h("h3", {}, "Place"), placesBox,
+      h("h3", {}, "Start with"), startersBox,
+      h("div", { class: "foot" }, h("span", { class: "vcs-foot-keys" }, h("kbd", { class: "vc-kbd" }, "Esc"), "Close", h("kbd", { class: "vc-kbd" }, "Dbl-click"), "Create"),
+        h("button", { class: "btn", onclick: close }, "Cancel"), h("button", { class: "btn primary", onclick: create }, ic("plus"), "Create"))));
   render();
   document.body.append(scrim);
 }
@@ -816,6 +907,7 @@ let canvas, ctx, stage, hintEl, side, topState, undoBtn, redoBtn;
 
 async function openDrill(drill, fresh = false) {
   draftSuppressed = false;
+  S.draftOffer = null; // creator-vc-v1: opening any drill replaces the draft on offer
   const revision = ++screenRevision;
   S.screen = "editor";
   S.drill = normalize(JSON.parse(JSON.stringify(drill)));
@@ -885,8 +977,9 @@ function buildEditor() {
   undoBtn = h("button", { class: "btn icon ghost", title: "Undo (Ctrl+Z)", "aria-label": "Undo", onclick: undo }, ic("undo"));
   redoBtn = h("button", { class: "btn icon ghost", title: "Redo (Ctrl+Y)", "aria-label": "Redo", onclick: redo }, ic("redo"));
   topState = h("span", { class: "save-state" });
-  app.append(h("header", { class: "top" },
-    h("button", { class: "btn ghost", onclick: leaveEditor, title: "Back to your drills" }, ic("back"), "Drills"),
+  app.append(h("header", { class: "top vcs-top vcs-edtop" },
+    h("button", { class: "btn vcs-back", onclick: leaveEditor, title: "Back to your drills (Esc)" }, ic("back"), "Drills"),
+    h("i", { class: "vcs-mark", "aria-hidden": "true" }),
     nameInput, undoBtn, redoBtn, h("div", { class: "grow" }), topState,
     h("button", { class: "btn", onclick: () => saveCurrent() }, "Save"),
     h("button", { class: "btn primary", "data-coach": "play", onclick: () => saveCurrent(true) }, ic("play"), "Play")));
@@ -934,7 +1027,7 @@ function buildEditor() {
       h("button", { "data-view": "3d", onclick: () => setView(true) }, "3D"),
       h("button", { "data-view": "detailed", title: "The real map with textures and lighting. Loads the full map", onclick: () => setView(true, false, true) }, "Detailed")));
   side = h("aside", { class: "inspector", "data-coach": "side", "aria-label": "Settings" });
-  app.append(h("div", { class: "editor" }, tray, stage, side));
+  app.append(h("div", { class: "editor vcs-in" }, tray, stage, side)); // creator-vc-v1: the panels slide in (one-shot)
   renderSavedBots();
   loadSavedBots();
 
@@ -3142,13 +3235,40 @@ addEventListener("keydown", (e) => {
     removeSelected();
   }
   else if (e.key === "Escape") {
+    e.preventDefault(); // studio-esc-v1: handled here; the page-level Esc below leaves it alone
     if (S.group.length > 1) { setGroup([]); renderSide(); draw(); }
     else if (S.tool) setTool(null);
     else if (S.addSpot) { S.addSpot = false; renderSide(); draw(); }
     else if (S.addStart) { S.addStart = false; renderSide(); draw(); }
     else if (S.addPoint) { S.addPoint = false; S.addSpot = false; renderSide(); draw(); }
     else if (S.sel) { S.sel = null; renderSide(); draw(); }
+    // studio-esc-v1: nothing left to drop, so Esc steps back one level to your drills (asks to save first).
+    else if (S.preview) document.querySelector(".preview-btn")?.click();
+    else if (!e.repeat) leaveEditor();
   }
+});
+
+// studio-esc-v1 (vc-ui r10): Esc steps back ONE level, like everywhere else in the game: the newest open box closes
+// (same as clicking next to it), the tour is skipped, and the drills page goes back to the lobby (same as its Lobby
+// button). The editor's own Esc steps are in the handler above.
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.repeat || e.defaultPrevented) return;
+  const scrims = document.querySelectorAll(".scrim");
+  if (scrims.length) { e.preventDefault(); const top = scrims[scrims.length - 1]; top.dispatchEvent(new MouseEvent("click", { bubbles: true })); return; }
+  const skip = [...document.querySelectorAll(".coach button")].find((b) => !b.classList.contains("primary"));
+  if (skip) { e.preventDefault(); skip.click(); return; }
+  if (S.screen !== "library" || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) return;
+  e.preventDefault();
+  try { sessionStorage.setItem("aim-from-studio", "1"); sessionStorage.setItem("es-ml-picker", "1"); } catch {}
+  location.assign("/aim");
+});
+
+// creator-vc-v1: N on the Creator home opens New drill (as the hint in its header says).
+addEventListener("keydown", (e) => {
+  if (S.screen !== "library" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.key.toLowerCase() !== "n") return;
+  if (document.querySelector(".scrim, .coach") || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) return;
+  e.preventDefault();
+  newDrillDialog();
 });
 
 function duplicate() {
@@ -4549,9 +4669,14 @@ const rankIcon = (id) => {
   return id === "off" || !r ? null : h("img", { class: "rank-ic", src: `icons/ranks/${id}.png`, alt: r[1], title: r[1] });
 };
 const BOT_TINT = { bot: "#c9d1da", "bot-red": "#ff4655", "bot-purple": "#a37bff" };
+// local-agents-v1: only offered when her pack is on this PC.
+const localLooks = new Map();
+localAgents.then((list) => { for (const a of list) { localLooks.set(a.id, a); LOOKS.push([a.id, a.name]); } });
 function agentIcon(id, label) {
   if (BOT_TINT[id]) { const s = ic("still", "bot-ic"); s.style.color = BOT_TINT[id]; return s; }
-  return h("img", { class: "agent-ic", src: `icons/agents/${id}.png`, alt: label || id });
+  const local = localLooks.get(id);
+  if (local && !local.icon) return ic("still", "bot-ic");
+  return h("img", { class: "agent-ic", src: local ? `/local/loading/faces/${id}.png` : `icons/agents/${id}.png`, alt: label || id });
 }
 function agentGrid(list, value, pick, cls = "") {
   return h("div", { class: "agents " + cls }, list.map(([id, label]) => h("button", { class: id === value ? "on" : "", title: label, "aria-label": label, onclick: () => pick(id) }, agentIcon(id, label))));
@@ -4922,7 +5047,9 @@ function maybeCoach() {
     layer.textContent = "";
     const [anchor, title, text] = steps[i];
     const r = document.querySelector(`[data-coach="${anchor}"]`).getBoundingClientRect();
-    const tip = h("div", { class: "tip", role: "dialog", "aria-label": title },
+    const tip = h("div", { class: "tip", role: "dialog", "aria-label": title, "data-at": anchor },
+      h("div", { class: "vcs-tip-edge" }, h("em", {}, String(i + 1).padStart(2, "0")), h("span", {}, `of ${String(steps.length).padStart(2, "0")} · Creator tour`),
+        h("span", { class: "vcs-tip-pips" }, steps.map((_, j) => h("i", { class: j <= i ? "on" : "" })))),
       h("b", {}, h("i", {}, `${i + 1}/${steps.length}`), title), h("p", {}, text),
       h("div", { class: "row" },
         h("button", { class: "btn small ghost", onclick: done }, "Skip"),
@@ -4963,15 +5090,12 @@ if (new URLSearchParams(location.search).has("probe")) window.__studioProbe = { 
     else if (drill && local) toast((local === "backup" ? "Opened from a backup on this PC. " : "Opened from your Studio on this PC. ") + check + then, false, 9000);
     if (drill) return openDrill(drill);
   }
-  let draft;
-  try { draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null'); } catch {}
-  if (draft?.drill && Array.isArray(draft.drill.items) && draft.drill.round && typeof draft.drill.place === 'string') {
-    await openDrill(draft.drill);
-    S.saved = typeof draft.saved === 'string' ? draft.saved : '';
-    S.sel = draft.sel === 'start' || S.drill.items.some(i => i.id === draft.sel) ? draft.sel : null;
-    renderSide(); updateTop(); draw(); rememberEditor();
-    await takeRecording();
-    return;
-  }
+  // creator-vc-v1: back from recording a copycat's run, the editor you left reopens with it. Any other open
+  // (Create in the lobby, a reload, the app started again) lands on the Creator home, which offers the draft.
+  const draft = readDraft();
+  let recording = false;
+  try { recording = !!sessionStorage.getItem(RECORDING_KEY); } catch {}
+  if (draft && recording) return resumeDraft(draft);
+  if (draft && JSON.stringify(draft.drill) !== draft.saved) S.draftOffer = draft; // saved drills are in the list anyway
   showLibrary();
 })();

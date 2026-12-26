@@ -22,6 +22,7 @@ struct Voice {
     ma_uint64 start_ms{};
     bool paused{};
     float gain = 1;
+    ma_uint64 cut_until{}; // engine time in ms at which a cut voice is silent, 0: not cut
 
     void reset()
     {
@@ -31,6 +32,7 @@ struct Voice {
             paused = false;
             start_ms = 0;
         }
+        cut_until = 0;
     }
 };
 
@@ -143,8 +145,9 @@ bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,
     Voice* oldest = nullptr;
     Voice* oldest_feedback = nullptr;
     unsigned active_feedback = 0;
+    const auto now = ma_engine_get_time_in_milliseconds(&state_->engine);
     for (auto& voice : pool) {
-        if (voice.serial && ma_sound_at_end(&voice.sound)) {
+        if (voice.serial && (ma_sound_at_end(&voice.sound) || (voice.cut_until && now >= voice.cut_until))) {
             voice.reset();
         }
         if (!voice.serial) {
@@ -196,7 +199,6 @@ bool Mixer::play(const std::filesystem::path& path, float gain, float pitch,
         }
     }
     if (delay_ms || stop_after_ms) {
-        const auto now = ma_engine_get_time_in_milliseconds(engine);
         if (delay_ms) {
             voice.start_ms = now + delay_ms;
             ma_sound_set_start_time_in_milliseconds(sound, voice.start_ms);
@@ -223,7 +225,7 @@ void Mixer::pause_reload()
     const auto now = ma_engine_get_time_in_milliseconds(&state_->engine);
     for (auto& voice : state_->voices) {
         if (!voice.serial || voice.paused) continue;
-        if (voice.group != VoiceGroup::action || ma_sound_at_end(&voice.sound)) {
+        if (voice.group != VoiceGroup::action || voice.cut_until || ma_sound_at_end(&voice.sound)) {
             voice.reset();
             continue;
         }
@@ -247,13 +249,32 @@ void Mixer::resume_reload()
     }
 }
 
-void Mixer::stop(VoiceGroup group)
+void Mixer::stop(VoiceGroup group, std::span<const std::uint64_t> keep)
 {
     auto& pool = group == VoiceGroup::ambience ? state_->ambience : state_->voices;
     for (auto& voice : pool) {
-        if (voice.group == group) {
+        if (voice.group == group && std::ranges::find(keep, voice.serial) == keep.end()) {
             voice.reset();
         }
+    }
+}
+
+void Mixer::cut(VoiceGroup group, std::span<const std::uint64_t> keep)
+{
+    if (!state_->ready) return;
+    constexpr ma_uint64 milliseconds = 60;
+    const auto now = ma_engine_get_time_in_milliseconds(&state_->engine);
+    for (auto& voice : state_->voices) {
+        if (!voice.serial || voice.group != group || voice.cut_until ||
+            std::ranges::find(keep, voice.serial) != keep.end()) continue;
+        float played = 0;
+        if (ma_sound_get_cursor_in_seconds(&voice.sound, &played) != MA_SUCCESS || played <= 0) {
+            voice.reset();
+            continue;
+        }
+        voice.cut_until = now + milliseconds;
+        ma_sound_set_fade_in_milliseconds(&voice.sound, -1, 0, milliseconds);
+        ma_sound_set_stop_time_in_milliseconds(&voice.sound, voice.cut_until);
     }
 }
 
@@ -286,9 +307,22 @@ bool Mixer::voice_active(std::uint64_t id) const
 {
     if (!id) return false;
     for (auto& voice : state_->voices) {
-        if (voice.serial == id) return !ma_sound_at_end(&voice.sound);
+        if (voice.serial == id) return !voice.cut_until && !ma_sound_at_end(&voice.sound);
     }
     return false;
+}
+
+Mixer::VoiceTime Mixer::voice_time(std::uint64_t id) const
+{
+    VoiceTime time;
+    if (!voice_active(id)) return time;
+    for (auto& voice : state_->voices) {
+        if (voice.serial != id) continue;
+        (void)ma_sound_get_cursor_in_seconds(&voice.sound, &time.played);
+        (void)ma_sound_get_length_in_seconds(&voice.sound, &time.length);
+        break;
+    }
+    return time;
 }
 
 bool Mixer::move_voice(std::uint64_t id, glm::vec3 position, float gain)

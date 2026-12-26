@@ -45,6 +45,7 @@
 | `aimval-card.js` | AIMVAL card at the lobby's top right: gameplay clips, info panel, collapse tab |
 | `aimval-install.js` | Windows: on Install AIMVAL, downloads `AimValSetup.exe` from the latest `xBambooz/aimval` GitHub release, checks its SHA-256 and opens it |
 | `studio/` | The Studio: `studio.js` (editor UI), `drill.js` (turns a layout into a playable drill), `map-data.js` (map outlines), `view3d.js` (3D preview), `detailed-map.js` (Detailed view: the game's real map, rewrapped for the Studio's three.js), `vendor/` (three.js, MIT) |
+| `coach-link.js`, `coach-package.js` | The AI coach: replays, aim statistics, the Claude / ChatGPT connection. Off by default and not in the setup; the switch in Settings > General, or the Replays screen for the replays only, downloads it and runs it as a process of its own. Its code is in [`coach/`](../coach/README.md) |
 | `studio-store.js` | Saves your Studio drills so they show up in the lobby |
 | `studio-launch.js` | Starts a Studio drill in the game and brings you back to the Studio after |
 | `shooting-error.js` | The shooting error graph on the results screen |

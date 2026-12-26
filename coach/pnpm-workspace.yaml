@@ -1,0 +1,7 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+# The Windows DuckDB too, so that the player's download can be built on any system (COACH_PLATFORM).
+supportedArchitectures:
+  os: [current, win32]
+  cpu: [current, x64]

@@ -415,7 +415,7 @@ TEST_CASE("The map id list is the fifteen upstream maps")
     CHECK(maps_json.size() == 15);
 }
 
-TEST_CASE("All 119 upstream drills load")
+TEST_CASE("All 120 upstream drills load")
 {
     const auto directory = upstream_scenarios();
     if (!fs::is_directory(directory)) {
@@ -429,7 +429,7 @@ TEST_CASE("All 119 upstream drills load")
         }
     }
     std::sort(files.begin(), files.end());
-    REQUIRE(files.size() == 119);
+    REQUIRE(files.size() == 120);
 
     std::map<std::string, int> types;
     int spawners = 0;
@@ -454,7 +454,7 @@ TEST_CASE("All 119 upstream drills load")
         }
     }
     CHECK(types["aim"] == 93);
-    CHECK(types["basic"] == 4);
+    CHECK(types["basic"] == 5);
     CHECK(types["hold"] == 19);
     CHECK(types["flash"] == 2);
     CHECK(types["moment"] == 1);

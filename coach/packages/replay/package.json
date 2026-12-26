@@ -1,0 +1,19 @@
+{
+  "name": "@vaim-coach/replay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "vrfkit runner, ingest, engagements, metrics, baseline, scoring, WeaknessReport. Pure, deterministic, golden-tested. No LLM.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "2.0.1-r.1",
+    "@vaim-coach/contracts": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "test:golden": "vitest run --root ../.. packages/replay/test/golden.test.ts"
+  }
+}

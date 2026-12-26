@@ -4,6 +4,7 @@
 #include "collection_catalog.hpp"
 
 #include <doctest/doctest.h>
+#include <zstd.h>
 
 #include <cstdlib>
 #include <fstream>
@@ -49,6 +50,28 @@ TEST_CASE("asset pack round-trips data and detects stale, corrupt and truncated 
     REQUIRE(result.images.size() == 1);
     CHECK(result.images[0].texture.mips[0].bytes == std::vector<std::uint8_t>{8, 9, 1, 0});
 
+    // small-packs-v1: the same pack, compressed (scripts/compress-packs.mjs), opens the same way.
+    {
+        const auto raw = assets::read_asset_bytes(path);
+        std::vector<char> frame(ZSTD_compressBound(raw.size()));
+        frame.resize(ZSTD_compress(frame.data(), frame.size(), raw.data(), raw.size(), 3));
+        const auto small = root / "small.pack";
+        const auto write = [&](std::size_t bytes) {
+            const std::uint32_t head[]{static_cast<std::uint32_t>(raw.size()), 2};
+            std::ofstream out(small, std::ios::binary);
+            out.write("AIMVALZ1", 8).write(reinterpret_cast<const char*>(head), 8).write("[]", 2);
+            out.write(frame.data(), static_cast<std::streamsize>(bytes));
+        };
+        write(frame.size());
+        const auto opened = assets::read_pack(small);
+        CHECK(opened.source_key == pack.source_key);
+        CHECK(opened.scene.counts() == pack.scene.counts());
+        CHECK(opened.blobs[0].bytes == pack.blobs[0].bytes);
+        CHECK(opened.images[0].texture.mips[0].bytes == result.images[0].texture.mips[0].bytes);
+        write(frame.size() - 1);
+        CHECK_THROWS_WITH((void)assets::read_pack(small), doctest::Contains("invalid Zstandard frame"));
+    }
+
     std::ofstream(source, std::ios::binary) << "other";
     CHECK_FALSE(assets::pack_is_current(path, assets::hash_sources(inputs)));
 
@@ -64,6 +87,89 @@ TEST_CASE("asset pack round-trips data and detects stale, corrupt and truncated 
     CHECK(assets::pack_is_current(path, pack.source_key));
     fs::resize_file(path, fs::file_size(path) - 1);
     CHECK_THROWS_WITH((void)assets::read_pack(path), doctest::Contains("pack payload length mismatch"));
+}
+
+TEST_CASE("a shrunk pack gives back every byte, alone and with a base")
+{
+    namespace assets = av::assets;
+    namespace fs = std::filesystem;
+    const auto root = fs::path(AV_TEST_SCRATCH) / "shrink";
+    fs::remove_all(root);
+    fs::create_directories(root / "small");
+    std::uint32_t seed = 1;
+    const auto random = [&](unsigned below) { return ((seed = seed * 1664525u + 1013904223u) >> 16) % below; };
+    constexpr unsigned size = 64;
+    // 0: color blocks as BC1 unpacks them, 1: a normal map as BC5 unpacks it, 2: noise, 3: four free colors per block
+    const auto picture = [&](int kind) {
+        std::vector<std::uint8_t> out(size * size * 4);
+        for (unsigned block = 0; block < size * size / 16; ++block) {
+            int ends[2][3], free[4][3];
+            for (auto& end : ends) for (int c = 0; c < 3; ++c) {
+                const int v = static_cast<int>(random(c == 1 ? 64 : 32));
+                end[c] = kind ? static_cast<int>(random(256)) : c == 1 ? v << 2 | v >> 4 : v << 3 | v >> 2;
+            }
+            for (auto& color : free) for (int& c : color) c = static_cast<int>(random(256));
+            const unsigned levels = block % 5 ? 4 : 2; // some blocks use only the colors in between
+            for (unsigned i = 0; i < 16; ++i) {
+                auto* p = &out[((block / (size / 4) * 4 + i / 4) * size + block % (size / 4) * 4 + i % 4) * 4];
+                p[3] = 255;
+                const int at = static_cast<int>(random(levels)) + (levels == 2 ? 1 : 0);
+                for (int c = 0; c < 3; ++c) {
+                    const int step = kind == 1 ? static_cast<int>(random(8)) : at;
+                    const int whole = kind == 1 ? 7 : 3;
+                    p[c] = static_cast<std::uint8_t>(kind == 2 ? random(256) : kind == 3 ? free[at][c]
+                        : ((whole - step) * ends[0][c] + step * ends[1][c] + (kind == 1 ? 3 : 0)) / whole);
+                }
+            }
+        }
+        return assets::Texture{assets::TextureFormat::rgba8, true, {{size, size, std::move(out)}}};
+    };
+    assets::Pack first;
+    first.source_key = 7;
+    first.scene.meshes.emplace_back().primitives.emplace_back().vertices.resize(3);
+    first.scene.nodes.emplace_back().name = "node";
+    first.scene.materials.emplace_back().name = "material";
+    first.blobs.push_back({"aim-viewmodel/a.json", std::vector<std::byte>(500, std::byte{'a'})});
+    for (int kind = 0; kind < 4; ++kind) first.images.push_back({"picture-" + std::to_string(kind), picture(kind)});
+    auto second = first;
+    second.source_key = 8;
+    second.images[0].texture = picture(0);
+    assets::write_pack(root / "a.pack", first);
+    assets::write_pack(root / "b.pack", second);
+
+    const auto a = root / "small/a.pack", b = root / "small/b.pack";
+    const auto a_size = assets::shrink_pack(root / "a.pack", a);
+    CHECK(a_size < 40'000); // four pictures of 16 KB, one of them noise
+    CHECK(assets::shrink_pack(root / "b.pack", b, a) < a_size / 3);
+    const auto same = [](const assets::Pack& x, const assets::Pack& y) {
+        REQUIRE(x.images.size() == y.images.size());
+        CHECK(x.source_key == y.source_key);
+        CHECK(x.scene.counts() == y.scene.counts());
+        CHECK(x.blobs[0].bytes == y.blobs[0].bytes);
+        for (std::size_t i = 0; i < x.images.size(); ++i)
+            CHECK(x.images[i].texture.mips[0].bytes == y.images[i].texture.mips[0].bytes);
+    };
+    same(assets::read_pack(a), first);
+    same(assets::read_skin_pack(b), second);
+    {   // one cache for a whole skin: the same files
+        assets::ShrinkCache cache;
+        fs::create_directories(root / "cached");
+        const auto a2 = root / "cached/a.pack", b2 = root / "cached/b.pack";
+        CHECK(assets::shrink_pack(root / "a.pack", a2, {}, 19, &cache) == a_size);
+        (void)assets::shrink_pack(root / "b.pack", b2, a2, 19, &cache);
+        CHECK(assets::read_asset_bytes(a2) == assets::read_asset_bytes(a));
+        CHECK(assets::read_asset_bytes(b2) == assets::read_asset_bytes(b));
+    }
+    CHECK(assets::shrink_pack(b, root / "small/c.pack") > 0); // a shrunk pack can be shrunk again, here without a base
+    same(assets::read_pack(root / "small/c.pack"), second);
+
+    CHECK_THROWS_WITH((void)assets::shrink_pack(root / "a.pack", root / "small/d.pack", b), doctest::Contains("base"));
+    CHECK_THROWS((void)assets::shrink_pack(root / "a.pack", root / "small/d.pack", root / "a.pack"));
+    CHECK_FALSE(fs::exists(root / "small/d.pack"));
+    fs::copy_file(root / "small/c.pack", a, fs::copy_options::overwrite_existing);
+    CHECK_THROWS_WITH((void)assets::read_pack(b), doctest::Contains("base pack changed"));
+    fs::remove(a);
+    CHECK_THROWS_WITH((void)assets::read_pack(b), doctest::Contains("base pack missing"));
 }
 
 namespace {

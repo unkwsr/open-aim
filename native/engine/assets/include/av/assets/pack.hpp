@@ -39,6 +39,19 @@ struct Pack {
 void write_pack(const std::filesystem::path& path, const Pack& pack);
 [[nodiscard]] Pack read_skin_pack(const std::filesystem::path& path);
 [[nodiscard]] Pack read_pack(const std::filesystem::path& path);
+// What several calls of shrink_pack share: the squeezed pictures and the unpacked base. Colors and levels of one skin have
+// most of their pictures in common; keep one for all of them, a new one for the next skin.
+class ShrinkCache {
+public:
+    ShrinkCache();
+    ~ShrinkCache();
+    struct Data;
+    std::unique_ptr<Data> data;
+};
+// Writes any pack again as small as it gets, and only if it unpacks to exactly the same bytes. base: another color or
+// level of the same skin, already shrunk without a base, in the same folder. Returns the new file size.
+std::uint64_t shrink_pack(const std::filesystem::path& from, const std::filesystem::path& to,
+                          const std::filesystem::path& base = {}, int level = 19, ShrinkCache* cache = nullptr);
 [[nodiscard]] bool pack_is_current(const std::filesystem::path& path, std::uint64_t source_key);
 
 }

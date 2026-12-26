@@ -1,0 +1,1907 @@
+{
+ "family": "popmonz-phantom",
+ "weapon": "phantom",
+ "fire": {
+  "events": [
+   "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Gachapon/Carbine_Gachapon/Play_Wp_Carbine_Gachapon_Silenced_Fire"
+  ],
+  "mixes": [
+   {
+    "source": "bank",
+    "notes": [
+     "LFE layer left out"
+    ],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Fire_Trn_1",
+      "variants": 5,
+      "volumeDb": -5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     },
+     {
+      "name": "Wp_Carbine_Gachapon_Fire_Tails_5",
+      "variants": 5,
+      "volumeDb": -2,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     },
+     {
+      "name": "Wp_Carbine_Gachapon_Fire_Mech_3",
+      "variants": 5,
+      "volumeDb": 2,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "rows": [],
+  "gainDb": -1.65,
+  "lengthMs": [
+   984,
+   945,
+   958,
+   1078,
+   977
+  ],
+  "targetDb": -10.45,
+  "anchor": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Carbine/Play_WP_Carbine_Sil_Fire",
+  "fullAuto": {
+   "intervalMs": 91,
+   "voices": 12
+  }
+ },
+ "kill": {
+  "mixes": [
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Gachapon_1",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Gachapon_2",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Gachapon_3",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Gachapon_4",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Gachapon_5",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   }
+  ],
+  "effect": [],
+  "standard": false,
+  "gainDb": 6.74
+ },
+ "rows": {
+  "equip": [
+   {
+    "at": 14,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Equip_Mvt_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Equip_Mvt_A_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 18,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunUp1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "1052738563",
+      "variants": 3,
+      "volumeDb": -18.6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 171,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Equip_Ele_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Equip_Ele_A_1",
+      "variants": 3,
+      "volumeDb": 4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 227,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Fast_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "800985428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 236,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Chg_Hnd_Back",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Chg_Hnd_Back_1",
+      "variants": 3,
+      "volumeDb": 4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 413,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Fast_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "800985428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 505,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Chg_Hnd_Fwd",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Chg_Hnd_Fwd_1",
+      "variants": 3,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 572,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_Ramp_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "389326155",
+      "variants": 3,
+      "volumeDb": -16.7,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 707,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Equip_Mvt_Grab",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Equip_Mvt_Grab_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "inspect": [
+   {
+    "at": 0,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Inspect_Ele_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Inspect_Ele_A_1",
+      "variants": 3,
+      "volumeDb": 7,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 70,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Inspect_Mvt_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Inspect_Mvt_A_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 70,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "529567044",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 593,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Sequoia_SFX/Sequoia_Foley/Movement/Arm_Both/Play_Mvt_Sequoia_Impact_Light_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Mvt_Sequoia_S0_Impact_Light_01",
+      "variants": 3,
+      "volumeDb": -29,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1510,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Swing_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "702755398",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1601,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Inspect_Mvt_B",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Inspect_Mvt_B_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3156,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Lower_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "263504647",
+      "variants": 3,
+      "volumeDb": -18.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3246,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Inspect_Mvt_C",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Inspect_Mvt_C_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3618,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Inspect_Mvt_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Inspect_Grab_1",
+      "variants": 1,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "reload": [
+   {
+    "at": 24,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_Stress_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "843623020",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 35,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Mvt_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Reload_Mvt_A_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 204,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Mvt_B",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Reload_Mvt_B_1",
+      "variants": 3,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 255,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Mag_Out_Lv3",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Mag_Out_Lv3_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 262,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Ele_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Reload_Ele_A_1",
+      "variants": 3,
+      "volumeDb": 4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 676,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_Ramp_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "389326155",
+      "variants": 3,
+      "volumeDb": -16.7,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 937,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Mag_In_Lv3",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Mag_In_Lv3_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1182,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "415895428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1418,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Charge_Rifle_Up_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "19255869",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1825,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Chg_Hnd_Back_Lv3",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Chg_Hnd_Back_Lv3_1",
+      "variants": 1,
+      "volumeDb": 4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1902,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Fast_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "800985428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2002,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Chg_Hnd_Fwd",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Chg_Hnd_Fwd_1",
+      "variants": 3,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2168,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunDown1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "641339091",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2235,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Equip_Mvt_Grab",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Equip_Mvt_Grab_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "equip@1": [
+   {
+    "at": 14,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Equip_Mvt_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Equip_Mvt_A_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 18,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunUp1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "1052738563",
+      "variants": 3,
+      "volumeDb": -18.6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 227,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Fast_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "800985428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 236,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Chg_Hnd_Back",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Chg_Hnd_Back_1",
+      "variants": 3,
+      "volumeDb": 4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 413,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Fast_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "800985428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 505,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Chg_Hnd_Fwd",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Chg_Hnd_Fwd_1",
+      "variants": 3,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 572,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_Ramp_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "389326155",
+      "variants": 3,
+      "volumeDb": -16.7,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 707,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Equip_Mvt_Grab",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Equip_Mvt_Grab_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "equip@2": [
+   {
+    "at": 14,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Equip_Mvt_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Equip_Mvt_A_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 18,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunUp1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "1052738563",
+      "variants": 3,
+      "volumeDb": -18.6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 227,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Fast_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "800985428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 236,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Chg_Hnd_Back",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Chg_Hnd_Back_1",
+      "variants": 3,
+      "volumeDb": 4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 413,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Fast_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "800985428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 505,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Chg_Hnd_Fwd",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Chg_Hnd_Fwd_1",
+      "variants": 3,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 572,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_Ramp_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "389326155",
+      "variants": 3,
+      "volumeDb": -16.7,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 707,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Equip_Mvt_Grab",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Equip_Mvt_Grab_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "reload@1": [
+   {
+    "at": 22,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_Stress_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "843623020",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 33,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Mvt_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Reload_Mvt_A_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 202,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Mvt_B",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Reload_Mvt_B_1",
+      "variants": 3,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 233,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Mag_Out",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Mag_Out_1",
+      "variants": 3,
+      "volumeDb": 2,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 674,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_Ramp_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "389326155",
+      "variants": 3,
+      "volumeDb": -16.7,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1113,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Mag_In",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Mag_In_1",
+      "variants": 3,
+      "volumeDb": 4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1180,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "415895428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1416,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Charge_Rifle_Up_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "19255869",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1633,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Chg_Hnd_Back",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Chg_Hnd_Back_1",
+      "variants": 3,
+      "volumeDb": 4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1900,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Fast_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "800985428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2000,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Chg_Hnd_Fwd",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Chg_Hnd_Fwd_1",
+      "variants": 3,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2167,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunDown1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "641339091",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2233,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Equip_Mvt_Grab",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Equip_Mvt_Grab_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "reload@2": [
+   {
+    "at": 22,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_Stress_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "843623020",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 33,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Mvt_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Reload_Mvt_A_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 202,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Mvt_B",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Reload_Mvt_B_1",
+      "variants": 3,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 233,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Mag_Out",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Mag_Out_1",
+      "variants": 3,
+      "volumeDb": 2,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 674,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_Ramp_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "389326155",
+      "variants": 3,
+      "volumeDb": -16.7,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1113,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Mag_In",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Mag_In_1",
+      "variants": 3,
+      "volumeDb": 4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1180,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "415895428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1416,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Charge_Rifle_Up_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "19255869",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1633,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Chg_Hnd_Back",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Chg_Hnd_Back_1",
+      "variants": 3,
+      "volumeDb": 4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1900,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Fast_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "800985428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2000,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Reload_Chg_Hnd_Fwd",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Chg_Hnd_Fwd_1",
+      "variants": 3,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2167,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunDown1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "641339091",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2233,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Equip_Mvt_Grab",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Equip_Mvt_Grab_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "inspect@1": [
+   {
+    "at": 48,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Inspect_Mvt_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Inspect_Mvt_A_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 48,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "529567044",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 571,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Inspect_Mvt_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Inspect_Grab_1",
+      "variants": 1,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 571,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Sequoia_SFX/Sequoia_Foley/Movement/Arm_Both/Play_Mvt_Sequoia_Impact_Light_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Mvt_Sequoia_S0_Impact_Light_01",
+      "variants": 3,
+      "volumeDb": -29,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1488,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Swing_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "702755398",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1579,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Inspect_Mvt_B",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Inspect_Mvt_B_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3135,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Lower_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "263504647",
+      "variants": 3,
+      "volumeDb": -18.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3224,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Inspect_Mvt_C",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Inspect_Mvt_C_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "inspect@2": [
+   {
+    "at": 48,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Inspect_Mvt_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Inspect_Mvt_A_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 48,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "529567044",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 571,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Inspect_Mvt_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Inspect_Grab_1",
+      "variants": 1,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 571,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Sequoia_SFX/Sequoia_Foley/Movement/Arm_Both/Play_Mvt_Sequoia_Impact_Light_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Mvt_Sequoia_S0_Impact_Light_01",
+      "variants": 3,
+      "volumeDb": -29,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1488,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Swing_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "702755398",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1579,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Inspect_Mvt_B",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Inspect_Mvt_B_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3135,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Lower_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "263504647",
+      "variants": 3,
+      "volumeDb": -18.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3224,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Gachapon_RE/Play_Wp_Carbine_Gachapon_Inspect_Mvt_C",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_Carbine_Gachapon_Inspect_Mvt_C_1",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ]
+ },
+ "actionGainDb": -4.75,
+ "guessed": [
+  "vandal: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/AK47/Play_Wp_Gun_AK47_Fire",
+  "phantom: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Carbine/Play_WP_Carbine_Sil_Fire",
+  "ghost: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Luger_Sil/Play_Wp_Gun_Luger_Sil_Fire",
+  "sheriff: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Revolver/Play_Wp_Gun_Revolver_Fire",
+  "operator: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Sniper_Operator/Play_Wp_Gun_Sniper_Operator_Fire",
+  "guardian: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/DMR/Play_Wp_DMR_Fire",
+  "reference (guessed): kills against openVaim default kills, actions against openVaim default vandal reload"
+ ],
+ "boundedDb": {
+  "inspect@1": 3.7,
+  "inspect@2": 3.7
+ }
+}

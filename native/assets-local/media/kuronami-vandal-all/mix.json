@@ -1,0 +1,2478 @@
+{
+ "family": "kuronami-vandal-all",
+ "weapon": "vandal",
+ "fire": {
+  "events": [
+   "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Ninja/Ak47_Ninja/Play_Wp_AK47_Ninja_Fire"
+  ],
+  "mixes": [
+   {
+    "source": "bank",
+    "notes": [
+     "node outside the bank 887063197",
+     "node outside the bank 566503026",
+     "LFE layer left out"
+    ],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Fire_FP_Trn_01",
+      "variants": 5,
+      "volumeDb": -3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     },
+     {
+      "name": "Wp_AK47_Ninja_Fire_FP_Tail_01",
+      "variants": 5,
+      "volumeDb": -2,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 7,
+      "guessed": [
+       "rtpc not applied",
+       "filter curve"
+      ]
+     },
+     {
+      "name": "Wp_AK47_Ninja_Fire_FP_Mech_01",
+      "variants": 5,
+      "volumeDb": 1,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 15,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied",
+       "filter curve"
+      ]
+     },
+     {
+      "name": "Wp_AK47_Ninja_Fire_FP_Ele_01",
+      "variants": 5,
+      "volumeDb": -15,
+      "delayMs": 0,
+      "pitchCents": 30,
+      "lpf": 0,
+      "hpf": 20,
+      "guessed": [
+       "filter curve"
+      ]
+     },
+     {
+      "name": "Wp_AK47_Ninja_Fire_FP_Trn_Ele_04",
+      "variants": 5,
+      "volumeDb": -8,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     },
+     {
+      "name": "Wp_AK47_Ninja_Fire_FP_Sharp_01",
+      "variants": 5,
+      "volumeDb": 0,
+      "delayMs": 20,
+      "pitchCents": 0,
+      "lpf": 23,
+      "hpf": 31,
+      "guessed": [
+       "filter curve"
+      ]
+     },
+     {
+      "name": "Wp_AK47_Fire_FP_Tail_1",
+      "variants": 5,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 21,
+      "guessed": [
+       "rtpc not applied",
+       "filter curve"
+      ]
+     },
+     {
+      "name": "Wp_AK47_Fire_Mech_1",
+      "variants": 5,
+      "volumeDb": -9,
+      "delayMs": 20,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   }
+  ],
+  "rows": [],
+  "gainDb": -7.3,
+  "lengthMs": [
+   2389,
+   2472,
+   2553,
+   2455,
+   2459
+  ],
+  "targetDb": -13.79,
+  "anchor": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/AK47/Play_Wp_Gun_AK47_Fire",
+  "fullAuto": {
+   "intervalMs": 103,
+   "voices": 25
+  }
+ },
+ "kill": {
+  "mixes": [
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Ninja_1",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Ninja_2",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Ninja_3",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Ninja_4",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_Ninja_5",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   }
+  ],
+  "effect": [],
+  "standard": false,
+  "gainDb": 6.74
+ },
+ "rows": {
+  "equip": [
+   {
+    "at": 23,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Equip_Ele_Water_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Equip_Ele_Water_A_01",
+      "variants": 3,
+      "volumeDb": 1,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 44,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_Stress_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "931985174",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 91,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Reload_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Reload_Mvt_A_FP_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 403,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Back_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Back_FP_2",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 538,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Equip_Ele_LEDOn",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Equip_Ele_LEDOn_01",
+      "variants": 1,
+      "volumeDb": -1,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 603,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Ele_MetalShing",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Ele_MetalShing_01",
+      "variants": 3,
+      "volumeDb": -22,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 27,
+      "guessed": [
+       "filter curve"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 670,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Fwd_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Fwd_FP_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 677,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_GunUp1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "724998526",
+      "variants": 3,
+      "volumeDb": -19,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 853,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Equip_Ele_LEDOff",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Equip_Ele_LEDOff_01",
+      "variants": 1,
+      "volumeDb": -13,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 997,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Grab_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "inspect": [
+   {
+    "at": 39,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Mvt_A_FP_2",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 107,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "529567044",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 161,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Ele_Water_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Ele_Water_A_01",
+      "variants": 3,
+      "volumeDb": -13,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 462,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Music",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Music_01",
+      "variants": 6,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "filter curve"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 472,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Sequoia_SFX/Sequoia_Foley/Movement/Arm_Both/Play_Mvt_Sequoia_Impact_Light_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Mvt_Sequoia_S0_Impact_Light_01",
+      "variants": 3,
+      "volumeDb": -29,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 473,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Grab_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 597,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Equip_Ele_LEDOn",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Equip_Ele_LEDOn_01",
+      "variants": 1,
+      "volumeDb": -1,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 874,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Ele_MetalShing",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Ele_MetalShing_01",
+      "variants": 3,
+      "volumeDb": -22,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 27,
+      "guessed": [
+       "filter curve"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1458,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Ele_Water_B",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Ele_Water_B_01",
+      "variants": 3,
+      "volumeDb": -9,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1547,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Swing_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "702755398",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1636,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Mvt_B_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Mvt_B_FP_2",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1876,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Ele_Water_C",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Ele_Water_C_02",
+      "variants": 3,
+      "volumeDb": -9,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2805,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Ele_MetalShing",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Ele_MetalShing_01",
+      "variants": 3,
+      "volumeDb": -22,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 27,
+      "guessed": [
+       "filter curve"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 3193,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Lower_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "263504647",
+      "variants": 3,
+      "volumeDb": -18.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3199,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Mvt_C_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Mvt_C_FP_2",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3350,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Equip_Ele_LEDOff",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Equip_Ele_LEDOff_01",
+      "variants": 1,
+      "volumeDb": -13,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3488,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Mvt_D_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Mvt_D_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "reload": [
+   {
+    "at": 18,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_GunUp1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "724998526",
+      "variants": 3,
+      "volumeDb": -19,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 47,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Reload_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Reload_Mvt_A_FP_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 52,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Reload_Ele_WaterPull_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Reload_WaterPull_A_02",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 57,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Back_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Back_FP_2",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 136,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_MagOut_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_MagOut_FP_1",
+      "variants": 3,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 305,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Reload_Ele_Swirl_B",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Reload_Swirl_B_02",
+      "variants": 3,
+      "volumeDb": -15,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 380,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Reload_Ele_Swipe_C",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Reload_Swipe_C_02",
+      "variants": 3,
+      "volumeDb": -4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 25,
+      "guessed": [
+       "filter curve"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 476,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Charge_Rifle_Up_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "755656945",
+      "variants": 3,
+      "volumeDb": -19,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 532,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Slow_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "762044842",
+      "variants": 3,
+      "volumeDb": -20.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 563,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Fast_Ramp_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "807452615",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 641,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Reload_Ele_Shurikens_D",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Reload_Shurikens_D_03",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 738,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Equip_Ele_LEDOff",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Equip_Ele_LEDOff_01",
+      "variants": 1,
+      "volumeDb": -13,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1275,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Reload_Ele_Throw_E",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Reload_Throw_E_03",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1346,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunDown1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "641339091",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1430,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Reload_ClipIn_E",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Reload_ClipIn_E_01",
+      "variants": 3,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1486,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Equip_Ele_LEDOn",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Equip_Ele_LEDOn_01",
+      "variants": 1,
+      "volumeDb": -1,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1574,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Fast_Dramatic_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "987774498",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1750,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Fwd_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Fwd_FP_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2116,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Charge_Rifle_Down_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "892350194",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2225,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Grab_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2231,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Grab_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "equip@1": [
+   {
+    "at": 19,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Reload_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Reload_Mvt_A_FP_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 44,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Charge_Rifle_Up_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "755656945",
+      "variants": 3,
+      "volumeDb": -19,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 309,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Fast2_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "898802846",
+      "variants": 3,
+      "volumeDb": -22,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 318,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Grab_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 403,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Back_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Back_FP_2",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 604,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Charge_Rifle_Down_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "143577123",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 670,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Fwd_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Fwd_FP_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 756,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunDown1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "641339091",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 997,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Grab_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "equip@2": [
+   {
+    "at": 19,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Reload_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Reload_Mvt_A_FP_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 44,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Charge_Rifle_Up_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "755656945",
+      "variants": 3,
+      "volumeDb": -19,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 309,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Fast2_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "898802846",
+      "variants": 3,
+      "volumeDb": -22,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 318,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Grab_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 403,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Back_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Back_FP_2",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 604,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Charge_Rifle_Down_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "143577123",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 670,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Fwd_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Fwd_FP_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 756,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunDown1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "641339091",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 997,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Grab_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "reload@1": [
+   {
+    "at": 33,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Reload_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Reload_Mvt_A_FP_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 34,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "415895428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 353,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_MagOut_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_MagOut_FP_1",
+      "variants": 3,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 405,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_Stress_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "931985174",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1012,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Fast_Ramp_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "807452615",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1178,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_MagIn_Start_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_MagIn_Start_FP_1",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1248,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Fast_Short_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "472887857",
+      "variants": 3,
+      "volumeDb": -20.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1335,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_MagIn_End_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_MagIn_End_FP_3",
+      "variants": 3,
+      "volumeDb": 4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1551,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "415895428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1618,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Fast_Dramatic_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "987774498",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1673,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Grab_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1755,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Back_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Back_FP_2",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1955,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Charge_Rifle_Down_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "143577123",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2023,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Fwd_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Fwd_FP_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2192,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunDown1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "641339091",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2487,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Grab_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "reload@2": [
+   {
+    "at": 33,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Reload_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Reload_Mvt_A_FP_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 34,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "415895428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 353,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_MagOut_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_MagOut_FP_1",
+      "variants": 3,
+      "volumeDb": 5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 405,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_Stress_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "931985174",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1012,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Fast_Ramp_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "807452615",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1178,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_MagIn_Start_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_MagIn_Start_FP_1",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1248,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Fast_Short_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "472887857",
+      "variants": 3,
+      "volumeDb": -20.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1335,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_MagIn_End_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_MagIn_End_FP_3",
+      "variants": 3,
+      "volumeDb": 4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1551,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "415895428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1618,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Fast_Dramatic_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "987774498",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1673,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Grab_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1755,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Back_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Back_FP_2",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1955,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Charge_Rifle_Down_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "143577123",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2023,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Chg_Hndl_Fwd_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Chg_Hndl_Fwd_FP_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2192,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunDown1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "641339091",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2487,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Grab_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "inspect@1": [
+   {
+    "at": 39,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Mvt_A_FP_2",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 107,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "529567044",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 472,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Sequoia_SFX/Sequoia_Foley/Movement/Arm_Both/Play_Mvt_Sequoia_Impact_Light_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Mvt_Sequoia_S0_Impact_Light_01",
+      "variants": 3,
+      "volumeDb": -29,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 473,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Grab_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1547,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Swing_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "702755398",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1636,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Mvt_B_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Mvt_B_FP_2",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3193,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Lower_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "263504647",
+      "variants": 3,
+      "volumeDb": -18.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3199,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Mvt_C_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Mvt_C_FP_2",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3488,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Mvt_D_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Mvt_D_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ],
+  "inspect@2": [
+   {
+    "at": 39,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Mvt_A_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Mvt_A_FP_2",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 107,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "529567044",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 472,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Sequoia_SFX/Sequoia_Foley/Movement/Arm_Both/Play_Mvt_Sequoia_Impact_Light_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Mvt_Sequoia_S0_Impact_Light_01",
+      "variants": 3,
+      "volumeDb": -29,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 473,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Grab_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Grab_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1547,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Swing_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "702755398",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1636,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Mvt_B_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Mvt_B_FP_2",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3193,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Lower_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "263504647",
+      "variants": 3,
+      "volumeDb": -18.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3199,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Mvt_C_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Mvt_C_FP_2",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3488,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/Ninja_RE/Ninja_AK_RE/Play_Wp_AK47_Ninja_Inspect_Mvt_D_FP",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_Ninja_Inspect_Mvt_D_FP_3",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   }
+  ]
+ },
+ "actionGainDb": -4.75,
+ "guessed": [
+  "vandal: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/AK47/Play_Wp_Gun_AK47_Fire",
+  "phantom: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Carbine/Play_WP_Carbine_Sil_Fire",
+  "ghost: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Luger_Sil/Play_Wp_Gun_Luger_Sil_Fire",
+  "sheriff: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Revolver/Play_Wp_Gun_Revolver_Fire",
+  "operator: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Sniper_Operator/Play_Wp_Gun_Sniper_Operator_Fire",
+  "guardian: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/DMR/Play_Wp_DMR_Fire",
+  "reference (guessed): kills against openVaim default kills, actions against openVaim default vandal reload"
+ ],
+ "boundedDb": {
+  "inspect@1": 0.1,
+  "inspect@2": 0.1
+ }
+}

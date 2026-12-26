@@ -334,7 +334,10 @@ struct Runner {
     DrillRound round;
 
     explicit Runner(const Scenario& item)
-        : scenario(item), file(make_drill(item)), resources{},
+        : scenario(item), file(make_drill(item)),
+          // The tapes were recorded before exact-fire-v1, so they play under rules version 1.
+          resources{.weapons = WeaponRules::load(rules.parent_path() / "upstream-weapons.json",
+                                                 rules.parent_path() / "upstream.json", 1)},
           world(drill_world(file.doc, resources.movement.capsule().walkableNormal)),
           round(file, rules, resources.bodies, resources.movement, resources.weapons,
                 world.collision, world.projectiles, {.agent = item.agent})

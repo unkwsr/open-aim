@@ -9,6 +9,7 @@
 #include "av/core/json.hpp"
 
 #include <d3dcompiler.h>
+#include "av/render/shader_cache.hpp"
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <nlohmann/json.hpp>
@@ -104,7 +105,7 @@ ComPtr<ID3DBlob> compile_shader(const char* source, const char* entry, const cha
 {
     ComPtr<ID3DBlob> code;
     ComPtr<ID3DBlob> errors;
-    const HRESULT hr = D3DCompile(source, std::strlen(source), nullptr, nullptr, nullptr,
+    const HRESULT hr = av::render::cached_compile(source, std::strlen(source), nullptr, nullptr, nullptr,
                                   entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0,
                                   &code, &errors);
     if (FAILED(hr)) {

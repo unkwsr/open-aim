@@ -1103,6 +1103,14 @@ std::unique_ptr<MuzzleFlash> MuzzleFlash::load(ID3D11Device* device,
 MuzzleFlash::MuzzleFlash(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 MuzzleFlash::~MuzzleFlash() = default;
 
+bool MuzzleFlash::live(const ViewmodelInput& input) const
+{
+    const auto& s = *impl_;
+    // Impl::draw starts a flash up to .25 s after its shot; a folder flash has its own life.
+    const float start = s.folder_burst ? std::max(s.folder_burst->life[0], s.folder_burst->life[1]) : .25f;
+    return !s.systems.empty() || (input.fire_seconds >= 0.f && input.fire_seconds <= start);
+}
+
 void MuzzleFlash::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                        ID3D11DepthStencilView* depth, unsigned width, unsigned height,
                        const ViewmodelInput& input, const glm::mat4& mount, vec3 silencer)

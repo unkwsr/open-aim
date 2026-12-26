@@ -5,7 +5,7 @@ cbuffer Effect : register(b0) {
     float4 tint;         // rgb peak color, a overall alpha
     float4 mode;         // x time, y kind (0 mesh, 1 sprite, 2 beam), z layer count, w color mode
     float4 shape;        // fresnel mult, fresnel power, gradient mult, gradient power
-    float4 extent;       // width, length (view meters), pivot, jitter (view meters)
+    float4 extent;       // width, length (view meters, negative mirrors the picture only), pivot, jitter (view meters)
     float4 axis;         // bone frame axis, w nonzero when axis locked
     float4 color_info;   // lut exponent, gradient u scale, gradient u offset, gradient v / opacity offset
     float4 color_extra;  // lut saturation, lut saturation multiplier, ramp floor, vertex color on
@@ -13,7 +13,7 @@ cbuffer Effect : register(b0) {
     float4 layer_a[3];   // scale xy, offset zw
     float4 layer_b[3];   // scroll xy, rotate (turns), power
     float4 layer_op;     // 1 multiply, 0 add, per layer
-    float4 layer_flags;  // 1 scale about the center, 0 scale from the origin, per layer
+    float4 layer_flags;  // per layer: 1 scale about the center, 0 from the origin; 2 more for the second uv set
     float4 layer_srgb;   // 1 linearize the sample (Unreal SRGB), per layer
     float4 layer_polar;  // xyz: 1 UVPolar per layer, w: 1 Schlick fresnel for shape.xy
     float4 radial;       // radius, density, noise radius, noise density (radius 0 is off)
@@ -27,7 +27,7 @@ cbuffer Effect : register(b0) {
     float4 wave_x;       // period, speed, amplitude
     float4 wave_y;       // period, speed, amplitude
     float4 distort;      // scale xy, scroll zw
-    float4 distort_info; // x: distortion strength, y: 1 linearize distortMap (Unreal SRGB)
+    float4 distort_info; // x: distortion strength, y: 1 linearize distortMap (Unreal SRGB), zw: sprite turn (sine, cosine)
     float4 bounds_min;   // local AABB min xyz
     float4 bounds_span;  // local AABB size xyz
     float4 emission;     // low color rgb, w enables layer 0 green emission detail
@@ -35,12 +35,29 @@ cbuffer Effect : register(b0) {
     float4 style;        // additive, ribbon width and camera lift (meters), mote loop (seconds)
     float4 mote_offset;  // sine, cosine and rise (local centimeters)
     float4 ramp_control; // brightness layer (one-based), mesh V, age scroll, wrap brightness
+    float4 flow_uv;      // scale xy, offset zw (scroll and age already added)
+    float4 flow_info;    // on, vein power, base opacity, turn (turns)
+    float4 flow_white;   // vein color, linearize
+    float4 erode_uv;     // scale xy, offset zw
+    float4 erode_info;   // on, threshold, hardness, turn (turns)
+    float4 erode_edge;   // edge color, edge width
+    float4 rim;          // edge light color, power (0 is off)
+    float4 screen;       // soft fade distance (meters), light on the gun (2 with depth), background needs decoding
+    float4 edge_u;       // fade in over [x, y] of U, fade out over [z, w] of 1 - U
+    float4 edge_v;
+    float4 flame;        // power, height, bias, turn (turns) of the noise in the erode slot
+    float4 flame_cut;    // heat where the surface starts and is full, on
+    float4 picture;      // turn (turns) of the whole picture on its card, for a game's own shader
 };
 Texture2D layer0 : register(t0);
 Texture2D layer1 : register(t1);
 Texture2D layer2 : register(t2);
 Texture2D ramp : register(t3);
 Texture2D distortMap : register(t4);
+Texture2D flowMap : register(t5);
+Texture2D erodeMap : register(t6);
+Texture2D behindMap : register(t7);
+Texture2DMS<float> depthMap : register(t8);
 SamplerState wrap : register(s0);
 SamplerState clamped : register(s1);
 
@@ -109,16 +126,27 @@ Pixel vs_main(Vertex v) {
         }
         float t = v.uv.x;
         float side = v.uv.y - .5;
+        float2 size = abs(extent.xy);
+        bool2 mirrored = extent.xy < 0;
         if (mode.y < 1.5) {
             // Sprite: a quad centered on the bone, uv.x across and uv.y along.
-            view_p = center + across * (v.uv.x - .5) * extent.x + along * (.5 - v.uv.y + extent.z) * extent.y;
-            uv = v.uv;
+            float2 corner = float2(v.uv.x - .5, .5 - v.uv.y + extent.z) * size;
+            corner = float2(corner.x * distort_info.w - corner.y * distort_info.z,
+                            corner.x * distort_info.z + corner.y * distort_info.w);
+            view_p = center + across * corner.x + along * corner.y;
+            uv = float2(mirrored.x ? 1 - v.uv.x : v.uv.x, mirrored.y ? 1 - v.uv.y : v.uv.y);
         } else {
             // Beam: a strip of segments, uv.x along the length, pivoting at one end.
             float wobble = extent.w * sin(t * 37.0 + mode.x * 23.0) * sin(3.14159265 * t)
                 * sin(t * 11.0 - mode.x * 17.0);
-            view_p = center + along * (t - extent.z) * extent.y + across * (side * extent.x + wobble);
-            uv = float2(t, v.uv.y);
+            view_p = center + along * (t - extent.z) * size.y + across * (side * size.x + wobble);
+            uv = float2(mirrored.y ? 1 - t : t, mirrored.x ? 1 - v.uv.y : v.uv.y);
+        }
+        if (picture.x != 0) {
+            float s, k;
+            sincos(picture.x * 6.28318531, s, k);
+            float2 c = uv - .5;
+            uv = float2(c.x * k - c.y * s, c.x * s + c.y * k) + .5;
         }
         normal = float3(0, 0, 1);
     }
@@ -145,8 +173,22 @@ float2 layer_uv(float2 uv, int i) {
     float2 p = c + .5;
     // Scale about the center (VALORANT's Scale Center = true) or from the texture origin
     // (Scale Center = false), then offset and scroll.
-    float2 scaled = layer_flags[i] > .5 ? c * layer_a[i].xy + .5 : p * layer_a[i].xy;
+    float2 scaled = fmod(layer_flags[i], 2) > .5 ? c * layer_a[i].xy + .5 : p * layer_a[i].xy;
     return scaled + layer_a[i].zw + layer_b[i].xy * mode.x;
+}
+
+// UVs of the flow and erode pictures: turn, scale from the origin, offset.
+float2 map_uv(float2 uv, float4 place, float turns) {
+    float s = sin(turns * 6.28318531);
+    float k = cos(turns * 6.28318531);
+    float2 c = uv - .5;
+    return (float2(c.x * k - c.y * s, c.x * s + c.y * k) + .5) * place.xy + place.zw;
+}
+
+float edge_fade(float t, float4 edge) {
+    float a = edge.y > edge.x ? smoothstep(edge.x, edge.y, t) : 1;
+    float b = edge.w > edge.z ? smoothstep(edge.z, edge.w, 1 - t) : 1;
+    return a * b;
 }
 
 // Unreal's UVPolar (VectorToRadialValue): angle in [0, 1), radius scaled 4x from center.
@@ -262,7 +304,7 @@ float4 ps_main(Pixel i) : SV_Target {
     } else {
         for (int k = 0; k < 3; ++k) {
             if (k < count && k + 1 != (int)ramp_control.x) {
-                float2 luv = uv;
+                float2 luv = layer_flags[k] > 1.5 ? i.uv1 : uv;
                 if (k == 0 && (wave_x.z != 0 || wave_y.z != 0)) {
                     float wx = wave_x.z != 0
                         ? sin((uv.y / max(wave_x.x, 1e-4) + mode.x * wave_x.y) * 6.28318531) * wave_x.z : 0;
@@ -288,7 +330,8 @@ float4 ps_main(Pixel i) : SV_Target {
             float f_in = shape.x * schlick;
             a *= f_in <= 0.0 ? 0.0 : pow(f_in, shape.y);
         } else {
-            a *= shape.x * pow(facing, shape.y);
+            // A negative power is strongest where the surface faces the viewer.
+            a *= shape.x * pow(shape.y < 0 ? ndv : facing, abs(shape.y));
         }
     }
     if (shape.z > 0) {
@@ -297,6 +340,43 @@ float4 ps_main(Pixel i) : SV_Target {
         a *= pow(max(0, uv.y * shape.z), shape.w);
     }
     a = saturate(a - dissolve.x);
+    a *= edge_fade(i.uv.x, edge_u) * edge_fade(i.uv.y, edge_v);
+    float heat = 1;
+    [branch] if (flame_cut.z > .5) {
+        float grain = erodeMap.Sample(wrap, map_uv(uv, erode_uv, flame.w)).r;
+        float fall = pow(max(1 - i.uv.y, 1e-4), flame.x) * flame.y;
+        heat = saturate(1 + flame.z - fall * (.35 + 1.3 * grain) - (1 - grain) * .35);
+        heat *= a;
+        a *= smoothstep(flame_cut.x, max(flame_cut.y, flame_cut.x + .01), heat);
+    }
+    float3 added = 0;
+    [branch] if (erode_info.x > .5 && erode_info.y > 0) {
+        float grain = erodeMap.Sample(wrap, map_uv(uv, erode_uv, erode_info.w)).r;
+        float softness = 1.0 / erode_info.z;
+        float left = (grain - erode_info.y * (1 + softness)) / softness + 1;
+        a *= saturate(left);
+        if (erode_edge.w > 0) {
+            added += erode_edge.rgb * saturate(1 - abs(left - .5) / (erode_edge.w * erode_info.z));
+        }
+    }
+    float flow = 1;
+    [branch] if (flow_info.x > .5) {
+        flow = flowMap.Sample(wrap, map_uv(uv, flow_uv, flow_info.w)).r;
+        if (flow_white.w > .5) flow = linear_from_srgb(flow.xxx).x;
+        float vein = saturate(pow(max(flow, 1e-4), flow_info.y));
+        added += flow_white.rgb * vein;
+        a *= lerp(flow_info.z, 1, vein);
+    }
+    if (rim.w > 0) {
+        float edge = 1 - abs(dot(normalize(i.n), normalize(-i.p)));
+        added += rim.rgb * pow(max(edge, 1e-4), rim.w);
+    }
+    [branch] if (screen.x > 0) {
+        // The gun's own surface behind this pixel, back in view meters.
+        float stored = depthMap.Load(int2(i.clip.xy), 0);
+        float behind = projection[2][3] / (stored + projection[2][2]);
+        a *= saturate((behind + i.p.z) / screen.x);
+    }
     // Riot's opacity: fire * gradient * ParticleColor.a * VertexColor.a, saturated. Radial and
     // turbine modes already fold VertexColor.a (and non-square turbine's tint.a) into `a`.
     float raw = a;
@@ -314,7 +394,10 @@ float4 ps_main(Pixel i) : SV_Target {
         // The LUT is sampled at the unpowered opacity and can be desaturated (VALORANT's Saturation
         // and Saturation Multiplier on DStone_v3_IdleRune_Godrays_MAT).
         float brightness = opacity;
-        if (ramp_control.y > .5) brightness = uv.y;
+        if (flame_cut.z > .5) brightness = heat;
+        else if (ramp_control.y > 2.5) brightness = flow;
+        else if (ramp_control.y > 1.5) brightness = saturate(raw);
+        else if (ramp_control.y > .5) brightness = uv.y;
         if (ramp_control.x > .5) {
             brightness = mask((int)ramp_control.x - 1, uv, ddx_uv, ddy_uv, false);
             if (ramp_control.w > .5) {
@@ -329,6 +412,10 @@ float4 ps_main(Pixel i) : SV_Target {
         }
         float luma = dot(ramp_color, float3(.3, .59, .11));
         c *= lerp(ramp_color, luma.xxx, color_extra.x) * color_extra.y;
+    } else if (mode.w > 2.5) {
+        // A painted effect: its own colors, read at the same place as the first layer.
+        float2 at = layer_uv(uv, 0);
+        c *= layer_clamp[0] > .5 ? ramp.Sample(clamped, at).rgb : ramp.Sample(wrap, at).rgb;
     } else if (mode.w > 1.5) {
         float u = camera.x * color_info.y + color_info.z;
         float v = clamp(raw_op * color_info.w, -.99, .99);
@@ -346,16 +433,25 @@ float4 ps_main(Pixel i) : SV_Target {
         float detail = linear_from_srgb(layer0.Sample(clamped, layer_uv(uv, 0)).ggg).x;
         c = lerp(emission.rgb, c, detail);
     }
+    c += added;
+    [branch] if (screen.y > .5) {
+        float3 behind = behindMap.Load(int3(i.clip.xy, 0)).rgb;
+        c *= screen.z > .5 ? linear_from_srgb(behind) : behind;
+        // Only the gun and the arms are lit, not the world behind them.
+        if (screen.y > 1.5 && depthMap.Load(int2(i.clip.xy), 0) >= 1) c = 0;
+    }
     // BLEND_TranslucentGreyTransmittance: emissive * opacity + background * (1 - opacity). The
-    // HDR layer keeps the premultiplied emission; ps_composite tone maps it.
+    // HDR layer keeps the premultiplied emission; ps_composite tone maps it after the bloom.
     return float4(c * opacity, style.x > .5 ? 0 : opacity);
 }
 
 )HLSL"
 R"HLSL(
-// ---- post: tone mapping of the effect layer ----
+// ---- post: bloom and tone mapping of the effect layer ----
 cbuffer Post : register(b1) {
-    float4 post_a;  // bg_is_srgb x
+    float4 post_a;  // texel size xy of the source, highlight threshold z, bloom strength w
+    float4 post_b;  // soft knee x, bloom size y, bg_is_srgb z, exposure in front of the film curve w (0: AgX)
+    float4 post_c;  // x: the frame behind has factors (factorMap)
 };
 
 struct Screen {
@@ -369,6 +465,41 @@ Screen vs_screen(uint id : SV_VertexID) {
     o.uv = p;
     o.clip = float4(p * float2(2, -2) + float2(-1, 1), 0, 1);
     return o;
+}
+
+// Highlights above the threshold, with a soft knee (Blender's Glare Bloom: Threshold, Smoothness).
+float4 ps_threshold(Screen i) : SV_Target {
+    float3 c = layer0.Sample(clamped, i.uv).rgb;
+    float peak = max(max(c.r, c.g), c.b);
+    float knee = max(post_b.w > 0 ? post_b.x / post_b.w : post_b.x, 1e-4); // the threshold is meant after the exposure
+    float soft = clamp(peak - post_a.z + knee, 0, 2 * knee);
+    soft = soft * soft / (4 * knee);
+    float contribution = max(soft, peak - post_a.z) / max(peak, 1e-4);
+    return float4(c * contribution, 1);
+}
+
+float4 ps_down(Screen i) : SV_Target {
+    float2 t = post_a.xy;
+    float3 c = layer0.Sample(clamped, i.uv).rgb * 4;
+    c += layer0.Sample(clamped, i.uv + float2(-t.x, -t.y)).rgb;
+    c += layer0.Sample(clamped, i.uv + float2(t.x, -t.y)).rgb;
+    c += layer0.Sample(clamped, i.uv + float2(-t.x, t.y)).rgb;
+    c += layer0.Sample(clamped, i.uv + float2(t.x, t.y)).rgb;
+    return float4(c / 8, 1);
+}
+
+float4 ps_up(Screen i) : SV_Target {
+    float2 t = post_a.xy;
+    float3 c = 0;
+    c += layer0.Sample(clamped, i.uv + float2(-2 * t.x, 0)).rgb;
+    c += layer0.Sample(clamped, i.uv + float2(2 * t.x, 0)).rgb;
+    c += layer0.Sample(clamped, i.uv + float2(0, -2 * t.y)).rgb;
+    c += layer0.Sample(clamped, i.uv + float2(0, 2 * t.y)).rgb;
+    c += 2 * layer0.Sample(clamped, i.uv + float2(-t.x, -t.y)).rgb;
+    c += 2 * layer0.Sample(clamped, i.uv + float2(t.x, -t.y)).rgb;
+    c += 2 * layer0.Sample(clamped, i.uv + float2(-t.x, t.y)).rgb;
+    c += 2 * layer0.Sample(clamped, i.uv + float2(t.x, t.y)).rgb;
+    return float4(c / 12, saturate(post_b.y));
 }
 
 // AgX base contrast (Blender 5.3 AgX Base Rec.1886 view transform): fitted in linear sRGB
@@ -394,15 +525,63 @@ float3 agx(float3 c) {
     return pow(saturate(mul(outset, v)), 2.4);
 }
 
-Texture2D bgMap : register(t1);
+// An ACES fit and its exact inverse, to bring the drawn frame to scene light and back. Without its exposure of
+// 1 / 0.6: effects are authored far above 1, and with it a bright red turns to peach.
+float3 film(float3 c) {
+    c = mul(float3x3(.59719, .35458, .04823, .07600, .90834, .01566, .02840, .13383, .83777), c);
+    c = (c * (c + .0245786) - .000090537) / (c * (c * .983729 + .4329510) + .238081);
+    return saturate(mul(float3x3(1.60475, -.53108, -.07367, -.10208, 1.10813, -.00605, -.00327, -.07276, 1.07602), c));
+}
+float3 scene_light(float3 c) {
+    c = saturate(mul(float3x3(0.6430382, 0.3111868, 0.0457755, 0.0592687, 0.9314365, 0.0092949, 0.0059619, 0.0639290, 0.9301184), saturate(c)));
+    const float3 a = 1 - .983729 * c, b = .0245786 - .4329510 * c;
+    c = (sqrt(b * b + 4 * a * (.000090537 + .238081 * c)) - b) / (2 * a);
+    return mul(float3x3(1.7647410, -0.6757777, -0.0889633, -0.1470279, 1.1602515, -0.0132237, -0.0363368, -0.1624364, 1.1987733), c);
+}
+
+)HLSL"
+#include "../film_shader.inc"
+R"HLSL(
+Texture2D<float4> frameMap : register(t0);
+RWTexture2D<float4> sceneLight : register(u0);
+// The frame behind as the light it was, for the game's shaders that bend or tint it.
+[numthreads(8, 8, 1)]
+void cs_scene(uint3 at : SV_DispatchThreadID) {
+    float3 c = frameMap.Load(int3(at.xy, 0)).rgb;
+    sceneLight[at.xy] = float4(clamp(scene_light(post_b.z > .5 ? c : linear_from_srgb(c)), 0, 3), 1);
+}
+
+Texture2D bloomMap : register(t1);
+Texture2D bgMap : register(t2);
+Texture2D factorMap : register(t3); // light on the picture behind, with post_c.x only
 
 float4 ps_composite(Screen i) : SV_Target {
     float4 base = layer0.Sample(clamped, i.uv);
+    float3 glow = bloomMap.Sample(clamped, i.uv).rgb;
+    float3 factor = 1;
+    [branch] if (post_c.x > 0) factor = max(factorMap.Sample(clamped, i.uv).rgb, 0);
+    float lit = max(max(abs(factor.r - 1), abs(factor.g - 1)), abs(factor.b - 1));
+    // Most of the frame has no effect light: below AgX's black point it changes no pixel, so keep the frame.
+    [branch] if (base.a <= 0 && lit < 1e-3 && max(max(base.r + glow.r * post_a.w, base.g + glow.g * post_a.w),
+                                    base.b + glow.b * post_a.w) < 1e-4) discard;
     float3 bg_sample = bgMap.Sample(clamped, i.uv).rgb;
-    float3 bg_lin = post_a.x > .5 ? bg_sample : linear_from_srgb(bg_sample);
-    float3 hdr = base.rgb;
-    float3 attenuated = bg_lin * (1 - saturate(base.a));
-    // Low-radiance tails (godrays) blend linearly so they never lift dark pixels;
+    float3 bg_lin = post_b.z > .5 ? bg_sample : linear_from_srgb(bg_sample);
+    float3 hdr = base.rgb + glow * post_a.w;
+    float3 attenuated = bg_lin * factor * (1 - saturate(base.a));
+    [branch] if (post_b.w > 0) {
+        hdr *= post_b.w;
+        // As in the game: the frame behind back to scene light, the effects on it, then one curve for the sum.
+        // A faint light keeps its color, and only a really bright core turns white.
+        // A clipped white in the frame comes back as 25 and more; under smoke it counts as a lit wall, else it shines through.
+        float a = saturate(base.a);
+        float3 behind = scene_light(bg_lin);
+        behind = lerp(behind, min(behind, 3), saturate(4 * a)) * (1 - a);
+        // The frame keeps its pixels (its own way through the curve and back), the light on top follows the game's curve.
+        // Light cast on what is behind (a factor above 1) comes the same way; one below 1 darkens the frame itself.
+        float3 kept = behind * min(factor, 1);
+        return float4(srgb(film(kept) + max(ue_film(behind * factor + hdr) - ue_film(kept), 0)), 1);
+    }
+    // Low-radiance tails (godrays, bloom halo) blend linearly so they never lift dark pixels;
     // bright HDR cores smoothly hand over to AgX on the full sum so highlights never clip flat.
     float k = saturate(max(hdr.r, max(hdr.g, hdr.b)));
     float3 out_lin = lerp(attenuated + agx(hdr), agx(attenuated + hdr), k);

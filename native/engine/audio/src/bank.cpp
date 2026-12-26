@@ -1,9 +1,11 @@
 #include "av/core/custom_skins.hpp"
+#include "av/core/skin_levels.hpp"
 #include "av/core/stock_guns.hpp"
 #include "av/core/path_text.hpp"
 #include "av/audio/bank.hpp"
 #include "av/audio/ability_cues.hpp"
 #include "av/core/json.hpp"
+#include "av/core/kill_stage.hpp"
 
 #include <algorithm>
 #include <array>
@@ -24,6 +26,7 @@ struct Skin {
     float fire_gain, kill_gain;
     unsigned variants = 1;
     std::string_view kill_directory = {};
+    std::string_view fire_extension = ".wav";
 };
 
 // Upstream app/local-customization.js:31-73,91-157 @ f74986c.
@@ -151,10 +154,16 @@ std::optional<Skin> find_skin(const std::vector<LocalSkin>& local, std::string_v
     for (const auto& skin : local) {
         if (matches(weapon, id, skin.weapon, skin.id)) {
             return Skin{skin.weapon, skin.id, skin.directory, skin.fire, skin.kill_extension,
-                        skin.fire_gain, skin.kill_gain, skin.variants};
+                        skin.fire_gain, skin.kill_gain, skin.variants, {}, skin.fire_extension};
         }
     }
     return std::nullopt;
+}
+
+std::optional<Skin> find_look(const LocalSkin& skin)
+{
+    return Skin{skin.weapon, skin.id, skin.directory, skin.fire, skin.kill_extension,
+                skin.fire_gain, skin.kill_gain, skin.variants, {}, skin.fire_extension};
 }
 
 std::string media(const Skin& skin, const std::string& name)
@@ -184,7 +193,7 @@ std::string fire_path(const Skin& skin, unsigned variant)
     if (skin.variants > 1) {
         name += std::to_string(variant + 1);
     }
-    return media(skin, name + ".wav");
+    return media(skin, name + std::string(skin.fire_extension));
 }
 
 std::string kill_path(const Skin& skin, unsigned variant)
@@ -339,9 +348,11 @@ Bank::Bank(const std::filesystem::path& root)
     if (const auto file = root / "data/audio/loudness-trims.json"; std::filesystem::is_regular_file(file)) {
         try {
             const auto table = read_json(file);
-            for (const auto& [key, value] : table.value("fire", nlohmann::json::object()).items())
+            const auto fire = table.value("fire", nlohmann::json::object()); // items() only refers to it
+            for (const auto& [key, value] : fire.items())
                 if (value.is_number()) fire_trims_.emplace(key, value.get<float>());
-            for (const auto& [key, value] : table.value("kill", nlohmann::json::object()).items())
+            const auto kill = table.value("kill", nlohmann::json::object()); // items() only refers to it
+            for (const auto& [key, value] : kill.items())
                 if (value.is_number()) kill_trims_.emplace(key, value.get<float>());
         } catch (...) {
             fire_trims_.clear();
@@ -495,7 +506,10 @@ Bank::Bank(const std::filesystem::path& root)
         const auto registry = dir / "data" / "skins" / "registry.json";
         std::error_code error;
         if (std::filesystem::is_regular_file(registry, error)) {
-            add_local_skins(read_json(registry));
+            add_local_skins(read_json(registry), local_skins_);
+            // level-looks-v1: sounds of the lower levels that have a look of their own.
+            if (const auto looks = dir / "data/skins/looks.json"; std::filesystem::is_regular_file(looks, error))
+                add_local_skins(read_json(looks), looks_);
             break;
         }
         if (dir == dir.root_path()) {
@@ -657,30 +671,45 @@ void Bank::add_stock_audio(const nlohmann::json& manifest)
     }
 }
 
-void Bank::add_local_skins(const nlohmann::json& registry)
+void Bank::add_local_skins(const nlohmann::json& registry, std::vector<LocalSkin>& into)
 {
+    const bool looks = &into == &looks_;
+    // color-sounds-v1: colors whose sounds differ from the skin's ("colorSounds": ids, media, audio)
+    // come before their skin, each under its full id.
+    std::vector<nlohmann::json> entries;
     for (const auto& entry : registry.value("skins", nlohmann::json::array())) {
-        if (!entry.contains("audio")) {
-            continue;
-        }
+        for (const auto& color : entry.value("colorSounds", nlohmann::json::array()))
+            for (const auto& id : color.at("ids"))
+                entries.push_back({{"weapon", entry.at("weapon")}, {"family", id}, {"color", true},
+                                   {"media", color.at("media")}, {"audio", color.at("audio")}});
+        if (entry.contains("audio")) entries.push_back(entry);
+    }
+    for (const auto& entry : entries) {
         const auto& audio = entry.at("audio");
         LocalSkin skin;
         skin.weapon = entry.at("weapon").get<std::string>();
-        skin.id = entry.at("family").get<std::string>() + "-";
+        skin.id = entry.at("family").get<std::string>() + (looks || entry.value("color", false) ? "" : "-");
         skin.directory = entry.value("media", entry.at("family").get<std::string>());
         skin.fire = audio.value("fire", std::string("fire"));
+        skin.fire_extension = audio.value("fireExtension", std::string(".wav"));
         skin.kill_extension = audio.value("killExtension", std::string(".mp3"));
         skin.fire_gain = audio.value("fireGain", 1.f);
         skin.kill_gain = audio.value("killGain", .65f);
         skin.variants = std::max(1u, audio.value("fireVariants", 1u));
         const Skin view{skin.weapon, skin.id, skin.directory, skin.fire, skin.kill_extension,
-                        skin.fire_gain, skin.kill_gain, skin.variants};
+                        skin.fire_gain, skin.kill_gain, skin.variants, {}, skin.fire_extension};
         bool complete = true;
-        for (unsigned i = 0; i < view.variants; ++i) {
+        const bool melee = skin.weapon == "melee";
+        for (unsigned i = 0; !melee && i < view.variants; ++i) {
             complete &= resolve(fire_path(view, i)).has_value();
         }
-        for (unsigned i = 0; i < 5; ++i) {
+        // The kill sounds of a look are its skin's.
+        for (unsigned i = 0; !melee && !looks && i < 5; ++i) {
             complete &= resolve(kill_path(view, i)).has_value();
+        }
+        if (melee) {
+            skin.fire.clear();
+            skin.kill_extension.clear();
         }
         // Optional weapon action metadata. Every declared equip clip and reload clip has to resolve
         // like the fire and kill files, so a machine without the assets layer leaves the skin out.
@@ -722,9 +751,36 @@ void Bank::add_local_skins(const nlohmann::json& registry)
                     }
                 }
             }
+            const auto read_rows = [&](const nlohmann::json& source) {
+                std::vector<std::vector<Clip>> result;
+                for (const auto& row : source) {
+                    if (!row.is_object()) continue;
+                    auto& variants = result.emplace_back();
+                    for (const auto& file : row.value("clips", nlohmann::json::array())) {
+                        const auto path = media(skin, file.get<std::string>());
+                        complete &= resolve(path).has_value();
+                        variants.push_back({path, row.value("gain", .55f), row.value("at", 0u)});
+                    }
+                }
+                return result;
+            };
+            const auto read_levels = [&](const char* name, auto& target) {
+                const auto levels = actions.value(name, nlohmann::json::object()); // items() only refers to it
+                for (const auto& [level, rows] : levels.items())
+                    if (rows.is_array()) target[std::stoi(level)] = read_rows(rows);
+            };
+            read_levels("equipLevels", skin.equip_levels);
+            read_levels("reloadLevels", skin.reload_levels);
+            read_levels("inspectLevels", skin.inspect_levels);
+            if (melee) {
+                for (const auto& attack : actions.value("attacks", nlohmann::json::array())) {
+                    skin.attacks.push_back(read_rows(attack));
+                }
+                skin.heavy = read_rows(actions.value("heavy", nlohmann::json::array()));
+            }
         }
         if (complete) {
-            local_skins_.push_back(std::move(skin));
+            into.push_back(std::move(skin));
         }
     }
 }
@@ -799,7 +855,7 @@ std::vector<std::string> Bank::references() const
     std::vector<Skin> all(std::begin(skins), std::end(skins));
     for (const auto& skin : local_skins_) {
         all.push_back({skin.weapon, skin.id, skin.directory, skin.fire, skin.kill_extension,
-                       skin.fire_gain, skin.kill_gain, skin.variants});
+                       skin.fire_gain, skin.kill_gain, skin.variants, {}, skin.fire_extension});
     }
     for (const auto& skin : all) {
         if (!skin.fire.empty()) {
@@ -823,6 +879,12 @@ std::vector<std::string> Bank::references() const
             }
         }
         for (const auto& variants : skin.inspect) for (const auto& clip : variants) refs.insert(clip.path);
+        for (const auto* levels : {&skin.equip_levels, &skin.reload_levels, &skin.inspect_levels})
+            for (const auto& [level, rows] : *levels)
+                for (const auto& variants : rows) for (const auto& clip : variants) refs.insert(clip.path);
+        for (const auto& attack : skin.attacks)
+            for (const auto& variants : attack) for (const auto& clip : variants) refs.insert(clip.path);
+        for (const auto& variants : skin.heavy) for (const auto& clip : variants) refs.insert(clip.path);
     }
     for (unsigned i = 0; i < 5; ++i) {
         refs.insert(kill_path(default_kills, i));
@@ -870,7 +932,8 @@ void Bank::preload(Mixer& mixer, std::string_view weapon, std::string_view skin)
     }
     // Cover every fire variant, kill tier and rotating action without emitting a voice.
     std::size_t variants = 5;
-    if (const auto* local = find_local(local_skins_, weapon, skin)) {
+    const auto* own = find_local(looks_, weapon, skin);
+    if (const auto* local = own ? own : find_local(local_skins_, weapon, skin)) {
         variants = std::max({variants, std::size_t(local->variants), local->equip.size()});
         for (const auto& row : local->reload) variants = std::max(variants, row.size());
     }
@@ -890,6 +953,16 @@ void Bank::preload(Mixer& mixer, std::string_view weapon, std::string_view skin)
             };
             for (unsigned i=1; i<=7; ++i) prime("attack"+std::to_string(i));
             for (auto key : {"heavy","inspectintro","inspectloop","inspectend"}) prime(key);
+        }
+        // A lower look swings with its own sounds.
+        if (const auto* local = own ? own : find_local(local_skins_, "melee", skin)) {
+            const auto prime = [&](const std::vector<std::vector<Clip>>& rows) {
+                for (const auto& variants : rows)
+                    for (const auto& clip : variants)
+                        if (const auto path = resolve(clip.path)) (void)mixer.preload(*path);
+            };
+            for (const auto& attack : local->attacks) prime(attack);
+            prime(local->heavy);
         }
         if (const auto pack = melee_pack(skin); !pack.empty()) {
             for (const auto& name : melee_clip_names(pack)) {
@@ -1059,13 +1132,32 @@ std::string Bank::melee_action_name(std::string_view pack, bool transform, bool 
     return "attack" + std::to_string(combo % n + 1);
 }
 
+Bank::Voices Bank::take_over(Mixer& mixer, VoiceGroup group, bool own_inspect)
+{
+    // inspect-press-again-v1: inspect pressed again right after it began restarts the pose and its short
+    // sounds. The music goes on: cut and started over, its first beats are heard twice.
+    Voices music;
+    std::vector<std::uint64_t> keep;
+    if (own_inspect) {
+        for (const auto& [path, voice] : inspect_voices_) {
+            const auto time = mixer.voice_time(voice);
+            if (time.length < 3.f || time.played >= 1.f) continue;
+            music.emplace(path, voice);
+            keep.push_back(voice);
+        }
+        inspect_voices_.clear();
+    }
+    mixer.cut(group, keep);
+    return music;
+}
+
 bool Bank::play_melee(Mixer& mixer, std::string_view skin, bool transform, bool inspect,
                       bool heavy, unsigned combo, av::melee::NaruForm form,
                       bool preload, std::string* selected_clip)
 {
+    const auto music = preload ? Voices{} : take_over(mixer, VoiceGroup::action, inspect && !transform);
     if (const auto* folder = av::custom_skins::find(skin);
         folder && folder->weapon == "melee" && !transform) {
-        if (!preload) mixer.stop(VoiceGroup::action);
         const std::string dir = "custom-audio/" + std::string(skin) + "/";
         const auto play_file = [&](const std::string& cue, unsigned delay = 0) {
             if (!folder->audio) return false;
@@ -1097,6 +1189,35 @@ bool Bank::play_melee(Mixer& mixer, std::string_view skin, bool transform, bool 
         // No usable custom cue. Reuse the normal generic melee path.
         skin = "melee";
     }
+    // level-looks-v1: a look plays its own sounds, or its skin's when it brings none.
+    const auto* look = find_local(looks_, "melee", skin);
+    if (!look) skin = av::skin_levels::owner(skin);
+    if (const auto* local = look ? look : find_local(local_skins_, "melee", skin); local && !transform) {
+        const std::vector<std::vector<Clip>> none;
+        const auto& rows = inspect ? local->inspect : heavy ? local->heavy
+            : local->attacks.empty() ? none : local->attacks[combo % local->attacks.size()];
+        if (selected_clip) selected_clip->clear();
+        bool played = false;
+        for (const auto& variants : rows) {
+            if (variants.empty()) continue;
+            const auto& clip = variants[rotation_++ % variants.size()];
+            if (const auto going = music.find(clip.path); going != music.end()) {
+                inspect_voices_.insert_or_assign(clip.path, going->second);
+                if (selected_clip && selected_clip->empty()) *selected_clip = clip.path;
+                played = true;
+                continue;
+            }
+            const auto [entry, first] = resolved_.try_emplace(clip.path);
+            if (first) entry->second = resolve(clip.path);
+            if (!entry->second) continue;
+            const bool ok = preload ? mixer.preload(*entry->second)
+                : mixer.play(*entry->second, clip.gain, 1.f, {}, VoiceGroup::action, clip.delay_ms);
+            if (ok && inspect && !preload) inspect_voices_.insert_or_assign(clip.path, mixer.last_voice());
+            if (ok && selected_clip && selected_clip->empty()) *selected_clip = clip.path;
+            played |= ok;
+        }
+        return played;
+    }
     const auto pack = melee_pack(skin);
     if (pack.empty()) {
         return false;
@@ -1117,7 +1238,6 @@ bool Bank::play_melee(Mixer& mixer, std::string_view skin, bool transform, bool 
     if (preload) {
         return mixer.preload(*entry->second);
     }
-    mixer.stop(VoiceGroup::action);
     const bool played = mixer.play(*entry->second, melee_ext_gain, 1.f, {}, VoiceGroup::action);
     if (pack == "blackmarket-butterfly" && action == "attack1") {
         if (const auto recovery = resolve("media/blackmarket-butterfly/attack1-recovery.wav"))
@@ -1229,8 +1349,14 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         VoiceGroup::general;
     // Loudness trims keep legacy skin clips consistent; the world slider is applied in Mixer.
     const bool own_fire = !position && (cue == Cue::fire || cue == Cue::alternate);
+    const bool own_inspect = cue == Cue::inspect && !position && !preload;
+    const auto music = action && !preload && mix.gain > 0 && !(position && remote_action_voices) ? take_over(mixer, group, own_inspect) : Voices{};
     const auto emit = [&](const Clip& clip, float pitch = 1, unsigned loop_until_ms = 0) {
         if (clip.path.empty() || mix.gain <= 0) return false;
+        if (const auto going = music.find(clip.path); going != music.end()) {
+            inspect_voices_.insert_or_assign(clip.path, going->second);
+            return true;
+        }
         const float level = cue == Cue::kill ? kill_volume_ * trim(kill_trims_, clip.path)
                           : own_fire ? trim(fire_trims_, clip.path) : 1.f;
         if (level <= 0 && !preload) return false;
@@ -1240,6 +1366,7 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         const bool ok = path && (preload ? mixer.preload(*path) :
             mixer.play(*path, clip.gain * mix.gain * level, pitch * mix.pitch, position, group, clip.delay_ms,
                        loop_until_ms != 0, 0, loop_until_ms));
+        if (ok && own_inspect) inspect_voices_.insert_or_assign(clip.path, mixer.last_voice());
         if (ok && !preload && action && position && remote_action_voices)
             remote_action_voices->push_back(mixer.last_voice());
         return ok;
@@ -1323,13 +1450,11 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
     if (cue == Cue::grid) {
         return emit({grid_hit});
     }
-    // Cancel the previous action once, before custom clips can return early.
+    // take_over() above ended the local action; a remote actor ends only its own.
     // The delayed rows of a single reload must still play together.
-    if (!preload && action) {
-        if (position && remote_action_voices) {
-            for (const auto id : *remote_action_voices) mixer.stop_voice(id);
-            remote_action_voices->clear();
-        } else if (mix.gain > 0) mixer.stop(group);
+    if (!preload && action && position && remote_action_voices) {
+        for (const auto id : *remote_action_voices) mixer.stop_voice(id);
+        remote_action_voices->clear();
     }
     if (const auto* entry = av::custom_skins::find(skin);
         entry && entry->audio && entry->weapon == weapon) {
@@ -1348,7 +1473,7 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
             }
         }
         if ((cue == Cue::fire || cue == Cue::alternate) && emit({dir+"fire.wav", .78f})) return true;
-        if (cue == Cue::kill && emit({dir+"kill"+std::to_string(1u + (std::max(stage, 1u) - 1u) % 5u)+".wav",
+        if (cue == Cue::kill && emit({dir+"kill"+std::to_string(av::kill_stage(stage))+".wav",
             profile == layered_audio_.end() ? .69f : profile->second.kill_gain})) return true;
         if (!position && action) {
             const char* file = cue == Cue::equip ? "equip.wav" : cue == Cue::reload ? "reload.wav" : "inspect.wav";
@@ -1363,8 +1488,42 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
             }
         }
     }
-    auto selected = find_skin(local_skins_, weapon, skin);
-    const auto* local = find_local(local_skins_, weapon, skin);
+    // level-looks-v1: a look plays its own sounds, or its skin's when it brings none.
+    const LocalSkin* look = nullptr;
+    const auto played_skin = skin;
+    if (const auto owner = av::skin_levels::owner(skin); owner != skin) {
+        if (cue != Cue::kill) look = find_local(looks_, weapon, skin);
+        if (!look) skin = owner;
+    }
+    // skin-levels-v1: a sound the skin's level does not have yet is the plain gun's.
+    const auto part = cue == Cue::equip ? av::skin_levels::Part::equip_sound :
+                      cue == Cue::reload ? av::skin_levels::Part::reload_sound :
+                      cue == Cue::inspect ? av::skin_levels::Part::inspect_sound :
+                      cue == Cue::kill ? av::skin_levels::Part::banner :
+                                         av::skin_levels::Part::fire_sound;
+    const auto* level_rows = av::skin_levels::rows(skin, part);
+    // level-actions-v1: a level with an equip, reload or inspect clip of its own plays that clip's rows.
+    const std::vector<std::vector<Clip>>* own_rows = nullptr;
+    if (cue == Cue::equip || cue == Cue::reload || cue == Cue::inspect) {
+        const auto* own = find_local(local_skins_, weapon, av::skin_levels::owner(played_skin));
+        if (look && !own) own = look;
+        if (own) {
+            const auto& levels = cue == Cue::equip ? own->equip_levels :
+                                 cue == Cue::reload ? own->reload_levels : own->inspect_levels;
+            const auto it = levels.find(av::skin_levels::level(played_skin));
+            if (it != levels.end()) own_rows = &it->second;
+        }
+    }
+    if (av::skin_levels::locked(skin, part)) {
+        skin = {};
+        look = nullptr;
+    }
+    const auto level_has = [&](std::size_t row) {
+        return !level_rows || std::ranges::find(*level_rows, row) != level_rows->end();
+    };
+    auto selected = look ? find_look(*look) : find_skin(local_skins_, weapon, skin);
+    const auto* local = look ? look : find_local(local_skins_, weapon, skin);
+    if (look) skin = {}; // none of the cases by skin name below belong to a look
     if (feedback) {
         // Upstream app/site/aim-audio/hit-feedback.mjs:2-6,47-55 @ f74986c.
         const bool head = cue == Cue::head;
@@ -1385,11 +1544,18 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
         }
         // Tour de Force ships no kill set of its own, so it uses the default kill sequence like the web.
         const auto& bank = selected && !selected->kill_extension.empty() ? *selected : default_kills;
-        return emit({kill_path(bank, (std::max(1u, stage) - 1) % 5), bank.kill_gain});
+        return emit({kill_path(bank, av::kill_stage(stage) - 1), bank.kill_gain});
+    }
+    if (position && emit_stock()) return true;
+    if (own_rows) {
+        bool played = false;
+        for (const auto& variants : *own_rows)
+            if (!variants.empty()) played |= emit(variants[rotation_++ % variants.size()]);
+        if (played) return true;
     }
     const bool default_skin = skin.empty() || skin == weapon || skin == "default" ||
                               skin == "default-" + std::string(weapon);
-    if ((position || default_skin) && emit_stock()) return true;
+    if (default_skin && emit_stock()) return true;
     if (selected && selected->id == "arcane-sheriff") {
         const auto& clips = cue == Cue::equip ? arcane_equip_ :
                             cue == Cue::reload ? arcane_reload_ :
@@ -1404,8 +1570,11 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
     }
     if (cue == Cue::inspect) {
         bool played = false;
-        if (local) for (const auto& variants : local->inspect)
-            if (!variants.empty()) played |= emit(variants[rotation_++ % variants.size()]);
+        if (local) for (std::size_t row = 0; row < local->inspect.size(); ++row) {
+            const auto& variants = local->inspect[row];
+            if (!variants.empty() && level_has(row))
+                played |= emit(variants[rotation_++ % variants.size()]);
+        }
         if (selected && selected->id == "primordium-vandal")
             for (const auto& variants : primordium_inspect_)
                 if (!variants.empty()) played |= emit(variants[rotation_++ % variants.size()]);
@@ -1449,8 +1618,9 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
     if (cue == Cue::reload) {
         if (local && !local->reload.empty()) {
             bool played = false;
-            for (const auto& variants : local->reload) {
-                if (!variants.empty()) {
+            for (std::size_t row = 0; row < local->reload.size(); ++row) {
+                const auto& variants = local->reload[row];
+                if (!variants.empty() && level_has(row)) {
                     played |= emit(variants[rotation_++ % variants.size()]);
                 }
             }

@@ -1,0 +1,14 @@
+{
+  "name": "@vaim-coach/drills",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Weakness to drill/playlist/warmup templates and the scenario validator.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@vaim-coach/contracts": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

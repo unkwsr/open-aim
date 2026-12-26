@@ -1,0 +1,968 @@
+{
+ "family": "prime-warden",
+ "weapon": "warden",
+ "fire": {
+  "events": [
+   "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/HypeBeast/BattleRifle_HypeBeast/Play_Wp_BattleRifle_HypeBeast_Fire"
+  ],
+  "mixes": [
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Fire_FP_Trn_1",
+      "variants": 5,
+      "volumeDb": -4,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     },
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Fire_FP_Tail_1",
+      "variants": 5,
+      "volumeDb": -14,
+      "delayMs": 75,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     },
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Fire_FP_Mech_2",
+      "variants": 5,
+      "volumeDb": -18,
+      "delayMs": 40,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   }
+  ],
+  "rows": [],
+  "gainDb": 0,
+  "lengthMs": [
+   3776,
+   2502,
+   2853,
+   3270,
+   4119
+  ],
+  "targetDb": -9.37,
+  "anchor": "guessed"
+ },
+ "kill": {
+  "mixes": [
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_HypeBeast_1",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_HypeBeast_2",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_HypeBeast_3",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_HypeBeast_4",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   },
+   {
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "UI_KillBanner_HypeBeast_5",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "rtpc not applied"
+      ]
+     }
+    ]
+   }
+  ],
+  "effect": [],
+  "standard": false,
+  "gainDb": 6.74
+ },
+ "rows": {
+  "equip": [
+   {
+    "at": 14,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Equip_Mvt_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Equip_Mvt_A_1",
+      "variants": 3,
+      "volumeDb": 1,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 18,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunUp1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "1052738563",
+      "variants": 3,
+      "volumeDb": -18.6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 183,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Fast_Ramp_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "807452615",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 217,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Chg_Hnd_Grab",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Chg_Hnd_Grab_1",
+      "variants": 1,
+      "volumeDb": -9,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 236,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Chg_Hnd_Back",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Chg_Hnd_Back_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 371,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_DustCover",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_DustCover_1",
+      "variants": 1,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 450,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Fast_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "800985428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 505,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Chg_Hnd_Fwd",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Chg_Hnd_Fwd_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 633,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Long_Ramp_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "364673723",
+      "variants": 3,
+      "volumeDb": -22.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 812,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Equip_Mvt_B",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Equip_Mvt_B_1",
+      "variants": 1,
+      "volumeDb": -14,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 994,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Grab",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Grab_1",
+      "variants": 1,
+      "volumeDb": -10,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   }
+  ],
+  "inspect": [
+   {
+    "at": 48,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Inspect_Mvt_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Inspect_A_1",
+      "variants": 1,
+      "volumeDb": -7,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 48,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "529567044",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 571,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Grab",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Grab_1",
+      "variants": 1,
+      "volumeDb": -10,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 571,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Sequoia_SFX/Sequoia_Foley/Movement/Arm_Both/Play_Mvt_Sequoia_Impact_Light_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Mvt_Sequoia_S0_Impact_Light_01",
+      "variants": 3,
+      "volumeDb": -29,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1488,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Swing_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "702755398",
+      "variants": 3,
+      "volumeDb": -16,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1579,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Inspect_Mvt_B",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Inspect_B_1",
+      "variants": 1,
+      "volumeDb": -5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 3135,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Rifle_Lower_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "263504647",
+      "variants": 3,
+      "volumeDb": -18.5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 3224,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Inspect_Mvt_C",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Inspect_C_1",
+      "variants": 1,
+      "volumeDb": -5,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   }
+  ],
+  "reload": [
+   {
+    "at": 36,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Reload_Mvt_A",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Reload_Mvt_A_1",
+      "variants": 1,
+      "volumeDb": -7,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 45,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_Stress_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "843623020",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 422,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_Ramp_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "389326155",
+      "variants": 3,
+      "volumeDb": -16.7,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 454,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Mag_Out_Lv3",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Mag_Out_Lv3_1",
+      "variants": 1,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 719,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Fast_Ramp_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "807452615",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 902,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Mag_Touch_Magwell_Lv3",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Mag_Touch_Magwell_Lv3_1",
+      "variants": 1,
+      "volumeDb": -3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1052,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Med_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "415895428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1146,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_AK47_RE/Play_Wp_AK47_HypeBeast_Reload_F",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_AK47_HypeBeast_Reload_F_01",
+      "variants": 3,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     },
+     {
+      "name": "Wp_AK47_HypeBeast_Reload_H_01",
+      "variants": 3,
+      "volumeDb": -8,
+      "delayMs": 100,
+      "pitchCents": 200,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1150,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Mag_In_Lv3",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Mag_In_Lv3_1",
+      "variants": 1,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1295,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Charge_Rifle_Up_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "19255869",
+      "variants": 3,
+      "volumeDb": -17,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1625,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Long_Slow_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "84674",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1822,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Fast_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "800985428",
+      "variants": 3,
+      "volumeDb": -20,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1830,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Chg_Hnd_Back",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Chg_Hnd_Back_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1865,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Mag_In_End_Lv3",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Mag_In_End_Lv3_1",
+      "variants": 1,
+      "volumeDb": 6,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 1911,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmL/Play_Mvt_Deadeye_S0_ArmL_Short_Slow2_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "653860797",
+      "variants": 3,
+      "volumeDb": -21,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 1980,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Chg_Hnd_Fwd",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Chg_Hnd_Fwd_1",
+      "variants": 3,
+      "volumeDb": 3,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 2239,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Reload_Mvt_C",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Reload_Mvt_C_1",
+      "variants": 1,
+      "volumeDb": -7,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   },
+   {
+    "at": 2274,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Inspect_Down_Small_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "1037348720",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2386,
+    "event": "/Game/WwiseAudio/Events/SFX/Characters/Events_Char_Deadeye/Movement/ArmR/Play_Mvt_Deadeye_S0_ArmR_Med_GunDown1_1P",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "641339091",
+      "variants": 3,
+      "volumeDb": -18,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": []
+     }
+    ]
+   },
+   {
+    "at": 2435,
+    "event": "/Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_RE/HypeB_RE/HypeB_BattleRifle_RE/Play_Wp_BattleRifle_HypeBeast_Grab",
+    "played": true,
+    "source": "bank",
+    "notes": [],
+    "layers": [
+     {
+      "name": "Wp_BattleRifle_HypeBeast_Grab_1",
+      "variants": 1,
+      "volumeDb": -10,
+      "delayMs": 0,
+      "pitchCents": 0,
+      "lpf": 0,
+      "hpf": 0,
+      "guessed": [
+       "randomizer middle used"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "actionGainDb": -4.75,
+ "guessed": [
+  "vandal: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/AK47/Play_Wp_Gun_AK47_Fire",
+  "phantom: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Carbine/Play_WP_Carbine_Sil_Fire",
+  "ghost: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Luger_Sil/Play_Wp_Gun_Luger_Sil_Fire",
+  "sheriff: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Revolver/Play_Wp_Gun_Revolver_Fire",
+  "operator: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/Sniper_Operator/Play_Wp_Gun_Sniper_Operator_Fire",
+  "guardian: anchored on the plain gun's bank /Game/WwiseAudio/Events/SFX/Weapons/Events_Guns_Firing/DMR/Play_Wp_DMR_Fire",
+  "reference (guessed): kills against openVaim default kills, actions against openVaim default vandal reload"
+ ]
+}

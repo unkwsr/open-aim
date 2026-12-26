@@ -8,6 +8,7 @@
 #endif
 #include <d3d11.h>
 #include <d3dcompiler.h>
+#include "av/render/shader_cache.hpp"
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -441,12 +442,12 @@ std::unique_ptr<ReaverFx> ReaverFx::create(
     const auto chroma = spec.value("chroma", std::string{"standard"});
 
     ComPtr<ID3DBlob> vs_blob, ps_blob, err;
-    if (FAILED(D3DCompile(kShaderSource, std::strlen(kShaderSource), "reaver_fx", nullptr, nullptr,
+    if (FAILED(av::render::cached_compile(kShaderSource, std::strlen(kShaderSource), "reaver_fx", nullptr, nullptr,
                           "vs_main", "vs_5_0", 0, 0, &vs_blob, &err))) {
         throw std::runtime_error(err ? std::string(static_cast<const char*>(err->GetBufferPointer()),
                                                    err->GetBufferSize()) : "ReaverFx VS compile failed");
     }
-    if (FAILED(D3DCompile(kShaderSource, std::strlen(kShaderSource), "reaver_fx", nullptr, nullptr,
+    if (FAILED(av::render::cached_compile(kShaderSource, std::strlen(kShaderSource), "reaver_fx", nullptr, nullptr,
                           "ps_main", "ps_5_0", 0, 0, &ps_blob, &err))) {
         throw std::runtime_error(err ? std::string(static_cast<const char*>(err->GetBufferPointer()),
                                                    err->GetBufferSize()) : "ReaverFx PS compile failed");

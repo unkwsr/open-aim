@@ -116,10 +116,19 @@ function plan(scene) {
     && b.position.y + (b.size.y || 0) / 2 > 0.6 && b.position.y - (b.size.y || 0) / 2 < 1.9 && !(b.size.x > 30 && b.size.z > 30))
     .slice(0, 400).map((b) => [r2(b.position.x), r2(b.position.z), r2(b.size.x), r2(b.size.z), r2(b.rotationY || 0)]);
 
+  // target-field-v1: target drills happen on a wall, not on a floor: where on it they appear, how many at once, how big.
+  const wall = !people && (d.spawners || []).find((q) => q && q.position && q.size && num(q.position.y) && num(q.size.x) && num(q.size.y) && q.size.x > 0 && q.size.y > 0);
+  const ball = wall && (d.actors || []).find((a) => a && a.id === wall.actorTemplateId), body = (ball && ball.body) || {};
+  const field = wall ? {
+    x: r2(wall.position.x), y: r2(wall.position.y), z: r2(wall.position.z), w: r2(wall.size.x), h: r2(wall.size.y),
+    cols: wall.kind === "grid" ? wall.columns | 0 : 0, rows: wall.kind === "grid" ? wall.rows | 0 : 0, alive: Math.max(1, wall.maxAlive | 0),
+    r: r2(num(body.radius) ? body.radius : num(body.headSize) ? body.headSize / 2 : 0.2), shrinks: !!(ball && (ball.behaviors || []).some((b) => b.kind === "decay")),
+  } : null;
+
   const floor = arena ? arena.floor : map ? [] : floorOf(boxes, [...bots.flat(), ...starts]);
   return {
     map: arena ? null : map, bots, starts, boxes, floor, holes: arena ? arena.holes : [],
-    people, count: Math.min(atOnce || bots.length, Math.max(bots.length, 1)), spots: bots.length,
+    people, field, count: field ? field.alive : Math.min(atOnce || bots.length, Math.max(bots.length, 1)), spots: bots.length,
     moving: bots.some((b) => b.length > 1),
     seconds: d.rules && num(d.rules.duration) ? d.rules.duration : null,
     weapon: (d.rules && d.rules.weapon) || null,
