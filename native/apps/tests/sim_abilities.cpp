@@ -1096,6 +1096,119 @@ TEST_CASE("DrillRound Hold dot pauses timer and spawns until held, then turns gr
     CHECK_FALSE(round.hold_dot()->visible);
 }
 
+// raze-ult-hud-native-v1: the state behind the COUNTER RAZE ULT prompts and its results.
+TEST_CASE("DrillRound Counter Raze ult reports its hold, results and totals")
+{
+    DrillFile file;
+    file.doc.rules.duration = 60;
+    file.doc.rules.weapon = "vandal";
+    SceneBlock floor;
+    floor.position = {0, -0.5, 0};
+    floor.size = {60, 1, 60};
+    floor.collidable = true;
+    file.doc.blocks.push_back(floor);
+    file.doc.playerSpawn.position = {0, 0, 12};
+
+    // One 4 s run in front of the player: 1 s on the ground, then 3 m up until the end.
+    auto rows = nlohmann::json::array();
+    for (int i = 0; i <= 128; ++i) {
+        for (const double v : {0.0, i < 32 ? 0.0 : 300.0, 0.0, 0.0, i < 32 ? 0.0 : 1.0}) rows.push_back(v);
+    }
+    const nlohmann::json at{{"x", 0.0}, {"y", 0.0}, {"z", 0.0}};
+    file.doc.rules.extras["razeIntercept"] = {
+        {"templateId", "raze"},
+        {"runs", {{{"wall", "L1"}, {"style", "cancel"}, {"quality", "perfect"}, {"seconds", 4.0},
+                   {"fireAt", 3.0}, {"see", 1.0}, {"f", rows},
+                   {"events", {{{"t", 0.2}, {"kind", "razeSatchelThrow"}, {"position", at}},
+                               {{"t", 0.4}, {"kind", "razeSatchelStick"}, {"position", at}},
+                               {{"t", 1.0}, {"kind", "razeSatchelBoom"}, {"position", at}}}}}}}
+    };
+    SceneActor bot;
+    bot.id = "raze";
+    bot.body.shape = BodyShape::humanoid;
+    bot.body.headSize = 1.0;
+    bot.health = 10;
+    file.doc.actors.push_back(bot);
+    SceneSpawner spawner;
+    spawner.id = "s1";
+    spawner.actorTemplateId = "raze";
+    spawner.kind = SpawnerKind::fixed;
+    spawner.maxAlive = 1;
+    file.doc.spawners.push_back(spawner);
+
+    test::DrillResources resources;
+    test::DrillWorld world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                     resources.weapons, world.collision, world.projectiles);
+    using Hold = DrillRazeIntercept::Hold;
+    const auto look = [&](Vec3 target) {
+        const auto d = target - round.pose().eye;
+        DrillInput input;
+        input.movement.view = {std::atan2(-d.x, -d.z), std::atan2(d.y, std::hypot(d.x, d.z))};
+        return input;
+    };
+    const auto away = [] {
+        DrillInput input;
+        input.movement.view = {1.0, 0.0};
+        return input;
+    };
+    const Vec3 dot{0.0, 3.0, -23.2};
+    const auto until = [&](auto next, auto done) {
+        for (int i = 0; i < 128 * 12 && !(round.raze_intercept() && done(*round.raze_intercept())); ++i) round.step(next());
+        REQUIRE(round.raze_intercept().has_value());
+        REQUIRE(done(*round.raze_intercept()));
+    };
+    CHECK_FALSE(round.raze_intercept().has_value());
+
+    // She waits until the crosshair is on the dot, and leaving it early sends her to another wall.
+    for (int i = 0; i < 256; ++i) round.step(away());
+    REQUIRE(round.raze_intercept().has_value());
+    CHECK(round.raze_intercept()->hold == Hold::wait);
+    CHECK(round.raze_intercept()->t == doctest::Approx(0.0));
+    until([&] { return look(dot); }, [](const auto& s) { return s.hold == Hold::hold; });
+    until(away, [](const auto& s) { return s.hold == Hold::left; });
+    CHECK(round.raze_intercept()->attempt == 1);
+    CHECK(round.raze_intercept()->tries == 0);
+
+    // Killed in the air before her rocket: a win.
+    const auto shoot = [&](double feet) {
+        return [&, feet] {
+            for (const auto& b : round.bots()) {
+                if (!b.alive || b.position.y < feet) continue;
+                auto input = look(b.position + b.offset + Vec3{0, 1.2, 0});
+                input.fire = round.tick() % 32 < 2;
+                return input;
+            }
+            return look(dot);
+        };
+    };
+    until([&] { return look(dot); }, [](const auto& s) { return s.hold == Hold::free; });
+    until(shoot(1.0), [](const auto& s) { return !s.result.empty(); });
+    CHECK(round.raze_intercept()->result == "win");
+    CHECK(round.raze_intercept()->winAir);
+    CHECK(round.raze_intercept()->wins == 1);
+    CHECK(round.raze_intercept()->tries == 1);
+    CHECK(round.raze_intercept()->best == 1);
+
+    // Killed on the ground while she waits: not a win, and the streak ends.
+    until(away, [](const auto& s) { return s.attempt == 2; });
+    CHECK(round.raze_intercept()->result.empty());
+    until(shoot(-1.0), [](const auto& s) { return !s.result.empty(); });
+    CHECK(round.raze_intercept()->result == "early-kill");
+    CHECK(round.raze_intercept()->tries == 2);
+    CHECK(round.raze_intercept()->streak == 0);
+    CHECK(round.raze_intercept()->best == 1);
+
+    // Never shot: her rocket goes off and she got through (or hit you).
+    until(away, [](const auto& s) { return s.attempt == 3; });
+    until([&] { return look(dot); }, [](const auto& s) { return !s.result.empty(); });
+    CHECK(round.raze_intercept()->fired);
+    const auto result = round.raze_intercept()->result;
+    CHECK((result == "missed" || result == "hit"));
+    CHECK(round.raze_intercept()->tries == 3);
+    CHECK(round.raze_intercept()->wins == 1);
+}
+
 TEST_CASE("DrillRound Copycat Reyna Dismiss, Iso shield, and Raze rocket")
 {
     DrillFile file;

@@ -2726,6 +2726,10 @@ SessionPresentation DrillSession::presentation() const
         h.iso_duel = std::move(d);
         h.waves.reset(); // the wave chip is hidden on this card (iso-duel-hud-v2)
     }
+    if (const auto raze = r.raze_intercept()) { // raze-ult-hud-native-v1
+        h.raze_intercept = raze_intercept_hud_text(*raze);
+        h.waves.reset(); // as on the web (.al-hud[data-raze-intercept] > .wh)
+    }
     h.left_score = static_cast<int>(r.result().kills);
     h.right_score = r.result().targetsTotal
         ? static_cast<int>(*r.result().targetsTotal)

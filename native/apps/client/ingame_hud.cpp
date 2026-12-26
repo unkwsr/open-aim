@@ -25,6 +25,29 @@
 
 namespace aimval {
 
+RazeInterceptHudText raze_intercept_hud_text(const av::sim::DrillRazeIntercept& s)
+{
+    using Hold = av::sim::DrillRazeIntercept::Hold;
+    RazeInterceptHudText out;
+    out.win = s.result == "win";
+    out.title = s.winAir                ? "RAZE KILLED IN THE AIR: SUCCESS"
+        : s.result == "win"             ? "RAZE KILLED + ROCKET DISMISSED: SUCCESS"
+        : s.result == "hit"             ? "ROCKET HIT: TRY AGAIN"
+        : s.result == "early-kill"      ? "KILLED BEFORE SHE FLEW: KILL HER IN THE AIR"
+        : s.result == "no-dismiss"      ? "RAZE KILLED: DISMISS THE ROCKET TOO"
+        : s.result == "missed"          ? "RAZE GOT THROUGH: TRY AGAIN"
+        : s.hold == Hold::left          ? "LEFT THE MIDDLE: NEW WALL, AIM AT THE DOT"
+        : s.hold == Hold::wait          ? "AIM AT THE MIDDLE DOT TO START"
+        : s.hold == Hold::hold          ? "HOLD: MOVE WHEN THE DOT IS GREEN"
+        : s.killed                      ? "DISMISS: ROCKET INCOMING"
+        : s.fired                       ? "KILL RAZE, THEN DISMISS HER ROCKET"
+        : s.t < s.launchT               ? "REYNA \xc2\xb7 TRACK THE DOUBLE SATCHEL"
+                                        : "KILL RAZE IN THE AIR, BEFORE HER ROCKET";
+    out.sub = std::format("ATTEMPT {}  \xc2\xb7  {}/{} SUCCESS  \xc2\xb7  STREAK {}  \xc2\xb7  BEST {}",
+                          s.attempt, s.wins, s.tries, s.streak, s.best);
+    return out;
+}
+
 // port: app/site/local/wave-hud.mjs:30-44 @91eb5be
 WaveHudText wave_hud_text(const av::sim::DrillWaves& w)
 {
@@ -331,6 +354,18 @@ void draw_iso_duel(ImDrawList* dl, ImFont* text_font, ImFont* med, const IngameH
         draw_centered_text(dl, text_font, sub, {cx, top + size + sub * .5f}, IM_COL32(255, 255, 255, 217),
                            d.sub.c_str());
     }
+}
+
+// raze-ult-hud-native-v1 (port: app/site/aim-audio/raze-intercept.mjs .raz-hud): 104 px from the top,
+// a title (18u, #ffdbb7, win #a9ffd0) and the session score (13u, #eee) 5u under it.
+void draw_raze_intercept(ImDrawList* dl, ImFont* text_font, ImFont* med, const RazeInterceptHudText& d,
+                         float cx, float H, float u)
+{
+    const float top = 104.f * H / 1080.f, title = 18.f * u, sub = 13.f * u;
+    draw_centered_text(dl, med, title, {cx, top + title * .5f},
+                       d.win ? IM_COL32(0xa9, 0xff, 0xd0, 255) : IM_COL32(0xff, 0xdb, 0xb7, 255), d.title.c_str());
+    draw_centered_text(dl, text_font, sub, {cx, top + title + 5.f * u + sub * .5f},
+                       IM_COL32(0xee, 0xee, 0xee, 255), d.sub.c_str());
 }
 
 void draw_right_text(ImDrawList* dl, ImFont* font, float size, ImVec2 right_center,
@@ -1162,6 +1197,7 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
                        timer_str.c_str());
 
     if (data.iso_duel) draw_iso_duel(dl, f_small, f_med, *data.iso_duel, cx, static_cast<float>(height), scale);
+    if (data.raze_intercept) draw_raze_intercept(dl, f_small, f_med, *data.raze_intercept, cx, static_cast<float>(height), scale);
     if (data.waves) {
         const auto text = wave_hud_text(*data.waves);
         const bool done = data.waves->phase == av::sim::DrillWaves::Phase::done;
@@ -1793,6 +1829,7 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
     }
 
     if (data.iso_duel) draw_iso_duel(dl, f_small, f_med, *data.iso_duel, cx, H, u);
+    if (data.raze_intercept) draw_raze_intercept(dl, f_small, f_med, *data.raze_intercept, cx, H, u);
     // --- Waves panel (native wave-hud port, unchanged).
     if (data.waves) {
         const auto wt = wave_hud_text(*data.waves);
