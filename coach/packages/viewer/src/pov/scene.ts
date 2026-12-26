@@ -1,4 +1,4 @@
-import { GameLook, Vec3 as Vec3Schema, z, type Vec3 } from "@vaim-coach/contracts";
+import { GameLook, ReplayMode, Vec3 as Vec3Schema, z, type Vec3 } from "@vaim-coach/contracts";
 
 /**
  * 3D match player (viewer v2). The page gets no path and no network, only these two messages and the file names
@@ -15,9 +15,17 @@ export type PovSetup = z.infer<typeof PovSetup>;
 const Ms = z.number();
 export const PovMark = z.object({
   id: z.string(),
-  /** One of the match's worst moments; the rest are just fights. */
+  /** A mistake this view steps through (pinned on the timeline); the rest are just fights. */
   top: z.boolean(),
   reviewed: z.boolean(),
+  /** A stored clip: "Got it" can be saved for it. */
+  clip: z.boolean().default(false),
+  /** I died in it; `to` is then the death. */
+  died: z.boolean().default(false),
+  /** Flashed or stunned going into it. */
+  debuff: z.enum(["blind", "concuss"]).nullable().default(null),
+  /** The enemy killed me without my having them in sight. */
+  unseen: z.boolean().default(false),
   line: z.string(),
   enemy: z.string(),
   enemyAgent: z.string().nullable(),
@@ -29,6 +37,11 @@ export const PovMark = z.object({
 export type PovMark = z.infer<typeof PovMark>;
 
 export const PovMatch = z.object({
+  /**
+   * "video": the whole match plays through. "mistakes" / "fatal": only the `top` marks play, in match order; each
+   * stops at its end and offers to play it again as a drill. In those two, "set" (POST) drills all of them in a row.
+   */
+  mode: ReplayMode.default("video"),
   startId: z.string(),
   me: z.string(),
   players: z.array(z.object({ guid: z.string(), agent: z.string().nullable(), team: z.enum(["ally", "enemy"]) })),

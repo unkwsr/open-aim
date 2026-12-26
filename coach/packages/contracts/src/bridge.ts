@@ -196,6 +196,13 @@ export const ReplayProgress = z.object({
 });
 export type ReplayProgress = z.infer<typeof ReplayProgress>;
 
+/**
+ * How a match opens from Replays. "mistakes": every mistake, one after the other, each to be played again as a drill.
+ * "fatal": only the three worst. "video": the whole match from round 1, the mistakes marked on its timeline.
+ */
+export const ReplayMode = z.enum(["mistakes", "fatal", "video"]);
+export type ReplayMode = z.infer<typeof ReplayMode>;
+
 /** What the Import button asks Coach to pick: .vrf files, or a folder (its .vrf files, one level down too). */
 export const ImportPick = z.enum(["files", "folder"]);
 export type ImportPick = z.infer<typeof ImportPick>;
@@ -230,8 +237,8 @@ export const PageToCoach = z.discriminatedUnion("type", [
   /** `over`: where the game's page is on screen, so the player opens exactly on top of it. */
   env("watchClip", { clipId: Id, over: ScreenRect.optional() }),
   env("trainClip", { clipId: Id }),
-  /** Open a whole match in the match player, at its first mistake (or its start when it has none). */
-  env("watchMatch", { matchId: z.string().min(1).max(128), over: ScreenRect.optional() }),
+  /** Open a match in the match player in `mode`. Without one: the whole match at its first mistake (or its start when it has none). */
+  env("watchMatch", { matchId: z.string().min(1).max(128), over: ScreenRect.optional(), mode: ReplayMode.optional() }),
   /** The Replays home was opened: Coach answers with a fresh matchList. */
   env("replaysOpened", {}),
   /**

@@ -8,11 +8,12 @@
  *   ViewerSource → replay ingest of the kept Parquet + stored engagements (T3/T5)
  *   ViewerWindow → the Electron BrowserWindow (preload exposes ViewerHost)
  */
-import { DEFAULT_CONFIG, DEFAULT_LOOK, type AiDrill, type Clip, type ClipStatus, type CoachConfig, type Engagement, type GameLook, type Replay, type ScreenRect, type WriteAck } from "@vaim-coach/contracts";
+import { DEFAULT_CONFIG, DEFAULT_LOOK, type AiDrill, type Clip, type ClipStatus, type CoachConfig, type Engagement, type GameLook, type Replay, type ReplayMode, type ScreenRect, type WriteAck } from "@vaim-coach/contracts";
 import { MarkReviewedRequest, ViewerPayload } from "@vaim-coach/viewer";
 import { buildClipTrack, type ViewerMatch } from "./build-track.js";
 import type { MinimapStore, ViewerLog } from "./minimaps.js";
 import { clipAssets, type GameInstall } from "@vaim-coach/adapter-openvaim/clip-assets";
+import { mistakesFor, mistakesOf } from "./mistakes.js";
 import { deathsOf, momentOf } from "./moment.js";
 import { povMatch } from "./pov-scene.js";
 import { PovServer } from "./pov.js";
@@ -76,8 +77,8 @@ export interface ViewerServiceOptions {
   config?: () => CoachConfig;
   /** Called after a clip is marked reviewed (refresh the panel badge). */
   onReviewed?: (clip: Clip) => void;
-  /** "Train this" in the 3D player, on a clip or any other fight of the match; null is every death. */
-  onTrain?: (id: string | null, matchId: string) => Promise<void>;
+  /** "Train this" in the 3D player, on a clip or any other fight of the match; null is every death, or every mistake `mode` steps through. */
+  onTrain?: (id: string | null, matchId: string, mode: ReplayMode) => Promise<void>;
   /** "Connect to Claude" in the 3D player: register Coach's MCP server with Claude (claude-connect.ts). */
   onClaude?: () => Promise<{ ok: boolean; message: string }>;
   log?: ViewerLog;
@@ -98,19 +99,21 @@ export class ViewerService {
   }
 
   /**
-   * A match from the Replays home: the whole match in 3D at its first mistake (in match order), or from the
-   * start of round 1 when it has none. Without the 3D player it falls back to the minimap viewer, which needs a clip.
+   * A match from the Replays home, in the mode picked there: every mistake or the three worst, one after the other,
+   * or the whole match from round 1. Without a mode (an older page): the whole match at its first mistake, or
+   * from round 1 when it has none. Without the 3D player it falls back to the minimap viewer, which needs a clip.
    */
-  async watchMatch(matchId: string, over?: ScreenRect): Promise<void> {
+  async watchMatch(matchId: string, over?: ScreenRect, mode?: ReplayMode): Promise<void> {
     const replay = await this.o.db.getReplay?.(matchId);
     if (replay === null) throw new ViewerError("not_found", `match ${matchId} not found`);
     if (replay && replay.status !== "done") throw new ViewerError("no_data", `match ${matchId} is not analysed yet (${replay.status})`);
     const clips = await this.o.db.listClips({ matchId, status: "all", limit: 50 });
     const first = [...clips].sort((a, b) => a.round - b.round || a.t_replay_ms - b.t_replay_ms || a.rank - b.rank)[0] ?? null;
-    await this.play(matchId, first, over);
+    await this.play(matchId, first, over, mode);
   }
 
-  private async play(matchId: string, clip: Clip | null, over?: ScreenRect): Promise<void> {
+  /** `mode` given: the page starts where that mode starts, `clip` is only what the minimap fallback opens. */
+  private async play(matchId: string, clip: Clip | null, over?: ScreenRect, mode?: ReplayMode): Promise<void> {
     const { pov, window } = this.o;
     const fallback = async (): Promise<void> => {
       if (!clip) throw new ViewerError("no_data", `match ${matchId} has no mistakes to show without the 3D player`);
@@ -139,7 +142,7 @@ export class ViewerService {
         const me = players.find((p) => p.subject === data.meSubject);
         const own = { agent: me?.agent ?? null, weapons: shots.flatMap((s) => (s.subject === data.meSubject && s.weapon_name ? [s.weapon_name] : [])) };
         const assets = clipAssets(game, map ?? "", players.flatMap((p) => p.agent ?? []), own, warn);
-        return { ...povMatch({ data, clips, startClipId: clip?.id ?? null, viewer, assets }), files: assets.files };
+        return { ...povMatch({ data, clips, startClipId: mode ? null : clip?.id ?? null, ...(mode ? { mode } : {}), viewer, assets }), files: assets.files };
       },
       onReviewed: async (id) => {
         const c = await this.o.db.getClip(id);
@@ -147,7 +150,7 @@ export class ViewerService {
       },
       onTrain: async (id) => {
         if (!this.o.onTrain) throw new ViewerError("no_data", "training is not available");
-        await this.o.onTrain(id, matchId);
+        await this.o.onTrain(id, matchId, mode ?? "video");
       },
       ...(this.o.onClaude ? { onClaude: this.o.onClaude } : {}),
       onError: (e) => {
@@ -159,7 +162,7 @@ export class ViewerService {
     const now = { server, hide: () => {} };
     this.pov = now;
     now.hide = await window.showPov(server.url, () => server.close(), over);
-    this.log("info", "viewer: 3D player opened", { matchId, clipId: clip?.id ?? null, overGame: !!over });
+    this.log("info", "viewer: 3D player opened", { matchId, clipId: clip?.id ?? null, mode: mode ?? null, overGame: !!over });
   }
 
   /** Closes the 3D player: a round started or Coach quits. */
@@ -169,11 +172,13 @@ export class ViewerService {
     this.pov = null;
   }
 
-  /** The fight behind a clip or fight id as a drill on the same map; null when it can't be rebuilt. */
-  async moment(matchId: string, engagementId: string): Promise<AiDrill | null> {
+  /** The fight behind a clip, fight or mistake id as a drill on the same map; null when it can't be rebuilt. */
+  async moment(matchId: string, id: string): Promise<AiDrill | null> {
     const data = await this.o.source.loadMatch(matchId);
-    const e = data?.engagements.find((x) => x.id === engagementId);
-    return data && e ? momentOf(data, e) : null;
+    if (!data) return null;
+    // A death that is no clip is replayed from its last seconds, like "All my deaths"; it may have no fight at all.
+    const e = mistakesOf(data, []).find((m) => m.id === id)?.fight ?? data.engagements.find((x) => x.id === id);
+    return e ? momentOf(data, e) : null;
   }
 
   /**
@@ -183,6 +188,14 @@ export class ViewerService {
   async deaths(matchId: string): Promise<AiDrill[]> {
     const data = await this.o.source.loadMatch(matchId);
     return data ? deathsOf(data).flatMap((d, i) => momentOf(data, d, `Death ${String(i + 1).padStart(2, "0")}`) ?? []) : [];
+  }
+
+  /** Every mistake `mode` steps through as a drill, in match order, named by number like the deaths. */
+  async mistakes(matchId: string, mode: ReplayMode): Promise<AiDrill[]> {
+    const data = await this.o.source.loadMatch(matchId);
+    if (!data) return [];
+    const clips = await this.o.db.listClips({ matchId, status: "all", limit: 50 });
+    return mistakesFor(mode, mistakesOf(data, clips)).flatMap((m, i) => momentOf(data, m.clip ? data.engagements.find((e) => e.id === m.engagementId) ?? m.fight : m.fight, `Mistake ${String(i + 1).padStart(2, "0")}`) ?? []);
   }
 
   private async match(matchId: string, clip: Clip | null): Promise<{ data: ViewerMatchData; clips: Clip[] }> {

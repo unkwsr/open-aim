@@ -2,6 +2,8 @@
  * 3D match player page: openVaim's map and models (served by Coach from the user's install), the whole match from
  * the own eyes, the worst moments marked. Nothing is recorded or saved.
  * J/K previous/next mistake, Space play, 1-3 speed, ←/→ 1 s (Shift: 5 s), Esc closes.
+ * Review modes ("mistakes", "fatal"): one mistake at a time, stopped at its end with "Play it better" (Enter),
+ * "Watch again" (R) and "Next mistake" (K, →).
  */
 import { z } from "@vaim-coach/contracts";
 import { TOKENS_CSS } from "@vaim-coach/ui-theme";
@@ -9,6 +11,7 @@ import { ensureFonts } from "@vaim-coach/ui-theme/fonts";
 import { keyAction } from "../keys.js";
 import { Hud } from "./hud.js";
 import { Motion } from "./motion.js";
+import { advance, causeTags, debuffTitle, firstMark, markCovering, MODE_TITLE, reviewMarks, reviewSpeed, stepMark } from "./review.js";
 import { PovMatch, PovSetup, type PovMark } from "./scene.js";
 import { Stage } from "./stage.js";
 
@@ -47,6 +50,13 @@ box-shadow:inset 0 0 0 1px var(--vc-line);clip-path:polygon(0 0,100% 0,100% calc
 #card small i{width:1px;height:11px;background:var(--vc-gold)}
 #card small em{font-style:normal;color:var(--vc-gold)}
 #card b{display:block;margin-top:5px;font:900 40px/1 var(--vc-display);letter-spacing:.01em;text-transform:uppercase}
+#tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+#tags:empty{display:none}
+#tags i{padding:3px 9px 2px;font:600 11px/1.3 var(--vc-font-cond);font-style:normal;letter-spacing:.16em;text-transform:uppercase;color:var(--vc-gold);box-shadow:inset 0 0 0 1px var(--vc-line-2)}
+#tags i.unseen{color:var(--vc-paper)}
+#tags i.died{color:var(--vc-coral)}
+#after{margin-top:14px;padding-top:12px;border-top:1px solid var(--vc-line)}
+#after[hidden]{display:none}
 
 .row{display:flex;gap:8px;align-items:center}
 .row.side{flex:1 1 0;min-width:max-content}
@@ -101,6 +111,9 @@ background:repeating-linear-gradient(90deg,var(--vc-line) 0 1px,transparent 1px 
 #line .bad:hover{background:var(--vc-red2);transform:translateY(-3px)}
 #line .bad:focus-visible{outline:0;background:#fff}
 #line .bad.done{background:var(--vc-teal)}
+#line .bad.died::after{content:"";position:absolute;left:3px;right:3px;top:3px;height:2px;background:var(--vc-paper)}
+#line .dbf{position:absolute;top:33px;height:3px;min-width:3px;background:rgba(236,232,225,.85)}
+#line .dbf.concuss{background:var(--vc-violet)}
 #line u{position:absolute;top:14px;height:26px;width:2px;margin-left:-1px;background:var(--vc-paper);box-shadow:0 0 0 1px rgba(15,25,35,.85);z-index:2;pointer-events:none}
 #line u::before{content:"";position:absolute;top:-5px;left:-3px;width:6px;height:6px;background:var(--vc-paper);transform:rotate(45deg)}
 
@@ -114,7 +127,7 @@ background:repeating-linear-gradient(90deg,var(--vc-line) 0 1px,transparent 1px 
 .intro #line::before,.intro #line::after,.intro .bar::before,.intro .bar::after{animation:fade .3s .1s both}
 .intro #line .r{animation:draw .34s var(--vc-ease) both;animation-delay:calc(110ms + var(--d))}
 .intro #line .n{animation:fade .3s both;animation-delay:calc(160ms + var(--d))}
-.intro #line .fight,.intro #line u{animation:fade .25s .5s both}
+.intro #line .fight,.intro #line .dbf,.intro #line u{animation:fade .25s .5s both}
 .intro #line .bad{animation:drop .26s var(--vc-ease) both;animation-delay:calc(540ms + var(--d) / 4)}
 .intro #card{animation:left .38s var(--vc-ease) .26s both}
 .intro #note{animation:fade .3s .5s both}
@@ -155,7 +168,8 @@ async function run(): Promise<void> {
   const area = el("div", { id: "stage" });
   const msg = el("div", { id: "msg", className: "caps", textContent: "Loading match" });
   const ui = el("div", { id: "ui" });
-  const top = el("div", { id: "top", className: "caps" }, el("i", { className: "mark" }), el("b", { textContent: "Coach" }), el("i"), el("span", { textContent: "Match replay" }));
+  const topMode = el("span", { textContent: MODE_TITLE.video });
+  const top = el("div", { id: "top", className: "caps" }, el("i", { className: "mark" }), el("b", { textContent: "Coach" }), el("i"), topMode);
   ensureFonts();
   document.head.append(el("style", { textContent: TOKENS_CSS + CSS }));
   document.body.append(area, msg, top, ui);
@@ -191,18 +205,24 @@ async function run(): Promise<void> {
   map.catch(() => {}); // awaited below
   const data = PovMatch.parse(await json("match.json"));
   const motion = new Motion(new Float32Array(await get("motion.bin")), data.motion);
-  const tops = data.marks.filter((m) => m.top).sort((a, b) => a.sight - b.sight);
-  const first = data.marks.find((m) => m.id === data.startId) ?? tops[0];
+  /** One mistake at a time, each stopping at its end. */
+  const review = data.mode !== "video";
+  topMode.textContent = MODE_TITLE[data.mode];
+  const tops = reviewMarks(data.marks);
+  const first = review ? firstMark(tops, data.startId) : data.marks.find((m) => m.id === data.startId);
   const start = data.rounds[0]?.start ?? 0;
   const end = data.rounds.at(-1)?.end ?? 0;
 
   let t = first?.from ?? start;
   let playing = true;
-  let speed = Math.max(...setup.speeds);
+  let speed = review ? reviewSpeed(setup.speeds) : Math.max(...setup.speeds);
+  /** Review: the mistake being played (null after scrubbing away from all of them), and whether it stopped at its end. */
+  let cur: PovMark | null = review ? (first ?? null) : null;
+  let ended = false;
   /** Milliseconds left of the stop at first sight, and the mark it belongs to. */
   let stop = 0;
   let stopped: PovMark | null = null;
-  const markAt = (): PovMark | null => data.marks.find((m) => m.top && t >= m.from && t <= m.to + 1000) ?? null;
+  const markAt = (): PovMark | null => cur ?? data.marks.find((m) => m.top && t >= m.from && t <= m.to + 1000) ?? null;
   /** What "Train this" drills: the marked mistake, else the fight closest to now in this round. */
   const fightAt = (): PovMark | null => {
     const r = data.rounds.find((x) => t >= x.start && t < x.end);
@@ -215,9 +235,23 @@ async function run(): Promise<void> {
     stop = 0;
     stopped = null;
     playing = play;
+    ended = false;
+    if (review) cur = markCovering(tops, t, end);
+    sync();
+  };
+  /** Review: play this mistake from its start. */
+  const go = (m: PovMark) => {
+    seek(m.from, true);
+    cur = m;
     sync();
   };
   const jump = (dir: 1 | -1) => {
+    if (review) {
+      const m = stepMark(tops, cur, t, dir);
+      if (m) go(m);
+      else if (dir > 0 && ended) window.close(); // "Done" on the last one
+      return;
+    }
     const m = dir > 0 ? tops.find((x) => x.from > t + 1) : tops.findLast((x) => x.from < t - 1500);
     if (m) seek(m.from, true);
   };
@@ -233,6 +267,7 @@ async function run(): Promise<void> {
     if (b.textContent !== text) b.replaceChildren(el("span", { textContent: text }));
   };
   const toggle = () => {
+    if (ended && cur) return go(cur); // stopped at the end: play is "again"
     playing = !playing;
     sync();
   };
@@ -244,7 +279,7 @@ async function run(): Promise<void> {
   const bSpeed = setup.speeds.map((s, n) => button(`${s}×`, `Speed (${n + 1})`, () => setSpeed(n)));
   const bDone = button("Got it", "Mark this moment as watched", () => {
     const m = markAt();
-    if (!m) return;
+    if (!m?.clip) return;
     post(`reviewed/${encodeURIComponent(m.id)}`).then(
       () => {
         m.reviewed = true;
@@ -262,25 +297,37 @@ async function run(): Promise<void> {
   const whenAt = el("em");
   const when = el("small", { className: "caps" }, whenN, el("i"), whenAt);
   const what = el("b");
-  const card = el("div", { id: "card" }, when, what);
+  const tags = el("div", { id: "tags" });
+  const after = el("div", { id: "after", className: "row", hidden: true });
+  const card = el("div", { id: "card" }, when, what, tags, after);
   const train = (what: string) => {
     playing = false;
-    bTrain.disabled = bDeaths.disabled = true;
+    bTrain.disabled = bDeaths.disabled = bBetter.disabled = true;
     note.textContent = "Building your drill…";
     post(what).then(
       () => (note.textContent = "Drill started in openVaim"),
       (e: unknown) => {
-        bTrain.disabled = bDeaths.disabled = false;
+        bTrain.disabled = bDeaths.disabled = bBetter.disabled = false;
         note.textContent = "Could not start the drill. Is openVaim open?";
         warn(`train: ${String(e)}`);
       },
     );
   };
-  const bTrain = button("Train this", "Play this exact fight as a drill in openVaim", () => {
+  const better = () => {
     const m = fightAt();
-    if (m) train(`train/${encodeURIComponent(m.id)}`);
-  });
-  const bDeaths = button("All my deaths", "Replay every death of this match, one after the other", () => train("deaths"));
+    if (m && !bTrain.disabled) train(`train/${encodeURIComponent(m.id)}`);
+  };
+  const bTrain = button(review ? "Play it better" : "Train this", "Play this exact fight as a drill in openVaim", better);
+  const bDeaths = review
+    ? button(`Play all ${tops.length}`, "Replay every one of these as a drill, one after the other", () => train("set"))
+    : button("All my deaths", "Replay every death of this match, one after the other", () => train("deaths"));
+  if (review && !tops.length) bDeaths.style.display = "none";
+  // Review: what stands on the card when a mistake has stopped at its end.
+  const bBetter = button("Play it better", "Play this exact fight as a drill in openVaim (Enter)", better);
+  const bAgain = button("Watch again", "Watch this mistake again (R)", () => cur && go(cur));
+  const bNext = button("Next mistake", "Next mistake (K)", () => jump(1));
+  bBetter.classList.add("main");
+  after.append(bBetter, bAgain, bNext);
   const bClaude = button("Claude", "Connect Claude to your Coach data", () => {
     bClaude.disabled = true;
     note.textContent = "Connecting Claude…";
@@ -299,7 +346,10 @@ async function run(): Promise<void> {
   bClaude.classList.add("ai");
   bTrain.classList.add("main");
   const keys = el("span", { id: "keys" });
-  for (const [k, what] of [[["J", "K"], "Mistakes"], [["Space"], "Play"], [["←", "→"], "Skip"]] as const) {
+  const hints: [string[], string][] = review
+    ? [[["J", "K"], "Mistakes"], [["Enter"], "Play it better"], [["R"], "Again"], [["Space"], "Play"]]
+    : [[["J", "K"], "Mistakes"], [["Space"], "Play"], [["←", "→"], "Skip"]];
+  for (const [k, what] of hints) {
     keys.append(...k.map((x) => el("kbd", { textContent: x })), el("i", { textContent: what }));
   }
   keys.setAttribute("aria-hidden", "true");
@@ -334,13 +384,13 @@ async function run(): Promise<void> {
     ],
   }));
   const pins = tops.map((m) => {
-    const b = delay(at(button("", m.line, () => seek(m.from, true)), m.sight), m.sight);
-    b.className = "bad";
+    const b = delay(at(button("", m.line, () => (review ? go(m) : seek(m.from, true))), m.sight), m.sight);
+    b.className = m.died ? "bad died" : "bad";
     b.setAttribute("aria-label", m.line);
     b.addEventListener("pointerdown", (e) => e.stopPropagation());
     return { m, b };
   });
-  line.append(...blocks.flatMap((b) => b.parts), ...data.marks.filter((m) => !m.top).map((m) => at(el("i", { className: "fight", title: m.line }), m.sight, m.to)), ...pins.map((p) => p.b), head);
+  line.append(...blocks.flatMap((b) => b.parts), ...data.marks.filter((m) => !m.top).map((m) => at(el("i", { className: "fight", title: m.line }), m.sight, m.to)), ...data.debuffs.map((d) => at(el("i", { className: `dbf ${d.kind}`, title: debuffTitle(d) }), d.from, d.to)), ...pins.map((p) => p.b), head);
   let carded: PovMark | null = null;
   /** No card re-entry while the intro runs. */
   let introUntil = Infinity;
@@ -353,8 +403,14 @@ async function run(): Promise<void> {
     label(bPlay, playing ? "Pause" : "Play");
     bSpeed.forEach((b, n) => b.setAttribute("aria-pressed", String(setup.speeds[n] === speed)));
     const m = markAt();
-    bDone.style.visibility = m ? "visible" : "hidden";
-    bTrain.style.visibility = fightAt() ? "visible" : "hidden";
+    bDone.style.visibility = m?.clip ? "visible" : "hidden";
+    // Stopped at the end, the card carries the main button.
+    bTrain.style.visibility = fightAt() && !ended ? "visible" : "hidden";
+    if (after.hidden === ended) {
+      after.hidden = !ended;
+      if (ended && !still()) after.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "cubic-bezier(.2,.75,.15,1)" });
+    }
+    if (ended) label(bNext, cur && stepMark(tops, cur, t, 1) ? "Next mistake" : "Done");
     for (const p of pins) p.b.classList.toggle("done", p.m.reviewed);
     bDone.disabled = !!m?.reviewed;
     label(bDone, m?.reviewed ? "✓ Got it" : "Got it");
@@ -366,6 +422,7 @@ async function run(): Promise<void> {
       whenN.textContent = `Mistake ${tops.indexOf(m) + 1} of ${tops.length}`;
       whenAt.textContent = at0;
       what.textContent = rest.join(" · ");
+      tags.replaceChildren(...causeTags(m).map((x) => el("i", { className: x.kind, textContent: x.text })));
       if (performance.now() > introUntil && !still()) {
         card.animate([{ opacity: 0, transform: "translateX(-28px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.75,.15,1)" });
       }
@@ -385,6 +442,14 @@ async function run(): Promise<void> {
   addEventListener("keydown", (e) => {
     const a = keyAction(e.key);
     if (e.key === "Escape") window.close();
+    if (review && !e.repeat && !(e.target instanceof HTMLButtonElement)) {
+      const own = e.key === "Enter" ? better : e.key === "r" || e.key === "R" ? () => cur && go(cur) : e.key === "ArrowRight" && ended ? () => jump(1) : null;
+      if (own) {
+        e.preventDefault();
+        own();
+        return;
+      }
+    }
     if (!a) return;
     e.preventDefault();
     if (a.kind === "prev") jump(-1);
@@ -414,12 +479,17 @@ async function run(): Promise<void> {
     last = now;
     if (playing && stop > 0) stop -= dt;
     else if (playing) {
-      const next = Math.min(end - 1, t + dt * speed);
-      const m = tops.find((x) => x !== stopped && x.sight > t - 1 && x.sight <= next);
+      // Review: inside the mistake only, and no further than its end.
+      const step = review ? advance(tops, cur, t, t + dt * speed, end) : null;
+      if (step) cur = step.cur;
+      const next = step ? step.t : Math.min(end - 1, t + dt * speed);
+      // Nothing to stop at when the enemy was never in sight.
+      const m = tops.find((x) => x !== stopped && !x.unseen && (!review || x === cur) && x.sight > t - 1 && x.sight <= next);
       if (m) stop = FREEZE_MS;
       if (m) stopped = m;
       t = m ? m.sight : next;
-      if (t >= end - 1) playing = false;
+      if (step?.ended && !m) ended = true;
+      if (t >= end - 1 || ended) playing = false;
     }
     const r = round();
     head.style.left = pct(t);

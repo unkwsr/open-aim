@@ -4,7 +4,7 @@
 // on stage; click it again, press Enter or its play mark to watch. The screen is generic: it draws what a replay source
 // gives it and never reads replays itself. A source (such as vaim-coach's in-page adapter) plugs in through
 // window.__aimReplays:
-//   connect({ watch(id), import?(pick: "files"|"folder"), refresh?(), alive?() }) -> disconnect()
+//   connect({ watch(id, mode: "mistakes"|"fatal"|"video"), import?(pick: "files"|"folder"), refresh?(), alive?() }) -> disconnect()
 //   setMatches([{ matchId, map, mapImage?, mode?, playedAt?, score?, result?, agent?, rounds?, mistakes?, unreviewed?, status?,
 //     duels?: { won, lost, traded }, firstBullets?: { shot, head }, clips?: [{ round (0-based), metric, line, outcome, reviewed }] }] | null)
 //   setImportStatus({ state: "picking"|"importing"|"done"|"canceled"|"failed", added, duplicates, rejected, error })
@@ -12,6 +12,7 @@
 //     "analysing" | "done" | "failed" | "needs_parser". Every replay being read, with the step it is really in.
 // The reader is a download of its own (__aimDesktop.coach, app/coach-link.js; the AI coach uses the same one): until it is
 // here the screen offers it. Import works at any time: it gets the reader when needed, and picked files wait for it.
+// Watching first asks how (the mode chooser): every mistake, the three worst, or the whole match. The last choice is kept.
 // Watching needs the match's map: one that is not on this PC is downloaded first (content-api.js).
 // Every detail is optional: a filter, sort or number without data behind it does not show.
 // Nothing runs while it is closed.
@@ -32,6 +33,12 @@
   const TYPES = { xhair_yaw_err: "Crosshair placement", xhair_pitch_err: "Crosshair height", flick_err: "Missed flick", overshoot: "Overshoot", t_first_shot: "Slow first shot",
     t_first_dmg: "Slow first hit", moving_shot_share: "Shooting on the move", off_head_share: "Off head level", settle_ms: "Slow to settle" };
   const OUTCOME = { won: "won the duel", lost: "lost the duel", traded: "lost, but traded", disengaged: "nobody died" };
+  // How a match is watched, in the order shown. The source gets the key.
+  const MODES = [
+    { k: "mistakes", name: "Every mistake", say: "Each one plays, then you replay it as a drill." },
+    { k: "fatal", name: "3 most fatal", say: "Only the three that cost you most." },
+    { k: "video", name: "Whole match", say: "Watch it all, mistakes marked on the timeline." },
+  ];
   const DAY = 864e5, WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
   // The steps of a replay on its way in, as the reader reports them.
@@ -163,15 +170,16 @@
     return `${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][d.getMonth()]}${y === new Date().getFullYear() ? "" : ` ${y}`}`;
   }
 
-  const pick = { sort: "date", dir: -1, q: "", on: Object.fromEntries(FACETS.map((f) => [f.k, []])) };
+  const pick = { sort: "date", dir: -1, q: "", mode: "mistakes", on: Object.fromEntries(FACETS.map((f) => [f.k, []])) };
   safe(() => {
     const v = JSON.parse(localStorage.getItem(STORE) || "null");
     if (!v || typeof v !== "object") return;
+    if (MODES.some((m) => m.k === v.mode)) pick.mode = v.mode;
     if (Object.hasOwn(SORTS, v.sort)) { pick.sort = v.sort; pick.dir = v.dir === 1 ? 1 : -1; }
     for (const f of FACETS) if (Array.isArray(v.on?.[f.k])) pick.on[f.k] = v.on[f.k].filter((x) => typeof x === "string" && x && x.length <= 64).slice(0, f.single ? 1 : 40);
   });
   // The search text is not kept: a list cut down by a word typed yesterday reads as missing matches.
-  const save = () => safe(() => localStorage.setItem(STORE, JSON.stringify({ sort: pick.sort, dir: pick.dir, on: pick.on })));
+  const save = () => safe(() => localStorage.setItem(STORE, JSON.stringify({ sort: pick.sort, dir: pick.dir, on: pick.on, mode: pick.mode })));
   const filtering = () => !!pick.q.trim() || FACETS.some((f) => pick.on[f.k].length);
 
   function passes(r, except) {
@@ -253,6 +261,7 @@
     root.setAttribute("aria-label", "Replays"); // role=dialog only while open: the lobby's keys pause for any dialog
     root.hidden = true;
     for (const t of ["keyup", "keypress", "pointerdown", "wheel"]) root.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+    root.addEventListener("pointerdown", (e) => { if (modes && !e.target.closest(".vcr-modes-box")) { e.preventDefault(); closeModes(true); } }); // focus stays where closeModes puts it
     root.addEventListener("pointerdown", (e) => { if (pop && !e.target.closest(".vcr-pop") && !popBtn?.contains(e.target)) closePop(false); });
 
     const bg = el("div", "vcr-bg");
@@ -773,8 +782,69 @@
   function watch(r) {
     if (!r || r.status !== "ready" || !connected()) return;
     if (mapOf(r)) return getMap(r);
-    safe(() => source.watch(r.id));
+    openModes(r);
+  }
+  function start(r, mode) {
+    closeModes(true);
+    if (!r || r.status !== "ready" || !connected() || mapOf(r)) return;
+    if (mode !== pick.mode) { pick.mode = mode; save(); }
+    safe(() => source.watch(r.id, mode));
     for (const go of view.querySelectorAll(".vcr-go, .vcr-dgo")) { go.setAttribute("aria-busy", "true"); setTimeout(() => go.removeAttribute("aria-busy"), 1500); }
+  }
+
+  // ---- how to watch: a choice of three over the screen ----
+  let modes = null; // { r, back } while the chooser is open
+  function openModes(r) {
+    if (modes) return;
+    closePop(false);
+    const back = document.activeElement instanceof HTMLElement && view.contains(document.activeElement) ? document.activeElement : null;
+    const veil = el("div", "vcr-modes");
+    const box = el("div", "vcr-modes-box");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-label", "How to watch this match");
+    const head = el("div", "vcr-modes-h");
+    const x = el("button", "vcr-back");
+    x.append(el("kbd", "vcr-kbd", "Esc"), el("span", "", "Cancel"));
+    x.addEventListener("click", stop(() => closeModes(true)));
+    head.append(el("b", "", "Watch replay"), el("span", "", [r.map, r.score].filter(Boolean).join(" · ")), x);
+    const rows = MODES.map((m, i) => {
+      const b = el("button", "vcr-mode");
+      b.dataset.mode = m.k;
+      b.setAttribute("aria-pressed", String(m.k === pick.mode));
+      b.style.setProperty("--i", i);
+      const words = el("span", "vcr-mode-w");
+      words.append(el("b", "", m.name), el("small", "", m.say));
+      b.append(el("kbd", "vcr-kbd", String(i + 1)), words, el("i", "vcr-mode-go"));
+      b.addEventListener("click", stop(() => start(r, m.k)));
+      return b;
+    });
+    box.append(head, ...rows);
+    veil.append(box);
+    view.append(veil);
+    modes = { r, back };
+    (rows.find((b) => b.dataset.mode === pick.mode) || rows[0]).focus({ preventScroll: true });
+  }
+  function closeModes(refocus) {
+    if (!modes) return;
+    const { back } = modes;
+    modes = null;
+    view.querySelector(".vcr-modes")?.remove();
+    if (refocus) (back?.isConnected ? back : view.querySelector(".vcr-card.on") || $(".vcr-back"))?.focus({ preventScroll: true });
+  }
+  /** Keys while the chooser is open: nothing reaches the screen under it. */
+  function modeKey(e, take) {
+    if (e.key === "Enter" || e.key === " ") { if (!e.target?.closest?.(".vcr-modes button")) take(); return; } // the focused button's own click
+    take();
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const all = [...view.querySelectorAll(".vcr-modes button")], opts = all.filter((b) => b.dataset.mode), i = opts.indexOf(document.activeElement);
+    const n = Number(e.key);
+    if (n >= 1 && n <= MODES.length) start(modes.r, MODES[n - 1].k);
+    else if (e.key === "ArrowDown" || e.key === "ArrowRight") opts[(i + 1) % opts.length].focus();
+    else if (e.key === "ArrowUp" || e.key === "ArrowLeft") opts[(i + opts.length - 1) % opts.length].focus();
+    else if (e.key === "Home") opts[0].focus();
+    else if (e.key === "End") opts.at(-1).focus();
+    else if (e.key === "Tab") all[(all.indexOf(document.activeElement) + (e.shiftKey ? all.length - 1 : 1)) % all.length].focus();
   }
 
   // ---- the reader: started in the background, and what it is reading right now ----
@@ -859,13 +929,15 @@
     const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || "");
     if (e.key === "Escape") {
-      // one level at a time: the pop-up, the search box, the screen
+      // one level at a time: the mode chooser, the pop-up, the search box, the screen
       take();
-      if (pop) closePop(true);
+      if (modes) closeModes(true);
+      else if (pop) closePop(true);
       else if (typing) toWall();
       else close();
       return;
     }
+    if (modes) return modeKey(e, take);
     if (e.ctrlKey || e.altKey || e.metaKey) { if (e.ctrlKey && e.key.toLowerCase() === "f" && !$(".vcr-tools").hidden) { take(); toSearch(); } return; }
     if (typing) { if (e.key === "ArrowDown" || e.key === "Enter") { take(); toWall(); } return; }
     if (e.key === "/" && !$(".vcr-tools").hidden && !$(".vcr-bar").hidden) { take(); toSearch(); return; }
@@ -923,6 +995,7 @@
   }
   function close() {
     if (!open) return;
+    closeModes(false);
     closePop(false);
     open = false;
     clearTimeout(introTimer);

@@ -16,9 +16,11 @@ const TAIL_MS = 1000;
 /** A death is replayed from at most this long before it, and at least a second. */
 const DEATH_MS = 4000;
 
-type Fight = Pick<Engagement, "round" | "enemyGuid" | "weapon" | "firstSightMs" | "endMs"> & {
+export type Fight = Pick<Engagement, "round" | "enemyGuid" | "weapon" | "firstSightMs" | "endMs"> & {
   /** When the enemy surely had me in sight, if not at first sight. */
   foundMs?: number;
+  /** A death: the fight in which I had my killer in sight, if there was one. */
+  engagementId?: string;
 };
 
 /** Every time an enemy killed me, in match order, also when I never saw them. */
@@ -40,6 +42,7 @@ export function deathsOf({ match, meSubject, engagements }: ViewerMatchData): Fi
       firstSightMs: Math.max(0, Math.min(endMs - 1000, Math.max(endMs - DEATH_MS, seen?.firstSightMs ?? endMs))),
       endMs,
       foundMs: endMs,
+      ...(seen ? { engagementId: seen.id } : {}),
     });
   }
   return out;

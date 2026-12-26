@@ -163,8 +163,8 @@ export async function startCoach(o: StartCoachOptions): Promise<Coach> {
     minimaps,
     config: () => config,
     onReviewed: () => void controller?.refreshAll(),
-    onTrain: async (id, matchId) => {
-      if (!o.channel.attached() || !(await (id === null ? controller?.trainDeaths(matchId) : controller?.train(id, matchId)))?.playlist) throw new Error("openVaim is not running");
+    onTrain: async (id, matchId, mode) => {
+      if (!o.channel.attached() || !(await (id === null ? controller?.trainDeaths(matchId, mode) : controller?.train(id, matchId)))?.playlist) throw new Error("openVaim is not running");
       viewer.close();
     },
     onClaude: claude(true),

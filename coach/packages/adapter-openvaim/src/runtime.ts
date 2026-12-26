@@ -170,7 +170,13 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     host = next;
     replays?.hide();
     hostOff = next.connect({
-      watch(matchId) { if (typeof matchId !== "string" || !matchId || inRound()) return; sendLook(); post({ type: "watchMatch", matchId: matchId.slice(0, 128), over: screenRect() }); },
+      watch(matchId, mode?: unknown) {
+        if (typeof matchId !== "string" || !matchId || inRound()) return;
+        sendLook();
+        // The page is another program: only a mode Coach knows goes on, anything else opens the match as before.
+        const known = mode === "mistakes" || mode === "fatal" || mode === "video";
+        post({ type: "watchMatch", matchId: matchId.slice(0, 128), over: screenRect(), ...(known ? { mode } : {}) });
+      },
       import(pick: ImportPick) { if (pick === "files" || pick === "folder") post({ type: "importReplays", pick }); },
       refresh() { post({ type: "replaysOpened" }); },
       alive: () => alive && (options.connected?.() ?? true),

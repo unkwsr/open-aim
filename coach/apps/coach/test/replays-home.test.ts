@@ -7,7 +7,7 @@ import type { PageChannel } from "../src/app/services.js";
 import { ProgressTracker } from "../src/api/progress.js";
 import { CoachDb } from "../src/db/database.js";
 import { buildMatchList, matchList, scoreOf } from "../src/db/match-list.js";
-import { ViewerError, ViewerService, type ViewerDb, type ViewerWindow } from "../src/viewer/index.js";
+import { ViewerError, ViewerService, type ViewerDb, type ViewerServiceOptions, type ViewerWindow } from "../src/viewer/index.js";
 import { analysis, tempPaths } from "./t5-helpers.js";
 import { CLIPS, fixtureData } from "./t6-fixture.js";
 
@@ -175,12 +175,15 @@ describe("controller: Replays home", () => {
     const { c, send, warns } = setup(undefined, watchMatch);
     const over = { x: 0, y: 0, width: 1920, height: 1080 };
     expect(await send({ type: "watchMatch", matchId: "m-1", over })).toBe(true);
-    expect(watchMatch).toHaveBeenCalledWith("m-1", over);
+    expect(watchMatch).toHaveBeenLastCalledWith("m-1", over, undefined);
+    expect(await send({ type: "watchMatch", matchId: "m-1", over, mode: "fatal" })).toBe(true);
+    expect(watchMatch).toHaveBeenLastCalledWith("m-1", over, "fatal");
+    expect(await send({ type: "watchMatch", matchId: "m-1", mode: "everything" })).toBe(false);
     expect(await send({ type: "watchMatch", matchId: "gone" })).toBe(true);
     expect(warns).toContain("watch match failed");
     expect(await send({ type: "watchMatch", matchId: "" })).toBe(false);
     expect(await send({ type: "watchMatch", matchId: "m-1", over: { x: 0, y: 0, width: -1, height: 5 } })).toBe(false);
-    expect(watchMatch).toHaveBeenCalledTimes(2);
+    expect(watchMatch).toHaveBeenCalledTimes(3);
     c.stop();
   });
 });
@@ -192,7 +195,7 @@ describe("viewer: watch a whole match", () => {
     return [{ ...(c as Clip), rank: 1 }, { ...(b as Clip), rank: 2 }, { ...(a as Clip), rank: 3 }];
   };
 
-  function setup(clips: Clip[], opts: { pov?: boolean; replay?: "done" | "analyzing" | null } = {}) {
+  function setup(clips: Clip[], opts: { pov?: boolean; replay?: "done" | "analyzing" | null; onTrain?: ViewerServiceOptions["onTrain"] } = {}) {
     const status = opts.replay;
     const urls: string[] = [];
     const shown: unknown[] = [];
@@ -214,6 +217,7 @@ describe("viewer: watch a whole match", () => {
     const service = new ViewerService({
       db, window, source: { mapOf: async () => "Ascent", loadMatch: async () => fixtureData() },
       pov: { game: async () => "C:/openVaim/openVaim.exe", pageJs: async () => "" },
+      ...(opts.onTrain ? { onTrain: opts.onTrain } : {}),
     });
     const match = async () => {
       const url = urls.at(-1);
@@ -235,13 +239,35 @@ describe("viewer: watch a whole match", () => {
     }
   });
 
-  it("plays a match with no mistakes from round 1", async () => {
+  it("opens in the picked mode: the mistakes to step through, from the first, and 'whole match' from round 1", async () => {
+    const trained: unknown[] = [];
+    const { service, match, urls } = setup(ranked(), { replay: "done", onTrain: async (...a) => void trained.push(a) });
+    try {
+      await service.watchMatch("match-fixture", undefined, "fatal");
+      const fatal = await match();
+      expect(fatal).toMatchObject({ mode: "fatal", startId: "" });
+      expect(fatal.marks.filter((x) => x.top)).toHaveLength(3);
+      expect((await fetch(`${urls.at(-1)}set`, { method: "POST" })).status).toBe(204);
+      expect(trained).toEqual([[null, "match-fixture", "fatal"]]);
+      await service.watchMatch("match-fixture", undefined, "mistakes");
+      const all = await match();
+      expect(all.mode).toBe("mistakes");
+      expect(all.marks.filter((x) => x.top).length).toBeGreaterThanOrEqual(3);
+      await service.watchMatch("match-fixture", undefined, "video");
+      expect(await match()).toMatchObject({ mode: "video", startId: "" });
+      expect((await service.mistakes("match-fixture", "fatal")).map((d) => d.item.name)).toEqual(["AI · Mistake 01", "AI · Mistake 02", "AI · Mistake 03"]);
+    } finally {
+      service.close();
+    }
+  });
+
+  it("plays a match with no clips from round 1, its deaths still marked", async () => {
     const { service, match } = setup([]);
     try {
       await service.watchMatch("match-fixture");
       const m = await match();
       expect(m.startId).toBe("");
-      expect(m.marks.some((x) => x.top)).toBe(false);
+      expect(m.marks.filter((x) => x.top).every((x) => x.died && !x.clip)).toBe(true);
       expect(m.marks.length).toBeGreaterThan(0); // the other fights stay on the timeline
       expect(m.rounds[0]?.round).toBe(0);
     } finally {

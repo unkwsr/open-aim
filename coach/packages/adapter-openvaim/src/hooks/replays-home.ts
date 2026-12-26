@@ -5,7 +5,7 @@
 // locked) puts the band back in the same mutation callback, before the next paint.
 // A vAim build draws Replays in its main menu itself (window.__aimReplays, a generic replay-source API): there Coach
 // adds no band or screen and only feeds the page's own one (nativeReplays below).
-import type { ImportPick, ImportStatus, MatchSummary, ReplayProgress } from "@vaim-coach/contracts";
+import type { ImportPick, ImportStatus, MatchSummary, ReplayMode, ReplayProgress } from "@vaim-coach/contracts";
 import type { Hook } from "./types.js";
 import { guard, ok, fail } from "./types.js";
 import { watchPage } from "./page-watch.js";
@@ -115,7 +115,8 @@ const HOST_VERSION = 1;
 
 /** What Coach gives the page's own Replays screen. */
 export interface ReplaysSource {
-  watch(matchId: string): void;
+  /** `mode` is what the page's chooser picked; a page from before it gives none. */
+  watch(matchId: string, mode?: ReplayMode): void;
   import(pick: ImportPick): void;
   /** The screen opened: send a fresh list. */
   refresh(): void;

@@ -18,7 +18,7 @@
  *   connectAi     → registers Coach's MCP server with Claude or ChatGPT, then a fresh connectState
  * Nothing is pushed into the page while the pointer is locked in a round (rule 6); it is sent on unlock.
  */
-import type { AiConnectResult, AiConnectState, AiConnectTarget, Clip, ClipSummary, CoachConfig, DrillTemplate, GameLook, ImportPick, ImportStatus, PageToCoach, PanelState } from "@vaim-coach/contracts";
+import type { AiConnectResult, AiConnectState, AiConnectTarget, Clip, ClipSummary, CoachConfig, DrillTemplate, GameLook, ImportPick, ImportStatus, PageToCoach, PanelState, ReplayMode } from "@vaim-coach/contracts";
 import { drillForClip, mapIdOf, mapNameOf, paramsFor } from "@vaim-coach/drills";
 import type { CoachData } from "../api/index.js";
 import { buildCarryOver } from "../db/carry-over.js";
@@ -71,6 +71,8 @@ const PROGRESS_MS = 100;
 export const TRAIN_PLAYLIST = "Train this";
 const TRAIN_ROUNDS = 3;
 export const DEATHS_PLAYLIST = "My deaths";
+/** "Play all" in the match player's mistake modes. One playlist: the next match replaces it. */
+export const MISTAKES_PLAYLIST = "My mistakes";
 /** Tries per death before the next one: enough to fix it, too few to learn it by heart. */
 const DEATH_ROUNDS = 2;
 /** openVaim's longest playlist. */
@@ -219,7 +221,7 @@ export class CoachController {
         if (!this.importing) this.importing = this.importReplays(m.pick).finally(() => (this.importing = null));
         return;
       case "watchMatch":
-        await this.o.viewer.watchMatch(m.matchId, m.over).catch((e: unknown) =>
+        await this.o.viewer.watchMatch(m.matchId, m.over, m.mode).catch((e: unknown) =>
           log.warn("watch match failed", { matchId: m.matchId, error: String(e).slice(0, 500) }),
         );
         return;
@@ -325,15 +327,16 @@ export class CoachController {
     return { playlist, drills: [code], started };
   }
 
-  /** Every death of the match, one after the other. */
-  async trainDeaths(matchId: string): Promise<TrainResult> {
+  /** Every death of the match, one after the other; in a mistake mode of the match player, every mistake it steps through. */
+  async trainDeaths(matchId: string, mode: ReplayMode = "video"): Promise<TrainResult> {
     const steps = [];
-    for (const drill of (await this.o.viewer.deaths(matchId)).slice(0, MAX_STEPS)) {
+    const drills = mode === "video" ? await this.o.viewer.deaths(matchId) : await this.o.viewer.mistakes(matchId, mode);
+    for (const drill of drills.slice(0, MAX_STEPS)) {
       steps.push({ code: await this.o.data.ops.writeDrill(drill, null, { matchId }), rounds: DEATH_ROUNDS });
     }
-    if (!steps.length) throw new NotFoundError("no deaths to replay in this match");
-    const { playlist, started } = await this.play(DEATHS_PLAYLIST, steps);
-    this.o.log.info("train deaths", { matchId, deaths: steps.length, playlist });
+    if (!steps.length) throw new NotFoundError(mode === "video" ? "no deaths to replay in this match" : "no mistakes to replay in this match");
+    const { playlist, started } = await this.play(mode === "video" ? DEATHS_PLAYLIST : MISTAKES_PLAYLIST, steps);
+    this.o.log.info("train deaths", { matchId, mode, deaths: steps.length, playlist });
     return { playlist, drills: steps.map((s) => s.code), started };
   }
 

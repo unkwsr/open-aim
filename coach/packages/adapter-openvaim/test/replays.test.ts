@@ -480,6 +480,19 @@ describe("a page that draws Replays itself (window.__aimReplays)", () => {
     expect(h.offs).toBe(1);
   });
 
+  it("passes the page's watch mode on, and drops one it does not know", async () => {
+    const h = fakeHost();
+    w.__aimReplays = h;
+    await start();
+    for (const mode of ["mistakes", "fatal", "video"] as const) h.source!.watch("m1", mode);
+    h.source!.watch("m1", "everything" as never);
+    h.source!.watch("m1", { toString: () => "fatal" } as never);
+    const watches = sent.filter((m) => m.type === "watchMatch") as (Extract<PageToCoach, { type: "watchMatch" }>)[];
+    expect(watches.map((m) => m.mode)).toEqual(["mistakes", "fatal", "video", undefined, undefined]);
+    expect(watches.every((m) => m.matchId === "m1" && !!m.over)).toBe(true);
+    expect("mode" in watches[3]!).toBe(false);
+  });
+
   it("connects to a host the page defines after the adapter started, with the last list", async () => {
     await start();
     await rt!.receive(msg("matchList", { matches: LIST }));

@@ -23,7 +23,7 @@ export interface PovServerOptions {
   /** Built packages/viewer/dist/pov.js. */
   pageJs: string;
   onReviewed: (clipId: string) => Promise<void>;
-  /** "Train this", or every death (null): make the drill and start it in openVaim. Rejects with a reason to show. */
+  /** "Train this", or every death / every mistake of the mode (null): make the drill and start it in openVaim. Rejects with a reason to show. */
   onTrain: (clipId: string | null) => Promise<void>;
   /** "Connect to Claude": answered to the page as JSON. Omitted: the page is told it is not available here. */
   onClaude?: () => Promise<Pick<ClaudeConnectResult, "ok" | "message">>;
@@ -64,7 +64,7 @@ export class PovServer {
       else if (name === "log") o.log("warn", "pov: page", { msg: text.slice(0, 500) });
       else if (name === "ready") o.log("info", "pov: playing", { ms: Number(text) });
       else if (name.startsWith("train/")) await o.onTrain(decodeURIComponent(name.slice(6)));
-      else if (name === "deaths") await o.onTrain(null);
+      else if (name === "deaths" || name === "set") await o.onTrain(null);
       else if (name.startsWith("reviewed/")) await o.onReviewed(decodeURIComponent(name.slice(9)));
     };
     let match: Promise<{ json: string; motion: Buffer }> | null = null;

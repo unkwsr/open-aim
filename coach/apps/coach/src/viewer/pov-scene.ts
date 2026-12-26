@@ -1,7 +1,8 @@
 /** A whole match for the 3D player: everyone's movement, own shots, flashes and stuns, and the marked moments. */
 import type { AgentRig } from "@vaim-coach/adapter-openvaim/clip-assets";
-import type { Clip, CoachConfig } from "@vaim-coach/contracts";
+import type { Clip, CoachConfig, ReplayMode } from "@vaim-coach/contracts";
 import type { PovMatch } from "@vaim-coach/viewer";
+import { mistakesFor, mistakesOf } from "./mistakes.js";
 import type { ViewerMatchData } from "./service.js";
 
 /** Rows kept per second: enough for the own flick, plenty for the others. */
@@ -11,8 +12,10 @@ const ROW = 6;
 export function povMatch(o: {
   data: ViewerMatchData;
   clips: Clip[];
-  /** null: no mistake to start at, the player starts at round 1. */
+  /** null: no mistake to start at. The player starts at round 1, or at the first mistake of a mode that steps through them. */
   startClipId: string | null;
+  /** Missing: the whole match ("video"). A mode with nothing to step through falls back to it. */
+  mode?: ReplayMode;
   viewer: CoachConfig["viewer"];
   assets: { rig: AgentRig | null; files: Record<string, string> };
 }): { match: PovMatch; motion: Buffer } {
@@ -45,27 +48,42 @@ export function povMatch(o: {
 
   const sorted = [...match.rounds].sort((a, b) => a.start_ms - b.start_ms);
   const rounds = sorted.map((r, i) => ({ round: r.round, start: r.start_ms, end: sorted[i + 1]?.start_ms ?? r.end_ms ?? lastT }));
-  const clipOf = new Map(o.clips.map((c) => [c.engagementId, c]));
-  const marks: PovMatch["marks"] = engagements.flatMap((e) => {
-    const r = rounds.find((x) => x.round === e.round);
-    if (!r) return [];
-    const c = clipOf.get(e.id);
+  // Every mistake is on the timeline; the ones this mode steps through are `top`. The other fights are thin bars.
+  const all = mistakesOf(o.data, o.clips);
+  const asked = mistakesFor(o.mode ?? "video", all);
+  const mode = asked.length ? o.mode ?? "video" : "video";
+  const stepped = new Set(mode === "video" ? all : asked);
+  const mistake = new Map(all.flatMap((m) => (m.engagementId ? [[m.engagementId, m] as const] : [])));
+  const fights = [...engagements.map((e) => ({ e, m: mistake.get(e.id) ?? null })), ...all.filter((m) => !m.engagementId).map((m) => ({ e: null, m }))];
+  const marks: PovMatch["marks"] = fights.flatMap(({ e, m }) => {
+    const f = e ?? m?.fight;
+    const r = f && rounds.find((x) => x.round === f.round);
+    if (!f || !r) return [];
+    // A clip is watched from its own first sight (its text is about that moment); any other death from its last seconds.
+    const first = m && !m.clip ? m.fight.firstSightMs : f.firstSightMs;
+    const last = Math.max(first, f.endMs, m?.died ? m.fight.endMs : 0);
+    const agent = e?.enemyAgent ?? match.players.find((p) => p.subject === f.enemyGuid)?.agent ?? null;
     return [{
-      id: c?.id ?? e.id,
-      top: !!c,
-      reviewed: c?.status === "reviewed",
-      line: c?.line ?? `Fight with ${e.enemyAgent ?? "an enemy"} · ${e.outcome}`,
-      enemy: owner.get(Number(e.enemyGuid)) ?? e.enemyGuid,
-      enemyAgent: e.enemyAgent,
-      from: Math.max(r.start, r.start + e.firstSightMs - o.viewer.loopPreMs),
-      sight: r.start + e.firstSightMs,
-      to: r.start + Math.max(e.firstSightMs, e.endMs),
+      id: m?.id ?? e?.id ?? `fight-${f.round}-${first}`,
+      top: !!m && stepped.has(m),
+      reviewed: m?.clip?.status === "reviewed",
+      clip: !!m?.clip,
+      died: !!m?.died,
+      debuff: m?.debuff ?? null,
+      unseen: !!m?.unseen,
+      line: m?.line ?? `Fight with ${agent ?? "an enemy"} · ${e?.outcome ?? "lost"}`,
+      enemy: owner.get(Number(f.enemyGuid)) ?? f.enemyGuid,
+      enemyAgent: agent,
+      from: Math.max(r.start, r.start + first - o.viewer.loopPreMs),
+      sight: r.start + first,
+      to: r.start + last,
     }];
-  });
+  }).sort((a, b) => a.sight - b.sight);
   if (o.startClipId !== null && !marks.some((m) => m.id === o.startClipId)) throw new Error(`clip ${o.startClipId} has no fight in the replay`);
 
   return {
     match: {
+      mode,
       startId: o.startClipId ?? "",
       me: meSubject,
       players: match.players.filter((p) => rows.has(p.subject)).map((p) => ({ guid: p.subject, agent: p.agent, team: p.subject === meSubject || (me.team !== null && p.team === me.team) ? "ally" as const : "enemy" as const })),

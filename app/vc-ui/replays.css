@@ -7,6 +7,8 @@
 #vc-rp { --es-head: var(--vc-font); --vcr-fw: 500; --vcr-ls: .005em; }
 #vc-rp :is(.vcr-name, .vcr-res, .vcr-score, .vcr-num b, .vcr-say b, .vcr-clips li > b, .vcr-card .sc, .vcr-card .nm, .vcr-div b, .vc-cta, .vcr-none b, .vcr-dn, .vcr-dr) { --es-head: var(--vc-display); --vcr-fw: 900; --vcr-ls: .01em; }
 #vc-rp :is(.vcr-back, .vc-btn, .vcr-tool, .vcr-opt, .vcr-chip, .vcr-clear) { --es-head: var(--vc-font-cond); --vcr-fw: 600; --vcr-ls: .03em; }
+#vc-rp :is(.vcr-modes-h b, .vcr-mode b) { --es-head: var(--vc-display); --vcr-fw: 900; --vcr-ls: .01em; }
+#vc-rp .vcr-modes-h span { --es-head: var(--vc-font-cond); --vcr-fw: 600; --vcr-ls: .08em; }
 #vc-rp :is(.vcr-kbd, .vcr-card .dt, .vcr-card .who, .vcr-card em, .vcr-div span) { --es-head: var(--vc-font-cond); --vcr-fw: 600; --vcr-ls: .02em; }
 #vc-rp :is(.vcr-facts b, .vcr-count b, .vcr-rec b, .vcr-new b) { --vcr-fw: 700; }
 html[data-vc-native] #vc-rp * { font-weight: var(--vcr-fw) !important; letter-spacing: var(--vcr-ls) !important; }
@@ -144,6 +146,31 @@ html[data-aim-local] #vc-rp .vc-btn { text-transform: none !important; font-size
 #vc-rp .vcr-opt:is(:hover, :focus-visible) { color: var(--vc-navy); background: var(--vc-paper); outline: none; }
 #vc-rp .vcr-opt:is(:hover, :focus-visible) small { color: rgba(15,25,35,.75); }
 #vc-rp .vcr-opt.is-zero { opacity: .5; }
+/* how to watch: three rows over the screen; the last used one carries the coral edge */
+#vc-rp .vcr-modes { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 24px; background: rgba(7,10,15,.72); animation: vc-fade .16s linear; }
+#vc-rp .vcr-modes-box { position: relative; display: grid; gap: 6px; width: min(560px, 100%); padding: 18px 18px 20px; background: #17222d; box-shadow: 0 24px 60px rgba(0,0,0,.6), inset 0 3px 0 var(--vc-coral);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%); animation: vcr-modes .24s var(--vc-ease); }
+#vc-rp .vcr-modes-box::after { content: ""; position: absolute; top: 11px; right: 8px; width: 9px; height: 9px; border-top: 1px solid var(--vc-gold); border-right: 1px solid var(--vc-gold); pointer-events: none; }
+#vc-rp .vcr-modes-h { display: flex; align-items: baseline; gap: 12px; margin: 0 0 8px; padding: 0 0 12px; border-bottom: 1px solid var(--vc-line); }
+#vc-rp .vcr-modes-h b { font-family: var(--vc-display); font-weight: 900; font-size: 30px; line-height: 1; text-transform: uppercase; color: #fff; }
+#vc-rp .vcr-modes-h span { font-family: var(--vc-font-cond); font-weight: 600; letter-spacing: .08em; font-size: 14px; text-transform: uppercase; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#vc-rp .vcr-modes-h .vcr-back { align-self: center; margin: -4px 16px -4px auto; min-height: 30px; background: none; }
+#vc-rp .vcr-mode { position: relative; display: flex; align-items: center; gap: 16px; min-height: 68px; padding: 0 18px 0 16px; border: 0; cursor: pointer; text-align: left; color: var(--vc-paper); background: rgba(236,232,225,.05); box-shadow: inset 0 0 0 1px var(--vc-line);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); animation: vcr-mode .26s var(--vc-ease) calc(60ms + var(--i, 0) * 45ms) backwards; }
+#vc-rp .vcr-mode::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--vc-coral); transform: scaleY(0); transform-origin: 50% 0; transition: transform var(--vc-t-fast, .14s) var(--vc-ease); }
+#vc-rp .vcr-mode[aria-pressed="true"]::before { transform: none; }
+#vc-rp .vcr-mode-w { display: grid; gap: 5px; min-width: 0; flex: 1; }
+#vc-rp .vcr-mode b { font-family: var(--vc-display); font-weight: 900; font-size: 26px; line-height: 1; text-transform: uppercase; }
+#vc-rp .vcr-mode small { font-size: 15px; line-height: 1.15; color: var(--soft); }
+#vc-rp .vcr-mode .vcr-kbd { flex: none; min-width: 10px; text-align: center; }
+#vc-rp .vcr-mode-go { flex: none; width: 9px; height: 9px; border-top: 2px solid currentColor; border-right: 2px solid currentColor; rotate: 45deg; opacity: .45; transition: translate var(--vc-t-fast, .14s) var(--vc-ease), opacity var(--vc-t-fast, .14s) linear; }
+#vc-rp .vcr-mode:is(:hover, :focus-visible) { color: var(--vc-navy); background: var(--vc-paper); box-shadow: none; outline: none; }
+#vc-rp .vcr-mode:is(:hover, :focus-visible) small { color: rgba(15,25,35,.78); }
+#vc-rp .vcr-mode:is(:hover, :focus-visible) .vcr-kbd { color: var(--vc-paper); background: var(--vc-navy); }
+#vc-rp .vcr-mode:is(:hover, :focus-visible) .vcr-mode-go { opacity: 1; translate: 4px 0; }
+#vc-rp .vcr-mode:active { background: #fff; }
+@keyframes vcr-modes { from { opacity: 0; transform: translate3d(0, 14px, 0); } }
+@keyframes vcr-mode { from { opacity: 0; transform: translate3d(-14px, 0, 0); } }
 #vc-rp .vcr-pop.is-pics { grid-template-columns: repeat(4, 150px); gap: 6px; }
 #vc-rp .vcr-pop.is-pics[data-k="agent"] { grid-template-columns: repeat(6, 104px); }
 #vc-rp .is-pics .vcr-opt { display: block; min-height: 0; height: 84px; padding: 0; overflow: hidden; isolation: isolate; background: #22313f; }
