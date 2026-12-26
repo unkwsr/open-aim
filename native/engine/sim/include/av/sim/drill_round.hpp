@@ -407,6 +407,7 @@ struct DrillOptions {
     bool ownDrill = false;
     const ProjectileWorld* botGround = nullptr; // Optional pawn-surface ray scene.
     std::optional<AgentId> agent; // Player preference; a scene agent overrides it.
+    int rulesVersion = round_rules_version; // replay-rules-v1: older for a recorded run.
 };
 
 class DrillRound {

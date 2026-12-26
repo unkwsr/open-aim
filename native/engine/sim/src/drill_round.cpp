@@ -225,6 +225,7 @@ struct DrillRound::State {
     // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
     MoveDodgeState moveDodgeState;
     MoveDodgeRules moveDodgeRules;
+    bool dashDodge = false; // jett-dash-dodge-v1
     MirrorHistory mirrorHistory;
     HunterSharedState hunterState;
 
@@ -822,6 +823,7 @@ struct DrillRound::State {
         
         // port: app/site/next/js/CnrSARj_.js (beautified 10038-10220) @f74986c
         moveDodgeRules = move_dodge_rules(drill.doc.rules.extras);
+        dashDodge = options.rulesVersion >= 3 && moveDodgeRules.adad && moveDodgeRules.dash;
         const auto kind = drill.doc.rules.extras.value("startArmor", std::string("heavy"));
         // buy-menu-v1: keep the armor table so the buy menu can swap kinds mid-round.
         for (const auto& [name, row] : rules.at("combat").at("armor").items()) {
@@ -1836,9 +1838,12 @@ struct DrillRound::State {
                 const double each = weapon_damage(botWeapon, shot.zone, shot.distance);
                 const int hits = each > 0
                     ? std::max(1, static_cast<int>(std::llround(shot.damage / each))) : 1;
-                const auto dodged = aim_move_dodge(moveDodgeState, moveDodgeRules, player.position,
-                    tick, bot.view.id, {true, shot.zone, hits}, aimErrorDeg,
-                    bot.view.position + bot.view.offset);
+                const auto dodged = dashDodge && ability.tailwindPhase == 3
+                    ? aim_dash_dodge(moveDodgeState, moveDodgeRules, ability.tailwindSince,
+                                     {true, shot.zone, hits})
+                    : aim_move_dodge(moveDodgeState, moveDodgeRules, player.position,
+                                     tick, bot.view.id, {true, shot.zone, hits}, aimErrorDeg,
+                                     bot.view.position + bot.view.offset);
                 shot.hit = dodged.hit;
                 shot.zone = dodged.zone;
                 shot.damage = dodged.hit
