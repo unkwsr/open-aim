@@ -8,6 +8,7 @@
 #include "av/assets/image.hpp"
 #include "av/assets/pack.hpp"
 #include "av/core/json.hpp"
+#include "av/render/shader_cache.hpp"
 
 #include <d3dcompiler.h>
 #include <imgui.h>
@@ -251,9 +252,9 @@ ComPtr<ID3DBlob> compile(const char* source, std::size_t size, const char* entry
                          const char* profile, const char* label)
 {
     ComPtr<ID3DBlob> code;
-    require(D3DCompile(source, size, label, nullptr, nullptr, entry, profile,
-                       D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, nullptr),
-            label);
+    // These small HUD shaders are timed for diagnostics but do not need a disk cache.
+    require(av::render::shader_cache::compile({{source, size}, label, entry, profile,
+                       D3DCOMPILE_OPTIMIZATION_LEVEL3}, &code, nullptr, false), label);
     return code;
 }
 

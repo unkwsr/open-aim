@@ -14,6 +14,7 @@
 #include "av/assets/image.hpp"
 #include "av/assets/pack.hpp"
 #include "av/core/log.hpp"
+#include "av/render/shader_cache.hpp"
 
 #include <d3dcompiler.h>
 #include <glm/ext/matrix_clip_space.hpp>
@@ -770,8 +771,9 @@ float4 ps_trail(TOut i) : SV_Target {
 ComPtr<ID3DBlob> compile(const char* source, std::size_t size, const char* entry, const char* target)
 {
     ComPtr<ID3DBlob> code, errors;
-    const HRESULT hr = D3DCompile(source, size, "flash fx", nullptr, nullptr, entry, target,
-                                  D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
+    // The particle family has 33 compile variants, so its aggregate startup cost matters.
+    const HRESULT hr = av::render::shader_cache::compile({{source, size}, "flash fx", entry, target,
+                                  D3DCOMPILE_OPTIMIZATION_LEVEL3}, &code, &errors, source == particle_hlsl);
     if (FAILED(hr)) {
         std::string message = std::string("flash fx shader ") + entry;
         if (errors) message += std::string(": ") + static_cast<const char*>(errors->GetBufferPointer());

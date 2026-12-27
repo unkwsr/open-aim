@@ -1,6 +1,7 @@
 #include "agent_world_fx.hpp"
 
 #include "av/core/path_text.hpp"
+#include "av/render/shader_cache.hpp"
 
 // agent-world-fx-v1: Iso world effects (shield orb, pop, timeout, timer bar, shield on a bot) and
 // Raze world effects (satchel, LED, blast, rocket trail and blast, cast ring).
@@ -484,8 +485,10 @@ void require(HRESULT result, const char* what)
 ComPtr<ID3DBlob> compile(const char* source, const char* entry, const char* profile)
 {
     ComPtr<ID3DBlob> code, errors;
-    if (FAILED(D3DCompile(source, std::strlen(source), "agent world fx", nullptr, nullptr, entry,
-                          profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors))) {
+    // The three pixel shaders and the mesh vertex shader dominate this family's compile cost.
+    const bool expensive = std::string_view(profile) == "ps_5_0" || source == mesh_shader;
+    if (FAILED(av::render::shader_cache::compile({source, "agent world fx", entry, profile,
+                          D3DCOMPILE_OPTIMIZATION_LEVEL3}, &code, &errors, expensive))) {
         std::string message = "Cannot compile agent world fx shader";
         if (errors) message += std::string(": ") + static_cast<const char*>(errors->GetBufferPointer());
         throw std::runtime_error(message);

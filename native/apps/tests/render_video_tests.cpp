@@ -7,7 +7,11 @@
 #include "../../engine/render/src/map_vfx.hpp"
 #include "../../engine/render/src/map_data.hpp" // sunset-blotch-v1
 
+#include "../../engine/render/viewmodel/stock_shader_cache.hpp"
+
 #include <algorithm>
+#include <cstring>
+#include <fstream>
 #include <cmath>
 #include <d3dcompiler.h>
 #include <d3d11sdklayers.h>
@@ -674,4 +678,98 @@ TEST_CASE("Live frame profile keeps CPU and GPU passes distinct and unrecorded p
     CHECK(sample.pass_ms[absent] == -1.f);
     CHECK(profiler.pending_frames() == 0);
     CHECK(profiler.collect(context.Get(), false) == 0);
+}
+
+TEST_CASE("DXBC cache refuses malformed archives that merely have DXBC magic")
+{
+    namespace cache = av::vm::stock_cache;
+    const auto path = std::filesystem::path(AV_TEST_SCRATCH) / "shader-cache" / "invalid.dxbc";
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    Microsoft::WRL::ComPtr<ID3DBlob> invalid;
+    REQUIRE(SUCCEEDED(D3DCreateBlob(64, &invalid)));
+    std::memset(invalid->GetBufferPointer(), 0, invalid->GetBufferSize());
+    std::memcpy(invalid->GetBufferPointer(), "DXBC", 4);
+    cache::write(path, invalid.Get());
+    CHECK_FALSE(cache::read(path));
+    CHECK_FALSE(std::filesystem::exists(path));
+}
+TEST_CASE("DXBC cache key separates the complete compilation contract")
+{
+    namespace cache = av::render::shader_cache;
+    const cache::Request a{"float4 main():SV_Target{return 1;}", "test", "main", "ps_5_0", 0, 0};
+    const auto original = cache::key(a, "compiler A");
+    CHECK(original == cache::key(a, "compiler A"));
+    CHECK(original != cache::key(a, "compiler B"));
+    auto b = a;
+    b.source = "float4 main():SV_Target{return 0;}";
+    CHECK(original != cache::key(b, "compiler A"));
+    b = a; b.label = "other";
+    CHECK(original != cache::key(b, "compiler A"));
+    b = a; b.entry = "different";
+    CHECK(original != cache::key(b, "compiler A"));
+    b = a; b.target = "vs_5_0";
+    CHECK(original != cache::key(b, "compiler A"));
+    b = a; b.flags1 = D3DCOMPILE_OPTIMIZATION_LEVEL3;
+    CHECK(original != cache::key(b, "compiler A"));
+    b = a; b.flags2 = 1;
+    CHECK(original != cache::key(b, "compiler A"));
+}
+
+TEST_CASE("DXBC cache recompiles missing and corrupt files without altering shader bytecode")
+{
+    namespace cache = av::render::shader_cache;
+    using Microsoft::WRL::ComPtr;
+    const auto root = std::filesystem::path(AV_TEST_SCRATCH) / "shader-cache";
+    const cache::Request request{"float4 main():SV_Target{return float4(1,0,0,1);}",
+                                 "fixture", "main", "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3};
+    const auto path = cache::file_in(request, root);
+    REQUIRE_FALSE(path.empty());
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    ComPtr<ID3DBlob> reference, cold, warm, recovered, errors;
+    REQUIRE(SUCCEEDED(cache::compile(request, &reference, &errors, false)));
+    REQUIRE(SUCCEEDED(cache::compile_in(request, root, &cold, &errors)));
+    REQUIRE(std::filesystem::is_regular_file(path));
+    REQUIRE(SUCCEEDED(cache::compile_in(request, root, &warm, &errors)));
+    REQUIRE(reference->GetBufferSize() == cold->GetBufferSize());
+    REQUIRE(cold->GetBufferSize() == warm->GetBufferSize());
+    CHECK(std::memcmp(reference->GetBufferPointer(), cold->GetBufferPointer(), cold->GetBufferSize()) == 0);
+    CHECK(std::memcmp(cold->GetBufferPointer(), warm->GetBufferPointer(), warm->GetBufferSize()) == 0);
+    {
+        std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
+        REQUIRE(file.good());
+        file.seekg(-1, std::ios::end);
+        char byte{};
+        file.read(&byte, 1);
+        byte = static_cast<char>(byte ^ 1);
+        file.seekp(-1, std::ios::end);
+        file.write(&byte, 1);
+    }
+    CHECK_FALSE(cache::read(path));
+    REQUIRE(SUCCEEDED(cache::compile_in(request, root, &recovered, &errors)));
+    REQUIRE(reference->GetBufferSize() == recovered->GetBufferSize());
+    CHECK(std::memcmp(reference->GetBufferPointer(), recovered->GetBufferPointer(), recovered->GetBufferSize()) == 0);
+    REQUIRE(cache::read(path));
+    const auto other = root / "renamed.dxbc";
+    std::filesystem::copy_file(path, other, std::filesystem::copy_options::overwrite_existing);
+    CHECK_FALSE(cache::read(other));
+    std::filesystem::remove(other, ec);
+    std::filesystem::remove(path, ec);
+}
+
+TEST_CASE("DXBC cache compilation is optional for unwritable paths")
+{
+    namespace cache = av::render::shader_cache;
+    const auto root = std::filesystem::path(AV_TEST_SCRATCH) / "shader-cache";
+    std::filesystem::create_directories(root);
+    const auto blocker = root / "not-a-directory";
+    std::ofstream(blocker).put('x');
+    const cache::Request request{"float4 main():SV_Target{return 1;}", "fixture", "main", "ps_5_0", 0};
+    Microsoft::WRL::ComPtr<ID3DBlob> code, errors;
+    CHECK(SUCCEEDED(cache::compile_in(request, blocker, &code, &errors)));
+    CHECK(code);
+    CHECK_FALSE(std::filesystem::exists(cache::file_in(request, blocker)));
+    std::error_code ec;
+    std::filesystem::remove(blocker, ec);
 }

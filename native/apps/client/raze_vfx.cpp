@@ -1,4 +1,4 @@
-﻿#include "raze_vfx.hpp"
+#include "raze_vfx.hpp"
 
 // raze-vfx-v1. Line-for-line port of original/app/site/local/raze-vfx.mjs:
 //   rnd (mulberry32, seed 1), ev / one / same, family(), add(), step(), draw(), decal(), trail()/stepTrail(),
@@ -11,6 +11,7 @@
 #include "av/core/path_text.hpp"
 #include "av/assets/pack.hpp"
 #include "av/core/log.hpp"
+#include "av/render/shader_cache.hpp"
 
 #include <d3dcompiler.h>
 #include <glm/ext/matrix_clip_space.hpp>
@@ -506,11 +507,11 @@ float4 ps(VOut i) : SV_Target {
 }
 )";
 
-ComPtr<ID3DBlob> compile(const std::string& source, const char* entry, const char* target)
+ComPtr<ID3DBlob> compile(const std::string& source, const char* entry, const char* target, bool expensive = false)
 {
     ComPtr<ID3DBlob> code, errors;
-    const HRESULT hr = D3DCompile(source.data(), source.size(), "raze vfx", nullptr, nullptr, entry, target,
-                                  D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
+    const HRESULT hr = av::render::shader_cache::compile({source, "raze vfx", entry, target,
+                                  D3DCOMPILE_OPTIMIZATION_LEVEL3}, &code, &errors, expensive);
     if (FAILED(hr)) {
         std::string message = "raze vfx shader";
         if (errors) message += std::string(": ") + static_cast<const char*>(errors->GetBufferPointer());
@@ -1092,7 +1093,7 @@ RazeVfx::RazeVfx(ID3D11Device* device, const std::filesystem::path& dir, bool co
         const auto make = [&](const char* body, ComPtr<ID3D11VertexShader>& vs, ComPtr<ID3D11PixelShader>& ps) {
             const auto src = common + body;
             auto v = compile(src, "vs", "vs_5_0");
-            auto p = compile(src, "ps", "ps_5_0");
+            auto p = compile(src, "ps", "ps_5_0", body == sprite_hlsl || body == mesh_hlsl);
             require(device->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, &vs), "vs");
             require(device->CreatePixelShader(p->GetBufferPointer(), p->GetBufferSize(), nullptr, &ps), "ps");
             return v;

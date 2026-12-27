@@ -1,4 +1,5 @@
 #include "av/render/static_map.hpp"
+#include "av/render/shader_cache.hpp"
 #include "av/render/scene_target.hpp"
 
 #include "av/assets/image.hpp"
@@ -59,9 +60,11 @@ ComPtr<ID3DBlob> compile(const char* entry, const char* model)
 {
     ComPtr<ID3DBlob> bytecode;
     ComPtr<ID3DBlob> errors;
-    if (FAILED(D3DCompile(shader, std::char_traits<char>::length(shader), "map_shader.inc",
-                          nullptr, nullptr, entry, model, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0,
-                          &bytecode, &errors))) {
+    const std::string_view name = entry;
+    const bool expensive = name == "map_ps" || name == "cutout_ps" ||
+                           name == "ssao_ps" || name == "sky_ps";
+    if (FAILED(render::shader_cache::compile({shader, "map_shader.inc", entry, model,
+                          D3DCOMPILE_OPTIMIZATION_LEVEL3}, &bytecode, &errors, expensive))) {
         throw std::runtime_error(std::string(entry) + ": " +
             (errors ? static_cast<const char*>(errors->GetBufferPointer()) : "compile failed"));
     }
