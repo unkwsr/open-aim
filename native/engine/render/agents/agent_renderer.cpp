@@ -1,3 +1,4 @@
+#include "av/assets/material_cache.hpp"
 #include "agent_renderer.hpp"
 #include "bandit_reload_exit.hpp"
 #include "ability_equipment.hpp"
@@ -1335,13 +1336,22 @@ std::span<const Model> Renderer::Data::gun(ID3D11DeviceContext* context, std::st
         if (inserted) {
             if (const auto file = equipment.find(id); file != equipment.end()) {
                 try {
-                    const auto pack = assets::read_pack(file->second);
-                    auto motion = std::make_shared<Rig>(pack);
-                    if (!motion->equipment_for(rig, id)) throw std::runtime_error("Mismatched weapon rig");
-                    auto mesh = motion->mesh(pack);
-                    auto model = upload(device.Get(), context, std::move(mesh));
-                    model.rig = std::move(motion);
-                    entry->second.push_back(std::move(model));
+                    auto pack = assets::material_cache::read(file->second,assets::material_cache::Usage::equipment);
+                    const bool cooked=!pack.cached_source.empty();
+                    const auto build=[&](assets::Pack input) {
+                        auto motion = std::make_shared<Rig>(input);
+                        if (!motion->equipment_for(rig, id)) throw std::runtime_error("Mismatched weapon rig");
+                        auto mesh = motion->mesh(std::move(input));
+                        auto model = upload(device.Get(), context, std::move(mesh));
+                        model.rig = std::move(motion);
+                        return model;
+                    };
+                    try { entry->second.push_back(build(std::move(pack))); }
+                    catch(const std::exception& e) {
+                        if(!cooked)throw;
+                        av::log(LogLevel::warning,"Cooked equipment upload fallback: "+std::string(e.what()));
+                        entry->second.push_back(build(assets::read_pack(file->second)));
+                    }
                 } catch (const std::exception& e) {
                     av::log(LogLevel::warning, "S0 " + std::string(id) + " unavailable: " + e.what());
                 }

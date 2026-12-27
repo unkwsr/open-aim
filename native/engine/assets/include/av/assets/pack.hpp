@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <span>
+#include <memory>
 
 namespace av::assets {
 
@@ -30,6 +31,10 @@ struct Pack {
     Scene scene;
     std::vector<PackedBlob> blobs;
     std::vector<PackedImage> images;
+    // Runtime-only provenance for derived material overlays; never serialized.
+    std::filesystem::path cached_source;
+    std::uint64_t cached_checksum{};
+    mutable std::shared_ptr<const Pack> cached_fallback;
 };
 
 [[nodiscard]] std::vector<std::byte> read_asset_bytes(const std::filesystem::path& path);

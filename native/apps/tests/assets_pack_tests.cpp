@@ -334,3 +334,83 @@ TEST_CASE("registry skin import plan reports existing packs without staged sourc
     CHECK_FALSE(plan.families[0].variants[1].pack_exists);
     CHECK_FALSE(plan.families[0].variants[1].sources_available);
 }
+
+#include "av/assets/material_cache.hpp"
+#include <nlohmann/json.hpp>
+
+TEST_CASE("Source-bound material overlay restores shared blocks and falls back on damage")
+{
+    namespace fs=std::filesystem;
+    namespace a=av::assets;
+    namespace c=av::assets::material_cache;
+    using nlohmann::json;
+    const auto work=fs::path(AV_TEST_SCRATCH)/"material-cache-fixture-v1";
+    const auto source_dir=work/"sources", cache_root=work/"derived";
+    fs::create_directories(source_dir);
+    for (auto directory : {"packs","blocks","manifests"}) fs::create_directories(cache_root/directory);
+    const auto path=source_dir/"skin.pack";
+    a::Pack source;
+    source.source_key=77;
+    source.blobs.push_back({"mesh.json",{std::byte{1},std::byte{2}}});
+    const std::vector<std::uint8_t> pixels(64,127);
+    source.images.push_back({"color",{a::TextureFormat::rgba8,true,{{4,4,pixels}}}});
+    a::write_pack(path,source);
+    const auto identity=c::source_identity(path,c::Usage::viewmodel);
+    REQUIRE(identity.has_value());
+    a::Pack thin=source;thin.source_key=identity->checksum;thin.images.clear();
+    auto temp=cache_root/"packs/thin.tmp";a::write_pack(temp,thin);
+    const auto packed=c::sha256_file(temp);
+    const auto thin_file=cache_root/"packs"/(packed+".pack");
+    if (!fs::exists(thin_file)) fs::rename(temp,thin_file); else fs::remove(temp);
+    temp=cache_root/"blocks/block.tmp";
+    const auto write_block=[&](bool bc7) {
+        std::ofstream out(temp,std::ios::binary|std::ios::trunc);
+        out.write("AVTEX001",8);
+        const std::uint8_t format=bc7?1:0,srgb=1;
+        const std::uint64_t count=bc7?3:1;
+        out.write(reinterpret_cast<const char*>(&format),1);out.write(reinterpret_cast<const char*>(&srgb),1);
+        out.write(reinterpret_cast<const char*>(&count),8);
+        for (std::uint32_t size=4,i=0; i<count; ++i,size=std::max(1u,size/2)) {
+            const std::uint64_t bytes=bc7?16:64;
+            out.write(reinterpret_cast<const char*>(&size),4);out.write(reinterpret_cast<const char*>(&size),4);
+            out.write(reinterpret_cast<const char*>(&bytes),8);
+            const std::vector<char> data(static_cast<std::size_t>(bytes),bc7?0:127);out.write(data.data(),data.size());
+        }
+        out.close();const auto sha=c::sha256_file(temp);const auto final=cache_root/"blocks"/(sha+".avtex");
+        if (!fs::exists(final)) fs::rename(temp,final);else fs::remove(temp);
+        return sha;
+    };
+    const auto block=write_block(false);
+    const auto manifest=cache_root/"manifests"/(identity->id+".json");
+    const auto publish=[&](const std::string& sha) {
+        const json body={{"version",1},{"id",identity->id},{"thin",packed},{"images",json::array({{{"name","color"},{"block",sha}}})}};
+        std::ofstream(manifest) << json{{"manifest",body},{"sha256",c::sha256_text(body.dump())}}.dump();
+    };
+    const ScopedEnv env("AIMVAL_TEXTURE_CACHE_ROOT",cache_root.string());
+    publish(block);
+    auto loaded=c::read(path,c::Usage::viewmodel);
+    REQUIRE(loaded.cached_source==path);
+    REQUIRE(loaded.images.size()==1);
+    CHECK(loaded.images[0].texture.mips[0].bytes==pixels);
+    CHECK(loaded.blobs[0].bytes==source.blobs[0].bytes);
+
+    const auto compressed=write_block(true);publish(compressed);
+    loaded=c::read(path,c::Usage::viewmodel);
+    REQUIRE(loaded.images[0].texture.format==a::TextureFormat::bc7);
+    CHECK(c::for_use(loaded,loaded.images[0],true,false).format==a::TextureFormat::bc7);
+    CHECK(c::for_use(loaded,loaded.images[0],false,false).mips[0].bytes==pixels);
+    CHECK(c::for_use(loaded,loaded.images[0],true,true).mips[0].bytes==pixels);
+
+    // Corruption/missing content cannot leak partial optimized textures into the game.
+    const auto block_path=cache_root/"blocks"/(compressed+".avtex");
+    std::fstream(block_path,std::ios::in|std::ios::out|std::ios::binary).put('X');
+    loaded=c::read(path,c::Usage::viewmodel);
+    CHECK(loaded.cached_source.empty());
+    CHECK(loaded.images[0].texture.mips[0].bytes==pixels);
+    fs::remove(block_path);
+    loaded=c::read(path,c::Usage::viewmodel);
+    CHECK(loaded.cached_source.empty());
+    CHECK(loaded.images[0].texture.mips[0].bytes==pixels);
+    source.source_key=78;a::write_pack(path,source);
+    CHECK(c::read(path,c::Usage::viewmodel).cached_source.empty());
+}
