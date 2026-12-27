@@ -1609,7 +1609,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         }
     }
     if (ssao) {
-        if (profiler) profiler->begin_pass(context, MapPass::ssao_depth);
+        MapProfilePassScope depth_pass(profiler, context, MapPass::ssao_depth);
         context->OMSetRenderTargets(0, nullptr, m.ao.depth.Get());
         context->ClearDepthStencilView(m.ao.depth.Get(), D3D11_CLEAR_DEPTH, 1, 0);
         viewport(context, m.ao.width, m.ao.height);
@@ -1618,18 +1618,18 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         for (const auto index : m.visible_opaque) {
             draw_batch(index, true);
         }
-        if (profiler) profiler->end_pass(context);
-        if (profiler) profiler->begin_pass(context, MapPass::ssao_ao);
+        depth_pass.close();
+        MapProfilePassScope ao_pass(profiler, context, MapPass::ssao_ao);
         ID3D11RenderTargetView* ao_target = m.ao.target.Get();
         context->OMSetRenderTargets(1, &ao_target, nullptr);
         ao_views[0] = m.ao.depth_view.Get();
         context->PSSetShaderResources(12, 1, ao_views);
         m.fullscreen(context, m.ao_ps.Get(), nullptr);
-        if (profiler) profiler->end_pass(context);
+        ao_pass.close();
         ao_views[1] = m.ao.view.Get();
         previous = UINT_MAX;
     }
-    if (profiler) profiler->begin_pass(context, MapPass::map_draw);
+    MapProfilePassScope map_pass(profiler, context, MapPass::map_draw);
     context->OMSetRenderTargets(1, &render_target, m.target.dsv.Get());
     context->PSSetShaderResources(12, 2, ao_views);
     viewport(context, w, h);
@@ -1665,11 +1665,12 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     for (const auto& [distance, index] : m.transparent) {
         draw_batch(index, false);
     }
-    if (profiler) profiler->end_pass(context);
+    map_pass.close();
     if (opaque) {
         opaque(render_target, m.target.dsv.Get(), w, h);
     }
     if (draw_effects) {
+        MapProfilePassScope vfx_pass(profiler, context, MapPass::map_vfx);
         XMFLOAT4X4 depth_projection;
         XMStoreFloat4x4(&depth_projection, projection);
         m.vfx->update(seconds, video.map_vfx_density, camera.eye, direction);
@@ -1677,6 +1678,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
                                            static_cast<float>(m.target.samples), 0},
                    video.map_vfx_density);
     }
+    MapProfilePassScope resolve_pass(profiler, context, MapPass::map_resolve);
     ID3D11ShaderResourceView* unbind[5]{};
     context->PSSetShaderResources(10, 5, unbind);
 
@@ -1694,6 +1696,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     } else {
         context->OMSetRenderTargets(1, &output, nullptr);
     }
+    resolve_pass.close();
     if (owns_profile) {
         profiler->end_frame(context);
     }
@@ -1750,6 +1753,19 @@ const char* map_pass_name(MapPass pass)
     case MapPass::viewmodel: return "viewmodel";
     case MapPass::finish: return "finish";
     case MapPass::ui: return "ui";
+    case MapPass::viewmodel_prepare: return "viewmodel_prepare";
+    case MapPass::arena_geometry: return "arena_geometry";
+    case MapPass::agents: return "agents";
+    case MapPass::drill_vfx: return "drill_vfx";
+    case MapPass::world_vfx: return "world_vfx";
+    case MapPass::map_vfx: return "map_vfx";
+    case MapPass::map_resolve: return "map_resolve";
+    case MapPass::flash_vfx: return "flash_vfx";
+    case MapPass::screen_vfx: return "screen_vfx";
+    case MapPass::hud_copy: return "hud_copy";
+    case MapPass::hud_overlay: return "hud_overlay";
+    case MapPass::capture: return "capture";
+    case MapPass::count: break;
     }
     return "unknown";
 }
@@ -1778,6 +1794,9 @@ struct MapGpuProfiler::Impl {
         // Slot 0 and 1 bracket the whole draw, then one timestamp pair per pass.
         std::array<ComPtr<ID3D11Query>, 2 + 2 * map_pass_count> stamps;
         std::array<unsigned char, map_pass_count> marks{};
+        std::array<float, map_pass_count> cpu_pass_ms{};
+        std::chrono::steady_clock::time_point cpu_begin{}, pass_begin{};
+        float cpu_span_ms{};
         unsigned frame{};
         bool pending{};
     };
@@ -1805,7 +1824,6 @@ struct MapGpuProfiler::Impl {
             return false;
         }
         require(status, "Read map GPU disjoint query");
-        slot.pending = false;
         const auto stamp = [&](unsigned index, UINT64& value) {
             for (;;) {
                 const auto read = context->GetData(slot.stamps[index].Get(), &value,
@@ -1824,29 +1842,33 @@ struct MapGpuProfiler::Impl {
                 std::this_thread::yield();
             }
         };
-        UINT64 first{}, last{};
-        if (clock.Disjoint || clock.Frequency == 0 || !stamp(0, first) || !stamp(1, last) ||
-            last <= first) {
+        const auto discard = [&] {
+            slot.pending = false;
             ++disjoint_frames;
             return true;
-        }
+        };
+        if (clock.Disjoint || clock.Frequency == 0) return discard();
+        UINT64 first{}, last{};
+        // A ready disjoint query does not guarantee every timestamp is ready. Keep the
+        // entire slot pending until all required timestamps are available; never reuse it early.
+        if (!stamp(0, first) || !stamp(1, last)) return false;
+        if (last < first) return discard();
         const auto scale = 1000.0 / static_cast<double>(clock.Frequency);
         MapPassSample sample;
         sample.frame = slot.frame;
         sample.pass_ms.fill(-1);
+        sample.cpu_pass_ms = slot.cpu_pass_ms;
+        sample.cpu_span_ms = slot.cpu_span_ms;
         for (unsigned pass = 0; pass < map_pass_count; ++pass) {
-            if (slot.marks[pass] != 2) {
-                continue;
-            }
+            if (slot.marks[pass] != 2) continue;
             UINT64 begin{}, end{};
-            if (!stamp(2 + 2 * pass, begin) || !stamp(3 + 2 * pass, end) || end < begin) {
-                ++disjoint_frames;
-                continue;
-            }
+            if (!stamp(2 + 2 * pass, begin) || !stamp(3 + 2 * pass, end)) return false;
+            if (end < begin || begin < first || end > last) return discard();
             sample.pass_ms[pass] = static_cast<float>((end - begin) * scale);
         }
         sample.span_ms = static_cast<float>((last - first) * scale);
         samples.push_back(sample);
+        slot.pending = false;
         return true;
     }
 
@@ -1883,6 +1905,8 @@ bool MapGpuProfiler::begin_frame(ID3D11DeviceContext* context)
     }
     m.recording = static_cast<int>(m.next_slot);
     slot.marks.fill(0);
+    slot.cpu_pass_ms.fill(-1);
+    slot.cpu_begin = std::chrono::steady_clock::now();
     slot.frame = m.frame++;
     slot.pending = true;
     ++m.begun_frames;
@@ -1899,6 +1923,8 @@ void MapGpuProfiler::end_frame(ID3D11DeviceContext* context)
         return;
     }
     auto& slot = m.slots[m.recording];
+    slot.cpu_span_ms = std::chrono::duration<float, std::milli>(
+        std::chrono::steady_clock::now() - slot.cpu_begin).count();
     context->End(slot.stamps[1].Get());
     context->End(slot.disjoint.Get());
     m.recording = -1;
@@ -1906,20 +1932,18 @@ void MapGpuProfiler::end_frame(ID3D11DeviceContext* context)
     ++m.recorded_frames;
 }
 
-void MapGpuProfiler::begin_pass(ID3D11DeviceContext* context, MapPass pass)
+bool MapGpuProfiler::begin_pass(ID3D11DeviceContext* context, MapPass pass)
 {
     auto& m = *impl_;
-    if (m.recording < 0) {
-        return;
-    }
+    if (m.recording < 0 || m.active_pass >= 0) return false;
     const auto index = static_cast<unsigned>(pass);
     auto& slot = m.slots[m.recording];
-    if (index >= map_pass_count || slot.marks[index] != 0) {
-        return;
-    }
+    if (index >= map_pass_count || slot.marks[index] != 0) return false;
     slot.marks[index] = 1;
     m.active_pass = static_cast<int>(index);
+    slot.pass_begin = std::chrono::steady_clock::now();
     context->End(slot.stamps[2 + 2 * index].Get());
+    return true;
 }
 
 void MapGpuProfiler::end_pass(ID3D11DeviceContext* context)
@@ -1933,6 +1957,8 @@ void MapGpuProfiler::end_pass(ID3D11DeviceContext* context)
     if (slot.marks[index] != 1) {
         return;
     }
+    slot.cpu_pass_ms[index] = std::chrono::duration<float, std::milli>(
+        std::chrono::steady_clock::now() - slot.pass_begin).count();
     slot.marks[index] = 2;
     m.active_pass = -1;
     context->End(slot.stamps[3 + 2 * index].Get());
@@ -1943,9 +1969,7 @@ unsigned MapGpuProfiler::collect(ID3D11DeviceContext* context, bool wait)
     auto& m = *impl_;
     unsigned added = 0;
     for (auto& slot : m.slots) {
-        if (!slot.pending) {
-            continue;
-        }
+        if (!slot.pending || (m.recording >= 0 && &slot == &m.slots[m.recording])) continue;
         const auto before = m.samples.size();
         if (m.collect_slot(context, slot, wait)) {
             added += static_cast<unsigned>(m.samples.size() - before);
@@ -1957,16 +1981,10 @@ unsigned MapGpuProfiler::collect(ID3D11DeviceContext* context, bool wait)
 void MapGpuProfiler::reset(ID3D11DeviceContext* context)
 {
     auto& m = *impl_;
-    for (;;) {
-        bool pending = false;
-        for (const auto& slot : m.slots) {
-            pending = pending || slot.pending;
-        }
-        if (!pending) {
-            break;
-        }
-        (void)m.collect_slot(context, *std::ranges::find_if(m.slots,
-            [](const Impl::Slot& slot) { return slot.pending; }), true);
+    if (m.recording >= 0) throw std::runtime_error("Reset while profiling a frame");
+    for (auto& slot : m.slots) {
+        if (slot.pending && !m.collect_slot(context, slot, true))
+            throw std::runtime_error("Timed out resetting GPU profiler");
     }
     m.samples.clear();
     m.skipped_frames = 0;
@@ -1985,5 +2003,9 @@ unsigned MapGpuProfiler::disjoint_frames() const { return impl_->disjoint_frames
 unsigned MapGpuProfiler::begun_frames() const { return impl_->begun_frames; }
 unsigned MapGpuProfiler::recorded_frames() const { return impl_->recorded_frames; }
 unsigned MapGpuProfiler::wait_failures() const { return impl_->wait_failures; }
+unsigned MapGpuProfiler::pending_frames() const {
+    return static_cast<unsigned>(std::ranges::count_if(impl_->slots,
+        [](const Impl::Slot& slot) { return slot.pending; }));
+}
 
 }

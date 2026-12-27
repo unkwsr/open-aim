@@ -1,4 +1,6 @@
 #include "av/render/scene_target.hpp"
+#include "av/render/map_profiler.hpp"
+#include "../client/live_frame_profile.hpp"
 #include "av/assets/pack.hpp"
 #include "av/core/file_layers.hpp"
 #include "../client/drill_draw.hpp"
@@ -596,3 +598,80 @@ TEST_CASE("Lightmap chart prefilter smooths inside each chart and keeps alpha an
     }
 }
 
+
+
+TEST_CASE("Live frame profile limits are strict and bounded")
+{
+    using namespace aimval;
+    CHECK(frame_profile_count("") == 0);
+    CHECK(frame_profile_count("on") == 0);
+    CHECK(frame_profile_count("-1") == 0);
+    CHECK(frame_profile_count("10garbage") == 0);
+    CHECK(frame_profile_count("3001") == 0);
+    CHECK(frame_profile_count("600") == 600);
+    FrameProfileBudget budget{2, 1, 2};
+    CHECK(budget.next() == ProfileFrame::warmup);
+    CHECK(budget.next() == ProfileFrame::record);
+    CHECK(budget.next() == ProfileFrame::record);
+    CHECK(budget.next() == ProfileFrame::drain);
+    CHECK(budget.next() == ProfileFrame::drain);
+    CHECK(budget.next() == ProfileFrame::done);
+    CHECK(budget.next() == ProfileFrame::done);
+    CHECK(budget.attempts() == 2);
+    CHECK(profile_distribution({})["samples"] == 0);
+    const auto stats = profile_distribution({3.f, 1.f, 2.f, 9.f});
+    CHECK(stats["p50_ms"] == 2.f);
+    CHECK(stats["p99_ms"] == 9.f);
+}
+
+TEST_CASE("Live frame profile keeps CPU and GPU passes distinct and unrecorded passes absent")
+{
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0,
+        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)));
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = desc.Height = 16;
+    desc.MipLevels = desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+    ComPtr<ID3D11Texture2D> texture;
+    ComPtr<ID3D11RenderTargetView> target;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture)));
+    REQUIRE(SUCCEEDED(device->CreateRenderTargetView(texture.Get(), nullptr, &target)));
+    constexpr float black[]{0, 0, 0, 1};
+    constexpr float white[]{1, 1, 1, 1};
+    av::MapGpuProfiler profiler(device.Get(), 2);
+    REQUIRE(profiler.begin_frame(context.Get()));
+    CHECK_FALSE(profiler.begin_frame(context.Get()));
+    CHECK(profiler.collect(context.Get(), false) == 0);
+    {
+        av::MapProfilePassScope pass(&profiler, context.Get(), av::MapPass::agents);
+        CHECK_FALSE(profiler.begin_pass(context.Get(), av::MapPass::viewmodel));
+        context->ClearRenderTargetView(target.Get(), black);
+    }
+    {
+        av::MapProfilePassScope pass(&profiler, context.Get(), av::MapPass::world_vfx);
+        context->ClearRenderTargetView(target.Get(), white);
+    }
+    profiler.end_frame(context.Get());
+    // This is a test-only wait. The live capture uses collect(false) exclusively.
+    context->Flush();
+    REQUIRE(profiler.collect(context.Get(), true) == 1);
+    REQUIRE(profiler.samples().size() == 1);
+    const auto& sample = profiler.samples().front();
+    const auto agents = static_cast<unsigned>(av::MapPass::agents);
+    const auto vfx = static_cast<unsigned>(av::MapPass::world_vfx);
+    const auto absent = static_cast<unsigned>(av::MapPass::viewmodel);
+    CHECK(sample.cpu_span_ms >= 0.f);
+    CHECK(sample.span_ms >= 0.f);
+    CHECK(sample.cpu_pass_ms[agents] >= 0.f);
+    CHECK(sample.cpu_pass_ms[vfx] >= 0.f);
+    CHECK(sample.pass_ms[agents] >= 0.f);
+    CHECK(sample.pass_ms[vfx] >= 0.f);
+    CHECK(sample.cpu_pass_ms[absent] == -1.f);
+    CHECK(sample.pass_ms[absent] == -1.f);
+    CHECK(profiler.pending_frames() == 0);
+    CHECK(profiler.collect(context.Get(), false) == 0);
+}

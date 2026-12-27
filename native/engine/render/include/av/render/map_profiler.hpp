@@ -9,7 +9,7 @@ struct ID3D11DeviceContext;
 
 namespace av {
 
-// GPU passes inside one StaticMap::draw call that the bench can time separately.
+// Non-overlapping GPU and CPU submission passes for map benchmarks and live capture.
 enum class MapPass : unsigned {
     ssao_depth = 0,
     ssao_ao,
@@ -18,9 +18,22 @@ enum class MapPass : unsigned {
     viewmodel,
     finish,
     ui,
+    viewmodel_prepare,
+    arena_geometry,
+    agents,
+    drill_vfx,
+    world_vfx,
+    map_vfx,
+    map_resolve,
+    flash_vfx,
+    screen_vfx,
+    hud_copy,
+    hud_overlay,
+    capture,
+    count,
 };
 
-inline constexpr unsigned map_pass_count = 6;
+inline constexpr unsigned map_pass_count = static_cast<unsigned>(MapPass::count);
 
 [[nodiscard]] const char* map_pass_name(MapPass pass);
 
@@ -30,6 +43,8 @@ struct MapPassSample {
     unsigned frame{};
     std::array<float, map_pass_count> pass_ms{};
     float span_ms{};
+    std::array<float, map_pass_count> cpu_pass_ms{};
+    float cpu_span_ms{};
 };
 
 // Records a timestamp pair per pass inside a ring of query frames and harvests them a few frames
@@ -45,7 +60,7 @@ public:
     // Returns true when this call opened the frame, so a nested caller leaves it open.
     bool begin_frame(ID3D11DeviceContext* context);
     void end_frame(ID3D11DeviceContext* context);
-    void begin_pass(ID3D11DeviceContext* context, MapPass pass);
+    bool begin_pass(ID3D11DeviceContext* context, MapPass pass);
     void end_pass(ID3D11DeviceContext* context);
 
     // Harvest finished frames. Returns the number of samples added; wait false never blocks.
@@ -59,10 +74,30 @@ public:
     [[nodiscard]] unsigned begun_frames() const;
     [[nodiscard]] unsigned recorded_frames() const;
     [[nodiscard]] unsigned wait_failures() const;
+    [[nodiscard]] unsigned pending_frames() const;
 
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
+};
+
+// Only end the pass this scope actually started. A null profiler does no timing work.
+class MapProfilePassScope {
+public:
+    MapProfilePassScope(MapGpuProfiler* profiler, ID3D11DeviceContext* context, MapPass pass)
+        : profiler_(profiler && profiler->begin_pass(context, pass) ? profiler : nullptr), context_(context) {}
+    ~MapProfilePassScope() { close(); }
+    MapProfilePassScope(const MapProfilePassScope&) = delete;
+    MapProfilePassScope& operator=(const MapProfilePassScope&) = delete;
+    void close() {
+        if (profiler_) {
+            profiler_->end_pass(context_);
+            profiler_ = nullptr;
+        }
+    }
+private:
+    MapGpuProfiler* profiler_;
+    ID3D11DeviceContext* context_;
 };
 
 } // namespace av

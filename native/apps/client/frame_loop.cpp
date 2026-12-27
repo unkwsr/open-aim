@@ -1,5 +1,6 @@
 #include "client.hpp"
 #include "asset_budget.hpp"
+#include "live_frame_profile.hpp"
 #include "shop_stream.hpp"
 #include "av/core/custom_skins.hpp"
 #include "av/core/stock_guns.hpp"
@@ -720,6 +721,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     unsigned peak_visible_bots = 0;
     std::atomic_bool death_captured = false;
 
+    auto live_profile = LiveFrameProfile::from_environment(renderer.device());
     const auto draw = [&](Frame& frame) {
         // String views must refer to the final, render-thread-owned frame after queue moves.
         if (!frame.agents.empty() && frame.agents.back().local_player) {
@@ -754,6 +756,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         marker(frame, FrameStep::render_submit_start, LatencyMarker::render_submit_start);
         frame.trace.record(FrameStep::render);
+        auto* capture = frame.preview_shot ? nullptr : live_profile.get();
+        auto* profiler = capture ? capture->begin(renderer.context()) : nullptr;
+        LiveFrameProfileScope profile_scope{capture, renderer.context()};
         auto video = options.map_video;
         const int aa = menus ? menus->settings().anti_aliasing : options.anti_aliasing.value_or(0);
         const auto split_effect = menus
@@ -821,6 +826,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             pose.fov_horizontal = frame.weapon.fov_horizontal;
             return pose;
         };
+        av::MapProfilePassScope prepare_pass(frame.viewmodel && frame.hud.scope == 0 ? profiler : nullptr,
+                                             renderer.context(), av::MapPass::viewmodel_prepare);
         if (frame.viewmodel && frame.hud.scope == 0 && frame.arms_placeholder) {
             frame.viewmodel->prepare(idle_arms());
         }
@@ -840,6 +847,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 knife_views[i] = frame.viewmodel->knife_marker_view_position(i);
             }
         }
+        prepare_pass.close();
         if (drill_draw && !frame.tracers.empty()) {
             drill_draw->resolve_tracers(frame.tracers, frame.map_camera,
                                         frame.weapon.fov_horizontal, muzzle_view, knife_views);
@@ -869,7 +877,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                              frame.agent_seconds,
                              drill ? drill->crate_occluders() : std::span<const CrateOccluder>{},
                              drill && !map ? drill->studio_light() : nullptr, frame.drill_seconds,
-                             frame.shape_colors);
+                             frame.shape_colors, profiler);
+            av::MapProfilePassScope world_vfx_pass(profiler, renderer.context(), av::MapPass::world_vfx);
             if (iso_arena_on) {
                 std::vector<IsoArenaCover> covers;
                 for (const auto& block : drill->drill_file().doc.blocks) {
@@ -1103,7 +1112,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             map_stats = map->draw(renderer.context(), scene.target(), layout.scene_width,
                                    layout.scene_height, frame.map_camera, map_environment,
                                    video, options.pvs && video.map_culling, -1,
-                                   drill_draw ? av::MapOpaquePass(draw_shapes) : av::MapOpaquePass{});
+                                   drill_draw ? av::MapOpaquePass(draw_shapes) : av::MapOpaquePass{}, profiler);
         } else if (drill_draw) {
             renderer.clear(background);
             const auto* studio = drill ? drill->studio_light() : nullptr;
@@ -1132,6 +1141,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         // (OkAdunfX.js setWorldOverlay ... d.render), before the gun, so the gun stays on top;
         // items behind walls are skipped like Lm.apply (sight line camera -> item).
         if (drill_draw && frame.flash_rules && !frame.flash_throws.empty()) {
+            av::MapProfilePassScope flash_pass(profiler, renderer.context(), av::MapPass::flash_vfx);
             const av::sim::ProjectileWorld* sight = drill ? drill->camera_world() : nullptr;
             drill_draw->draw_flash_particles(
                 renderer.context(), scene.target(), layout.scene_width, layout.scene_height,
@@ -1141,6 +1151,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 });
         }
         if (frame.viewmodel && frame.hud.scope == 0) {
+            av::MapProfilePassScope weapon_pass(profiler, renderer.context(), av::MapPass::viewmodel);
             auto weapon = frame.arms_placeholder ? idle_arms() : frame.weapon;
             weapon.world_camera = frame.map_camera; // muzzle-port-v1
             weapon.anisotropy = video.anisotropy;
@@ -1153,6 +1164,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         // Black bars: the world and the HUD draw into the game frame only; the window keeps
         // the menus and the performance counter.
+        av::MapProfilePassScope finish_pass(profiler, renderer.context(), av::MapPass::finish);
         const bool barred = game_frame.Width < float(renderer.width()) ||
                             game_frame.Height < float(renderer.height());
         ID3D11RenderTargetView* hud_target = renderer.target();
@@ -1184,6 +1196,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         } else {
             scene.finish(renderer.context(), renderer.target(), frame.fade, &game_frame);
         }
+        finish_pass.close();
         // port: app/site/next/js/Bhns2eNL.js (the wash fades for 0.05 s after the blind).
         // The web draws the whiteout over the 3D canvas (world + gun); the crosshair and HUD
         // are page elements on top of it, so draw it before them.
@@ -1191,6 +1204,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.blind.from >= 0) {
             const double age = frame.drill_seconds - frame.blind.from;
             if (age >= 0 && age < frame.blind.seconds + .05) {
+                av::MapProfilePassScope blind_pass(profiler, renderer.context(), av::MapPass::screen_vfx);
                 drill_draw->draw_blind(renderer.context(), hud_target,
                                        hud_w, hud_h, frame.map_camera,
                                        frame.blind.source, frame.drill_seconds, age,
@@ -1198,6 +1212,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                        draw_settings.flash_soft_luma, frame.blind.agent);
             }
         }
+        av::MapProfilePassScope hud_pass(profiler, renderer.context(), av::MapPass::ui);
         if (crosshair && !frame.combat_report && frame.fade == 0 && !frame.preview_shot) {
             auto hud = frame.hud;
             hud.stretch = static_cast<float>(screen.stretch_x);
@@ -1217,7 +1232,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
                               hud_h, frame.kills, frame.fx_seconds,
                               frame.kill_skin);
         }
+        hud_pass.close();
         if (barred) {
+            av::MapProfilePassScope copy_pass(profiler, renderer.context(), av::MapPass::hud_copy);
             const float black[]{0, 0, 0, 1};
             renderer.context()->ClearRenderTargetView(renderer.target(), black);
             Microsoft::WRL::ComPtr<ID3D11Resource> back;
@@ -1228,12 +1245,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         // S42 performance counter: player choice, shown only while a round runs.
         const int frame_meter = frame.preview_shot ? 0 : menus ? menus->settings().performance_counter : 1;
+        av::MapProfilePassScope overlay_pass(profiler, renderer.context(), av::MapPass::hud_overlay);
         overlay.draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy,
                      frame.network_stats, frame.damage_angle, frame_meter,
                      // web-frame-meter-v1: minimap bottom in CSS px (.al-minimap top 30 + size).
                      frame.ingame_hud.active && !frame.ingame_hud.blinded
                          ? 30.f + static_cast<float>(std::clamp(frame.ingame_hud.web_minimap.size, 140, 320))
                          : 0.f);
+        overlay_pass.close();
+        av::MapProfilePassScope capture_pass(host || !frame.script_shots.empty() ||
+            (options.death_shot && !death_captured && frame.death_age) ? profiler : nullptr,
+            renderer.context(), av::MapPass::capture);
         if (options.death_shot && !death_captured && frame.death_age) {
             if (std::getenv("AIMVAL_TEST_DEATH_SEQ")) {
                 static int seq_index = 0;
@@ -1289,11 +1311,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
             }
         }
+        capture_pass.close();
+        if (capture) capture->finish(renderer.context());
         marker(frame, FrameStep::render_submit_end, LatencyMarker::render_submit_end);
         marker(frame, FrameStep::present_start, LatencyMarker::present_start);
         frame.trace.record(FrameStep::present);
         const bool visible = renderer.present(options.vsync);
         marker(frame, FrameStep::present_end, LatencyMarker::present_end);
+        if (capture) capture->presented(visible);
         if (visible && !frame.preview_shot) {
             bool checkpoint = frame.controls && frame.controls->presented();
             if (frame.viewmodel && frame.hud.scope == 0 && !frame.weapon.hidden) {
@@ -4594,6 +4619,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
     }
     assets::report_memory(renderer.device()); // includes lifetime process peaks at normal shutdown
     auto report = make_report(results, options, settings, latency, renderer, cap);
+    // The render owner has joined. Report only completed samples; never wait for the GPU at exit.
+    if (live_profile) {
+        try {
+            report["frame_profile"] = live_profile->report();
+            av::log(av::LogLevel::info, "frame_profile " + report["frame_profile"].dump());
+        } catch (...) {
+            av::log(av::LogLevel::warning, "Unable to write the optional frame profile summary");
+        }
+    }
     const bool device_open = audio && audio->mixer.playback_device_open();
     report["background"] = {{"foreground", foreground}, {"cap_fps", background_cap}};
     report["audio"]["playback_device_open"] = device_open;
