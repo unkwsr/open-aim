@@ -52,7 +52,8 @@ TEST_CASE("Ability audio catalog contains the upstream clips")
 {
     const auto references = av::audio::ability_references();
     const std::set<std::string> unique(references.begin(), references.end());
-    CHECK(references.size() == 68);
+    // Includes the later Reyna, Iso, Raze, Cloudburst and Cypher groups.
+    CHECK(references.size() == 108);
     CHECK(unique.size() == references.size());
     const av::audio::Bank bank(test::root);
     const auto all = bank.references();
@@ -1335,6 +1336,14 @@ TEST_CASE("Optional stock audio uses actual variants, aspect and action clocks w
     using av::audio::VoiceGroup;
     const auto root = fs::temp_directory_path() /
         ("aimval-stock-audio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    // Keep an installed stock bank from shadowing the synthetic clips below.
+    struct FixtureLayers {
+        AssetsOverride assets;
+        std::wstring old = _wgetenv(L"AIMVAL_PACK_ROOT") ? _wgetenv(L"AIMVAL_PACK_ROOT") : L"";
+        explicit FixtureLayers(const fs::path& path) : assets(path) { _wputenv_s(L"AIMVAL_PACK_ROOT", L""); }
+        ~FixtureLayers() { _wputenv_s(L"AIMVAL_PACK_ROOT", old.c_str()); }
+    };
+    std::optional<FixtureLayers> layers(std::in_place, root / "assets-local");
     const auto dir = root / "assets-local/content/audio/stock-s0";
     fs::create_directories(dir / "clips");
     fs::create_directories(root / "data/audio");
@@ -1563,13 +1572,6 @@ TEST_CASE("Optional stock audio uses actual variants, aspect and action clocks w
         CHECK(audio.mixer.voice_active(audio.mixer.last_voice()));
     };
     verify_equip_cuts(root, 1);
-    const Bank local(test::root);
-    if (const auto actual = local.resolve("stock-s0/manifest.json")) {
-        const auto data = av::read_json(*actual);
-        const auto rows = data.at("weapons").at("tourdeforce").at("equip_initial").size();
-        REQUIRE(rows > 1);
-        verify_equip_cuts(test::root, rows);
-    }
     // Bladestorm has its own ability equip cues and therefore does not enter Bank::play(equip).
     // A previous gun's delayed local reload must still be canceled on that slot transition.
     {
@@ -1642,6 +1644,14 @@ TEST_CASE("Optional stock audio uses actual variants, aspect and action clocks w
         }
     };
     verify_marshal_outro(root, nlohmann::json{{"weapons", weapons}});
+    layers.reset();
+    const Bank local(test::root);
+    if (const auto actual = local.resolve("stock-s0/manifest.json")) {
+        const auto data = av::read_json(*actual);
+        const auto rows = data.at("weapons").at("tourdeforce").at("equip_initial").size();
+        REQUIRE(rows > 1);
+        verify_equip_cuts(test::root, rows);
+    }
     if (const auto actual = local.resolve("stock-s0/manifest.json")) {
         const auto data = av::read_json(*actual);
         // A partial or pre-outro optional bank remains compatible with the new runtime.
