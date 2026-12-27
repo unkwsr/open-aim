@@ -126,6 +126,8 @@ TEST_CASE("Player settings persist independently of application defaults")
     const auto path = fs::path(AV_TEST_SCRATCH) / "menu-settings/settings.json";
     PlayerSettings settings;
     CHECK(settings.ads_toggle);
+    CHECK_FALSE(settings.sniper_ads_toggle.has_value());
+    CHECK(settings.sniper_uses_toggle());
     CHECK_FALSE(settings.scope_zoom_key_only);
     CHECK_FALSE(scope_zoom_key_bound(settings));
     CHECK_FALSE(settings.crouch_toggle);
@@ -143,6 +145,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     settings.borderless = false;
     settings.threaded = false;
     settings.ads_toggle = false;
+    settings.sniper_ads_toggle = true;
     settings.scope_zoom_key_only = true;
     settings.crouch_toggle = true;
     settings.scroll_jump = 3;
@@ -175,6 +178,9 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK_FALSE(loaded.borderless);
     CHECK_FALSE(loaded.threaded);
     CHECK_FALSE(loaded.ads_toggle);
+    REQUIRE(loaded.sniper_ads_toggle.has_value());
+    CHECK(*loaded.sniper_ads_toggle);
+    CHECK(loaded.sniper_uses_toggle());
     CHECK(loaded.scope_zoom_key_only);
     CHECK(scope_zoom_key_bound(loaded));
     CHECK(loaded.crouch_toggle);

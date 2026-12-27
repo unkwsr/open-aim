@@ -625,6 +625,40 @@ TEST_CASE("Playfix ADS defaults to toggle and supports switching to hold")
         CHECK(session.crosshair(1).ads); // aiming while the Vandal still draws
         CHECK(session.round().weapon_state().tick < session.round().weapon_state().equipReadyTick);
     }
+
+    // Separate rifle and sniper ADS modes: hold on Vandal, toggle on Operator (and vice versa).
+    {
+        player.ads_toggle = false;
+        player.sniper_ads_toggle = true;
+        DrillSession rifle(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1);
+        click_ads(rifle);
+        CHECK_FALSE(rifle.crosshair(1).ads); // Vandal is Hold: releasing unscopes
+
+        DrillLaunchOptions launch;
+        launch.start_weapon = "operator";
+        DrillSession sniper(source, {"aimval-arena", "", "", "", "operator", "arena.json"},
+                            1, "jett", "valorant", launch);
+        REQUIRE(sniper.weapon().id == "operator");
+        click_ads(sniper);
+        CHECK(sniper.round().weapon_state().zoomLevel == 1); // Operator is Toggle: stays scoped
+        click_ads(sniper);
+        CHECK(sniper.round().weapon_state().zoomLevel == 2);
+
+        // Reverse: toggle on Vandal, hold on Operator.
+        player.ads_toggle = true;
+        player.sniper_ads_toggle = false;
+        click_ads(rifle);
+        CHECK(rifle.crosshair(1).ads);
+        av::InputSample down, up;
+        down.edges.push_back({ads_key, true, 0});
+        sniper.apply_input(down, player, settings);
+        sniper.advance(tick_seconds, nullptr);
+        CHECK(sniper.round().weapon_state().zoomLevel == 1);
+        up.edges.push_back({ads_key, false, 0});
+        sniper.apply_input(up, player, settings);
+        sniper.advance(tick_seconds, nullptr);
+        CHECK(sniper.round().weapon_state().zoomLevel == 0);
+    }
 }
 
 TEST_CASE("Playfix barrel tracer start matches viewmodel muzzle screen projection")

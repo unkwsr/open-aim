@@ -42,6 +42,7 @@ The `ready` message lists `settingsApplied` and `settingsInvalid` keys.
 | `aim-map-textures-v1` | `flat` | `flat_map_textures` |
 | `aim-map-lamps-v1` | `few` | `few_map_lamps` |
 | `aim-scope-zoom2-v1` | `key` | `scope_zoom_key_only` |
+| `aim-sniper-ads-mode-v1` | `toggle`/`hold` | `sniper_ads_toggle` (falls back to `ads_toggle` when unset) |
 | `aim-anti-aliasing-v1` | `off/smaa/msaa` | `anti_aliasing` 0 / 1 (FXAA) / 3 (MSAA 4x) |
 | `aim-sky-background-v1` | `original` / `autumn` | `skybox` (`original` -> false, else true) |
 | `load.rank` | id or index | `rank` (enemy rank for the round) |
