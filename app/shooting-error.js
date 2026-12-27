@@ -123,10 +123,18 @@
     }
   }
 
-  // Shown during rounds only (the round view is .al-aimlab-root), and reset for each round.
+  // Shown only while actively inside a loaded round (after the loading/briefing map
+  // clears and .al-trainer-shell.al-session-active is on, and not over results; issue #19).
+  function isRoundActive() {
+    if (!document.querySelector(".al-aimlab-root")) return false;
+    if (!document.querySelector(".al-trainer-shell.al-session-active")) return false;
+    if (document.querySelector(".aim-loading-compact:not([hidden]), .al-wkload:not([hidden]), .al-result-overlay")) return false;
+    return true;
+  }
+
   let inRound = false;
   function sync() {
-    const round = !!document.querySelector(".al-aimlab-root");
+    const round = isRoundActive();
     if (round !== inRound) { inRound = round; shotCount = 0; nextSlot = 0; shownMode = ""; }
     const currentMode = round ? mode() : "off";
     if (currentMode !== "off" && !canvas) createCanvas();
@@ -157,6 +165,7 @@
     anchor.after(row);
   }
 
+  if (window.__aimWatchPage) window.__aimWatchPage(sync, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
   setInterval(sync, 500);
   sync();
 })();
