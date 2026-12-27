@@ -133,6 +133,7 @@ const AUTO_EQUIP_SETTING_JS = fs.readFileSync(path.join(__dirname, "auto-equip-s
 const AUDIO_MIX_JS = fs.readFileSync(path.join(__dirname, "audio-mix.js"), "utf-8"); // audio-mix-v1
 const DISCORD_STATUS_SETTING_JS = fs.readFileSync(path.join(__dirname, "discord-status-setting.js"), "utf-8"); // discord-status-v1
 const SKIP_DEATH_SETTING_JS = fs.readFileSync(path.join(__dirname, "skip-death-setting.js"), "utf-8"); // skip-death-anim-v1
+const AUTO_RESTART_SETTING_JS = fs.readFileSync(path.join(__dirname, "auto-restart-setting.js"), "utf-8"); // auto-restart-prestart-v1 (issue #42)
 // Detailed recording wraps every GPU draw and times every tick; enable only for diagnosis.
 const FRAME_LOG_ENABLED = process.env.AIM_FRAME_LOG === "1";
 const FRAME_LOG_JS = FRAME_LOG_ENABLED ? fs.readFileSync(path.join(__dirname, "frame-log.js"), "utf-8") : "";
@@ -299,6 +300,7 @@ const UI_SCRIPTS = [
   ["KEY LAYOUT", KEY_LAYOUT_JS],
   ["BUDDY COLLECTION", BUDDY_COLLECTION_JS],
   ["AIM RUSH BOTS", AIM_RUSH_BOTS_JS],
+  ["AUTO RESTART SETTING", AUTO_RESTART_SETTING_JS],
   ["MATCH LOBBY", MATCH_LOBBY_JS],
   ["NATIVE ROUND", NATIVE_ROUND_UI_JS],
   ["PLAYLIST", PLAYLIST_JS],
@@ -698,6 +700,7 @@ function saveEnemyRanks() {
 // aim-rush-bots-v1: bot count picked on the Aim Rush cards (aim-rush-room.js), { shareCode: { bots } }.
 const aimRushRoom = require("./aim-rush-room.js");
 const drillTweaks = require("./drill-tweaks.js"); // drill-tweaks-v1: round length + headshots only, per drill
+const botSpots = require("./bot-spots.js"); // bot-spots-v1 (issue #10): Fixed / Random bot spots per pre-aim drill
 // score-gate-v1 (16 Dec 2026, user: changed drills must never reach the Workshop leaderboard): what was changed in
 // a drill when the game last asked for it (enemy rank, round length, headshots only, tracking speed/distance/movement,
 // AIR TRACKING bots). The same scene address serves the Workshop page and My scenarios / playlists, so a pick made in
@@ -723,11 +726,45 @@ function drillChanges(code, scene) {
   if (t.seconds) out.push("round length was changed");
   if (t.heads) out.push("headshots only is on");
   if (t.trBots || t.trSpeed || t.trDist || t.trMove) out.push("tracking settings were changed");
+  if (botSpotPicks[code] === "random" && scene && botSpots.info(scene, "random", getBotSpotCatalog(), itemTypeOf(code), code).eligible) {
+    out.push("bot spots were randomized");
+  }
   return out;
 }
 const DRILL_TWEAKS_FILE = path.join(app.getPath("userData"), "drill-tweaks.json");
 let drillTweakPicks = {};
 try { drillTweakPicks = JSON.parse(fs.readFileSync(DRILL_TWEAKS_FILE, "utf-8")) || {}; } catch {}
+const BOT_SPOTS_FILE = path.join(app.getPath("userData"), "bot-spots.json");
+let botSpotPicks = {};
+try { botSpotPicks = JSON.parse(fs.readFileSync(BOT_SPOTS_FILE, "utf-8")) || {}; } catch {}
+function saveBotSpotPicks() {
+  try { fs.writeFileSync(BOT_SPOTS_FILE, JSON.stringify(botSpotPicks)); } catch (err) { console.log(`BOT SPOTS: ${err}`); }
+}
+let botSpotCatalog = null;
+function getBotSpotCatalog() {
+  if (botSpotCatalog) return botSpotCatalog;
+  const entries = [];
+  for (const [code, scene] of Object.entries(trainingSet.scenes || {})) entries.push({ code, scene });
+  const shippedDir = path.join(OUT, SCENE_PREFIX.replace(/^\//, ""));
+  try {
+    for (const name of fs.readdirSync(shippedDir)) {
+      if (trainingSet.scenes && trainingSet.scenes[name]) continue;
+      const full = path.join(shippedDir, name);
+      if (!isFile(full)) continue;
+      try {
+        const j = JSON.parse(fs.readFileSync(full, "utf-8"));
+        const sc = j && j.data ? j.data : j;
+        if (sc && sc.doc) entries.push({ code: name, scene: sc });
+      } catch {}
+    }
+  } catch {}
+  botSpotCatalog = botSpots.buildCatalog(entries);
+  return botSpotCatalog;
+}
+function itemTypeOf(code, own) {
+  const item = (trainingSet.items || []).find((i) => i.shareCode === code) || own?.item;
+  return item && item.type ? item.type : null;
+}
 const AIM_RUSH_ROOM_FILE = path.join(app.getPath("userData"), "aim-rush-room.json");
 let aimRushPicks = {};
 try { aimRushPicks = JSON.parse(fs.readFileSync(AIM_RUSH_ROOM_FILE, "utf-8")) || {}; } catch {}
@@ -1136,6 +1173,42 @@ async function handle(req, res) {
   // (?code=..&set=<rank>, only with the X-Aim-Local header so another page can't change it).
   // aim-rush-bots-v1: ?code=<card> reads the bot count; with &set=<json> (X-Aim-Local header only) saves it.
   // drill-tweaks-v1: ?code=<drill> reads its round length / headshots-only picks; &set=<json> (X-Aim-Local only) saves.
+  // bot-spots-v1 (issue #10): ?code=<drill> reads Fixed/Random bot spots eligibility & mode;
+  // &set=fixed|random (X-Aim-Local header only) persists the pick in <userData>/bot-spots.json.
+  if (requested === "/api/local/bot-spots") {
+    const localScene = (c) => {
+      const own = mine.find((e) => e.item.shareCode === c);
+      if (own) return { scene: own.scene, own };
+      if (trainingSet.scenes[c]) return { scene: trainingSet.scenes[c], own: null };
+      const file = botSpots.okCode(c) && resolve(SCENE_PREFIX + c)[1];
+      if (!file) return { scene: null, own: null };
+      try { const j = JSON.parse(fs.readFileSync(file, "utf-8")); return { scene: j && j.data ? j.data : j, own: null }; } catch { return { scene: null, own: null }; }
+    };
+    const code = url.searchParams.get("code") || "", set = url.searchParams.get("set");
+    if (set !== null) {
+      if (req.headers["x-aim-local"] !== "1" || !botSpots.okCode(code) || !botSpots.isMode(set)) { res.writeHead(400).end(); return; }
+      const { scene, own } = localScene(code);
+      if (set === "fixed") delete botSpotPicks[code]; else botSpotPicks[code] = set;
+      saveBotSpotPicks();
+      sendJson(req, res, scene ? botSpots.info(scene, botSpotPicks[code], getBotSpotCatalog(), itemTypeOf(code, own), code) : { eligible: false, mode: "fixed" });
+      return;
+    }
+    const codesParam = url.searchParams.get("codes");
+    if (codesParam !== null) {
+      const cards = {};
+      for (const c of codesParam.split(",").slice(0, 200)) {
+        if (!botSpots.okCode(c)) continue;
+        const { scene, own } = localScene(c);
+        cards[c] = scene ? botSpots.info(scene, botSpotPicks[c], getBotSpotCatalog(), itemTypeOf(c, own), c) : { eligible: false, mode: "fixed" };
+      }
+      sendJson(req, res, { cards });
+      return;
+    }
+    if (!botSpots.okCode(code)) { res.writeHead(400).end(); return; }
+    const { scene, own } = localScene(code);
+    sendJson(req, res, scene ? botSpots.info(scene, botSpotPicks[code], getBotSpotCatalog(), itemTypeOf(code, own), code) : { eligible: false, mode: "fixed" });
+    return;
+  }
   if (requested === "/api/local/drill-tweaks") {
     const code = url.searchParams.get("code") || "", set = url.searchParams.get("set");
     if (!drillTweaks.okCode(code)) { res.writeHead(400).end(); return; }
@@ -1190,18 +1263,34 @@ async function handle(req, res) {
       if (!file) return null;
       try { const j = JSON.parse(fs.readFileSync(file, "utf-8")); return j && j.data ? j.data : j; } catch { return null; }
     };
+    // workshop-rank-picker-v1 (issue #61): resolve online Community Workshop scenes on demand
+    // (cached in communitySceneCache so starting the drill reuses the same fetch).
+    const resolveRankScene = async (c, allowOnline) => {
+      const found = local(c);
+      if (found) return found;
+      if (!allowOnline || !/^[a-f0-9]{16}$/i.test(c)) return null;
+      const cached = communitySceneCache.get(c);
+      if (cached) return cached;
+      const fetched = await workshopRead("/v1/scenes/" + c);
+      if (fetched) communitySceneCache.set(c, fetched);
+      return fetched || null;
+    };
     const set = url.searchParams.get("set"), code = url.searchParams.get("code") || "";
     if (requested === "/api/local/drill-plan") {
       const scene = /^[a-z0-9-]{1,64}$/i.test(code) && local(code);
       if (!scene) { res.writeHead(404).end(); return; }
       let out = null;
-      try { out = drillPlan.plan(scene); } catch (err) { console.log(`DRILL PLAN ${code}: ${err.message}`); }
+      try {
+        const own = mine.find((e) => e.item.shareCode === code);
+        const planned = botSpots.apply(scene, botSpotPicks[code], getBotSpotCatalog(), itemTypeOf(code, own), code);
+        out = drillPlan.plan(planned);
+      } catch (err) { console.log(`DRILL PLAN ${code}: ${err.message}`); }
       sendJson(req, res, out || { error: "No plan." });
       return;
     }
     if (set !== null) {
       if (req.headers["x-aim-local"] !== "1" || !enemyRank.isRank(set) || !/^[a-z0-9-]{1,64}$/i.test(code)) { res.writeHead(400).end(); return; }
-      let scene = local(code);
+      let scene = await resolveRankScene(code, true);
       if (RENAME_DIR && trainingSet.scenes[code] && scene && enemyRank.info(scene).eligible) {
         try {
           if (enemyRank.info(scene).made !== set) {
@@ -1225,10 +1314,11 @@ async function handle(req, res) {
       sendJson(req, res, { [code]: scene ? enemyRank.info(scene, enemyRanks[code]) : { eligible: true, rank: set } });
       return;
     }
+    const codeList = (url.searchParams.get("codes") || "").split(",").filter((c) => /^[a-z0-9-]{1,64}$/i.test(c)).slice(0, 200);
+    const allowOnline = url.searchParams.get("online") === "1" && codeList.length === 1;
     const out = {};
-    for (const c of (url.searchParams.get("codes") || "").split(",").slice(0, 200)) {
-      if (!/^[a-z0-9-]{1,64}$/i.test(c)) continue;
-      const scene = local(c);
+    for (const c of codeList) {
+      const scene = await resolveRankScene(c, allowOnline);
       out[c] = scene ? enemyRank.info(scene, enemyRanks[c]) : { eligible: false };
       // new-drill-tag-v1: the drills exported from the Creator (they carry aimShuffle) get a NEW tag on their card.
       if (scene && scene.aimShuffle && trainingSet.scenes[c]) out[c].isNew = true;
@@ -1246,7 +1336,11 @@ async function handle(req, res) {
     // The game's own scenes have the same 16-character codes and are files in this copy:
     // they are served from disk below, never asked of (or replaced by) the online service.
     const shipped = !own && !bundled && resolve(requested)[1];
-    const online = !own && !bundled && !shipped && /^[a-f0-9]{16}$/i.test(code) ? await workshopRead("/v1/scenes/" + code) : null;
+    let online = null;
+    if (!own && !bundled && !shipped && /^[a-f0-9]{16}$/i.test(code)) {
+      online = communitySceneCache.get(code) || await workshopRead("/v1/scenes/" + code);
+      if (online) communitySceneCache.set(code, online);
+    }
     let scene = own ? own.scene : bundled || online;
     if (bundled && aimRushRoom.isCard(code)) scene = aimRushRoom.apply(scene, aimRushPicks[code]); // aim-rush-bots-v1
     if (bundled && drillNames[code]) scene = { ...scene, name: drillNames[code] }; // drill-names-v1
@@ -1257,14 +1351,22 @@ async function handle(req, res) {
       // Remember the actual scene before shuffleScene removes its groups, including Studio and Workshop.
       if (scene.aimShuffle) servedShuffles.set(code, scene.aimShuffle);
       else servedShuffles.delete(code);
-      sendJson(req, res, { code: "00000", data: drillTweaks.apply(enemyRank.sceneWithRank(drillShuffle.shuffleScene(scene, Math.random, code),enemyRanks[code], enemyRank.isHoldSite(scene, (trainingSet.items.find((i) => i.shareCode === code) || own?.item || {}).type), !!own && !own.downloaded), drillTweakPicks[code]), msg: "", local: true });
+      const itemType = itemTypeOf(code, own);
+      const shuffled = drillShuffle.shuffleScene(scene, Math.random, code);
+      const spotted = botSpots.apply(shuffled, botSpotPicks[code], getBotSpotCatalog(), itemType, code);
+      sendJson(req, res, { code: "00000", data: drillTweaks.apply(enemyRank.sceneWithRank(spotted, enemyRanks[code], enemyRank.isHoldSite(scene, itemType), !!own && !own.downloaded), drillTweakPicks[code]), msg: "", local: true });
       return;
     }
     // enemy-rank-v1: a shipped scene file with a picked rank is sent with the rank applied.
     if (shipped) { // rank-rules-v1: the rank's rules apply to the game's own drills too, picked or not
       try {
         const j = JSON.parse(fs.readFileSync(shipped, "utf-8"));
-        if (j && j.data) { servedChanges.set(code, drillChanges(code, j.data)); sendJson(req, res, { ...j, data: drillTweaks.apply(enemyRank.sceneWithRank(j.data, enemyRanks[code]), drillTweakPicks[code]) }); return; }
+        if (j && j.data) {
+          servedChanges.set(code, drillChanges(code, j.data));
+          const spotted = botSpots.apply(j.data, botSpotPicks[code], getBotSpotCatalog(), itemTypeOf(code), code);
+          sendJson(req, res, { ...j, data: drillTweaks.apply(enemyRank.sceneWithRank(spotted, enemyRanks[code]), drillTweakPicks[code]) });
+          return;
+        }
       } catch {}
     }
   }

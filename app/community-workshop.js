@@ -1225,7 +1225,7 @@
     if (!code) return;
     if (drawer.dataset.esCode === code && drawer.querySelector(".es-like")) return;
     drawer.dataset.esCode = code;
-    drawer.querySelectorAll(".es-like, .es-maker-pic, .es-mod-cover, .es-code-chip, .es-share, .es-rail, .es-cv-ghost, .es-spot, .es-board, .es-own-tools, .es-acts, .es-byline, .es-split, .es-dates, .es-go-goal, .es-title-edit, .es-edit-menu").forEach((node) => node.remove());
+    drawer.querySelectorAll(".es-like, .es-maker-pic, .es-mod-cover, .es-code-chip, .es-share, .es-rail, .es-cv-ghost, .es-spot, .es-board, .es-own-tools, .es-acts, .es-byline, .es-split, .es-dates, .es-go-goal, .es-title-edit, .es-edit-menu, .es-pw-prestart").forEach((node) => node.remove());
     syncShare(drawer, code);
     const favorite = drawer.querySelector(".pw-gbtn[aria-pressed]");
     if (!favorite) return;
@@ -1281,6 +1281,173 @@
       if (!identity?.moderator) editMenu(drawer, code, false, !result?.own);
     }).catch(() => {});
     syncBoard(drawer, code);
+    syncWorkshopRank(drawer, code);
+    syncWorkshopAutoRestart(drawer);
+  }
+
+  // workshop-rank-picker-v1 (issue #61): enemy rank / difficulty dropdown in the Community Workshop
+  // drawer so players can tune bot difficulty on community-made maps. Uses the same /api/local/enemy-rank
+  // endpoint and <userData>/enemy-ranks.json as built-in drills; changing away from the creator's default
+  // shows a clear unranked notice matching main.js score-gate-v1.
+  function ensureDrawerPrestart(drawer) {
+    let bar = drawer.querySelector(".es-pw-prestart");
+    if (bar) return bar;
+    const foot = drawer.querySelector(".pw-dr-foot");
+    if (!foot) return null;
+    bar = document.createElement("div");
+    bar.className = "es-pw-prestart";
+    foot.before(bar);
+    return bar;
+  }
+  function rankHint(r) {
+    if (!r || !r.reaction) return "Bots don't shoot back";
+    const mid = ((r.reaction[0] + r.reaction[1]) / 2).toFixed(2);
+    return `Reacts ${mid} s · ${r.heads ? "goes for your head" : "aims at your body"}`;
+  }
+  function syncWorkshopAutoRestart(drawer) {
+    if (!window.__aimAutoRestart) return;
+    const bar = ensureDrawerPrestart(drawer);
+    if (!bar) return;
+    bar.querySelector(".es-pw-autorestart")?.remove();
+    const sw = document.createElement("button");
+    sw.type = "button";
+    sw.className = "es-pw-autorestart";
+    sw.setAttribute("role", "switch");
+    sw.setAttribute("aria-label", "Auto-restart on round end");
+    sw.title = "Automatically restart the drill when a round ends, without clicking Play again.";
+    const title = document.createElement("small");
+    title.textContent = "Auto-restart";
+    const val = document.createElement("b");
+    sw.append(title, val);
+    const paint = () => {
+      const on = window.__aimAutoRestart.get();
+      sw.setAttribute("aria-checked", String(on));
+      sw.classList.toggle("is-on", on);
+      val.textContent = on ? "On" : "Off";
+    };
+    sw.onclick = () => { window.__aimAutoRestart.toggle(); paint(); };
+    paint();
+    bar.append(sw);
+  }
+  if (window.__aimAutoRestart?.EVENT) {
+    window.addEventListener(window.__aimAutoRestart.EVENT, () => {
+      for (const sw of document.querySelectorAll(".es-pw-autorestart")) {
+        const on = window.__aimAutoRestart.get();
+        sw.setAttribute("aria-checked", String(on));
+        sw.classList.toggle("is-on", on);
+        const b = sw.querySelector("b");
+        if (b) b.textContent = on ? "On" : "Off";
+      }
+    });
+  }
+
+  function syncWorkshopRank(drawer, code) {
+    const bar = ensureDrawerPrestart(drawer);
+    if (!bar) return;
+    fetch(`/api/local/enemy-rank?codes=${encodeURIComponent(code)}&online=1`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || drawer.dataset.esCode !== code || !bar.isConnected) return;
+        const ranks = Array.isArray(data.ranks) ? data.ranks : [];
+        let state = data.cards && data.cards[code];
+        if (!state || !state.eligible || !ranks.length) return;
+        bar.querySelector(".es-pw-rank")?.remove();
+
+        const wrap = document.createElement("div");
+        wrap.className = "es-pw-rank";
+        const iconSlot = document.createElement("span");
+        iconSlot.className = "es-pw-rank-ic";
+        const meta = document.createElement("div");
+        meta.className = "es-pw-rank-meta";
+        const top = document.createElement("div");
+        top.className = "es-pw-rank-top";
+        const label = document.createElement("label");
+        label.className = "es-pw-rank-label";
+        const selectId = "es-pw-rank-sel-" + code.slice(0, 8);
+        label.htmlFor = selectId;
+        label.textContent = "Bot difficulty";
+        const badge = document.createElement("span");
+        badge.className = "es-pw-rank-badge";
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.className = "es-pw-rank-reset";
+        reset.textContent = "Reset";
+        top.append(label, badge, reset);
+        const hint = document.createElement("small");
+        hint.className = "es-pw-rank-hint";
+        meta.append(top, hint);
+
+        const select = document.createElement("select");
+        select.id = selectId;
+        select.className = "es-pw-rank-select";
+        select.setAttribute("aria-label", "Bot difficulty");
+        keepKeys(select);
+        for (const r of ranks) {
+          const opt = document.createElement("option");
+          opt.value = r.id;
+          opt.textContent = r.id === state.made ? `${r.name} (Default)` : r.name;
+          select.append(opt);
+        }
+
+        const paint = () => {
+          const cur = ranks.find((r) => r.id === state.rank) || ranks[0];
+          const isCustom = !!(state.made && cur.id !== state.made);
+          select.value = cur.id;
+          wrap.style.setProperty("--es-rank-color", cur.color || "#8b909a");
+          wrap.classList.toggle("is-custom", isCustom);
+          iconSlot.replaceChildren();
+          if (cur.id === "off") {
+            const x = document.createElement("span");
+            x.className = "es-pw-rank-off";
+            x.textContent = "✕";
+            iconSlot.append(x);
+          } else {
+            const img = document.createElement("img");
+            img.src = `/studio/icons/ranks/${cur.id}.png`;
+            img.alt = "";
+            img.draggable = false;
+            iconSlot.append(img);
+          }
+          badge.textContent = isCustom ? "Custom · unranked" : "Default";
+          badge.title = isCustom
+            ? "Changed from the creator's difficulty. Runs won't post to the ranked leaderboard."
+            : "Creator's original difficulty";
+          reset.hidden = !isCustom;
+          hint.textContent = rankHint(cur);
+        };
+
+        const applyRank = async (nextId) => {
+          if (!nextId || nextId === state.rank) return;
+          const prev = state.rank;
+          state = { ...state, rank: nextId };
+          select.disabled = true;
+          paint();
+          try {
+            const res = await fetch(`/api/local/enemy-rank?code=${encodeURIComponent(code)}&set=${encodeURIComponent(nextId)}`, {
+              headers: { "X-Aim-Local": "1" },
+              cache: "no-store",
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const updated = await res.json();
+            if (updated && updated[code]) state = { ...state, ...updated[code] };
+            if (window.__aimEnemyRank?.cards?.has(code)) {
+              window.__aimEnemyRank.cards.set(code, { ...window.__aimEnemyRank.cards.get(code), ...state });
+            }
+          } catch {
+            state = { ...state, rank: prev };
+          } finally {
+            select.disabled = false;
+            paint();
+          }
+        };
+
+        select.addEventListener("change", () => applyRank(select.value));
+        reset.addEventListener("click", () => { if (state.made) applyRank(state.made); });
+        wrap.append(iconSlot, meta, select);
+        bar.prepend(wrap);
+        paint();
+      })
+      .catch(() => {});
   }
 
   // creator-tools-v2 (2026-11-19): an Edit button (pencil) next to Like / Save / Share, for the drill's
