@@ -271,6 +271,11 @@ TEST_CASE("Playfix drill sessions take the selected movement ruleset")
                     std::invalid_argument);
 }
 
+TEST_CASE("Native audio bank reads shipped loudness trims without dangling JSON")
+{
+    CHECK_NOTHROW((void)av::audio::Bank{source});
+}
+
 TEST_CASE("Playfix drill session switches on bind edges, gates fire and cues once")
 {
     DrillSession session(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1);
