@@ -200,9 +200,8 @@ Pack read(const fs::path& source,Usage usage) {
 const Texture& for_use(const Pack& pack,const PackedImage& image,bool color,bool flip,bool supported) {
     if(image.texture.format!=TextureFormat::bc7 || (color==image.texture.srgb && !flip && supported) || pack.cached_source.empty())return image.texture;
     if(!pack.cached_fallback) {
-        const auto id=source_identity(pack.cached_source,Usage::viewmodel);
-        check(id && id->checksum==pack.cached_checksum && id->source_key==pack.source_key,"Original material source changed while loading");
-        pack.cached_fallback=std::make_shared<const Pack>(read_pack(pack.cached_source));
+        pack.cached_fallback=std::make_shared<const Pack>(read_pack_checked(
+            pack.cached_source,pack.source_key,pack.cached_checksum));
     }
     const auto found=std::ranges::find(pack.cached_fallback->images,image.name,&PackedImage::name);
     check(found!=pack.cached_fallback->images.end(),"Missing original material image");

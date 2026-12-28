@@ -397,9 +397,28 @@ TEST_CASE("Source-bound material overlay restores shared blocks and falls back o
     const auto compressed=write_block(true);publish(compressed);
     loaded=c::read(path,c::Usage::viewmodel);
     REQUIRE(loaded.images[0].texture.format==a::TextureFormat::bc7);
+    CHECK_FALSE(loaded.cached_fallback);
     CHECK(c::for_use(loaded,loaded.images[0],true,false).format==a::TextureFormat::bc7);
+    CHECK_FALSE(loaded.cached_fallback);
     CHECK(c::for_use(loaded,loaded.images[0],false,false).mips[0].bytes==pixels);
+    REQUIRE(loaded.cached_fallback);
+    const auto original_fallback=loaded.cached_fallback;
     CHECK(c::for_use(loaded,loaded.images[0],true,true).mips[0].bytes==pixels);
+    CHECK(loaded.cached_fallback==original_fallback);
+
+    // The expected checksum must be checked on the archive actually read by the
+    // fallback, even when a replacement retains the original source key.
+    loaded=c::read(path,c::Usage::viewmodel);
+    REQUIRE_FALSE(loaded.cached_fallback);
+    auto replacement=source;
+    replacement.images[0].texture.mips[0].bytes[0]^=1;
+    a::write_pack(path,replacement);
+    CHECK_THROWS((void)a::read_pack_checked(path,source.source_key,identity->checksum));
+    CHECK_THROWS((void)c::for_use(loaded,loaded.images[0],false,false));
+    CHECK_FALSE(loaded.cached_fallback);
+    a::write_pack(path,source);
+    CHECK(a::read_pack_checked(path,source.source_key,identity->checksum).images[0].texture.mips[0].bytes==pixels);
+    CHECK(c::for_use(loaded,loaded.images[0],false,false).mips[0].bytes==pixels);
 
     // Corruption/missing content cannot leak partial optimized textures into the game.
     const auto block_path=cache_root/"blocks"/(compressed+".avtex");

@@ -44,6 +44,9 @@ struct Pack {
 void write_pack(const std::filesystem::path& path, const Pack& pack);
 [[nodiscard]] Pack read_skin_pack(const std::filesystem::path& path);
 [[nodiscard]] Pack read_pack(const std::filesystem::path& path);
+// Match the exact checksummed archive opened for this read, not an earlier path lookup.
+[[nodiscard]] Pack read_pack_checked(const std::filesystem::path& path, std::uint64_t source_key,
+                                    std::uint64_t checksum);
 [[nodiscard]] bool pack_is_current(const std::filesystem::path& path, std::uint64_t source_key);
 
 }

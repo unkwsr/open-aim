@@ -4,8 +4,9 @@ use std::ptr;
 use std::slice;
 
 use crate::pack::{
-    pack_is_current, read_pack, write_pack, AlphaMode, Material, Mesh, Node, Pack, PackedBlob,
-    PackedImage, Primitive, Scene, Texture, TextureFormat, TextureMip, TextureSlot, Vertex,
+    pack_is_current, read_pack, read_pack_checked, write_pack, AlphaMode, Material, Mesh, Node,
+    Pack, PackedBlob, PackedImage, Primitive, Scene, Texture, TextureFormat, TextureMip,
+    TextureSlot, Vertex,
 };
 use crate::skin_plan::validate_registry_json;
 
@@ -469,6 +470,28 @@ pub unsafe extern "C" fn av_pack_read(
     out_pack: *mut AvPack,
     out_err: *mut AvError,
 ) -> bool {
+    unsafe { read_file_pack(path, None, out_pack, out_err) }
+}
+
+/// # Safety
+/// path must be a valid NUL-terminated UTF-8 C string, and out_pack must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn av_pack_read_checked(
+    path: *const c_char,
+    source_key: u64,
+    checksum: u64,
+    out_pack: *mut AvPack,
+    out_err: *mut AvError,
+) -> bool {
+    unsafe { read_file_pack(path, Some((source_key, checksum)), out_pack, out_err) }
+}
+
+unsafe fn read_file_pack(
+    path: *const c_char,
+    expected: Option<(u64, u64)>,
+    out_pack: *mut AvPack,
+    out_err: *mut AvError,
+) -> bool {
     if path.is_null() || out_pack.is_null() {
         set_error(out_err, "null argument to av_pack_read");
         return false;
@@ -480,7 +503,12 @@ pub unsafe extern "C" fn av_pack_read(
             return false;
         }
     };
-    match read_pack(Path::new(path_str)) {
+    let path = Path::new(path_str);
+    let result = match expected {
+        Some((source_key, checksum)) => read_pack_checked(path, source_key, checksum),
+        None => read_pack(path),
+    };
+    match result {
         Ok(pack) => {
             unsafe {
                 *out_pack = pack_into_ffi(pack);

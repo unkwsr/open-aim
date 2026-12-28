@@ -63,7 +63,10 @@ These checks detect accidentally corrupt cache records and are not an authentica
 
 Missing, stale, malformed or incompatible cache data falls back to original pack loading. If BC7
 is unsupported, color-space differs, a physical flip is required or texture creation fails, use the
-original image. The legacy base-mip view and enhanced full-mip view share the same GPU resource. Legacy skin effect
+original image. The lazy original-pack read checks the expected source key and checksum against
+the same opened archive it validates and parses, so atomic replacement cannot mix source versions.
+The source must remain immutable during the read; concurrent in-place writes are not supported.
+The legacy base-mip view and enhanced full-mip view share the same GPU resource. Legacy skin effect
 uploads validate the byte format before using the base view; CPU alpha calculations use original
 RGBA8 data. This prevents a compressed buffer from being read as a larger raw image.
 Custom local skins, unpacked resources and the experimental external shader packages are unchanged.

@@ -469,6 +469,21 @@ Pack read_pack(const std::filesystem::path& path)
     return from_ffi_pack(guard.pack);
 }
 
+Pack read_pack_checked(const std::filesystem::path& path, std::uint64_t source_key,
+                       std::uint64_t checksum)
+{
+    const auto start = av::asset_trace::now();
+    PackGuard guard;
+    AvError err{};
+    const auto path_u8 = utf8_path(path);
+    if (!av_pack_read_checked(path_u8.c_str(), source_key, checksum, &guard.pack, &err)) {
+        throw std::runtime_error(av::path_text(path) + ": " + take_error(err));
+    }
+    if (av::asset_trace::enabled()) av::asset_trace::elapsed("pack.read-checksum-parse", start, av::path_text(path.filename()));
+    av::asset_trace::Span copy{"pack.materialize"};
+    return from_ffi_pack(guard.pack);
+}
+
 bool pack_is_current(const std::filesystem::path& path, std::uint64_t source_key)
 {
     const auto path_u8 = utf8_path(path);
