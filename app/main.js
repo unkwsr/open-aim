@@ -189,6 +189,7 @@ const VALORANT_IMPORT_CSS = fs.readFileSync(path.join(__dirname, "valorant-impor
 const RELEASE_UPDATES_JS = fs.readFileSync(path.join(__dirname, "release-updates-ui.js"), "utf-8");
 const RELEASE_UPDATES_CSS = fs.readFileSync(path.join(__dirname, "release-updates.css"), "utf-8");
 const OBSIDIAN_JS = fs.readFileSync(path.join(__dirname, "theme-obsidian.js"), "utf-8");
+const PAGES_TUI_JS = fs.readFileSync(path.join(__dirname, "pages-tui.js"), "utf-8");
 
 // Shooting error graph (shooting-error.js). The game's frame loop is served with one extra
 // call that hands every shot (its total spread and the spray part) to the graph.
@@ -316,7 +317,8 @@ const UI_SCRIPTS = [
   ["RELEASE UPDATES", RELEASE_UPDATES_JS],
   ["VALORANT IMPORT", VALORANT_IMPORT_JS],
   ["BRAND NAME", BRAND_NAME_JS],
-  ["OBSIDIAN THEME", OBSIDIAN_JS]
+  ["OBSIDIAN THEME", OBSIDIAN_JS],
+  ["PAGES TUI", PAGES_TUI_JS]
 ];
 // The startup screen goes in on its own, straight away (see createWindow).
 // Test copy: with the recorder on, each script runs under its own name so the slow-frame
