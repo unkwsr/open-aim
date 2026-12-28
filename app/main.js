@@ -89,7 +89,7 @@ const HIDE_CSS = `
 const UI_CSS = fs.readFileSync(path.join(__dirname, "ui.css"), "utf-8");
 // Esports broadcast look for the whole app (lobby, results, HUD, menus, studio).
 // match-lobby-v1: VALORANT Training as one screen (match-lobby.js / match-lobby.css).
-const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css", "movement-hud.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
+const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css", "movement-hud.css", "theme-obsidian.css", "lobby-concept.css", "pages-tui.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
 const drillPlan = require("./drill-plan"); // drill-plan-v1: bot spots for the lobby's drill map
 const drill3d = require("./drill-3d"); // workshop-3d-v1: 3D card pictures in the Community Workshop
 const DRILL_3D_DIR = () => path.join(app.getPath("userData"), "drill-3d");
@@ -188,6 +188,7 @@ const VALORANT_IMPORT_JS = ["valorant-import.js", "valorant-import-ui.js"]
 const VALORANT_IMPORT_CSS = fs.readFileSync(path.join(__dirname, "valorant-import.css"), "utf-8");
 const RELEASE_UPDATES_JS = fs.readFileSync(path.join(__dirname, "release-updates-ui.js"), "utf-8");
 const RELEASE_UPDATES_CSS = fs.readFileSync(path.join(__dirname, "release-updates.css"), "utf-8");
+const OBSIDIAN_JS = fs.readFileSync(path.join(__dirname, "theme-obsidian.js"), "utf-8");
 
 // Shooting error graph (shooting-error.js). The game's frame loop is served with one extra
 // call that hands every shot (its total spread and the spray part) to the graph.
@@ -315,6 +316,7 @@ const UI_SCRIPTS = [
   ["RELEASE UPDATES", RELEASE_UPDATES_JS],
   ["VALORANT IMPORT", VALORANT_IMPORT_JS],
   ["BRAND NAME", BRAND_NAME_JS],
+  ["OBSIDIAN THEME", OBSIDIAN_JS]
 ];
 // The startup screen goes in on its own, straight away (see createWindow).
 // Test copy: with the recorder on, each script runs under its own name so the slow-frame

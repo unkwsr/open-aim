@@ -101,8 +101,8 @@ body:has(.al-wkload,.tl-wait) .es-startup.su-launch{display:none}
   const LOCK = (tag) =>
     '<div class="su-lock" aria-hidden="true"><svg viewBox="0 0 220 220">' +
     '<g fill="none" stroke="#8bcbd7" stroke-opacity=".45" stroke-width="2"><circle class="su-ring" cx="110" cy="110" r="96"/><circle class="su-ring b" cx="110" cy="110" r="64"/><circle class="su-ring c" cx="110" cy="110" r="34"/></g>' +
-    '<g class="su-brk" fill="none" stroke="#ff4655" stroke-width="3"><path d="M62 40H40v22M158 40h22v22M62 180H40v-22M158 180h22v-22"/></g></svg>' +
-    '<div class="su-v"><svg viewBox="0 0 100 100"><polygon points="4,10 30,10 62,90 47,90" fill="#ff4655"/><polygon points="96,10 70,10 52,55 64,72" fill="#ff4655" fill-opacity=".72"/></svg></div></div>' +
+    '<g class="su-brk" fill="none" stroke="#a78bfa" stroke-width="3"><path d="M62 40H40v22M158 40h22v22M62 180H40v-22M158 180h22v-22"/></g></svg>' +
+    '<div class="su-v"><svg viewBox="0 0 100 100"><polygon points="4,10 30,10 62,90 47,90" fill="#a78bfa"/><polygon points="96,10 70,10 52,55 64,72" fill="#a78bfa" fill-opacity=".72"/></svg></div></div>' +
     '<div class="su-lock-txt">' + (tag ? `<div class="su-lock-tag"><i></i>${tag}</div>` : "") + '<div class="su-lock-step"></div></div>';
   const CORNER = '<div class="su-corner"><i></i>OPENVAIM</div>';
 
@@ -152,6 +152,240 @@ body:has(.al-wkload,.tl-wait) .es-startup.su-launch{display:none}
     });
   }
   if (!onLobby && !onCreator) return;
+  // Normal lobby launch: skip the old lock-on cover and run the vaimOS cold-boot screen right here, at dom-ready,
+  // so the window opens on the boot sequence and never flashes the lock-on target. Direct drill launches and the
+  // Creator still use the old cover below (it hands over to the drill loading screen / the Creator page).
+  if (onLobby && !launching) { setupLobbyBoot(); return; }
+
+  // Cold-boot cover for the lobby (drill-library-shell-v1, rebuilt 20 Dec 2026). match-lobby.js feeds it the real
+  // drill / map counts once the page data is read, and replays it from the tty mark through window.__aimBoot.
+  function setupLobbyBoot() {
+    // Terminal-prompt core mark (chevron + blinking underscore) that sits inside the boot radar rings.
+    const CORE = `<svg class="es-ml-bootcore" viewBox="0 0 64 48" aria-hidden="true" focusable="false">
+      <path class="core-chev" d="M11 9 28.5 24 11 39"/>
+      <rect class="core-bar" x="35" y="34.5" width="21" height="5.5" rx="1.4"/>
+    </svg>`;
+    const CMD = "open ./drills --interactive";
+    const LINE_AT = [110, 250, 390, 530, 670, 800, 930, 1055, 1175, 1290, 1410];
+    const FKEY = /^F\d+$/;
+    const SEGS = 36;
+    const STAGES = [
+      [0.17, "mounting /dev/library..."],
+      [0.39, "indexing scenario vault..."],
+      [0.61, "warming preview renderer..."],
+      [0.83, "starting display manager..."],
+      [1, "linking drill library..."],
+    ];
+    const lines = (known, n, maps) => [
+      { ts: "0.000000", txt: "vaimOS 26.12 | obsidian tty" },
+      { ts: "0.014183", txt: "vaim-kernel: x86_64 | 240hz tick | preempt=full" },
+      { ts: "0.041027", txt: "vaim-mount: /dev/library -> /drills  (rw,relatime)" },
+      { ts: "0.088350", ok: true, boot: "vaultd", txt: known ? `vaultd: indexed ${n} drills in ${maps} map nodes` : "vaultd: scanning /dev/library ..." },
+      { ts: "0.141902", ok: true, txt: "vaimd: leaderboard uplink ready" },
+      { ts: "0.196441", ok: true, txt: "runsd: local run history mounted" },
+      { ts: "0.248715", ok: true, txt: "inputd: raw buffer | 8khz polling" },
+      { ts: "0.281402", ok: true, txt: "shaderd: compositor pipeline warm | 240hz vsync" },
+      { ts: "0.301208", ok: true, txt: "previewd: blueprint renderer warm" },
+      { ts: "0.332914", ok: true, txt: "audiod: raw audio mixer | 48khz stereo" },
+      { ts: "", ok: true, target: true, txt: "Reached target Drill Library." },
+    ];
+    const lineHTML = (l) => `<div class="es-ml-bootline${l.ok ? " is-ok" : ""}${l.target ? " is-target" : ""}"${l.boot ? ` data-boot="${l.boot}"` : ""}><span class="ts">${l.ts ? `[${l.ts.padStart(11, " ")}]` : ""}</span>${l.ok ? '<span class="ok">[  OK  ]</span>' : ""}<span class="msg">${l.txt}</span></div>`;
+    const markup = () => `<i class="es-ml-bootscan" aria-hidden="true"></i>
+      <i class="es-ml-bootcorner tl" aria-hidden="true"></i><i class="es-ml-bootcorner tr" aria-hidden="true"></i><i class="es-ml-bootcorner bl" aria-hidden="true"></i><i class="es-ml-bootcorner br" aria-hidden="true"></i>
+      <header class="es-ml-boottop">
+        <div class="es-ml-bootbrand"><span><b>openVaim</b><i>//</i>vaimOS 26.12</span></div>
+        <div class="es-ml-bootmeta"><span class="es-ml-bootchip">obsidian tty</span><span class="es-ml-bootdim">tty1 · 80×24 · utf-8</span><span class="es-ml-bootclock">T+0.00s</span><span class="es-ml-bootled"></span></div>
+      </header>
+      <main class="es-ml-bootmain">
+        <section class="es-ml-boothero">
+          <div class="es-ml-bootemblem" aria-hidden="true">
+            <i class="es-ml-bootradar a"></i><i class="es-ml-bootradar b"></i><i class="es-ml-bootradar c"></i>
+            <i class="es-ml-boottick t"></i><i class="es-ml-boottick r"></i><i class="es-ml-boottick b"></i><i class="es-ml-boottick l"></i>
+            <i class="es-ml-bootorbit"></i>
+            ${CORE}
+            <i class="es-ml-bootpulse"></i><i class="es-ml-bootpulse b"></i>
+          </div>
+          <span class="es-ml-bootkick"><i></i>// cold boot | scenario vault</span>
+          <h2><span class="es-ml-bootword">drill</span><span class="es-ml-bootword is-grad">library</span></h2>
+          <div class="es-ml-bootstatus"><span class="es-ml-bootspin" aria-hidden="true"></span><span class="es-ml-bootsay">mounting /dev/library...</span><span class="es-ml-bootstage">stage 01 / 05</span></div>
+          <div class="es-ml-bootprog"><div class="es-ml-boottrack" aria-hidden="true">${"<i></i>".repeat(SEGS)}</div><div class="es-ml-bootpct"><b>000</b><span>%</span></div></div>
+          <div class="es-ml-bootprogmeta"><span>write <b class="es-ml-boothex">0x00</b> / 0x24 blocks</span><span>mount <b>/dev/library</b></span></div>
+          <div class="es-ml-bootspecs">
+            <span class="es-ml-bootspec" data-spec="drills"><b>--</b><em>drills</em></span>
+            <span class="es-ml-bootspec" data-spec="maps"><b>--</b><em>map nodes</em></span>
+            <span class="es-ml-bootspec"><b>240<small>Hz</small></b><em>tick rate</em></span>
+            <span class="es-ml-bootspec"><b>8<small>kHz</small></b><em>input poll</em></span>
+          </div>
+        </section>
+        <section class="es-ml-bootconsole" aria-hidden="true">
+          <div class="es-ml-bootbar"><span class="es-ml-bootdots"><i></i><i></i><i></i></span><span class="es-ml-boottab">boot.log</span><span class="es-ml-bootpath">pip@openvaim: /var/log</span><span class="es-ml-boottail"><i></i>tail -f</span></div>
+          <div class="es-ml-bootlog"></div>
+          <div class="es-ml-bootconfoot"><span>stdout · tty1</span><span>vault sync <b class="es-ml-bootsync">0x00 / 0x24</b></span></div>
+        </section>
+      </main>
+      <footer class="es-ml-bootfoot">
+        <span class="es-ml-bootfootl">OPENVAIM ENGINE <i>//</i> BUILD 26.12.0 <i>//</i> /dev/library <i>//</i> 240HZ</span>
+        <span class="es-ml-bootfootc">vaimOS 26.12</span>
+        <span class="es-ml-bootfootr"><span class="es-ml-bootskipdot"></span><kbd>any key</kbd> or <kbd>click</kbd> to skip</span>
+      </footer>`;
+
+    let bootEl = null, bootActive = false, timers = [], raf = 0, wakingTimer = 0;
+    let counts = { n: 0, m: 0, known: false };
+    const reduced = () => { try { return !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); } catch { return false; } };
+
+    function applyCounts(flash) {
+      if (!bootEl) return;
+      for (const [key, val] of [["drills", counts.n], ["maps", counts.m]]) {
+        const spec = bootEl.querySelector(`[data-spec="${key}"]`);
+        if (!spec) continue;
+        const b = spec.querySelector("b"), next = counts.known ? String(val) : "--";
+        if (b.textContent !== next) {
+          b.textContent = next;
+          if (flash) { spec.classList.remove("is-flash"); void spec.offsetWidth; spec.classList.add("is-flash"); }
+        }
+      }
+      const line = bootEl.querySelector('.es-ml-bootline[data-boot="vaultd"]');
+      if (!line) return;
+      const msg = line.querySelector(".msg");
+      const next = counts.known ? `vaultd: indexed ${counts.n} drills in ${counts.m} map nodes` : "vaultd: scanning /dev/library ...";
+      if (msg.textContent !== next) {
+        msg.textContent = next;
+        if (flash && line.classList.contains("on")) { line.classList.remove("is-flash"); void line.offsetWidth; line.classList.add("is-flash"); }
+      }
+    }
+
+    function setCounts(n, m) {
+      n = Number(n); m = Number(m);
+      if (!Number.isFinite(n) || !Number.isFinite(m) || n <= 0) return;
+      counts = { n, m: Math.max(0, m), known: true };
+      applyCounts(true);
+    }
+
+    function playBoot() {
+      if (bootActive || bootEl || !document.body || document.body.classList.contains("al-training-active")) return;
+      bootActive = true;
+      try { document.activeElement?.blur?.(); } catch {}
+      const lobbyRoot = document.querySelector(".es-ml");
+      if (lobbyRoot) { lobbyRoot.classList.remove("is-waking"); lobbyRoot.classList.add("is-booting"); }
+      const wrap = document.createElement("div");
+      wrap.className = "es-ml-boot";
+      wrap.setAttribute("role", "dialog");
+      wrap.setAttribute("aria-modal", "true");
+      wrap.setAttribute("aria-label", "openVaim boot sequence");
+      wrap.innerHTML = markup();
+      const log = wrap.querySelector(".es-ml-bootlog");
+      log.innerHTML = lines(counts.known, counts.n, counts.m).map(lineHTML).join("")
+        + '<div class="es-ml-bootline is-cmd"><span class="msg"><span class="ps">pip@openvaim:~$</span> <span class="typed"></span><i class="cur"></i></span></div>';
+      document.body.append(wrap);
+      bootEl = wrap;
+      applyCounts(false);
+
+      const lineEls = [...log.querySelectorAll(".es-ml-bootline:not(.is-cmd)")], cmdLine = log.querySelector(".is-cmd"), typed = cmdLine.querySelector(".typed");
+      const hero = wrap.querySelector(".es-ml-boothero"), say = wrap.querySelector(".es-ml-bootsay"), stageEl = wrap.querySelector(".es-ml-bootstage");
+      const cells = [...wrap.querySelectorAll(".es-ml-boottrack i")], pct = wrap.querySelector(".es-ml-bootpct b"), hexEl = wrap.querySelector(".es-ml-boothex"), syncEl = wrap.querySelector(".es-ml-bootsync"), clockEl = wrap.querySelector(".es-ml-bootclock");
+      const span = 2350, readyHold = 320, maxCountWait = 1700, cmdAt = 1640, cmdLead = 45, typeMs = 14;
+      let alive = true, removed = false, ready = false, readyAt = 0, forced = false, waitStart = 0, filled = -1, stage = -1, nextLine = 0, cmdOn = false, typedCount = 0;
+
+      const finish = (fast) => {
+        if (!alive) return;
+        alive = false;
+        bootActive = false;
+        for (const id of timers) clearTimeout(id);
+        timers = [];
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+        lobbyRoot?.classList.remove("is-booting");
+        if (lobbyRoot?.isConnected) {
+          lobbyRoot.classList.add("is-waking");
+          clearTimeout(wakingTimer);
+          wakingTimer = setTimeout(() => lobbyRoot?.classList.remove("is-waking"), 1100);
+        }
+        if (fast) wrap.classList.add("is-fast");
+        wrap.classList.add("is-out");
+        wrap.setAttribute("aria-hidden", "true");
+        const rm = () => {
+          if (removed) return;
+          removed = true;
+          window.removeEventListener("keydown", onKey, true);
+          wrap.removeEventListener("pointerdown", onSkip);
+          wrap.removeEventListener("click", swallow);
+          wrap.removeEventListener("contextmenu", swallow);
+          wrap.remove();
+          if (bootEl === wrap) bootEl = null;
+        };
+        setTimeout(rm, fast ? 200 : 480);
+      };
+      // While the overlay (and its short fade) is up it swallows every key and click, so skipping never starts a drill.
+      const onKey = (e) => {
+        if (bootEl !== wrap) return;
+        if (e.ctrlKey || e.metaKey || e.altKey || FKEY.test(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (bootActive) finish(true);
+      };
+      const onSkip = (e) => { e.preventDefault(); e.stopPropagation(); if (bootActive) finish(true); };
+      const swallow = (e) => { e.preventDefault(); e.stopPropagation(); };
+      window.addEventListener("keydown", onKey, true);
+      wrap.addEventListener("pointerdown", onSkip);
+      wrap.addEventListener("click", swallow);
+      wrap.addEventListener("contextmenu", swallow);
+
+      // The whole boot timeline is driven by the rAF clock, so log lines, typing and progress stay in step even
+      // when the lobby is busy loading and setTimeout callbacks run late.
+      const started = performance.now();
+      const tick = (now) => {
+        if (!alive) return;
+        const ms = Math.max(0, now - started), raw = ms / span;
+        let grew = false;
+        while (nextLine < LINE_AT.length && ms >= LINE_AT[nextLine]) { lineEls[nextLine]?.classList.add("on"); nextLine++; grew = true; }
+        if (!cmdOn && ms >= cmdAt) { cmdOn = true; cmdLine.classList.add("on"); grew = true; }
+        // Terminals keep the newest output in view: on short/narrow screens the log scrolls itself to the prompt.
+        if (grew) log.scrollTop = log.scrollHeight;
+        if (cmdOn) {
+          const n = Math.min(CMD.length, Math.max(0, Math.floor((ms - cmdAt - cmdLead) / typeMs)));
+          if (n !== typedCount) { typedCount = n; typed.textContent = CMD.slice(0, n); }
+        }
+        let target = Math.min(1, raw);
+        if (!counts.known && target >= 0.94) {
+          if (!waitStart) waitStart = now;
+          if (now - waitStart >= maxCountWait) forced = true;
+          else target = 0.94;
+        }
+        if ((raw >= 1 && counts.known) || forced) target = 1;
+        const on = Math.round(target * SEGS);
+        if (on !== filled) {
+          for (let i = 0; i < cells.length; i++) cells[i].classList.toggle("on", i < on);
+          filled = on;
+          hexEl.textContent = "0x" + on.toString(16).toUpperCase().padStart(2, "0");
+          syncEl.textContent = `0x${on.toString(16).toUpperCase().padStart(2, "0")} / 0x${SEGS.toString(16).toUpperCase()}`;
+        }
+        pct.textContent = String(Math.round(target * 100)).padStart(3, "0");
+        clockEl.textContent = "T+" + Math.max(0, (now - started) / 1000).toFixed(2) + "s";
+        if (!ready) {
+          let st = STAGES.length - 1;
+          for (let i = 0; i < STAGES.length; i++) if (target < STAGES[i][0]) { st = i; break; }
+          if (st !== stage) {
+            stage = st;
+            stageEl.textContent = `stage ${String(st + 1).padStart(2, "0")} / 05`;
+            say.textContent = STAGES[st][1];
+          }
+          if ((raw >= 1 && counts.known) || forced) {
+            ready = true;
+            readyAt = now;
+            hero.classList.add("is-ready");
+            say.textContent = "drill library online";
+            stageEl.textContent = "stage 05 / 05";
+          }
+        }
+        if (ready && now - readyAt >= readyHold) { finish(false); return; }
+        if (alive) raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    }
+
+    window.__aimBoot = { play: playBoot, setCounts, isActive: () => bootActive || !!bootEl };
+    if (!reduced()) playBoot();
+  }
 
   const root = document.createElement("div");
   root.className = launching ? "es-startup su-launch" : "es-startup";
