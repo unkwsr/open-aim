@@ -628,6 +628,45 @@ TEST_CASE("Live frame profile limits are strict and bounded")
     CHECK(stats["p99_ms"] == 9.f);
 }
 
+TEST_CASE("Live frame profile present intervals exclude unrecorded gaps and hidden frames")
+{
+    struct Environment {
+        std::string capture = std::getenv("AIMVAL_FRAME_PROFILE") ? std::getenv("AIMVAL_FRAME_PROFILE") : "";
+        std::string warmup = std::getenv("AIMVAL_FRAME_PROFILE_WARMUP") ? std::getenv("AIMVAL_FRAME_PROFILE_WARMUP") : "";
+        ~Environment() {
+            _putenv_s("AIMVAL_FRAME_PROFILE", capture.c_str());
+            _putenv_s("AIMVAL_FRAME_PROFILE_WARMUP", warmup.c_str());
+        }
+    } environment;
+    REQUIRE(_putenv_s("AIMVAL_FRAME_PROFILE", "6") == 0);
+    REQUIRE(_putenv_s("AIMVAL_FRAME_PROFILE_WARMUP", "0") == 0);
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0,
+        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)));
+    const auto capture = aimval::LiveFrameProfile::from_environment(device.Get());
+    REQUIRE(capture);
+    const auto frame = [&](bool visible) {
+        capture->begin(context.Get());
+        capture->finish(context.Get());
+        capture->presented(visible);
+    };
+    const auto samples = [&] { return capture->report().at("present_interval").at("samples").get<unsigned>(); };
+    frame(true);
+    capture->presented(false); // Menu, preview, or unavailable render target: no capture attempt.
+    frame(true);
+    CHECK(samples() == 0);
+    frame(true);
+    CHECK(samples() == 1);
+    frame(false); // A recorded draw reached Present, but was not visible.
+    frame(true);
+    CHECK(samples() == 1);
+    frame(true);
+    CHECK(samples() == 2);
+    const auto report = capture->report();
+    CHECK(report.at("attempts") == 6);
+    CHECK(report.at("cpu_submit_span").at("samples") == 6);
+}
 TEST_CASE("Live frame profile keeps CPU and GPU passes distinct and unrecorded passes absent")
 {
     ComPtr<ID3D11Device> device;

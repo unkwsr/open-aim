@@ -103,7 +103,11 @@ public:
 
     // Actual Present-return interval, not GPU duration or photon latency. Skips hidden frames.
     void presented(bool visible) noexcept {
-        if (!attempt_) return;
+        if (!attempt_) {
+            // An unrecorded draw/pause breaks the sequence of live Presents.
+            last_present_ = {};
+            return;
+        }
         const auto now = Clock::now();
         if (visible && last_present_ != Clock::time_point{})
             present_intervals_.push_back(ms(now - last_present_));

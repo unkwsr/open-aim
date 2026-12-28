@@ -749,6 +749,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             renderer.wait_for_frame();
         }
         if (!renderer.resize()) {
+            if (live_profile) live_profile->presented(false);
             if (!frame.script_shots.empty()) {
                 throw std::runtime_error("Render target unavailable for script shot");
             }
@@ -757,6 +758,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         marker(frame, FrameStep::render_submit_start, LatencyMarker::render_submit_start);
         frame.trace.record(FrameStep::render);
         auto* capture = frame.preview_shot ? nullptr : live_profile.get();
+        if (live_profile && frame.preview_shot) live_profile->presented(false);
         auto* profiler = capture ? capture->begin(renderer.context()) : nullptr;
         LiveFrameProfileScope profile_scope{capture, renderer.context()};
         auto video = options.map_video;
@@ -2823,6 +2825,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
         buy_cache.trim(renderer.device());
         pump_shop();
         if (menu_open) {
+            // Pausing ends the consecutive gameplay Present sequence. The render owner
+            // has joined before entering the menu; never touch its profile concurrently.
+            if (live_profile && !render_thread) live_profile->presented(false);
             hang_watch_beat();
             if (!window.pump_messages()) {
                 break;
