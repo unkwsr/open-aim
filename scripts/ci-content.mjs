@@ -14,12 +14,18 @@ import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { CONTENT, isContentPath } from "./content-roots.mjs";
+import patch from "../app/patch-update.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const option = (name) => { const i = process.argv.indexOf(name); return i < 0 ? "" : process.argv[i + 1] || ""; };
 if (!option("--manifest")) throw new Error("--manifest is required");
 const readManifest = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const manifest = readManifest(option("--manifest"));
+const playtest = option("--playtest-version");
+if (playtest) {
+  if (option("--previous")) throw new Error("Playtests require a single published manifest");
+  patch.parseManifest(manifest, playtest);
+}
 const previous = option("--previous") ? readManifest(option("--previous")) : manifest;
 const byPath = new Map(manifest.files.map(f => [f.path, f]));
 const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
@@ -42,6 +48,7 @@ for (const { to } of CONTENT) {
 const tracked = execFileSync("git", ["-C", root, "ls-files", "-z", "app/site/aim-maps", "app/site/aim-viewmodel"], { maxBuffer: 1 << 26 })
   .toString("utf8").split("\0").filter(f => f && path.posix.basename(f) !== "source.json");
 const changed = [];
+let publishedBuddies = 0;
 for (const file of tracked) {
   const data = fs.readFileSync(path.join(root, file));
   const want = byPath.get(file.slice("app/".length));
@@ -52,6 +59,13 @@ for (const file of tracked) {
     if ([lf, lf.replaceAll("\n", "\r\n")].some(text => sha256(Buffer.from(text, "latin1")) === want.sha256)) continue;
     if ((await published(want)).toString("latin1").replaceAll("\r\n", "\n") === lf) continue;
   }
+  // The installer omits this folder. A playtest loads the published buddy
+  // catalog and models together until Midnight Jade ships upstream.
+  if (playtest && /^app\/site\/aim-viewmodel\/(gun-buddies\.json|gun-buddy\.mjs|gun-buddy-midnight[\w.-]*\.(json|bin|png))$/.test(file)) {
+    console.log(`Playtest using published buddy content instead of ${file}`);
+    publishedBuddies++;
+    continue;
+  }
   changed.push(file);
 }
 if (changed.length) {
@@ -59,7 +73,7 @@ if (changed.length) {
     "Upload the new content first: docs/release-updates.md, \"When game files changed\".");
 }
 fs.writeFileSync(path.join(root, "app", "content-list.json"), JSON.stringify({ format: 1, files: content.map(f => [f.path, f.size]) }));
-console.log(`content-list.json: ${content.length} files, ${tracked.length} repository files match.`);
+console.log(`content-list.json: ${content.length} files, ${tracked.length - publishedBuddies} repository files match.`);
 
 for (const f of previous.files) {
   if (!f.path.startsWith("base/") || !f.path.endsWith(".terrain.bin")) continue;

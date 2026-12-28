@@ -17,6 +17,25 @@ const gameFiles = require("../app/game-files");
 const root = path.resolve(__dirname, "..");
 const rnd = (n) => crypto.randomBytes(n);
 
+test("playtest downloads published game files while updates stay on the fork", async (t) => {
+  const entry = require.resolve("../app/game-files");
+  const source = require.resolve("../app/update-release-source.cjs");
+  const pkg = require.resolve("../app/package.json");
+  const original = [entry, source, pkg].map(key => [key, require.cache[key]]);
+  t.after(() => { for (const [key, value] of original) require.cache[key] = value; });
+  require.cache[pkg] = { exports: { openVaimReleaseRepository: "yamixdev/open-aim",
+    openVaimContentRepository: "unkwsr/open-aim" } };
+  delete require.cache[entry];
+  delete require.cache[source];
+  const playtest = require(entry);
+  assert.equal(require(source).releaseSource().page, "https://github.com/yamixdev/open-aim/releases");
+  const r = await release(t);
+  const s = await server(t, r.out);
+  await playtest.download({ version: "2.0.0", resources: r.install,
+    missing: playtest.missingFiles(r.install, r.list), fetchImpl: s.fetchImpl });
+  same(r.install, r.files);
+});
+
 async function release(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ov-gamefiles-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
