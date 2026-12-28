@@ -4471,5 +4471,12 @@
   "Distance from the camera back to your hips": "Distância da câmera até o quadril do agente, para trás",
   "{} cm": "{} cm",
   "Game effects volume": "Volume dos efeitos do jogo",
-  "All native gameplay sounds, including your and enemy shots, footsteps and weapon actions": "Todos os sons do modo de jogo nativo, incluindo seus tiros, os tiros inimigos, passos e ações com armas"
+  "All native gameplay sounds, including your and enemy shots, footsteps and weapon actions": "Todos os sons do modo de jogo nativo, incluindo seus tiros, os tiros inimigos, passos e ações com armas",
+  "Multiple actions can share a key: duplicate bindings keep both and show a warning.": "Várias ações podem compartilhar uma tecla: atalhos duplicados mantêm ambas e exibem um aviso.",
+  "Duplicate keybind active": "Atalho duplicado ativo",
+  "{} duplicate keybinds active": "{} atalhos duplicados ativos",
+  "1 duplicate keybind": "1 atalho duplicado",
+  "{} duplicate keybinds": "{} atalhos duplicados",
+  "Both actions will trigger when pressed.": "Ambas as ações serão acionadas ao pressionar.",
+  "Also bound to": "Também vinculado a"
 }

@@ -4674,5 +4674,12 @@
  "Distance from the camera back to your hips": "从镜头向后到角色髋部的距离",
  "{} cm": "{} 厘米",
  "Game effects volume": "游戏音效音量",
- "All native gameplay sounds, including your and enemy shots, footsteps and weapon actions": "原生游戏模式中的所有音效，包括自己和敌人的枪声、脚步声及武器操作声"
+ "All native gameplay sounds, including your and enemy shots, footsteps and weapon actions": "原生游戏模式中的所有音效，包括自己和敌人的枪声、脚步声及武器操作声",
+ "Multiple actions can share a key: duplicate bindings keep both and show a warning.": "多个操作可以共用同一个按键：重复绑定会同时保留并显示警告。",
+ "Duplicate keybind active": "存在重复按键绑定",
+ "{} duplicate keybinds active": "存在 {} 个重复按键绑定",
+ "1 duplicate keybind": "1 个重复按键绑定",
+ "{} duplicate keybinds": "{} 个重复按键绑定",
+ "Both actions will trigger when pressed.": "按下时两个操作都会触发。",
+ "Also bound to": "同时绑定到"
 }

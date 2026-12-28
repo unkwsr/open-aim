@@ -4692,5 +4692,12 @@
  "Distance from the camera back to your hips": "카메라에서 뒤쪽 골반까지의 거리",
  "{} cm": "{} cm",
  "Game effects volume": "게임 효과음 볼륨",
- "All native gameplay sounds, including your and enemy shots, footsteps and weapon actions": "네이티브 게임의 모든 소리: 자신과 적의 총소리, 발소리 및 무기 조작음"
+ "All native gameplay sounds, including your and enemy shots, footsteps and weapon actions": "네이티브 게임의 모든 소리: 자신과 적의 총소리, 발소리 및 무기 조작음",
+ "Multiple actions can share a key: duplicate bindings keep both and show a warning.": "여러 동작이 같은 키를 공유할 수 있습니다. 중복된 키는 둘 다 유지되며 경고가 표시됩니다.",
+ "Duplicate keybind active": "중복된 단축키가 있습니다",
+ "{} duplicate keybinds active": "중복된 단축키 {}개가 있습니다",
+ "1 duplicate keybind": "중복 단축키 1개",
+ "{} duplicate keybinds": "중복 단축키 {}개",
+ "Both actions will trigger when pressed.": "키를 누르면 두 동작이 모두 실행됩니다.",
+ "Also bound to": "함께 할당됨"
 }
