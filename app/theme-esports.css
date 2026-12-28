@@ -4463,3 +4463,84 @@ html[data-aim-local] :is(button, a, [role="button"], [tabindex]):focus-visible {
 /* board-remove-v1: moderator-only Remove, quieter than Watch */
 .es-lba-row .es-lba-remove { background: transparent; border-color: rgba(255,255,255,.28); color: rgba(255,255,255,.7); }
 .es-lba-row .es-lba-remove:hover { background: rgba(255,70,85,.85); border-color: transparent; color: #fff; }
+
+/* duplicate-keybinds-v1: VALORANT-style duplicate keybind warnings (keybind-conflicts.js). */
+html[data-aim-local]:not(#es) body .st-tab.has-kb-conflict .kb-conflict-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  flex: none;
+  border-radius: 2px;
+  background: var(--es-red, #ff4655);
+  color: #fff;
+  font: 800 12px/1 var(--es-head, "Bahnschrift", "Segoe UI", sans-serif);
+}
+html[data-aim-local]:not(#es) body .kb-conflict-banner {
+  column-span: all;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  background: rgba(255, 70, 85, 0.14);
+  border: 1px solid rgba(255, 70, 85, 0.55);
+  border-left: 3px solid var(--es-red, #ff4655);
+  color: #f4f5f7;
+}
+html[data-aim-local]:not(#es) body .kb-conflict-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--es-red, #ff4655);
+  color: #fff;
+  font: 800 13px/1 var(--es-head, "Bahnschrift", "Segoe UI", sans-serif);
+}
+html[data-aim-local]:not(#es) body .kb-conflict-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+html[data-aim-local]:not(#es) body .kb-conflict-text b {
+  font: 700 13px/1.2 var(--es-head, "Bahnschrift", "Segoe UI", sans-serif);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+}
+html[data-aim-local]:not(#es) body .kb-conflict-text small {
+  font-size: 12px;
+  color: #ffd0d4;
+}
+html[data-aim-local]:not(#es) body .kb-row.has-conflict {
+  box-shadow: inset 2px 0 0 var(--es-red, #ff4655);
+}
+html[data-aim-local]:not(#es) body .kb-row .kb-conflict-note {
+  display: block;
+  margin-top: 3px;
+  color: #ff6b77 !important;
+  font-weight: 600;
+}
+html[data-aim-local]:not(#es) body .kb-cap.is-conflict {
+  border-color: var(--es-red, #ff4655) !important;
+  background: rgba(255, 70, 85, 0.16) !important;
+  color: #fff !important;
+}
+html[data-aim-local]:not(#es) body .kb-agent-tabs .kb-at .kb-agent-conflict {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 2px;
+  background: var(--es-red, #ff4655);
+  color: #fff;
+  font: 800 10px/1 var(--es-head, "Bahnschrift", "Segoe UI", sans-serif);
+  font-style: normal;
+}
