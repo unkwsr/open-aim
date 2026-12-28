@@ -29,16 +29,21 @@ entry, target profile, diagnostic name and both compiler flag sets. The cache wr
 versioned magic, filename tag, payload length and checksum, then atomically replaces the
 entry. On reading it checks header and DXBC chunk bounds, required shader chunk, size,
 and checksum. Missing, stale, oversized, malformed or unreadable entries compile normally;
-write failures do not affect shader compilation. This is corruption detection, not a
+the selected renderer shader families also retry compilation once when cached bytes are
+rejected by shader creation (including the cached mesh input layouts). Fresh bytecode
+is only written by those callers after successful creation. Write failures do not affect
+shader compilation. This is corruption detection, not a
 signature or a trust boundary. Old v2 entries are ignored, never deleted by the new cache.
 
 `AIMVAL_SHADER_CACHE=0` bypasses disk read/write. For an isolated A/B comparison, set
 `AIMVAL_SHADER_CACHE_DIR` to an absolute, empty staging directory, then run the same scene
 once cold and again warm. Unset the variable to use `%LOCALAPPDATA%/openVaim/shader-cache`.
 With `AIMVAL_ASSET_TRACE=1`, compile and cache-hit messages include the label/entry/profile
-and CPU elapsed milliseconds. Compare the same native binary and scene, and separate these
+and CPU elapsed milliseconds, excluding GPU-device shader creation. Compare the same native
+binary and scene, and separate these
 numbers from GPU timings and the total time until the scene is controllable.
 
 Focused regression cases in `render_video_tests.cpp` cover key separation, malformed DXBC,
 byte-for-byte round trip, corrupt and missing cache recovery, renamed mismatched records,
-and successful compilation when the destination is unwritable.
+successful compilation when the destination is unwritable, and recovery from a valid
+DXBC envelope rejected by the D3D11 device.

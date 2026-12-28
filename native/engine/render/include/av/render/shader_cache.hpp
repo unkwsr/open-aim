@@ -213,48 +213,81 @@ inline void write(const std::filesystem::path& path, ID3DBlob* code) noexcept
 }
 
 inline void trace(std::string_view event, const Request& request,
-                  asset_trace::Clock::time_point started) noexcept
+                   asset_trace::Clock::time_point started,
+                   asset_trace::Clock::time_point ended = {}) noexcept
 {
     if (!asset_trace::enabled()) return;
     try {
-        asset_trace::elapsed(event, started, std::format("{} {} {}", request.label, request.entry, request.target));
+        asset_trace::elapsed(event, started, std::format("{} {} {}", request.label, request.entry, request.target), ended);
     } catch (...) {}
 }
 
 // This interface deliberately cannot accept macro definitions or include handlers. Callers with
 // those inputs must expand them before using this cache, or use ordinary D3DCompile directly.
 namespace detail {
+template <typename Create>
 inline HRESULT compile_at(const Request& request, const std::filesystem::path& file,
-                          ID3DBlob** code, ID3DBlob** errors)
+                          ID3DBlob** code, ID3DBlob** errors, Create&& create,
+                          HRESULT& creation)
 {
+    creation = E_FAIL;
     const auto started = asset_trace::now();
     if (code && !file.empty()) {
         if (auto held = read(file)) {
-            *code = held.Detach();
-            if (errors) *errors = nullptr;
-            trace("shader.cache-hit", request, started);
-            return S_OK;
+            const auto read_finished = asset_trace::now();
+            creation = create(held.Get());
+            if (SUCCEEDED(creation)) {
+                *code = held.Detach();
+                if (errors) *errors = nullptr;
+                trace("shader.cache-hit", request, started, read_finished);
+                return S_OK;
+            }
+            trace("shader.cache-rejected", request, started);
         }
     }
     const auto compiling = asset_trace::now();
     const auto hr = D3DCompile(request.source.data(), request.source.size(), request.label,
         nullptr, nullptr, request.entry, request.target, request.flags1, request.flags2, code, errors);
     trace("shader.compile", request, compiling);
-    if (SUCCEEDED(hr) && code && *code && !file.empty()) write(file, *code);
+    if (SUCCEEDED(hr) && code && *code) {
+        creation = create(*code);
+        if (SUCCEEDED(creation) && !file.empty()) write(file, *code);
+    }
     return hr;
 }
 } // namespace detail
+
+// Keep compiler and device HRESULTs distinct. A rejected cache hit retries exactly once
+// with the original compiler contract. The caller must allow the callback to replace its
+// output objects on retry (ReleaseAndGetAddressOf) and handle final creation failure.
+template <typename Create>
+inline HRESULT compile_checked(const Request& request, ID3DBlob** code, ID3DBlob** errors,
+                               bool persist, Create&& create, HRESULT& creation)
+{
+    return detail::compile_at(request, persist ? path(request) : std::filesystem::path{},
+                              code, errors, create, creation);
+}
+
+template <typename Create>
+inline HRESULT compile_checked_in(const Request& request, const std::filesystem::path& root,
+                                  ID3DBlob** code, ID3DBlob** errors, Create&& create,
+                                  HRESULT& creation)
+{
+    return detail::compile_at(request, file_in(request, root), code, errors, create, creation);
+}
 
 // An explicit cache directory allows isolated diagnostics without changing the user cache.
 inline HRESULT compile_in(const Request& request, const std::filesystem::path& root,
                           ID3DBlob** code, ID3DBlob** errors)
 {
-    return detail::compile_at(request, file_in(request, root), code, errors);
+    HRESULT creation{};
+    return compile_checked_in(request, root, code, errors, [](ID3DBlob*) { return S_OK; }, creation);
 }
 
 inline HRESULT compile(const Request& request, ID3DBlob** code, ID3DBlob** errors,
                        bool persist = true)
 {
-    return detail::compile_at(request, persist ? path(request) : std::filesystem::path{}, code, errors);
+    HRESULT creation{};
+    return compile_checked(request, code, errors, persist, [](ID3DBlob*) { return S_OK; }, creation);
 }
 }

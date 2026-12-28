@@ -812,3 +812,53 @@ TEST_CASE("DXBC cache compilation is optional for unwritable paths")
     std::error_code ec;
     std::filesystem::remove(blocker, ec);
 }
+
+TEST_CASE("DXBC cache retries a device-rejected entry and only persists accepted bytecode")
+{
+    namespace cache = av::render::shader_cache;
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0,
+        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)));
+    const auto root = std::filesystem::path(AV_TEST_SCRATCH) / "shader-cache-retry";
+    const cache::Request vs{"float4 main():SV_Position{return 0;}", "retry-vs", "main", "vs_5_0", 0};
+    const cache::Request ps{"float4 main():SV_Target{return 1;}", "retry-ps", "main", "ps_5_0", 0};
+    const auto path = cache::file_in(ps, root);
+    REQUIRE_FALSE(path.empty());
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    ComPtr<ID3DBlob> vertex, code, errors;
+    REQUIRE(SUCCEEDED(cache::compile(vs, &vertex, &errors, false)));
+    cache::write(path, vertex.Get());
+    REQUIRE(cache::read(path));
+    ComPtr<ID3D11PixelShader> shader;
+    unsigned attempts = 0;
+    const auto create = [&](ID3DBlob* bytes) {
+        ++attempts;
+        return device->CreatePixelShader(bytes->GetBufferPointer(), bytes->GetBufferSize(), nullptr,
+                                          shader.ReleaseAndGetAddressOf());
+    };
+    HRESULT creation{};
+    REQUIRE(SUCCEEDED(cache::compile_checked_in(ps, root, &code, &errors, create, creation)));
+    REQUIRE(SUCCEEDED(creation));
+    CHECK(shader);
+    CHECK(attempts == 2);
+    auto accepted = cache::read(path);
+    REQUIRE(accepted);
+    REQUIRE(accepted->GetBufferSize() == code->GetBufferSize());
+    CHECK(std::memcmp(accepted->GetBufferPointer(), code->GetBufferPointer(), code->GetBufferSize()) == 0);
+    attempts = 0;
+    REQUIRE(SUCCEEDED(cache::compile_checked_in(ps, root, &code, &errors, create, creation)));
+    CHECK(SUCCEEDED(creation));
+    CHECK(attempts == 1);
+
+    // Compilation may succeed even when device creation does not. Do not write that result.
+    std::filesystem::remove(path, ec);
+    ComPtr<ID3D11VertexShader> wrong_stage;
+    REQUIRE(SUCCEEDED(cache::compile_checked_in(ps, root, &code, &errors, [&](ID3DBlob* bytes) {
+        return device->CreateVertexShader(bytes->GetBufferPointer(), bytes->GetBufferSize(), nullptr,
+                                           wrong_stage.ReleaseAndGetAddressOf());
+    }, creation)));
+    CHECK(FAILED(creation));
+    CHECK_FALSE(std::filesystem::exists(path));
+}

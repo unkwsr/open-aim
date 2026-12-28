@@ -56,18 +56,20 @@ void require(HRESULT result, const char* operation)
     }
 }
 
-ComPtr<ID3DBlob> compile(const char* entry, const char* model)
+ComPtr<ID3DBlob> compile(const char* entry, const char* model, auto&& create, const char* what)
 {
     ComPtr<ID3DBlob> bytecode;
     ComPtr<ID3DBlob> errors;
+    HRESULT creation{};
     const std::string_view name = entry;
     const bool expensive = name == "map_ps" || name == "cutout_ps" ||
                            name == "ssao_ps" || name == "sky_ps";
-    if (FAILED(render::shader_cache::compile({shader, "map_shader.inc", entry, model,
-                          D3DCOMPILE_OPTIMIZATION_LEVEL3}, &bytecode, &errors, expensive))) {
+    if (FAILED(render::shader_cache::compile_checked({shader, "map_shader.inc", entry, model,
+                          D3DCOMPILE_OPTIMIZATION_LEVEL3}, &bytecode, &errors, expensive, create, creation))) {
         throw std::runtime_error(std::string(entry) + ": " +
             (errors ? static_cast<const char*>(errors->GetBufferPointer()) : "compile failed"));
     }
+    require(creation, what);
     return bytecode;
 }
 
@@ -1161,15 +1163,16 @@ MaterialDraw StaticMap::Impl::material(const assets::Material& src, const Atlas*
 void StaticMap::Impl::create_pipeline()
 {
     const auto create_vs = [&](const char* entry, auto& out) {
-        auto bytecode = compile(entry, "vs_5_0");
-        require(device->CreateVertexShader(bytecode->GetBufferPointer(), bytecode->GetBufferSize(),
-                                          nullptr, &out), "CreateVertexShader");
-        return bytecode;
+        return compile(entry, "vs_5_0", [&](ID3DBlob* b) {
+            return device->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(),
+                                              nullptr, out.ReleaseAndGetAddressOf());
+        }, "CreateVertexShader");
     };
     const auto create_ps = [&](const char* entry, auto& out) {
-        auto bytecode = compile(entry, "ps_5_0");
-        require(device->CreatePixelShader(bytecode->GetBufferPointer(), bytecode->GetBufferSize(),
-                                         nullptr, &out), "CreatePixelShader");
+        compile(entry, "ps_5_0", [&](ID3DBlob* b) {
+            return device->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(),
+                                             nullptr, out.ReleaseAndGetAddressOf());
+        }, "CreatePixelShader");
     };
     const auto code = create_vs("map_vs", vs);
     create_vs("screen_vs", screen_vs);
@@ -1237,12 +1240,14 @@ void StaticMap::Impl::create_pipeline()
 
 void StaticMap::Impl::create_vfx(const assets::Pack& pack)
 {
-    const auto vs_code = compile("map_vfx_vs", "vs_5_0");
-    const auto ps_code = compile("map_vfx_ps", "ps_5_0");
-    require(device->CreateVertexShader(vs_code->GetBufferPointer(), vs_code->GetBufferSize(),
-                                      nullptr, &vfx_vs), "Create map VFX vertex shader");
-    require(device->CreatePixelShader(ps_code->GetBufferPointer(), ps_code->GetBufferSize(),
-                                     nullptr, &vfx_ps), "Create map VFX pixel shader");
+    const auto vs_code = compile("map_vfx_vs", "vs_5_0", [&](ID3DBlob* b) {
+        return device->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(),
+                                          nullptr, vfx_vs.ReleaseAndGetAddressOf());
+    }, "Create map VFX vertex shader");
+    compile("map_vfx_ps", "ps_5_0", [&](ID3DBlob* b) {
+        return device->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(),
+                                         nullptr, vfx_ps.ReleaseAndGetAddressOf());
+    }, "Create map VFX pixel shader");
     using V = MapVfxSystem::Vertex;
     const D3D11_INPUT_ELEMENT_DESC elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(V, position)},

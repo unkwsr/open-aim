@@ -768,17 +768,21 @@ float4 ps_trail(TOut i) : SV_Target {
 }
 )";
 
-ComPtr<ID3DBlob> compile(const char* source, std::size_t size, const char* entry, const char* target)
+ComPtr<ID3DBlob> compile(const char* source, std::size_t size, const char* entry, const char* target,
+                        auto&& create, const char*& what)
 {
     ComPtr<ID3DBlob> code, errors;
+    HRESULT creation{};
     // The particle family has 33 compile variants, so its aggregate startup cost matters.
-    const HRESULT hr = av::render::shader_cache::compile({{source, size}, "flash fx", entry, target,
-                                  D3DCOMPILE_OPTIMIZATION_LEVEL3}, &code, &errors, source == particle_hlsl);
+    const HRESULT hr = av::render::shader_cache::compile_checked({{source, size}, "flash fx", entry, target,
+                                  D3DCOMPILE_OPTIMIZATION_LEVEL3}, &code, &errors, source == particle_hlsl,
+                                  create, creation);
     if (FAILED(hr)) {
         std::string message = std::string("flash fx shader ") + entry;
         if (errors) message += std::string(": ") + static_cast<const char*>(errors->GetBufferPointer());
         throw std::runtime_error(message);
     }
+    require(creation, what);
     return code;
 }
 
@@ -1542,25 +1546,35 @@ FlashFx::FlashFx(ID3D11Device* device, const std::filesystem::path& root) : impl
         }
 
         const auto vs = [&](const char* src, std::size_t n, const char* entry, ComPtr<ID3D11VertexShader>& out) {
-            auto code = compile(src, n, entry, "vs_5_0");
-            require(device->CreateVertexShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &out), entry);
-            return code;
+            return compile(src, n, entry, "vs_5_0", [&](ID3DBlob* b) {
+                return device->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr,
+                                                   out.ReleaseAndGetAddressOf());
+            }, entry);
         };
         const auto ps = [&](const char* src, std::size_t n, const char* entry, ComPtr<ID3D11PixelShader>& out) {
-            auto code = compile(src, n, entry, "ps_5_0");
-            require(device->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &out), entry);
+            compile(src, n, entry, "ps_5_0", [&](ID3DBlob* b) {
+                return device->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr,
+                                                  out.ReleaseAndGetAddressOf());
+            }, entry);
         };
         const auto pn = sizeof(particle_hlsl) - 1;
-        const auto mesh_code = vs(particle_hlsl, pn, "vs_mesh", I.mesh_vs);
-        vs(particle_hlsl, pn, "vs_sprite", I.sprite_vs);
-        for (int k = 0; k < fs_count; ++k) ps(particle_hlsl, pn, (std::string("ps_") + fs_names[k]).c_str(), I.ps[std::size_t(k)]);
         const D3D11_INPUT_ELEMENT_DESC layout[] = {
             {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
             {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
             {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0},
         };
-        require(device->CreateInputLayout(layout, 3, mesh_code->GetBufferPointer(), mesh_code->GetBufferSize(), &I.layout),
-                "layout");
+        const char* mesh_what = "vs_mesh";
+        compile(particle_hlsl, pn, "vs_mesh", "vs_5_0", [&](ID3DBlob* b) {
+            mesh_what = "vs_mesh";
+            const auto hr = device->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr,
+                                                        I.mesh_vs.ReleaseAndGetAddressOf());
+            if (FAILED(hr)) return hr;
+            mesh_what = "layout";
+            return device->CreateInputLayout(layout, 3, b->GetBufferPointer(), b->GetBufferSize(),
+                                             I.layout.ReleaseAndGetAddressOf());
+        }, mesh_what);
+        vs(particle_hlsl, pn, "vs_sprite", I.sprite_vs);
+        for (int k = 0; k < fs_count; ++k) ps(particle_hlsl, pn, (std::string("ps_") + fs_names[k]).c_str(), I.ps[std::size_t(k)]);
         const auto qn = sizeof(post_hlsl) - 1;
         vs(post_hlsl, qn, "vs_quad", I.quad_vs);
         ps(post_hlsl, qn, "ps_down", I.down_ps);
