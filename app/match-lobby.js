@@ -298,7 +298,7 @@
       const b = drillRow(g);
       b.draggable = true;
       b.addEventListener("dragstart", (e) => { dragKey = g.key; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", g.name); });
-      b.addEventListener("dragend", () => { dragKey = ""; });
+      b.addEventListener("dragend", () => { dragKey = ""; root.querySelectorAll(".es-ml-sec.over").forEach((x) => x.classList.remove("over")); });
       box.append(b);
     }
     box.addEventListener("dragover", (e) => { if (!dragKey) return; e.preventDefault(); box.classList.add("over"); });
