@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -51,7 +52,9 @@ struct HunterSharedState {
     std::string isoDuelLast;
     std::vector<int> isoRunRecent;
     std::unordered_map<std::string, HunterNavGrid> grids;
-    std::unordered_map<const Bot*, HunterBotPos> positions;
+    // Keyed by bot id, not address: the bots move in memory when the actor list grows.
+    // Ordered, so the separation push adds up in the same order on every run and build.
+    std::map<std::uint32_t, HunterBotPos> positions;
     std::unordered_map<std::string, HunterH2Mem> h2Mem;
     std::int64_t playerShotTick = -1;
 };
@@ -210,7 +213,7 @@ const std::vector<double>& aim_rush_field(HunterNavGrid& grid, double px, double
                                           std::int64_t tick, const std::string& laneKey);
 bool aim_rush_clear(const HunterNavGrid& grid, double ax, double az, double bx, double bz);
 int aim_rush_lane(const Bot& bot);
-bool aim_rush_near(const HunterSharedState& shared, const Bot* self, const std::string& gridKey,
+bool aim_rush_near(const HunterSharedState& shared, std::uint32_t self, const std::string& gridKey,
                    double x, double z, std::int64_t tick, double radius);
 std::string aim_h2_key(double x, double z);
 double aim_h2_path(HunterNavGrid& grid, HunterH2State& h, std::int64_t tick, double tx, double tz,

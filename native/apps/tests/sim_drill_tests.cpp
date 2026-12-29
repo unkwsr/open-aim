@@ -1665,6 +1665,49 @@ TEST_CASE("Hunter v1 navigates around solid box to holdRange and honors v2 chaos
     }
 }
 
+TEST_CASE("Hunters keep their path when a later spawn moves the bots in memory")
+{
+    const test::DrillResources resources;
+    const auto walk = [&](bool second) {
+        StudioDrill drill = new_drill("range");
+        drill["round"]["goal"] = "score";
+        drill["round"]["time"] = 30;
+        drill["round"]["move"] = true;
+        drill["start"] = {{"x", 0.0}, {"y", 0.0}, {"z", 8.0}, {"facing", 0.0}};
+        for (int i = 0; i < (second ? 2 : 1); ++i) {
+            auto bot = new_bot("hunter", {i * 8.0, 0.0, -10.0});
+            bot["hunterV"] = 1;
+            bot["hunterFight"] = false;
+            bot["hunterHold"] = 6;
+            bot["shoots"] = "off";
+            bot["delay"] = i ? 0.5 : 0.05;
+            drill["items"].push_back(bot);
+        }
+        DrillFile file;
+        file.doc = compile(drill, 1).doc;
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 1});
+        std::vector<glm::dvec3> path;
+        std::size_t most = 0;
+        for (int t = 0; t < 128; ++t) {
+            round.step({});
+            const auto bots = round.bots();
+            most = std::max(most, bots.size());
+            if (!bots.empty()) {
+                path.push_back(bots[0].position);
+                // Never close enough for the two hunters to push each other.
+                if (bots.size() > 1) {
+                    CHECK(glm::distance(bots[0].position, bots[1].position) > 1.4);
+                }
+            }
+        }
+        CHECK(most == (second ? 2 : 1));
+        return path;
+    };
+    CHECK(walk(false) == walk(true));
+}
+
 TEST_CASE("Sway and decay behaviors animate target offset, scale, and expiry")
 {
     const test::DrillResources resources;
