@@ -215,3 +215,17 @@ html[data-es-ui="performance"] :is(.es-ml-stats, .es-ml-stats .pan) { animation:
 html[data-aim-local]:not(#es) body .al-wkload:has(.al-wkload-art img:is([src*="duel.cover"], [src*="aimrush.cover"], [src*="fastaim.cover"])) .al-wkload-agent { display: none !important; }
 html[data-aim-local]:not(#es) body .al-wkload-art img:is([src*="duel.cover"], [src*="aimrush.cover"], [src*="fastaim.cover"]) { object-fit: cover !important; object-position: 100% 0 !important; filter: none !important; }
 html[data-aim-local]:not(#es) body .al-wkload-art img:is([src*="aimrush.cover"], [src*="fastaim.cover"]) { object-position: 55% 50% !important; filter: brightness(.9) !important; } /* minimal-covers-v1: plain map pictures */
+/* scenario-folders-v1: folders in "My scenarios" */
+.es-ml-folder { display: flex; align-items: center; min-height: 46px; padding: 0 var(--pad); border-top: 1px solid #1c2027; }
+html[data-aim-local]:not(#es) body .hall-root .es-ml .es-ml-fopen { flex: 1; min-width: 0; height: 46px; display: flex; align-items: center; gap: 12px; text-align: left; color: #fff !important; font-size: 16px !important; font-weight: 600 !important; }
+.es-ml-fopen span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.es-ml-fopen em { font-style: normal; font-weight: 400; font-size: 14px; color: #868d9b; }
+.es-ml-fopen[aria-expanded="false"] .es-ml-chev { rotate: -90deg; }
+html[data-aim-local]:not(#es) body .hall-root .es-ml .es-ml-fmore { width: 36px; height: 36px; color: #868d9b !important; font-size: 20px !important; }
+html[data-aim-local]:not(#es) body .hall-root .es-ml .es-ml-fmore:hover { color: #fff !important; }
+html[data-aim-local]:not(#es) body .hall-root .es-ml .es-ml-fname { flex: 1; min-width: 0; height: 34px; padding: 0 10px; background: #0b0e13 !important; border: 1px solid var(--es-red) !important; outline: none !important; color: #fff !important; font-size: 16px !important; }
+html[data-aim-local]:not(#es) body .hall-root .es-ml .es-ml-folder ~ .es-ml-row { padding-left: calc(var(--pad) + 24px) !important; }
+.es-ml-sec { min-height: 6px; }
+.es-ml-sec.over { background: rgba(255, 70, 85, .12); box-shadow: inset 0 0 0 1px var(--es-red); }
+html[data-aim-local]:not(#es) body .hall-root .es-ml .es-ml-fnew { display: block; width: 100%; padding: 12px var(--pad) !important; text-align: left; color: #8b919d !important; font-size: 15px !important; }
+html[data-aim-local]:not(#es) body .hall-root .es-ml .es-ml-fnew:hover { color: #fff !important; }

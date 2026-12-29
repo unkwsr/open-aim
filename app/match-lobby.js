@@ -191,6 +191,121 @@
   }
   const sel = () => byKey.get(S.sel);
 
+  // ---- Folders in "My scenarios" (scenario-folders-v1) ----
+  // Saved as { list: [{ id, name, closed }], of: { share code: folder id } }. A drill is in one folder or none. Deleting a
+  // folder only drops the folder: its drills go back under the folders. A search shows a flat list, as before.
+  const FOLDERS = "es-scenario-folders-v1";
+  function folders() {
+    const d = store.get(FOLDERS, null), list = Array.isArray(d?.list) ? d.list.filter((f) => f && typeof f.id === "string" && typeof f.name === "string") : [];
+    return { list, of: d?.of && typeof d.of === "object" && !Array.isArray(d.of) ? d.of : {} };
+  }
+  function editFolders(fn) { const d = folders(), out = fn(d); store.set(FOLDERS, d); return out; }
+  const folderOf = (g, d) => { for (const x of g.vers) if (d.list.some((f) => f.id === d.of[x.code])) return d.of[x.code]; return ""; };
+  const foldersOn = () => S.map === MINE && !S.q.trim();
+  function sections(list) { // the folders in order, then the drills in none (f = null)
+    const d = folders();
+    return [...d.list, null].map((f) => ({ f, items: list.filter((g) => folderOf(g, d) === (f ? f.id : "")) }));
+  }
+  const inOrder = (list) => (foldersOn() ? sections(list).flatMap((x) => (x.f?.closed ? [] : x.items)) : list); // the rows on screen, for the arrow keys
+  function moveTo(key, id) {
+    const g = byKey.get(key);
+    if (!g) return;
+    editFolders((d) => {
+      for (const x of g.vers) { if (id) d.of[x.code] = id; else delete d.of[x.code]; }
+      const f = d.list.find((x) => x.id === id);
+      if (f) f.closed = false;
+    });
+    paint();
+  }
+  function newFolder(key) { // key: a drill to put in it
+    const id = Math.random().toString(36).slice(2, 10);
+    editFolders((d) => { d.list.push({ id, name: `Folder ${d.list.length + 1}`, closed: false }); });
+    if (key) moveTo(key, id); else paint();
+    renameFolder(id);
+  }
+  function renameFolder(id) {
+    const row = [...root.querySelectorAll(".es-ml-folder")].find((r) => r.dataset.id === id), f = folders().list.find((x) => x.id === id);
+    if (!row || !f) return;
+    const input = el("input", "es-ml-fname");
+    input.value = f.name; input.maxLength = 40; input.spellcheck = false;
+    input.setAttribute("aria-label", "Folder name");
+    row.querySelector(".es-ml-fopen").replaceWith(input);
+    row.scrollIntoView({ block: "nearest" });
+    input.focus(); input.select();
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      const name = input.value.replace(/\s+/g, " ").trim();
+      if (ok && name) editFolders((d) => { const x = d.list.find((y) => y.id === id); if (x) x.name = name; });
+      input.remove(); // sync() waits while the box is open
+      signature = "";
+      sync();
+    };
+    input.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); });
+    input.addEventListener("blur", () => finish(true));
+  }
+  // The same small menu as "Add to playlist". items: [label, action, class, user's own text]
+  function popup(anchor, title, items) {
+    document.querySelector(".es-pl-menu")?.remove();
+    const m = el("div", "es-pl-menu es-ml-fmenu"), r = anchor.getBoundingClientRect(), rr = root.getBoundingClientRect();
+    const off = (e) => { if (!m.contains(e.target)) close(); }, close = () => { m.remove(); document.removeEventListener("pointerdown", off, true); };
+    m.append(el("h3", "", title));
+    for (const [label, run, cls, own] of items) {
+      const b = el("button", cls || "", label);
+      if (own) b.setAttribute("data-aim-no-translate", "");
+      b.addEventListener("click", (e) => { e.stopPropagation(); close(); run(); });
+      m.append(b);
+    }
+    root.append(m);
+    const up = r.top - rr.top > rr.height / 2;
+    m.style.left = `${Math.max(8, Math.min(rr.width - m.offsetWidth - 8, r.left - rr.left))}px`;
+    m.style[up ? "bottom" : "top"] = `${up ? rr.bottom - r.top + 6 : r.bottom - rr.top + 6}px`;
+    setTimeout(() => document.addEventListener("pointerdown", off, true), 0);
+  }
+  function folderMenu(id, anchor) {
+    const f = folders().list.find((x) => x.id === id);
+    if (!f) return;
+    popup(anchor, "Folder", [
+      ["Rename", () => renameFolder(id)],
+      ["Delete folder, keep drills", () => { editFolders((d) => { d.list = d.list.filter((x) => x.id !== id); for (const c of Object.keys(d.of)) if (d.of[c] === id) delete d.of[c]; }); paint(); }, "new"],
+    ]);
+  }
+  function moveMenu(g, anchor) {
+    const d = folders(), at = folderOf(g, d);
+    popup(anchor, "Move to folder", [
+      ...d.list.map((f) => [`${f.name}${f.id === at ? "  \u2713" : ""}`, () => moveTo(g.key, f.id), "", true]),
+      ...(at ? [["No folder", () => moveTo(g.key, "")]] : []),
+      ["+ New folder", () => newFolder(g.key), "new"],
+    ]);
+  }
+  let dragKey = "";
+  function section({ f, items }) {
+    const box = el("div", "es-ml-sec");
+    if (f) {
+      const head = el("div", "es-ml-folder"), open = btn("es-ml-fopen", undefined, "folder", f.id), name = el("span", "", f.name);
+      head.dataset.id = f.id;
+      name.setAttribute("data-aim-no-translate", "");
+      open.setAttribute("aria-expanded", String(!f.closed));
+      open.append(el("i", "es-ml-chev"), name, el("em", "", String(items.length)));
+      const more = btn("es-ml-fmore", "\u22ef", "foldermenu", f.id);
+      more.setAttribute("aria-label", "Rename or delete folder");
+      head.append(open, more);
+      box.append(head);
+    }
+    if (!f?.closed) for (const g of items) {
+      const b = drillRow(g);
+      b.draggable = true;
+      b.addEventListener("dragstart", (e) => { dragKey = g.key; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", g.name); });
+      b.addEventListener("dragend", () => { dragKey = ""; });
+      box.append(b);
+    }
+    box.addEventListener("dragover", (e) => { if (!dragKey) return; e.preventDefault(); box.classList.add("over"); });
+    box.addEventListener("dragleave", (e) => { if (!box.contains(e.relatedTarget)) box.classList.remove("over"); });
+    box.addEventListener("drop", (e) => { if (!dragKey) return; e.preventDefault(); const key = dragKey; dragKey = ""; moveTo(key, f ? f.id : ""); });
+    return box;
+  }
+
   // ---- Elements ----
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; if (tag === "button") e.type = "button"; return e; };
   const btn = (cls, txt, act, val) => { const b = el("button", cls, txt); b.dataset.act = act; if (val !== undefined) b.dataset.val = val; return b; };
@@ -367,6 +482,19 @@
     fan.append(make);
   }
 
+  function drillRow(g) {
+    const b = btn(`es-ml-row${g.key === S.sel ? " on" : ""}`, undefined, "pick", g.key);
+    const who = el("div");
+    const sub = el("p");
+    if (!S.map) sub.append(el("span", "", g.v.map));
+    sub.append(el("span", "", g.v.type));
+    who.append(groupName("h3", g), sub);
+    b.append(who);
+    if (g.v.best) b.append(el("b", "", g.v.best));
+    else if (rank.cards?.get(g.code)?.isNew) b.append(el("em", "es-ml-new", "NEW"));
+    return b;
+  }
+
   function paintList() {
     if (S.map === PL) { // playlist-v3
       const frag = document.createDocumentFragment(), on = PLX().selected();
@@ -385,18 +513,10 @@
     const list = shown(), box = root.querySelector(".es-ml-list");
     if (!list.some((g) => g.key === S.sel) && list.length) S.sel = list[0].key;
     const frag = document.createDocumentFragment();
-    for (const g of list) {
-      const b = btn(`es-ml-row${g.key === S.sel ? " on" : ""}`, undefined, "pick", g.key);
-      const who = el("div");
-      const sub = el("p");
-      if (!S.map) sub.append(el("span", "", g.v.map));
-      sub.append(el("span", "", g.v.type));
-      who.append(groupName("h3", g), sub);
-      b.append(who);
-      if (g.v.best) b.append(el("b", "", g.v.best));
-      else if (rank.cards?.get(g.code)?.isNew) b.append(el("em", "es-ml-new", "NEW"));
-      frag.append(b);
-    }
+    if (foldersOn()) { // scenario-folders-v1
+      for (const x of sections(list)) frag.append(section(x));
+      frag.append(btn("es-ml-fnew", "+ New folder", "newfolder"));
+    } else for (const g of list) frag.append(drillRow(g));
     if (!list.length) frag.append(el("p", "es-ml-none", groups.length ? "No drills match." : ""));
     box.replaceChildren(frag);
   }
@@ -690,6 +810,7 @@
     in: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.5 10.5h6M10.5 7.5v6"/>',
     fav: '<path d="M18 21l-6-4.6L6 21V4.5h12z"/>', stats: '<path d="M4 20h16M6.5 16v-5M12 16V5M17.5 16V9"/>', rename: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
     pl: '<path d="M4 6h12M4 11h12M4 16h7M15 15h6M18 12v6"/>', // playlist-v1: Add to playlist
+    folder: '<path d="M3 6h6l2 2.5h10V19H3z"/>', // scenario-folders-v1
   };
   function tool(act, icon, label, on) {
     const b = btn(`es-ml-tool${on ? " on" : ""}`, undefined, act);
@@ -721,6 +842,7 @@
     if (p && p.map && p.bots.length) tools.append(full ? tool("whole", "in", "Zoom in") : tool("whole", "out", "Whole map"));
     tools.append(tool("fav", "fav", g.fav ? "Favorited" : "Favorite", g.fav), tool("stats", "stats", "Stats"));
     if (window.__aimPlaylist) tools.append(tool("addpl", "pl", "Add to playlist"));
+    if (g.v.map === MINE) tools.append(tool("move", "folder", "Move to folder")); // scenario-folders-v1
     if (rank.cards?.get(g.code)?.renamable) tools.append(tool("rename", "rename", "Rename"));
     out.push(tools);
     const had = line.contains(document.activeElement) && document.activeElement.dataset.act;
@@ -877,6 +999,10 @@
       document.activeElement?.blur?.();
       return;
     }
+    // scenario-folders-v1
+    if (a === "folder") { editFolders((d) => { const f = d.list.find((x) => x.id === val); if (f) f.closed = !f.closed; }); paint(); [...root.querySelectorAll(".es-ml-fopen")].find((x) => x.dataset.val === val)?.focus({ preventScroll: true }); return; }
+    if (a === "foldermenu") return folderMenu(val, b);
+    if (a === "newfolder") return newFolder();
     if (a === "type") { S.type = val; save(); return paint(false); }
     if (a === "sort") { S.sort = val; save(); return paint(false); }
     if (a === "only") { S.only = S.only === val ? "" : val; save(); return paint(false); }
@@ -887,6 +1013,7 @@
     if (a === "fav") { for (const code of g.fav ? g.vers.map((x) => x.code).filter((k) => byCode.get(k).fav) : [g.code]) cardOf(code)?.querySelector(".al-wk-fav")?.click(); return; } // sync() repaints when the card changes
     if (a === "stats") return stats(g);
     if (a === "addpl") return window.__aimPlaylist?.add(g.code, b); // playlist-v1
+    if (a === "move") return moveMenu(g, b); // scenario-folders-v1
     if (a === "rename") return rename(g);
     if (a === "len") { const p = planOf(g.code), n = Number(val); setTweak(g.code, { seconds: p && n === p.seconds ? 0 : n }); return paintStage(); }
     if (a === "track") { const [k, v] = String(val).split(":"); setTweak(g.code, { [k]: v }); return paintStage(); } // tracking-settings-v1
@@ -942,7 +1069,7 @@
       return;
     }
     if (S.map === PL) { e.preventDefault(); PLX()?.step(e.key === "ArrowDown" ? 1 : -1, S.type, S.q); paint(); root.querySelector(".es-ml-row.on")?.scrollIntoView({ block: "nearest" }); return; }
-    const list = shown(), i = list.findIndex((g) => g.key === S.sel), n = list[Math.min(list.length - 1, Math.max(0, i + (e.key === "ArrowDown" ? 1 : -1)))];
+    const list = inOrder(shown()), i = list.findIndex((g) => g.key === S.sel), n = list[Math.min(list.length - 1, Math.max(0, i + (e.key === "ArrowDown" ? 1 : -1)))];
     if (!n) return;
     e.preventDefault();
     const row = [...root.querySelectorAll(".es-ml-row")].find((r) => r.dataset.val === n.key);
@@ -980,7 +1107,7 @@
     }
     if (booted && gunRaw !== null && sig === signature) { let raw = ""; try { raw = localStorage.getItem(GUNS_KEY) ?? ""; } catch {} const g = sel(); if (raw !== gunRaw && g) paintGuns(g, planOf(g.code)); }
     if (sig === signature || !cards.length) return;
-    if (root.querySelector(".es-ml-name")) return; // renaming
+    if (root.querySelector(".es-ml-name, .es-ml-fname")) return; // renaming
     signature = sig;
     read(view);
     if (!booted && !store.get(PICKS, null)) menu = "map";
