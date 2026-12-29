@@ -41,3 +41,23 @@ test('lines built from parts are translated whole', () => {
   assert.equal(t('Wave 2/5'), 'Oleada 2/5');
   assert.equal(t('Not on the leaderboard: enemy rank was changed'), 'Fuera de la clasificación: se cambió el rango de los enemigos');
 });
+
+test("the windows before the lobby are in Spanish on a Spanish system, and in English elsewhere", () => {
+  const { startupText } = require("../app/startup-text");
+  const { page, explain, translate } = require("../app/game-files");
+  const es = page({ version: "1.2.3", icon: "", t: startupText("es-CO") });
+  assert.match(es, /Versión 1\.2\.3/);
+  assert.match(es, /Configurando openVaim/);
+  assert.match(es, /"\{\} of \{\}":"\{\} de \{\}"/);
+  assert.doesNotMatch(es, />(Try again|Close|Restart as admin)</);
+  assert.match(page({ version: "1.2.3", icon: "" }), /Setting up openVaim/);
+  const t = translate(startupText("es"));
+  for (const error of [{ kind: "not-published", status: 404 }, { kind: "no-write" }, { code: "EBUSY", path: "x" }, { code: "ENOSPC", path: "x" },
+    { message: "fetch failed" }, { name: "AbortError" }, { kind: "damaged" }, { kind: "server", status: 500 }, { message: "no matching copy" }, { message: "?" }]) {
+    const before = explain(error, "1.2.3"), after = t(before, "1.2.3");
+    assert.notEqual(after.title, before.title);
+    assert.notEqual(after.body, before.body);
+    assert.equal(after.body.includes("1.2.3"), before.body.includes("1.2.3"));
+    assert.equal(after.detail, before.detail);
+  }
+});

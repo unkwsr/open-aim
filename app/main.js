@@ -90,6 +90,7 @@ const UI_CSS = fs.readFileSync(path.join(__dirname, "ui.css"), "utf-8");
 // Esports broadcast look for the whole app (lobby, results, HUD, menus, studio).
 // match-lobby-v1: VALORANT Training as one screen (match-lobby.js / match-lobby.css).
 const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css", "movement-hud.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
+const { startupText } = require("./startup-text"); // windows and errors shown before the lobby opens
 const drillPlan = require("./drill-plan"); // drill-plan-v1: bot spots for the lobby's drill map
 const drill3d = require("./drill-3d"); // workshop-3d-v1: 3D card pictures in the Community Workshop
 const DRILL_3D_DIR = () => path.join(app.getPath("userData"), "drill-3d");
@@ -2231,7 +2232,7 @@ app.whenReady().then(async () => {
     meta = {};
   }
   if (!isDir(OUT)) {
-    dialog.showErrorBox("openVaim", `The game files are missing:\n${OUT}`);
+    dialog.showErrorBox("openVaim", startupText(app.getLocale())("The game files are missing:") + `\n${OUT}`);
     app.quit();
     return;
   }
@@ -2242,7 +2243,7 @@ app.whenReady().then(async () => {
     gameFilesWindow = await require("./game-files").ensure({ app, BrowserWindow, ipcMain,
       fetchImpl: testServer ? (url, init) => globalThis.fetch(String(url).replace("https://github.com", testServer), init) : globalThis.fetch });
   }
-  const skinProgress = require("./skin-progress.js").create(BrowserWindow);
+  const skinProgress = require("./skin-progress.js").create(BrowserWindow, app.getLocale());
   try {
     prepareLobbyScripts(await require("./custom-skins.js").prepare(app, skinProgress.update, skinProgress.signal));
   } finally {
@@ -2251,12 +2252,13 @@ app.whenReady().then(async () => {
   try {
     await startServer();
   } catch (err) {
+    const t = startupText(app.getLocale());
     const msg = err && err.code === "EADDRINUSE"
-      ? `Port ${PORT} is already in use by another program.\n\nClose it (for example a running aim_offline.py) and start AimTrainer again, or start it on another port with --port=<number> (for example --port=8001). Settings and training history are saved per port, and Discord sign-in for the Community Workshop only works on the usual port.`
+      ? t("Port {} is already in use by another program.\n\nClose it (for example a running aim_offline.py) and start AimTrainer again, or start it on another port with --port=<number> (for example --port=8001). Settings and training history are saved per port, and Discord sign-in for the Community Workshop only works on the usual port.", PORT)
       : err && err.code === "EACCES"
       // odd-pcs-v1: Hyper-V, WSL and Docker make Windows reserve port ranges that can include ours.
-      ? `Windows does not let openVaim use port ${PORT}. This usually happens when Hyper-V, WSL, Docker or a VPN has reserved it.\n\nRestart your PC and start openVaim again. If it still happens, open Command Prompt as administrator and run these two lines, then start openVaim:\nnet stop winnat\nnet start winnat`
-      : `Could not start the local game server on port ${PORT}:\n${err && err.message}`;
+      ? t("Windows does not let openVaim use port {}. This usually happens when Hyper-V, WSL, Docker or a VPN has reserved it.\n\nRestart your PC and start openVaim again. If it still happens, open Command Prompt as administrator and run these two lines, then start openVaim:\nnet stop winnat\nnet start winnat", PORT)
+      : t("Could not start the local game server on port {}:", PORT) + `\n${err && err.message}`;
     dialog.showErrorBox("openVaim", msg);
     app.quit();
     return;
