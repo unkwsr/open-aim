@@ -169,6 +169,7 @@ function spawnEngine(_exe, _args, { env: given = {} } = {}) {
       AIMVAL_ASSETS: toWin(path.join(RESOURCES, "native/assets-local")),
       AIMVAL_RECORD_DIR: toWin(runDir),
       AIMVAL_LOG_DIR: toWin(logDir),
+      ...(given.AIMVAL_LANG_DIR ? { AIMVAL_LANG_DIR: toWin(given.AIMVAL_LANG_DIR) } : {}),
       // The engine sets its own DPI mode; 1.6.0 quits when Mach9 has set one before it.
       WINE_COMPATDB: "exe=aimval-engine.exe;dpi_aware=default",
       AIMVAL_NO_CAPTURE_MIRROR: "1", // draws into the menu window, which is not a Windows window here

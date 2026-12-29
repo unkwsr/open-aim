@@ -25,6 +25,19 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
   const RUN_DIR = path.join(app.getPath("userData"), "runs");
   // odd-pcs-v1 (19 Dec 2026): the install folder can be read-only, so the engine's log and error text go here.
   const LOG_DIR = path.join(app.getPath("userData"), "engine-logs");
+  // hud-text-v1: the engine draws the round's HUD itself and reads its lines from the same catalog as the page
+  // (native/apps/client/hud_text.hpp has the list of languages). It can't read app.asar, so the file is copied out.
+  const LANG_DIR = path.join(app.getPath("userData"), "engine-lang");
+  function writeHudLanguages() {
+    for (const code of ["es-419"]) {
+      try {
+        const text = fs.readFileSync(path.join(__dirname, "i18n", `${code}.json`));
+        const file = path.join(LANG_DIR, "i18n", `${code}.json`);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        if (!fs.existsSync(file) || !fs.readFileSync(file).equals(text)) fs.writeFileSync(file, text);
+      } catch (err) { log(`language ${code}: ${err.message}`); }
+    }
+  }
   const lastRuns = new Map(); // share code -> { file, at }
   let pendingWatch = null, watching = null; // { code, file, agent }
   function keepRun(file) {
@@ -191,6 +204,7 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
       const hwnd = win.getNativeWindowHandle().readBigUInt64LE(0).toString();
       const args = ["--host-pipe", pipeName, "--owner-hwnd", hwnd, "--app-id", appId];
       log(`spawn ${args.join(" ")}`);
+      writeHudLanguages();
       try {
         e.child = (mac ? mac.spawnEngine : spawn)(EXE, args, {
           windowsHide: false,
@@ -202,6 +216,7 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
             AIMVAL_ASSETS: path.join(NATIVE_ROOT, "assets-local"),
             AIMVAL_RECORD_DIR: RUN_DIR,
             AIMVAL_LOG_DIR: LOG_DIR,
+            AIMVAL_LANG_DIR: LANG_DIR,
             APPDATA: process.env.APPDATA || app.getPath("appData"),
           },
         });

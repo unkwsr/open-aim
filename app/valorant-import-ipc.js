@@ -10,12 +10,15 @@ function register(getWindow, saveVsync) {
   }
   ipcMain.handle("aim:valorant:choose", async (event, locale) => {
     check(event);
-    const ru = locale === "ru";
+    const text = {
+      ru: { title: "Выберите файлы настроек одного аккаунта VALORANT", files: "Настройки VALORANT" },
+      es: { title: "Elige la configuración de VALORANT de una cuenta", files: "Configuración de VALORANT" },
+    }[locale] || { title: "Choose VALORANT settings from one account", files: "VALORANT settings" };
     const selection = await dialog.showOpenDialog(getWindow(), {
-      title: ru ? "Выберите файлы настроек одного аккаунта VALORANT" : "Choose VALORANT settings from one account",
+      title: text.title,
       defaultPath: path.join(process.env.LOCALAPPDATA || path.join(app.getPath("home"), "AppData", "Local"), "VALORANT", "Saved", "Config"),
       properties: ["openFile", "multiSelections"],
-      filters: [{ name: ru ? "Настройки VALORANT" : "VALORANT settings", extensions: ["ini", "json"] }],
+      filters: [{ name: text.files, extensions: ["ini", "json"] }],
     });
     if (selection.canceled) return null;
     if (selection.filePaths.length > 3) throw new Error("Choose up to three settings files from one account.");

@@ -147,7 +147,7 @@ test('both distributed master controls use integer one-percent steps', () => {
   }
 });
 
-for (const language of ['en', 'ja', 'ko', 'zh', 'ru', 'pt-BR']) {
+for (const language of ['en', 'ja', 'ko', 'zh', 'ru', 'pt-BR', 'es-419']) {
   test('world volume labels are available in ' + language, () => {
     const ui = mount(undefined, language);
     const world = ui.rows.get('audioWorldVolume');

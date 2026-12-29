@@ -201,7 +201,7 @@ const BRAND_NAME_JS = fs.readFileSync(path.join(__dirname, "brand-name.js"), "ut
 // game's English lines to that language, and i18n/runtime.js swaps them in on the page. Game
 // pages load both at the top of their <head> (LANG_HEAD), before the game starts.
 const LANGUAGE_JS = fs.readFileSync(path.join(__dirname, "language.js"), "utf-8");
-const LANG_CODES = ["en", "ko", "ja", "zh", "ru", "pt-BR"];
+const LANG_CODES = ["en", "ko", "ja", "zh", "ru", "pt-BR", "es-419"];
 const LANG_PACK = "/_aim_lang/";
 const LANG_DIR = path.join(__dirname, "i18n");
 const LANG_RUNTIME = fs.readFileSync(path.join(LANG_DIR, "runtime.js"), "utf-8");
@@ -225,7 +225,7 @@ const langCssRules = () => langCss ??= [HIDE_CSS, UI_CSS, THEME_CSS, OFFLINE_CSS
 function langScript(code) {
   if (!langScripts.has(code)) {
     let stockDrills;
-    if (code === "ru") {
+    if (code === "ru" || code === "es-419") {
       // The shipped target tasks are in the original site files, not training-set.json.
       let targets = [];
       try { targets = JSON.parse(fs.readFileSync(resolve(WORKSHOP_LIST)[1], "utf-8")).data || []; } catch {}
@@ -254,8 +254,13 @@ function markSceneTitles(source) {
 // Electron's insertCSS styles aren't exposed through document.styleSheets, so translate their
 // literal pseudo-element labels before injecting the theme. Selectors and media rules stay intact.
 let russianTheme;
+// The footer line sits in a custom property, not in a content rule, so the page translator never sees it.
+const footerFor = (code) => THEME_CSS.replace(/(--aim-local-footer:\s*)"([^"\\\r\n]+)"/, (rule, prefix, label) => {
+  const strings = code === "en" ? {} : stringsFor(code);
+  return Object.hasOwn(strings, label) ? prefix + JSON.stringify(strings[label]) : rule;
+});
 function themeFor(code) {
-  if (code !== "ru") return THEME_CSS;
+  if (code !== "ru") return footerFor(code);
   const strings = stringsFor(code);
   return russianTheme ??= THEME_CSS.replace(/(\bcontent:\s*)"([^"\\\r\n]+)"/g, (rule, prefix, label) => {
     const text = label.trim();
@@ -1578,10 +1583,13 @@ const HIT_SOUND_DIR = path.join(app.getPath("userData"), "custom-sounds");
 const HIT_SOUND_META = path.join(HIT_SOUND_DIR, "hit.json");
 const HIT_SOUND_TYPES = { ".ogg": "audio/ogg", ".mp3": "audio/mpeg", ".wav": "audio/wav" };
 ipcMain.handle("aim:hitsound:pick", async (event, locale) => {
-  const ru = locale === "ru";
+  const text = {
+    ru: { title: "Выберите звук попадания", files: "Аудиофайлы" },
+    es: { title: "Elige un sonido de impacto", files: "Archivos de sonido" },
+  }[locale] || { title: "Choose a hit sound", files: "Sound files" };
   const owner = BrowserWindow.fromWebContents(event.sender) || undefined;
-  const picked = await dialog.showOpenDialog(owner, { title: ru ? "Выберите звук попадания" : "Choose a hit sound",
-    properties: ["openFile"], filters: [{ name: ru ? "Аудиофайлы" : "Sound files", extensions: ["ogg", "mp3", "wav"] }] });
+  const picked = await dialog.showOpenDialog(owner, { title: text.title,
+    properties: ["openFile"], filters: [{ name: text.files, extensions: ["ogg", "mp3", "wav"] }] });
   if (picked.canceled || !picked.filePaths[0]) return { canceled: true };
   const source = picked.filePaths[0], ext = path.extname(source).toLowerCase();
   if (!HIT_SOUND_TYPES[ext]) return { error: "Use an .ogg, .mp3 or .wav file" };

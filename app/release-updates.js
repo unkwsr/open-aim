@@ -330,7 +330,7 @@ function register(getWindow) {
   handle("install", () => updater.install());
   handle("releases", () => shell.openExternal(releaseSource().page));
   handle("directory", async (win, locale) => {
-    const result = await dialog.showOpenDialog(win, { title: locale === "ru" ? "Выберите папку установки openVaim" : "Choose the openVaim installation folder",
+    const result = await dialog.showOpenDialog(win, { title: { ru: "Выберите папку установки openVaim", es: "Elige la carpeta de instalación de openVaim" }[locale] || "Choose the openVaim installation folder",
       defaultPath: updater.snapshot().directory, properties: ["openDirectory", "createDirectory"] });
     return result.canceled ? updater.snapshot() : updater.selectDirectory(result.filePaths[0]);
   });
