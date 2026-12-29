@@ -1,0 +1,23 @@
+{
+ "version": 1,
+ "name": "Level II",
+ "swatch": "#24614a",
+ "files": {
+  "effects/flash.hlsl": {
+   "bytes": 2219,
+   "sha256": "abf0402c26bcc2339eb5e0bfb39daeddc6b605ebf2712f99adb01009c77c02ac"
+  },
+  "effects/surface.hlsl": {
+   "bytes": 8490,
+   "sha256": "6b174b6fbca8600833b14f248b41b9d98e1cc54e2b43403eaa0ffffb30781ac3"
+  },
+  "ui/thumbnail.png": {
+   "bytes": 233227,
+   "sha256": "ab4dd03c01ab30dca23992c655e45142c4c0ee5f5c327649b1463a3a048f0b1a"
+  },
+  "viewmodel/override.pack": {
+   "bytes": 3663,
+   "sha256": "bd513e9985845dd6d1742ae5a43b9c58ba42af326ed09f8b7d682196cd5a55dd"
+  }
+ }
+}

@@ -1,0 +1,1 @@
+{"version": 1, "material": {"event": "inspect", "duration": 4.167, "layers": 8, "sightLayer": 3}, "flash": {"life": [0.085, 0.085], "span": [245, 140, 295, 170], "textures": ["flash-mask.png", "flash-color.png", "flash-mask.png", "flash-color.png", "flash-mask.png", "flash-color.png"]}}

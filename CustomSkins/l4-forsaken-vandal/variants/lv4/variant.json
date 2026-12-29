@@ -1,0 +1,35 @@
+{
+ "version": 1,
+ "name": "Level IV",
+ "swatch": "#3fbf55",
+ "files": {
+  "audio/equip.wav": {
+   "bytes": 460844,
+   "sha256": "c6c1b6c16e79cea773f1ea96a63a07b6229f9271d811d6cfec42e788f931d349"
+  },
+  "audio/inspect.wav": {
+   "bytes": 921644,
+   "sha256": "0a1a5c8aa5c2c013ec750a5780ebc1df6c63eddd128deb0d44d3efd455536849"
+  },
+  "audio/reload.wav": {
+   "bytes": 691244,
+   "sha256": "563582c82e20dc8a5abae488919da615f547aea93f5269e29668c039004c4046"
+  },
+  "effects/flash.hlsl": {
+   "bytes": 2219,
+   "sha256": "abf0402c26bcc2339eb5e0bfb39daeddc6b605ebf2712f99adb01009c77c02ac"
+  },
+  "effects/surface.hlsl": {
+   "bytes": 8490,
+   "sha256": "efc180a91c98a678c0b472036496e3796024491b104f73610918f39e802c34fa"
+  },
+  "ui/thumbnail.png": {
+   "bytes": 233227,
+   "sha256": "ab4dd03c01ab30dca23992c655e45142c4c0ee5f5c327649b1463a3a048f0b1a"
+  },
+  "viewmodel/override.pack": {
+   "bytes": 3667,
+   "sha256": "1971ec7ada4f43c5910915d0fcb6abe6d7300d572bcc8b8f7c1e7fa6152990a3"
+  }
+ }
+}
