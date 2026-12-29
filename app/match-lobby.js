@@ -260,7 +260,8 @@
     root.append(m);
     const up = r.top - rr.top > rr.height / 2;
     m.style.left = `${Math.max(8, Math.min(rr.width - m.offsetWidth - 8, r.left - rr.left))}px`;
-    m.style[up ? "bottom" : "top"] = `${up ? rr.bottom - r.top + 6 : r.bottom - rr.top + 6}px`;
+    const top = up ? r.top - rr.top - m.offsetHeight - 6 : r.bottom - rr.top + 6;
+    m.style.top = `${Math.max(8, Math.min(rr.height - m.offsetHeight - 8, top))}px`;
     setTimeout(() => document.addEventListener("pointerdown", off, true), 0);
   }
   function folderMenu(id, anchor) {

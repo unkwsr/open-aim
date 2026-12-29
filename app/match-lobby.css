@@ -229,3 +229,5 @@ html[data-aim-local]:not(#es) body .hall-root .es-ml .es-ml-folder ~ .es-ml-row 
 .es-ml-sec.over { background: rgba(255, 70, 85, .12); box-shadow: inset 0 0 0 1px var(--es-red); }
 html[data-aim-local]:not(#es) body .hall-root .es-ml .es-ml-fnew { display: block; width: 100%; padding: 12px var(--pad) !important; text-align: left; color: #8b919d !important; font-size: 15px !important; }
 html[data-aim-local]:not(#es) body .hall-root .es-ml .es-ml-fnew:hover { color: #fff !important; }
+.es-ml-fmenu { max-width: 360px; max-height: 60%; overflow-y: auto; scrollbar-width: thin; }
+.es-ml-fmenu button { overflow: hidden; text-overflow: ellipsis; }
