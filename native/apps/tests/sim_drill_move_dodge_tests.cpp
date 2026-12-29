@@ -387,3 +387,136 @@ TEST_CASE("Rush mimic bots (replay copy 1) skip move-dodge")
     CHECK(mimic.enemyShotsFaced > 0);
     CHECK(mimic.enemyShotsHit == mimic.enemyShotsFaced);
 }
+
+namespace {
+
+struct DashHits {
+    std::int64_t since = 0; // The tick the Dash started on.
+    int faced = 0, landed = 0, notBody = 0;
+};
+
+// Jett dashes straight at three bots with perfect aim, so the aim lag alone never saves the player.
+// Each run starts its Dash on another tick, since that tick decides if the Dash can be hit.
+std::vector<DashHits> dash_runs(const nlohmann::json& extras, DrillOptions options = {})
+{
+    static const test::DrillResources resources;
+    std::vector<DashHits> runs;
+    for (int run = 0; run < 40; ++run) {
+        auto file = base_drill_with_shooter(4.0);
+        file.doc.rules.extras = extras;
+        file.doc.rules.extras["lethalGrace"] = false; // Count every hit on the tick it was fired.
+        for (int bot = 0; bot < 3; ++bot) {
+            file.doc.spawners.push_back(fixed_spawner("bot" + std::to_string(bot),
+                file.doc.actors[0], {(bot - 1) * 2.0, 0, -25}));
+        }
+        const auto world = test::drill_world(file.doc,
+                                             resources.movement.capsule().walkableNormal);
+        options.seed = static_cast<std::uint32_t>(run + 1);
+        options.agent = AgentId::jett;
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, options);
+        DashHits dash;
+        for (int tick = 0; tick < 260 && !round.result().complete; ++tick) {
+            DrillInput input;
+            input.movement.forward = tick >= 135 ? 1.0 : 0.0;
+            input.ability3 = tick == 0 || tick == 140 + run; // Prime, then Dash.
+            round.step(input);
+            if (round.ability_state().tailwindPhase != 3) continue;
+            dash.since = round.ability_state().tailwindSince;
+            for (const auto& shot : round.enemy_shots()) {
+                ++dash.faced;
+                dash.landed += shot.hit;
+                dash.notBody += shot.hit && shot.zone != HitZone::body;
+            }
+        }
+        REQUIRE(dash.since > 0);
+        REQUIRE(dash.faced > 0);
+        runs.push_back(dash);
+    }
+    return runs;
+}
+
+int most_landed(const std::vector<DashHits>& runs)
+{
+    return std::ranges::max(runs, {}, &DashHits::landed).landed;
+}
+
+int dashes_hit(const std::vector<DashHits>& runs)
+{
+    return static_cast<int>(std::ranges::count_if(runs, [](const auto& run) { return run.landed > 0; }));
+}
+
+}
+
+// jett-dash-dodge-v1 (port: CnrSARj_.js __aimMoveDodge, the twPhase === 3 branch)
+TEST_CASE("Jett's Dash takes at most one body hit, and about half of Dashes take none")
+{
+    const auto runs = dash_runs(nlohmann::json::object());
+    CHECK(most_landed(runs) == 1);
+    CHECK(dashes_hit(runs) >= 10);
+    CHECK(dashes_hit(runs) <= 30);
+    for (const auto& run : runs) CHECK(run.notBody == 0);
+}
+
+TEST_CASE("Creator Dash settings change how often a Dash is hit")
+{
+    using nlohmann::json;
+    SUBCASE("Max hits per Dash: none")
+    {
+        CHECK(dashes_hit(dash_runs(json{{"dashMaxHits", 0}, {"dashLand", 1}})) == 0);
+    }
+    SUBCASE("Max hits per Dash: 2")
+    {
+        CHECK(most_landed(dash_runs(json{{"dashMaxHits", 2}, {"dashLand", 1}})) == 2);
+    }
+    SUBCASE("Chance a Dash gets hit: 0 %")
+    {
+        CHECK(dashes_hit(dash_runs(json{{"dashLand", 0}})) == 0);
+    }
+    SUBCASE("Chance a Dash gets hit: 100 %")
+    {
+        const auto runs = dash_runs(json{{"dashLand", 1}});
+        CHECK(dashes_hit(runs) == static_cast<int>(runs.size()));
+        CHECK(most_landed(runs) == 1);
+    }
+    SUBCASE("Protection off: a Dash is hit like any other movement")
+    {
+        CHECK(most_landed(dash_runs(json{{"moveDodgeDash", false}})) > 1);
+        CHECK(most_landed(dash_runs(json{{"moveDodgeAdad", false}})) > 1);
+        CHECK(most_landed(dash_runs(json{{"moveDodge", false}})) > 1);
+    }
+}
+
+TEST_CASE("Dash dodge picks the same Dashes as the web version and counts hits per Dash")
+{
+    using nlohmann::json;
+    const drill_detail::MoveDodgeShot head{true, HitZone::head, 8};
+
+    // From the web bundle's __aimMoveDodge at the default 50 %, for Dashes that start on ticks 140 to 179.
+    const std::string web = "0101000100001110011000101011101000110001";
+    std::string ours;
+    drill_detail::MoveDodgeState state;
+    const auto defaults = drill_detail::move_dodge_rules(json::object());
+    for (std::int64_t since = 140; since < 180; ++since) {
+        ours += drill_detail::aim_dash_dodge(state, defaults, since, head).hit ? '1' : '0';
+    }
+    CHECK(ours == web);
+
+    const auto twice = drill_detail::move_dodge_rules(json{{"dashMaxHits", 2}, {"dashLand", 1}});
+    for (const std::int64_t since : {200, 300}) { // The count starts again with every Dash.
+        for (int i = 0; i < 2; ++i) {
+            const auto shot = drill_detail::aim_dash_dodge(state, twice, since, head);
+            CHECK(shot.hit);
+            CHECK(shot.zone == HitZone::body);
+            CHECK(shot.hits == 1);
+        }
+        CHECK_FALSE(drill_detail::aim_dash_dodge(state, twice, since, head).hit);
+    }
+}
+
+TEST_CASE("Runs recorded before jett-dash-dodge-v1 play back with the old Dash hits")
+{
+    const auto old = dash_runs(nlohmann::json::object(), {.rulesVersion = 2});
+    CHECK(dashes_hit(old) == static_cast<int>(old.size()));
+    CHECK(most_landed(old) > 1);
+}
