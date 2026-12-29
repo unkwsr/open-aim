@@ -2043,3 +2043,50 @@ TEST_CASE("Bandit magazine motion and the return share the 1.5-second reload")
         }
     }
 }
+
+#include "av/render/material_texture.hpp"
+
+TEST_CASE("Cooked material BC7 texture creates legacy and enhanced WARP views")
+{
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_WARP,nullptr,0,nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context)));
+    av::assets::Texture tex{av::assets::TextureFormat::bc7,true,{}};
+    // Mode 6 constant block, generated synthetically, not an extracted game texture.
+    std::vector<std::uint8_t> block(16);block[0]=0x40;
+    for(auto size:{4u,2u,1u})tex.mips.push_back({size,size,block});
+    const auto views=av::render::create_bc7_views(device.Get(),tex,true,false);
+    D3D11_SHADER_RESOURCE_VIEW_DESC base{},mipped{};
+    views.base->GetDesc(&base);views.mipped->GetDesc(&mipped);
+    CHECK(base.Format==DXGI_FORMAT_BC7_UNORM_SRGB);
+    CHECK(base.Texture2D.MipLevels==1);
+    CHECK(mipped.Texture2D.MipLevels==3);
+    Microsoft::WRL::ComPtr<ID3D11Resource> a,b;
+    views.base->GetResource(&a);views.mipped->GetResource(&b);
+    CHECK(a.Get()==b.Get());
+    CHECK_THROWS(av::render::create_bc7_views(device.Get(),tex,false,false));
+    CHECK_THROWS(av::render::create_bc7_views(device.Get(),tex,true,true));
+    tex.mips.back().bytes.pop_back();
+    CHECK_THROWS(av::render::create_bc7_views(device.Get(),tex,true,false));
+}
+TEST_CASE("Legacy skin effects use validated BC7 or raw material base views")
+{
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_WARP,nullptr,0,nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context)));
+    av::assets::Pack pack;
+    av::assets::PackedImage packed{"color", {av::assets::TextureFormat::bc7, true, {}}};
+    std::vector<std::uint8_t> block(16); block[0] = 0x40;
+    for (auto size : {4u, 2u, 1u}) packed.texture.mips.push_back({size,size,block});
+    D3D11_SHADER_RESOURCE_VIEW_DESC desc{};
+    av::render::create_fx_material_base_view(device.Get(), pack, packed, true)->GetDesc(&desc);
+    CHECK(desc.Format == DXGI_FORMAT_BC7_UNORM_SRGB);
+    CHECK(desc.Texture2D.MipLevels == 1);
+    CHECK_THROWS(av::render::legacy_rgba_material_base(pack, packed, true));
+    av::assets::PackedImage raw{"raw", {av::assets::TextureFormat::rgba8, false, {{4,4,std::vector<std::uint8_t>(64,255)}}}};
+    av::render::create_fx_material_base_view(device.Get(), pack, raw, true)->GetDesc(&desc);
+    CHECK(desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
+    CHECK(desc.Texture2D.MipLevels == 1);
+    raw.texture.mips.front().bytes.resize(16);
+    CHECK_THROWS(av::render::create_fx_material_base_view(device.Get(), pack, raw, true));
+}

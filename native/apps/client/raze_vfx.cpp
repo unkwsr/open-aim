@@ -1,4 +1,4 @@
-﻿#include "raze_vfx.hpp"
+#include "raze_vfx.hpp"
 
 // raze-vfx-v1. Line-for-line port of original/app/site/local/raze-vfx.mjs:
 //   rnd (mulberry32, seed 1), ev / one / same, family(), add(), step(), draw(), decal(), trail()/stepTrail(),
@@ -11,6 +11,7 @@
 #include "av/core/path_text.hpp"
 #include "av/assets/pack.hpp"
 #include "av/core/log.hpp"
+#include "av/render/shader_cache.hpp"
 
 #include <d3dcompiler.h>
 #include <glm/ext/matrix_clip_space.hpp>
@@ -506,16 +507,19 @@ float4 ps(VOut i) : SV_Target {
 }
 )";
 
-ComPtr<ID3DBlob> compile(const std::string& source, const char* entry, const char* target)
+ComPtr<ID3DBlob> compile(const std::string& source, const char* entry, const char* target,
+                        bool expensive, auto&& create)
 {
     ComPtr<ID3DBlob> code, errors;
-    const HRESULT hr = D3DCompile(source.data(), source.size(), "raze vfx", nullptr, nullptr, entry, target,
-                                  D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
+    HRESULT creation{};
+    const HRESULT hr = av::render::shader_cache::compile_checked({source, "raze vfx", entry, target,
+                                  D3DCOMPILE_OPTIMIZATION_LEVEL3}, &code, &errors, expensive, create, creation);
     if (FAILED(hr)) {
         std::string message = "raze vfx shader";
         if (errors) message += std::string(": ") + static_cast<const char*>(errors->GetBufferPointer());
         throw std::runtime_error(message);
     }
+    require(creation, entry);
     return code;
 }
 
@@ -1091,10 +1095,14 @@ RazeVfx::RazeVfx(ID3D11Device* device, const std::filesystem::path& dir, bool co
         const std::string common = common_hlsl;
         const auto make = [&](const char* body, ComPtr<ID3D11VertexShader>& vs, ComPtr<ID3D11PixelShader>& ps) {
             const auto src = common + body;
-            auto v = compile(src, "vs", "vs_5_0");
-            auto p = compile(src, "ps", "ps_5_0");
-            require(device->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, &vs), "vs");
-            require(device->CreatePixelShader(p->GetBufferPointer(), p->GetBufferSize(), nullptr, &ps), "ps");
+            auto v = compile(src, "vs", "vs_5_0", false, [&](ID3DBlob* b) {
+                return device->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr,
+                                                   vs.ReleaseAndGetAddressOf());
+            });
+            compile(src, "ps", "ps_5_0", body == sprite_hlsl || body == mesh_hlsl, [&](ID3DBlob* b) {
+                return device->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr,
+                                                  ps.ReleaseAndGetAddressOf());
+            });
             return v;
         };
         const auto sv = make(sprite_hlsl, I.sprite_vs, I.sprite_ps);

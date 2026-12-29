@@ -271,6 +271,11 @@ TEST_CASE("Playfix drill sessions take the selected movement ruleset")
                     std::invalid_argument);
 }
 
+TEST_CASE("Native audio bank reads shipped loudness trims without dangling JSON")
+{
+    CHECK_NOTHROW((void)av::audio::Bank{source});
+}
+
 TEST_CASE("Playfix drill session switches on bind edges, gates fire and cues once")
 {
     DrillSession session(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1);
@@ -823,7 +828,7 @@ TEST_CASE("DrillSession angle aids route planner drives pips, height tick, and m
 
     PlayerSettings player;
     player.binds = av::read_json(source / "data/input/default-binds.json");
-    player.easy_angle_aids = {true, true, true};
+    player.easy_angle_aids = angle_aids_preset("easy").easy;
     Settings settings{};
     settings.yaw_per_count = .07;
     settings.pitch_limit = 89;
@@ -1110,7 +1115,7 @@ TEST_CASE("DrillSession angle aids route planner drives pips, height tick, and m
 
         // numbersOn false hides pips and clears minimap order numbers while keeping aim tick.
         PlayerSettings no_numbers = player;
-        no_numbers.easy_angle_aids = {false, true, true};
+        no_numbers.easy_angle_aids.kill_order = false;
         session.apply_input({}, no_numbers, settings);
         auto hidden_nums = session.presentation();
         session.apply_angle_aids(hidden_nums.hud, session.camera(103), 16.f / 9.f);
@@ -1198,7 +1203,7 @@ TEST_CASE("DrillSession angle aids route planner drives pips, height tick, and m
         ProjectileWorld ground = drill_ground({}, blocks, 0.7);
 
         PlayerSettings aids_other = player;
-        aids_other.angle_aids = {true, true, true};
+        aids_other.angle_aids = angle_aids_preset("easy").easy;
         DrillSession session(
             source, std::move(syn), 1,
             std::move(collision), std::move(projectiles), std::move(ground));
@@ -1700,7 +1705,7 @@ TEST_CASE("S38 DrillSession nextBotXray follows planner next bot and stays off b
     }
 }
 
-TEST_CASE("DrillSession head_wall_lines come from RouteSession planner grid across budgets")
+TEST_CASE("RouteSession builds wall lines across budgets while the upstream HUD keeps them hidden")
 {
     PlayerSettings player;
     player.binds = av::read_json(source / "data/input/default-binds.json");
@@ -1776,10 +1781,10 @@ TEST_CASE("DrillSession head_wall_lines come from RouteSession planner grid acro
         REQUIRE(steps < 5000);
     }
 
-    const auto lines = session.head_wall_lines();
+    const auto lines = session.route_session()->head_lines();
     REQUIRE(lines != nullptr);
     REQUIRE(!lines->empty());
-    CHECK(lines == session.route_session()->head_lines());
+    CHECK(session.head_wall_lines() == nullptr);
 
     bool has_front = false;
     for (const auto& line : *lines) {
@@ -1792,13 +1797,14 @@ TEST_CASE("DrillSession head_wall_lines come from RouteSession planner grid acro
     }
     CHECK(has_front);
 
-    // Toggling wall_lines off hides lines, and toggling back on restores cached lines.
+    // The renderer follows upstream and hides lines. The planner still retains its geometry.
     PlayerSettings off = player;
     off.easy_angle_aids = {false, false, false, false};
     session.advance_angle_aids(off, true);
     CHECK(session.head_wall_lines() == nullptr);
     session.advance_angle_aids(player, true);
-    CHECK(session.head_wall_lines() == lines);
+    CHECK(session.head_wall_lines() == nullptr);
+    CHECK(session.route_session()->head_lines() == lines);
 }
 
 TEST_CASE("Switch map loads the new map with the same drill config and fails cleanly on bad map")

@@ -5,6 +5,8 @@
 #include <deque>
 #include <tuple>
 #include "av/core/custom_skins.hpp"
+#include "av/assets/material_cache.hpp"
+#include "av/render/material_texture.hpp"
 #include "skin_controller.hpp"
 #include "viewmodel.hpp"
 #include "agents/kayo_tints.hpp"
@@ -439,6 +441,10 @@ float srgb_to_linear(float value)
 ViewTexture create_texture(ID3D11Device* device, const assets::Texture& texture,
                    bool color, bool flip)
 {
+    if (texture.format == assets::TextureFormat::bc7) {
+        auto cooked=av::render::create_bc7_views(device,texture,color,flip);
+        return {std::move(cooked.base),std::move(cooked.mipped),{}};
+    }
     if (texture.format != assets::TextureFormat::rgba8 || texture.mips.empty()) {
         throw std::runtime_error("Expected RGBA8 viewmodel texture");
     }
@@ -913,8 +919,18 @@ const ViewTexture& texture_from(ID3D11Device* gpu, ViewTextures& textures,
         {{1, 1, {fallback.begin(), fallback.end()}}}};
     const bool flip = name.starts_with("aim-viewmodel/gaia-vandal-white-") ||
                       name.starts_with("aim-viewmodel/damascus-karambit-");
-    return textures.emplace(key, upload(gpu, has_name ? found->texture : solid, color, flip))
-        .first->second;
+    const auto build=[&]() {
+        if (!has_name) return upload(gpu,solid,color,flip);
+        const auto& tex=assets::material_cache::for_use(source_pack,*found,color,flip,
+            found->texture.format!=assets::TextureFormat::bc7 || av::render::bc7_supported(gpu,color));
+        try { return upload(gpu,tex,color,flip); }
+        catch(const std::exception& e) {
+            if(tex.format!=assets::TextureFormat::bc7 || source_pack.cached_source.empty())throw;
+            av::log(LogLevel::warning,"Cooked viewmodel upload fallback: "+std::string(e.what()));
+            return upload(gpu,assets::material_cache::for_use(source_pack,*found,color,flip,false),color,flip);
+        }
+    };
+    return textures.emplace(key,build()).first->second;
 }
 
 std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
@@ -1328,7 +1344,9 @@ ViewTexture sight_view(ID3D11Device* gpu, const assets::Pack* source, const std:
     if (source) {
         const auto found = std::ranges::find(source->images, name, &assets::PackedImage::name);
         if (found != source->images.end()) {
-            return upload(gpu, found->texture, color, false);
+            const auto& tex=assets::material_cache::for_use(*source,*found,color,false,found->texture.format!=assets::TextureFormat::bc7 || av::render::bc7_supported(gpu,color));
+            try { return upload(gpu,tex,color,false); }
+            catch (...) { if(tex.format!=assets::TextureFormat::bc7 || source->cached_source.empty())throw;return upload(gpu,assets::material_cache::for_use(*source,*found,color,false,false),color,false); }
         }
     }
     throw std::runtime_error("Missing packed sight texture " + name);
@@ -2249,7 +2267,7 @@ std::shared_ptr<const Viewmodel::Impl::AgentKit> Viewmodel::Impl::load_agent_kit
             using Key = std::tuple<ID3D11Device*, std::filesystem::path, std::vector<std::string>>;
             static AssetFlight<Key, const AgentKit> cache;
             auto kit_resource = cache.get(Key{device.Get(), *local, arms.names}, [&] {
-                const auto imported = assets::read_pack(*local);
+                const auto imported = assets::material_cache::read(*local, assets::material_cache::Usage::viewmodel);
                 const std::string kit = "aim-viewmodel/" + key;
                 const auto data = parse(blob(imported, kit + ".json"));
                 const auto& spec = data.at("arms");
@@ -2636,7 +2654,7 @@ void Viewmodel::Impl::load_kayo_arms()
             if (!kayo_arms) {
                 auto loaded = std::make_shared<KayoArms>();
                 loaded->device = device;
-                const auto pack = assets::read_pack(path);
+                const auto pack = assets::material_cache::read(path, assets::material_cache::Usage::viewmodel);
                 const auto stem = "aim-viewmodel/" + candidate.stem().string();
                 const auto manifest = parse(blob(pack, stem + ".json"));
                 const auto& spec = manifest.at("arms");
@@ -2675,8 +2693,8 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
     if (allow_local) jett_path = FileLayers::upward(root).resolve("content/aim-viewmodel/jett-kit.pack");
     const bool local_blades = !custom && id == "bladestorm" && jett_path.has_value();
     if (tried_local) *tried_local = local_blades;
-    auto pack = local_blades ? assets::read_pack(*jett_path) :
-        custom ? assets::read_skin_pack(file) : assets::read_pack(file);
+    auto pack = local_blades ? assets::material_cache::read(*jett_path, assets::material_cache::Usage::viewmodel) :
+        custom ? assets::read_skin_pack(file) : assets::material_cache::read(file,assets::material_cache::Usage::viewmodel);
     if (custom && custom->has('D') && custom->has('P')) {
         auto delta = assets::read_skin_pack(custom->overlay / "viewmodel/override.pack");
         // Keep the base namespace so inherited clips and texture references still resolve.
@@ -4097,6 +4115,13 @@ float4 ps_main(Pixel i) : SV_Target {
         mask.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
         mask.DepthFunc = D3D11_COMPARISON_LESS;
         require(gpu->CreateDepthStencilState(&mask, &muzzle_mask), "Create muzzle viewmodel mask");
+    }
+    // If even one cooked image needed its raw source, conservatively count the original
+    // pack's textures as well. This keeps eviction safe on unsupported or mixed-use GPUs.
+    if (pack.cached_fallback) {
+        for (const auto& im : pack.cached_fallback->images)
+            for (const auto& level : im.texture.mips)
+                cache_bytes += level.bytes.size() * (im.texture.mips.size()==1 ? 4ULL : 3ULL) / 3;
     }
 }
 

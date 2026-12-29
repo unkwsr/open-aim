@@ -1,3 +1,4 @@
+#include "av/render/material_texture.hpp"
 #include "vandal_fx.hpp"
 
 #include "av/assets/pack.hpp"
@@ -901,8 +902,7 @@ std::unique_ptr<VandalFx> VandalFx::create(ID3D11Device* device, const assets::P
     for (const auto& img : pack.images) {
         if (!img.name.starts_with("aim-viewmodel/") || img.texture.mips.empty()) continue;
         const auto rel = img.name.substr(std::string_view("aim-viewmodel/").size());
-        const auto& mip = img.texture.mips.front();
-        impl->textures.emplace(rel, upload_rgba8(device, mip.width, mip.height, mip.bytes.data(), true));
+        impl->textures.emplace(rel, av::render::create_fx_material_base_view(device, pack, img, true));
     }
 
     const std::array<Vertex, 4> quad_verts{{

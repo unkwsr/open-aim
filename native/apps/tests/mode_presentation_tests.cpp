@@ -223,4 +223,3 @@ TEST_CASE("Overlay row layout places stats left-to-right and room code top-right
     CHECK_FALSE(drill.loss.has_value());
     CHECK_FALSE(drill.room.has_value());
 }
-

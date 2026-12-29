@@ -1,4 +1,5 @@
 #include "drill_draw.hpp"
+#include "av/render/map_profiler.hpp"
 #include "tracer1p.hpp"
 #include "../installer_common/theme.hpp"
 
@@ -1024,8 +1025,10 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
                      std::span<const std::optional<BlockSurface>> block_colors,
                      double agent_seconds, std::span<const CrateOccluder> crate_occluders,
                      const StudioLight* studio_light, double flash_seconds,
-                     std::span<const std::optional<av::sim::Vec3>> shape_colors)
+                     std::span<const std::optional<av::sim::Vec3>> shape_colors,
+                     av::MapGpuProfiler* profiler)
 {
+    av::MapProfilePassScope geometry_pass(profiler, context, av::MapPass::arena_geometry);
     studio_light_ = depth == nullptr ? studio_light : nullptr;
     if (!std::ranges::equal(crate_occluders, crate_uploaded_, [](const auto& a, const auto& b) {
             return a.box == b.box && a.axis == b.axis;
@@ -1145,8 +1148,13 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     if (!mesh_.empty()) {
         draw_geometry(context, target, depth, width, height, camera, false, ssao && !mapped);
     }
-    agents_.draw(context, target, depth, width, height, camera, environment, mapped,
-                 agent_seconds >= 0 ? agent_seconds : seconds, agents, anisotropy);
+    geometry_pass.close();
+    {
+        av::MapProfilePassScope agents_pass(profiler, context, av::MapPass::agents);
+        agents_.draw(context, target, depth, width, height, camera, environment, mapped,
+                     agent_seconds >= 0 ? agent_seconds : seconds, agents, anisotropy);
+    }
+    av::MapProfilePassScope effects_pass(profiler, context, av::MapPass::drill_vfx);
     draw_clouds(context, target, depth, width, height, camera, clouds);
 
     mesh_.clear();

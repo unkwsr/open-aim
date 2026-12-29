@@ -144,6 +144,7 @@ if(NOT AIMVAL_HEADLESS)
         engine/assets/src/gltf.cpp
         engine/assets/src/image.cpp
         engine/assets/src/pack.cpp
+        engine/assets/src/material_cache.cpp
         engine/assets/src/scene.cpp
     )
     target_include_directories(av_assets PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/rust/av_pack/include")
@@ -152,7 +153,7 @@ if(NOT AIMVAL_HEADLESS)
         WebP::webpdecoder xxHash::xxhash zstd::libzstd av_pack_rs
     )
     if(WIN32)
-        target_link_libraries(av_assets PRIVATE kernel32 ntdll userenv ws2_32 dbghelp synchronization)
+        target_link_libraries(av_assets PRIVATE kernel32 ntdll userenv ws2_32 dbghelp synchronization bcrypt)
     endif()
     aimval_module(render engine/render av_assets av_platform av_core)
     target_sources(av_render PRIVATE

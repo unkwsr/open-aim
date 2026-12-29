@@ -25,6 +25,8 @@ pub enum PackError {
     PayloadLengthMismatch,
     #[error("pack checksum mismatch")]
     ChecksumMismatch,
+    #[error("original material source changed while loading")]
+    SourceIdentityMismatch,
     #[error("field exceeds pack payload")]
     FieldExceedsPayload,
     #[error("invalid pack boolean")]
@@ -744,13 +746,30 @@ pub fn read_pack_bytes(bytes: &[u8]) -> Result<Pack, PackError> {
 }
 
 pub fn read_pack(path: &Path) -> Result<Pack, PackError> {
+    read_pack_impl(path, None)
+}
+
+/// Bind the checksum-verified archive to an earlier source identity without
+/// checking one file handle and parsing another.
+pub fn read_pack_checked(path: &Path, source_key: u64, checksum: u64) -> Result<Pack, PackError> {
+    read_pack_impl(path, Some((source_key, checksum)))
+}
+
+fn read_pack_impl(path: &Path, expected: Option<(u64, u64)>) -> Result<Pack, PackError> {
     let file = File::open(path).map_err(PackError::OpenFailed)?;
     let file_len = file
         .metadata()
         .map_err(|_| PackError::TruncatedOrUnreadable)?
         .len();
+    // Keep the material cache's 2 GiB source bound on the same handle.
+    if expected.is_some() && (file_len <= HEADER_SIZE as u64 || file_len > 2 * 1024 * 1024 * 1024) {
+        return Err(PackError::SourceIdentityMismatch);
+    }
     let mut reader = BufReader::new(file);
     let header = read_header(&mut reader, file_len)?;
+    if expected.is_some_and(|identity| identity != (header.source_key, header.checksum)) {
+        return Err(PackError::SourceIdentityMismatch);
+    }
     verify_checksum(&mut reader, &header)?;
     reader
         .seek(SeekFrom::Start(HEADER_SIZE as u64))
@@ -988,5 +1007,44 @@ mod tests {
         assert!(!pack_is_current(&path, pack.source_key));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn checked_read_rejects_replaced_archive() {
+        let dir = std::env::temp_dir().join(format!("av_pack_checked_test_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("asset.pack");
+        let original = sample_pack();
+        write_pack(&path, &original).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        let checksum = u64::from_le_bytes(bytes[28..36].try_into().unwrap());
+        assert_eq!(
+            read_pack_checked(&path, original.source_key, checksum).unwrap(),
+            original
+        );
+        assert!(matches!(
+            read_pack_checked(&path, original.source_key ^ 1, checksum),
+            Err(PackError::SourceIdentityMismatch)
+        ));
+
+        // A matching header must not bypass full payload validation.
+        let mut corrupt = bytes;
+        *corrupt.last_mut().unwrap() ^= 1;
+        fs::write(&path, corrupt).unwrap();
+        assert!(matches!(
+            read_pack_checked(&path, original.source_key, checksum),
+            Err(PackError::ChecksumMismatch)
+        ));
+
+        // A valid replacement can keep the same source key and image names.
+        let mut replacement = original.clone();
+        replacement.images[0].texture.mips[0].bytes[0] ^= 0xff;
+        write_pack(&path, &replacement).unwrap();
+        let result = read_pack_checked(&path, original.source_key, checksum);
+        let _ = fs::remove_dir_all(&dir);
+        assert!(
+            matches!(result, Err(PackError::SourceIdentityMismatch)),
+            "fallback accepted a different valid pack"
+        );
     }
 }

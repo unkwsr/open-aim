@@ -339,9 +339,13 @@ Bank::Bank(const std::filesystem::path& root)
     if (const auto file = root / "data/audio/loudness-trims.json"; std::filesystem::is_regular_file(file)) {
         try {
             const auto table = read_json(file);
-            for (const auto& [key, value] : table.value("fire", nlohmann::json::object()).items())
+            // items() refers to its JSON object. A value() temporary does not live through
+            // this range-for under C++20, and using it crashed the native bank in Debug.
+            const auto fire = table.value("fire", nlohmann::json::object());
+            const auto kill = table.value("kill", nlohmann::json::object());
+            for (const auto& [key, value] : fire.items())
                 if (value.is_number()) fire_trims_.emplace(key, value.get<float>());
-            for (const auto& [key, value] : table.value("kill", nlohmann::json::object()).items())
+            for (const auto& [key, value] : kill.items())
                 if (value.is_number()) kill_trims_.emplace(key, value.get<float>());
         } catch (...) {
             fire_trims_.clear();

@@ -169,9 +169,11 @@ TEST_CASE("agent packs fall back to repo content when the launcher pack root has
 {
     namespace fs = std::filesystem;
     struct Environment {
+        std::wstring assets = _wgetenv(L"AIMVAL_ASSETS") ? _wgetenv(L"AIMVAL_ASSETS") : L"";
         std::wstring content = _wgetenv(L"AIMVAL_CONTENT") ? _wgetenv(L"AIMVAL_CONTENT") : L"";
         std::wstring packs = _wgetenv(L"AIMVAL_PACK_ROOT") ? _wgetenv(L"AIMVAL_PACK_ROOT") : L"";
         ~Environment() {
+            _wputenv_s(L"AIMVAL_ASSETS", assets.c_str());
             _wputenv_s(L"AIMVAL_CONTENT", content.c_str());
             _wputenv_s(L"AIMVAL_PACK_ROOT", packs.c_str());
         }
@@ -184,6 +186,7 @@ TEST_CASE("agent packs fall back to repo content when the launcher pack root has
     fs::create_directories(configured / "agents");
     std::ofstream(fallback / "rig.pack").put('x');
     _wputenv_s(L"AIMVAL_CONTENT", L"");
+    _wputenv_s(L"AIMVAL_ASSETS", L"");
     _wputenv_s(L"AIMVAL_PACK_ROOT", configured.c_str());
 
     CHECK(av::agents::find_packs(root / "build/dev/apps/client") == fallback);
@@ -237,6 +240,23 @@ TEST_CASE("local upstream agent packs decode and share animated poses")
                 CHECK_FALSE(mesh.indices.empty());
             }
         } else if (file.path().extension() == ".pack" && id != "rig" && id != "kayo-rig") {
+            CAPTURE(id);
+            if (id == "core-motion") {
+                CHECK(Rig(file.path()).same_skeleton(rig));
+                continue;
+            }
+            if (id == "jett-effects") {
+                CHECK_FALSE(av::assets::read_pack(file.path()).blobs.empty());
+                continue;
+            }
+            if (id.ends_with("-local")) {
+                Rig local(file.path());
+                local.map_from(rig);
+                const auto mesh = local.mesh(file.path());
+                CHECK_FALSE(mesh.vertices.empty());
+                CHECK_FALSE(mesh.indices.empty());
+                continue;
+            }
             const auto& mesh_rig = id == "kayo" && kayo_rig ? *kayo_rig : rig;
             const auto mesh = mesh_rig.mesh(file.path());
             CHECK(mesh.vertices.size() > 0);
@@ -701,6 +721,7 @@ TEST_CASE("all Duel weapons have 3P packs and missing weapon or skin falls back 
         }
     }
     const Rig rig(content / "rig.pack");
+    const auto layers = av::FileLayers::upward(AV_TEST_SOURCE_ROOT);
     const auto duels = av::read_json(fs::path(AV_TEST_SOURCE_ROOT) / "data/rulesets/duels.json");
     std::vector<std::string> all_duel_weapons;
     for (const auto& tier : duels.at("loadouts")) {
@@ -708,9 +729,18 @@ TEST_CASE("all Duel weapons have 3P packs and missing weapon or skin falls back 
             const auto id = w.get<std::string>();
             all_duel_weapons.push_back(id);
             INFO("Duel weapon ", id);
-            CHECK(available.contains(id));
+            std::vector<Mesh> meshes;
+            if (const auto file = layers.resolve("content/equipment/weapon-" + id + ".pack")) {
+                auto pack = av::assets::read_pack(*file);
+                const Rig equipment(pack);
+                REQUIRE(equipment.equipment_for(rig, id));
+                meshes.push_back(equipment.mesh(std::move(pack)));
+                available.insert(id);
+            } else {
+                REQUIRE(available.contains(id));
+                meshes = rig.weapon(content / ("weapon-" + id + ".pack"));
+            }
             CHECK(resolve_weapon_pack(available, id, id) == id);
-            const auto meshes = rig.weapon(content / ("weapon-" + id + ".pack"));
             CHECK_FALSE(meshes.empty());
             if (id == "warden" || id == "bandit") {
                 for (const auto& mesh : meshes) {

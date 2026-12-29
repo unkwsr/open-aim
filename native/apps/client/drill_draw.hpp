@@ -70,7 +70,8 @@ public:
               double agent_seconds = -1,
               std::span<const CrateOccluder> crate_occluders = {},
               const StudioLight* studio_light = nullptr, double flash_seconds = -1,
-              std::span<const std::optional<av::sim::Vec3>> shape_colors = {});
+              std::span<const std::optional<av::sim::Vec3>> shape_colors = {},
+              av::MapGpuProfiler* profiler = nullptr);
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
     // `now` is the round clock, `age` the time since the pop, `seconds` the blind length.
     // port: app/site/next/js/Bhns2eNL.js

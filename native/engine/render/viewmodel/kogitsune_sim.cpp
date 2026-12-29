@@ -1,3 +1,4 @@
+#include "av/render/material_texture.hpp"
 #include "kogitsune_sim.hpp"
 
 #include "av/assets/pack.hpp"
@@ -860,20 +861,21 @@ std::unique_ptr<KogitsuneSim> KogitsuneSim::create(ID3D11Device* device, const a
     for (const auto& img : pack.images) {
         if (!img.name.starts_with("aim-viewmodel/") || img.texture.mips.empty()) continue;
         const auto rel = img.name.substr(std::string_view("aim-viewmodel/").size());
-        const auto& mip = img.texture.mips.front();
         bool clamp_u = false, clamp_v = false, srgb = true;
         if (tex_info.contains(rel) && tex_info[rel].is_array() && tex_info[rel].size() >= 3) {
             clamp_u = tex_info[rel][0].get<bool>();
             clamp_v = tex_info[rel][1].get<bool>();
             srgb = tex_info[rel][2].get<bool>();
         }
+        // Preserve the original alpha-range heuristic, not compressed block bytes.
+        const auto& mip = av::render::legacy_rgba_material_base(pack, img, srgb);
         std::uint8_t lo = 255, hi = 0;
         for (std::size_t i = 3; i < mip.bytes.size(); i += 4) {
             lo = std::min(lo, mip.bytes[i]);
             hi = std::max(hi, mip.bytes[i]);
         }
         TexEntry te;
-        te.srv = upload_rgba8(device, mip.width, mip.height, mip.bytes.data(), srgb);
+        te.srv = av::render::create_fx_material_base_view(device, pack, img, srgb);
         te.clamp_u = clamp_u;
         te.clamp_v = clamp_v;
         te.has_alpha = (hi - lo) > 64;

@@ -1,11 +1,17 @@
 #include "av/render/scene_target.hpp"
+#include "av/render/map_profiler.hpp"
+#include "../client/live_frame_profile.hpp"
 #include "av/assets/pack.hpp"
 #include "av/core/file_layers.hpp"
 #include "../client/drill_draw.hpp"
 #include "../../engine/render/src/map_vfx.hpp"
 #include "../../engine/render/src/map_data.hpp" // sunset-blotch-v1
 
+#include "../../engine/render/viewmodel/stock_shader_cache.hpp"
+
 #include <algorithm>
+#include <cstring>
+#include <fstream>
 #include <cmath>
 #include <d3dcompiler.h>
 #include <d3d11sdklayers.h>
@@ -596,3 +602,263 @@ TEST_CASE("Lightmap chart prefilter smooths inside each chart and keeps alpha an
     }
 }
 
+
+
+TEST_CASE("Live frame profile limits are strict and bounded")
+{
+    using namespace aimval;
+    CHECK(frame_profile_count("") == 0);
+    CHECK(frame_profile_count("on") == 0);
+    CHECK(frame_profile_count("-1") == 0);
+    CHECK(frame_profile_count("10garbage") == 0);
+    CHECK(frame_profile_count("3001") == 0);
+    CHECK(frame_profile_count("600") == 600);
+    FrameProfileBudget budget{2, 1, 2};
+    CHECK(budget.next() == ProfileFrame::warmup);
+    CHECK(budget.next() == ProfileFrame::record);
+    CHECK(budget.next() == ProfileFrame::record);
+    CHECK(budget.next() == ProfileFrame::drain);
+    CHECK(budget.next() == ProfileFrame::drain);
+    CHECK(budget.next() == ProfileFrame::done);
+    CHECK(budget.next() == ProfileFrame::done);
+    CHECK(budget.attempts() == 2);
+    CHECK(profile_distribution({})["samples"] == 0);
+    const auto stats = profile_distribution({3.f, 1.f, 2.f, 9.f});
+    CHECK(stats["p50_ms"] == 2.f);
+    CHECK(stats["p99_ms"] == 9.f);
+}
+
+TEST_CASE("Live frame profile present intervals exclude unrecorded gaps and hidden frames")
+{
+    struct Environment {
+        std::string capture = std::getenv("AIMVAL_FRAME_PROFILE") ? std::getenv("AIMVAL_FRAME_PROFILE") : "";
+        std::string warmup = std::getenv("AIMVAL_FRAME_PROFILE_WARMUP") ? std::getenv("AIMVAL_FRAME_PROFILE_WARMUP") : "";
+        ~Environment() {
+            _putenv_s("AIMVAL_FRAME_PROFILE", capture.c_str());
+            _putenv_s("AIMVAL_FRAME_PROFILE_WARMUP", warmup.c_str());
+        }
+    } environment;
+    REQUIRE(_putenv_s("AIMVAL_FRAME_PROFILE", "6") == 0);
+    REQUIRE(_putenv_s("AIMVAL_FRAME_PROFILE_WARMUP", "0") == 0);
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0,
+        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)));
+    const auto capture = aimval::LiveFrameProfile::from_environment(device.Get());
+    REQUIRE(capture);
+    const auto frame = [&](bool visible) {
+        capture->begin(context.Get());
+        capture->finish(context.Get());
+        capture->presented(visible);
+    };
+    const auto samples = [&] { return capture->report().at("present_interval").at("samples").get<unsigned>(); };
+    frame(true);
+    capture->presented(false); // Menu, preview, or unavailable render target: no capture attempt.
+    frame(true);
+    CHECK(samples() == 0);
+    frame(true);
+    CHECK(samples() == 1);
+    frame(false); // A recorded draw reached Present, but was not visible.
+    frame(true);
+    CHECK(samples() == 1);
+    frame(true);
+    CHECK(samples() == 2);
+    const auto report = capture->report();
+    CHECK(report.at("attempts") == 6);
+    CHECK(report.at("cpu_submit_span").at("samples") == 6);
+}
+TEST_CASE("Live frame profile keeps CPU and GPU passes distinct and unrecorded passes absent")
+{
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0,
+        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)));
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = desc.Height = 16;
+    desc.MipLevels = desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+    ComPtr<ID3D11Texture2D> texture;
+    ComPtr<ID3D11RenderTargetView> target;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture)));
+    REQUIRE(SUCCEEDED(device->CreateRenderTargetView(texture.Get(), nullptr, &target)));
+    constexpr float black[]{0, 0, 0, 1};
+    constexpr float white[]{1, 1, 1, 1};
+    av::MapGpuProfiler profiler(device.Get(), 2);
+    REQUIRE(profiler.begin_frame(context.Get()));
+    CHECK_FALSE(profiler.begin_frame(context.Get()));
+    CHECK(profiler.collect(context.Get(), false) == 0);
+    {
+        av::MapProfilePassScope pass(&profiler, context.Get(), av::MapPass::agents);
+        CHECK_FALSE(profiler.begin_pass(context.Get(), av::MapPass::viewmodel));
+        context->ClearRenderTargetView(target.Get(), black);
+    }
+    {
+        av::MapProfilePassScope pass(&profiler, context.Get(), av::MapPass::world_vfx);
+        context->ClearRenderTargetView(target.Get(), white);
+    }
+    profiler.end_frame(context.Get());
+    // This is a test-only wait. The live capture uses collect(false) exclusively.
+    context->Flush();
+    REQUIRE(profiler.collect(context.Get(), true) == 1);
+    REQUIRE(profiler.samples().size() == 1);
+    const auto& sample = profiler.samples().front();
+    const auto agents = static_cast<unsigned>(av::MapPass::agents);
+    const auto vfx = static_cast<unsigned>(av::MapPass::world_vfx);
+    const auto absent = static_cast<unsigned>(av::MapPass::viewmodel);
+    CHECK(sample.cpu_span_ms >= 0.f);
+    CHECK(sample.span_ms >= 0.f);
+    CHECK(sample.cpu_pass_ms[agents] >= 0.f);
+    CHECK(sample.cpu_pass_ms[vfx] >= 0.f);
+    CHECK(sample.pass_ms[agents] >= 0.f);
+    CHECK(sample.pass_ms[vfx] >= 0.f);
+    CHECK(sample.cpu_pass_ms[absent] == -1.f);
+    CHECK(sample.pass_ms[absent] == -1.f);
+    CHECK(profiler.pending_frames() == 0);
+    CHECK(profiler.collect(context.Get(), false) == 0);
+}
+
+TEST_CASE("DXBC cache refuses malformed archives that merely have DXBC magic")
+{
+    namespace cache = av::vm::stock_cache;
+    const auto path = std::filesystem::path(AV_TEST_SCRATCH) / "shader-cache" / "invalid.dxbc";
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    Microsoft::WRL::ComPtr<ID3DBlob> invalid;
+    REQUIRE(SUCCEEDED(D3DCreateBlob(64, &invalid)));
+    std::memset(invalid->GetBufferPointer(), 0, invalid->GetBufferSize());
+    std::memcpy(invalid->GetBufferPointer(), "DXBC", 4);
+    cache::write(path, invalid.Get());
+    CHECK_FALSE(cache::read(path));
+    CHECK_FALSE(std::filesystem::exists(path));
+}
+TEST_CASE("DXBC cache key separates the complete compilation contract")
+{
+    namespace cache = av::render::shader_cache;
+    const cache::Request a{"float4 main():SV_Target{return 1;}", "test", "main", "ps_5_0", 0, 0};
+    const auto original = cache::key(a, "compiler A");
+    CHECK(original == cache::key(a, "compiler A"));
+    CHECK(original != cache::key(a, "compiler B"));
+    auto b = a;
+    b.source = "float4 main():SV_Target{return 0;}";
+    CHECK(original != cache::key(b, "compiler A"));
+    b = a; b.label = "other";
+    CHECK(original != cache::key(b, "compiler A"));
+    b = a; b.entry = "different";
+    CHECK(original != cache::key(b, "compiler A"));
+    b = a; b.target = "vs_5_0";
+    CHECK(original != cache::key(b, "compiler A"));
+    b = a; b.flags1 = D3DCOMPILE_OPTIMIZATION_LEVEL3;
+    CHECK(original != cache::key(b, "compiler A"));
+    b = a; b.flags2 = 1;
+    CHECK(original != cache::key(b, "compiler A"));
+}
+
+TEST_CASE("DXBC cache recompiles missing and corrupt files without altering shader bytecode")
+{
+    namespace cache = av::render::shader_cache;
+    using Microsoft::WRL::ComPtr;
+    const auto root = std::filesystem::path(AV_TEST_SCRATCH) / "shader-cache";
+    const cache::Request request{"float4 main():SV_Target{return float4(1,0,0,1);}",
+                                 "fixture", "main", "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3};
+    const auto path = cache::file_in(request, root);
+    REQUIRE_FALSE(path.empty());
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    ComPtr<ID3DBlob> reference, cold, warm, recovered, errors;
+    REQUIRE(SUCCEEDED(cache::compile(request, &reference, &errors, false)));
+    REQUIRE(SUCCEEDED(cache::compile_in(request, root, &cold, &errors)));
+    REQUIRE(std::filesystem::is_regular_file(path));
+    REQUIRE(SUCCEEDED(cache::compile_in(request, root, &warm, &errors)));
+    REQUIRE(reference->GetBufferSize() == cold->GetBufferSize());
+    REQUIRE(cold->GetBufferSize() == warm->GetBufferSize());
+    CHECK(std::memcmp(reference->GetBufferPointer(), cold->GetBufferPointer(), cold->GetBufferSize()) == 0);
+    CHECK(std::memcmp(cold->GetBufferPointer(), warm->GetBufferPointer(), warm->GetBufferSize()) == 0);
+    {
+        std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
+        REQUIRE(file.good());
+        file.seekg(-1, std::ios::end);
+        char byte{};
+        file.read(&byte, 1);
+        byte = static_cast<char>(byte ^ 1);
+        file.seekp(-1, std::ios::end);
+        file.write(&byte, 1);
+    }
+    CHECK_FALSE(cache::read(path));
+    REQUIRE(SUCCEEDED(cache::compile_in(request, root, &recovered, &errors)));
+    REQUIRE(reference->GetBufferSize() == recovered->GetBufferSize());
+    CHECK(std::memcmp(reference->GetBufferPointer(), recovered->GetBufferPointer(), recovered->GetBufferSize()) == 0);
+    REQUIRE(cache::read(path));
+    const auto other = root / "renamed.dxbc";
+    std::filesystem::copy_file(path, other, std::filesystem::copy_options::overwrite_existing);
+    CHECK_FALSE(cache::read(other));
+    std::filesystem::remove(other, ec);
+    std::filesystem::remove(path, ec);
+}
+
+TEST_CASE("DXBC cache compilation is optional for unwritable paths")
+{
+    namespace cache = av::render::shader_cache;
+    const auto root = std::filesystem::path(AV_TEST_SCRATCH) / "shader-cache";
+    std::filesystem::create_directories(root);
+    const auto blocker = root / "not-a-directory";
+    std::ofstream(blocker).put('x');
+    const cache::Request request{"float4 main():SV_Target{return 1;}", "fixture", "main", "ps_5_0", 0};
+    Microsoft::WRL::ComPtr<ID3DBlob> code, errors;
+    CHECK(SUCCEEDED(cache::compile_in(request, blocker, &code, &errors)));
+    CHECK(code);
+    CHECK_FALSE(std::filesystem::exists(cache::file_in(request, blocker)));
+    std::error_code ec;
+    std::filesystem::remove(blocker, ec);
+}
+
+TEST_CASE("DXBC cache retries a device-rejected entry and only persists accepted bytecode")
+{
+    namespace cache = av::render::shader_cache;
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0,
+        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)));
+    const auto root = std::filesystem::path(AV_TEST_SCRATCH) / "shader-cache-retry";
+    const cache::Request vs{"float4 main():SV_Position{return 0;}", "retry-vs", "main", "vs_5_0", 0};
+    const cache::Request ps{"float4 main():SV_Target{return 1;}", "retry-ps", "main", "ps_5_0", 0};
+    const auto path = cache::file_in(ps, root);
+    REQUIRE_FALSE(path.empty());
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    ComPtr<ID3DBlob> vertex, code, errors;
+    REQUIRE(SUCCEEDED(cache::compile(vs, &vertex, &errors, false)));
+    cache::write(path, vertex.Get());
+    REQUIRE(cache::read(path));
+    ComPtr<ID3D11PixelShader> shader;
+    unsigned attempts = 0;
+    const auto create = [&](ID3DBlob* bytes) {
+        ++attempts;
+        return device->CreatePixelShader(bytes->GetBufferPointer(), bytes->GetBufferSize(), nullptr,
+                                          shader.ReleaseAndGetAddressOf());
+    };
+    HRESULT creation{};
+    REQUIRE(SUCCEEDED(cache::compile_checked_in(ps, root, &code, &errors, create, creation)));
+    REQUIRE(SUCCEEDED(creation));
+    CHECK(shader);
+    CHECK(attempts == 2);
+    auto accepted = cache::read(path);
+    REQUIRE(accepted);
+    REQUIRE(accepted->GetBufferSize() == code->GetBufferSize());
+    CHECK(std::memcmp(accepted->GetBufferPointer(), code->GetBufferPointer(), code->GetBufferSize()) == 0);
+    attempts = 0;
+    REQUIRE(SUCCEEDED(cache::compile_checked_in(ps, root, &code, &errors, create, creation)));
+    CHECK(SUCCEEDED(creation));
+    CHECK(attempts == 1);
+
+    // Compilation may succeed even when device creation does not. Do not write that result.
+    std::filesystem::remove(path, ec);
+    ComPtr<ID3D11VertexShader> wrong_stage;
+    REQUIRE(SUCCEEDED(cache::compile_checked_in(ps, root, &code, &errors, [&](ID3DBlob* bytes) {
+        return device->CreateVertexShader(bytes->GetBufferPointer(), bytes->GetBufferSize(), nullptr,
+                                           wrong_stage.ReleaseAndGetAddressOf());
+    }, creation)));
+    CHECK(FAILED(creation));
+    CHECK_FALSE(std::filesystem::exists(path));
+}

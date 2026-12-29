@@ -1,6 +1,7 @@
 #include "agent_world_fx.hpp"
 
 #include "av/core/path_text.hpp"
+#include "av/render/shader_cache.hpp"
 
 // agent-world-fx-v1: Iso world effects (shield orb, pop, timeout, timer bar, shield on a bot) and
 // Raze world effects (satchel, LED, blast, rocket trail and blast, cast ring).
@@ -481,15 +482,20 @@ void require(HRESULT result, const char* what)
     if (FAILED(result)) throw std::runtime_error(what);
 }
 
-ComPtr<ID3DBlob> compile(const char* source, const char* entry, const char* profile)
+ComPtr<ID3DBlob> compile(const char* source, const char* entry, const char* profile,
+                        auto&& create, const char*& what)
 {
     ComPtr<ID3DBlob> code, errors;
-    if (FAILED(D3DCompile(source, std::strlen(source), "agent world fx", nullptr, nullptr, entry,
-                          profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors))) {
+    HRESULT creation{};
+    // The three pixel shaders and the mesh vertex shader dominate this family's compile cost.
+    const bool expensive = std::string_view(profile) == "ps_5_0" || source == mesh_shader;
+    if (FAILED(av::render::shader_cache::compile_checked({source, "agent world fx", entry, profile,
+                          D3DCOMPILE_OPTIMIZATION_LEVEL3}, &code, &errors, expensive, create, creation))) {
         std::string message = "Cannot compile agent world fx shader";
         if (errors) message += std::string(": ") + static_cast<const char*>(errors->GetBufferPointer());
         throw std::runtime_error(message);
     }
+    require(creation, what);
     return code;
 }
 
@@ -590,26 +596,38 @@ std::filesystem::path find_local_dir(const std::filesystem::path& root, const ch
 AgentWorldFx::AgentWorldFx(ID3D11Device* device, const std::filesystem::path& root)
     : device_(device)
 {
-    const auto mvs = compile(mesh_shader, "vs", "vs_5_0");
-    const auto mps = compile(mesh_shader, "ps", "ps_5_0");
-    const auto qvs = compile(quad_shader, "vs", "vs_5_0");
-    const auto qps = compile(quad_shader, "ps", "ps_5_0");
-    const auto tvs = compile(trail_shader, "vs", "vs_5_0");
-    const auto tps = compile(trail_shader, "ps", "ps_5_0");
-    require(device->CreateVertexShader(mvs->GetBufferPointer(), mvs->GetBufferSize(), nullptr, &mesh_vs_), "mesh vs");
-    require(device->CreatePixelShader(mps->GetBufferPointer(), mps->GetBufferSize(), nullptr, &mesh_ps_), "mesh ps");
-    require(device->CreateVertexShader(qvs->GetBufferPointer(), qvs->GetBufferSize(), nullptr, &quad_vs_), "quad vs");
-    require(device->CreatePixelShader(qps->GetBufferPointer(), qps->GetBufferSize(), nullptr, &quad_ps_), "quad ps");
-    require(device->CreateVertexShader(tvs->GetBufferPointer(), tvs->GetBufferSize(), nullptr, &trail_vs_), "trail vs");
-    require(device->CreatePixelShader(tps->GetBufferPointer(), tps->GetBufferSize(), nullptr, &trail_ps_), "trail ps");
-
     const D3D11_INPUT_ELEMENT_DESC layout[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0},
     };
-    require(device->CreateInputLayout(layout, 3, mvs->GetBufferPointer(), mvs->GetBufferSize(), &mesh_layout_),
-            "mesh layout");
+    const char* mesh_what = "mesh vs";
+    compile(mesh_shader, "vs", "vs_5_0", [&](ID3DBlob* b) {
+        mesh_what = "mesh vs";
+        const auto hr = device->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr,
+                                                    mesh_vs_.ReleaseAndGetAddressOf());
+        if (FAILED(hr)) return hr;
+        mesh_what = "mesh layout";
+        return device->CreateInputLayout(layout, 3, b->GetBufferPointer(), b->GetBufferSize(),
+                                         mesh_layout_.ReleaseAndGetAddressOf());
+    }, mesh_what);
+    const auto vs = [&](const char* src, auto& out, const char* what) {
+        return compile(src, "vs", "vs_5_0", [&](ID3DBlob* b) {
+            return device->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr,
+                                               out.ReleaseAndGetAddressOf());
+        }, what);
+    };
+    const auto ps = [&](const char* src, auto& out, const char* what) {
+        compile(src, "ps", "ps_5_0", [&](ID3DBlob* b) {
+            return device->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr,
+                                              out.ReleaseAndGetAddressOf());
+        }, what);
+    };
+    ps(mesh_shader, mesh_ps_, "mesh ps");
+    vs(quad_shader, quad_vs_, "quad vs");
+    ps(quad_shader, quad_ps_, "quad ps");
+    const auto tvs = vs(trail_shader, trail_vs_, "trail vs");
+    ps(trail_shader, trail_ps_, "trail ps");
     const D3D11_INPUT_ELEMENT_DESC trail_layout[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
