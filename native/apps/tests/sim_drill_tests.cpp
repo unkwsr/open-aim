@@ -1938,6 +1938,166 @@ TEST_CASE("Dispatcher firstDelay holds the first appearance (aim-dispatch-first)
     CHECK(firstSpawn(1.5) == doctest::Approx(1.5).epsilon(0.02));
 }
 
+TEST_CASE("Dispatcher routes sharing a group count as one spot (aim-dispatch-group)")
+{
+    const test::DrillResources resources;
+    const auto play = [&](const char* order, int longest) {
+        using nlohmann::json;
+        auto file = base_drill(20);
+        json routes = json::array();
+        const auto add = [&](const char* id, double x, bool grouped) {
+            file.doc.actors.push_back(sphere_actor(id));
+            json route{{"templateId", id}, {"at", {{"x", x}, {"y", 1}, {"z", -8}}},
+                       {"point", true}, {"stay", {0.05, 0.05}}, {"streak", {1, longest}}};
+            if (grouped) route["group"] = "a";
+            routes.push_back(route);
+        };
+        add("a1", -4, true);
+        add("a2", -4, true);
+        add("a3", -4, true);
+        add("b", 0, false);
+        add("c", 4, false);
+        file.doc.extras["dispatchers"] = json::array({{{"id", "d"}, {"order", order},
+            {"interval", {0, 0}}, {"maxAlive", 1}, {"total", 14}, {"routes", routes}}});
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                         world.collision, world.projectiles, {.seed = 5});
+        std::string spots;
+        while (!round.result().complete && round.tick() < 1280) {
+            round.step({});
+            for (const auto& spawn : round.spawns()) {
+                spots += (spots.empty() ? "" : " ") + std::string(spawn.templateId);
+            }
+        }
+        return spots;
+    };
+    // The web engine's picks for the same routes and seed (BiMsX6Xn.js K8).
+    CHECK(play("random", 1) == "a3 c a3 c a2 c a3 b a2 b c a1 c a3");
+    CHECK(play("random", 3) == "a3 c a3 c a2 a2 c c a3 a3 a3 b b b");
+    CHECK(play("shuffle", 1) == "b c a1 b a1 c b a3 c b c a3 b a2");
+    CHECK(play("sequence", 3) == "a1 a1 a1 b b c a1 a1 a1 b b b c a3");
+}
+
+TEST_CASE("Spawners keep the scene's angular gaps between targets")
+{
+    const test::DrillResources resources;
+    // Smallest angle from the eye between two live targets, and between a target and the last one.
+    const auto closest = [&](std::optional<double> gap, std::optional<double> step) {
+        auto file = base_drill(10);
+        auto actor = sphere_actor("target");
+        actor.body.headSize = 0.2;
+        DecayBehavior decay;
+        decay.lifetime = 0.2;
+        if (step) actor.behaviors.push_back({BehaviorKind::decay, decay});
+        RespawnBehavior respawn;
+        respawn.delay = {0.05, 0.05};
+        respawn.mode = "reSpawner";
+        actor.behaviors.push_back({BehaviorKind::respawn, respawn});
+        file.doc.actors.push_back(actor);
+        auto node = fixed_spawner("sp", actor, {0, 1.7, -8});
+        node.kind = SpawnerKind::area;
+        node.size = {8, 3, 0};
+        node.maxAlive = step ? 1 : 3;
+        node.minAngularGap = gap;
+        node.minAngularGapFromPrevious = step;
+        file.doc.spawners.push_back(node);
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        std::pair<double, double> smallest{180, 180};
+        for (std::uint32_t seed = 1; seed <= 12; ++seed) {
+            DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                             resources.weapons, world.collision, world.projectiles, {.seed = seed});
+            std::optional<glm::dvec3> last;
+            for (int i = 0; i < 640; ++i) {
+                round.step({});
+                const glm::dvec3 eye = round.pose().eye;
+                const auto angle = [&](glm::dvec3 a, glm::dvec3 b) {
+                    return glm::degrees(std::acos(std::clamp(
+                        glm::dot(glm::normalize(a - eye), glm::normalize(b - eye)), -1.0, 1.0)));
+                };
+                const auto bots = round.bots();
+                for (std::size_t a = 0; a < bots.size(); ++a) {
+                    for (std::size_t b = 0; b < a; ++b) {
+                        smallest.first = std::min(smallest.first, angle(bots[a].home, bots[b].home));
+                    }
+                }
+                if (!bots.empty() && last != bots[0].home) {
+                    if (last) smallest.second = std::min(smallest.second, angle(bots[0].home, *last));
+                    last = bots[0].home;
+                }
+            }
+        }
+        return smallest;
+    };
+    CHECK(closest(std::nullopt, std::nullopt).first < 6);
+    CHECK(closest(6, std::nullopt).first > 6);
+    CHECK(closest(std::nullopt, 0.0).second < 6);
+    CHECK(closest(std::nullopt, 6).second > 6);
+}
+
+TEST_CASE("Strafe accel replaces the movement rules' acceleration")
+{
+    const test::DrillResources resources;
+    const auto speedAfter = [&](std::optional<double> accel, double seconds) {
+        auto file = base_drill(5);
+        auto actor = sphere_actor("runner");
+        StrafeBehavior strafe;
+        strafe.speed = {5, 5};
+        strafe.travel = {30, 30};
+        strafe.counterStrafe = true;
+        strafe.accel = accel;
+        actor.behaviors.push_back({BehaviorKind::strafe, strafe});
+        file.doc.actors.push_back(actor);
+        file.doc.spawners.push_back(fixed_spawner("sp", actor, {0, 1.7, -8}));
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                         world.collision, world.projectiles, {.seed = 3});
+        double before = 0, speed = 0;
+        int moved = 0;
+        for (int i = 0; i < 600 && moved < seconds / tick_seconds; ++i) {
+            round.step({});
+            if (round.bots().empty()) continue;
+            const double x = round.bots()[0].position.x;
+            speed = std::abs(x - before) / tick_seconds;
+            before = x;
+            if (speed > 0) ++moved;
+        }
+        return speed;
+    };
+    CHECK(speedAfter(4.0, 0.5) == doctest::Approx(2.0));
+    CHECK(speedAfter(4.0, 1.0) == doctest::Approx(4.0));
+    CHECK(speedAfter(4.0, 2.0) == doctest::Approx(5.0));
+    CHECK(speedAfter(std::nullopt, 0.5) > 4.0);
+}
+
+TEST_CASE("Perfect accuracy drills fire without spread or recoil")
+{
+    const test::DrillResources resources;
+    const auto widest = [&](bool perfect) {
+        auto file = base_drill(5);
+        file.doc.rules.fireMode = "hold";
+        if (perfect) file.doc.rules.extras["perfectAccuracy"] = true;
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement, resources.weapons,
+                         world.collision, world.projectiles, {.seed = 1});
+        DrillInput in;
+        in.fire = true;
+        double degrees = 0;
+        int shots = 0;
+        for (int i = 0; i < 160; ++i) {
+            round.step(in);
+            for (const auto& pellet : round.pellets()) {
+                ++shots;
+                degrees = std::max(degrees, glm::degrees(std::acos(std::min(
+                    1.0, -pellet.direction.z / glm::length(pellet.direction)))));
+            }
+        }
+        CHECK(shots > 8);
+        return degrees;
+    };
+    CHECK(widest(false) > 1);
+    CHECK(widest(true) < 1e-6);
+}
+
 // copycat-hitbox-v1 / raze-bot-anim-v1: the hitboxes play the copycat and Raze bot clips the body
 // is drawn with (the drawn head is pulled to the head hitbox, so a standing hitbox bent the neck).
 TEST_CASE("Drill bodies follow copycat slide / Dismiss and Raze bot clips")

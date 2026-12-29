@@ -519,6 +519,7 @@ struct DispatchRoute {
     SceneRange streak;
     std::optional<SceneRange> stay;
     bool point;
+    std::string group; // aim-dispatch-group: versions of one spot count as one choice
 };
 
 struct Dispatcher {

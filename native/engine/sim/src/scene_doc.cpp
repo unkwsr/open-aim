@@ -891,12 +891,15 @@ Behavior parse_behavior(const json& value, std::string_view drill, const std::st
         if (const auto* hold = optional_member(object, "hold")) {
             strafe.hold = parse_number_array(*hold, drill, path + ".hold");
         }
+        if (const auto* accel = optional_member(object, "accel")) {
+            strafe.accel = require_number(*accel, drill, path + ".accel");
+        }
         if (const auto* counterStrafe = optional_member(object, "counterStrafe")) {
             strafe.counterStrafe =
                 require_bool(*counterStrafe, drill, path + ".counterStrafe");
         }
         strafe.extras = extras_of(
-            object, {"kind", "speed", "travel", "dwell", "tap", "burst", "hold",
+            object, {"kind", "speed", "travel", "dwell", "tap", "burst", "hold", "accel",
                 "counterStrafe"});
         behavior.data = std::move(strafe);
         break;

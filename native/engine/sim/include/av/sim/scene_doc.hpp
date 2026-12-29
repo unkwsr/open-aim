@@ -331,6 +331,7 @@ struct StrafeBehavior {
     std::optional<std::vector<double>> tap; // [chance, distance m, amount]
     std::optional<std::vector<double>> burst; // duel: chance, min/max taps, step range, pause range
     std::optional<std::vector<double>> hold; // duel: chance, min/max hold seconds
+    std::optional<double> accel; // m/s2 while speeding up; braking keeps the movement rules
     bool counterStrafe = false;
     nlohmann::json extras = nlohmann::json::object();
 };

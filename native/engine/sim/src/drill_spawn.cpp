@@ -140,6 +140,38 @@ Vec3 spawn_position(Spawner& spawner, const Frame& frame)
     return position;
 }
 
+// port: app/site/next/js/BiMsX6Xn.js J0
+double view_cosine(Vec3 eye, Vec3 a, Vec3 b)
+{
+    a -= eye;
+    b -= eye;
+    const double lengths = glm::length(a) * glm::length(b);
+    return lengths == 0 ? 1 : std::clamp(glm::dot(a, b) / lengths, -1.0, 1.0);
+}
+
+// port: app/site/next/js/BiMsX6Xn.js j0: draws again while the spot is too close, seen from the
+// player's eye, to this spawner's other targets or to the target's previous spot. The last of the
+// eight draws is kept either way.
+Vec3 spaced_position(Spawner& spawner, std::span<const Vec3> others,
+                     const std::optional<Vec3>& previous, const Frame& frame)
+{
+    const double gap = others.empty() ? 0 : spawner.node->minAngularGap.value_or(0);
+    const double step = previous ? spawner.node->minAngularGapFromPrevious.value_or(0) : 0;
+    const auto close = [&](Vec3 position, Vec3 other, double degrees) {
+        return view_cosine(frame.eye, position, other) > std::cos(degrees * std::numbers::pi / 180);
+    };
+    auto position = spawn_position(spawner, frame);
+    for (int draw = 1; draw < 8; ++draw) {
+        if (!(gap > 0 && std::ranges::any_of(others, [&](Vec3 other) {
+                return close(position, other, gap);
+            })) && !(step > 0 && close(position, *previous, step))) {
+            break;
+        }
+        position = spawn_position(spawner, frame);
+    }
+    return position;
+}
+
 Bot make_bot(const SceneActor& actor, std::string_view spawner, std::uint32_t id,
              Vec3 position, double yaw, Random rng, const Frame& frame)
 {
@@ -164,9 +196,19 @@ void step_spawner(Spawner& spawner, std::vector<Bot>& bots, std::uint32_t& lastI
         return spawner.lastShow < 0
             || frame.elapsed - spawner.lastShow >= node.minShowGap.value_or(0);
     };
+    // Where this spawner's targets are now, without the one being moved.
+    const auto shown = [&](const Bot* self) {
+        std::vector<Vec3> positions;
+        for (const auto& bot : bots) {
+            if (&bot != self && bot.view.spawnerId == node.id && bot.view.alive && bot.view.visible) {
+                positions.push_back(bot.view.position);
+            }
+        }
+        return positions;
+    };
     for (auto& bot : bots) {
         if (bot.view.spawnerId == node.id && bot.relocate && can_show()) {
-            bot.view.position = spawn_position(spawner, frame);
+            bot.view.position = spaced_position(spawner, shown(&bot), bot.view.position, frame);
             bot.view.home = bot.view.position;
             bot.relocate = false;
             bot.view.visible = bot.view.alive;
@@ -206,7 +248,7 @@ void step_spawner(Spawner& spawner, std::vector<Bot>& bots, std::uint32_t& lastI
     const auto capacity = node.maxAlive - count;
     const auto batch = node.pacing == "one" || node.minShowGap.value_or(0) > 0 ? 1 : capacity;
     for (std::int64_t index = 0; index < batch; ++index) {
-        const auto position = spawn_position(spawner, frame);
+        const auto position = spaced_position(spawner, shown(nullptr), std::nullopt, frame);
         auto bot = make_bot(*spawner.actor, node.id, ++lastId, position,
             node.rotationY.value_or(0),
             spawner.rng.fork(static_cast<std::uint32_t>(frame.tick * 1000 + index)), frame);
@@ -221,13 +263,17 @@ void step_spawner(Spawner& spawner, std::vector<Bot>& bots, std::uint32_t& lastI
     spawner.nextAt = batch == capacity ? -1 : frame.elapsed + delay;
 }
 
-// port: app/site/next/js/BiMsX6Xn.js (beautified 47465-47493) @f74986c
-int choose_route(Dispatcher& node, std::vector<int> choices)
+void start_streak(Dispatcher& node, int choice)
 {
-    if (node.remaining > 0 && std::ranges::find(choices, node.current) != choices.end()) {
-        --node.remaining;
-        return node.current;
-    }
+    node.current = choice;
+    const auto streak = node.routes[choice].streak;
+    node.remaining = static_cast<int>(streak.min + node.pick.index(
+        static_cast<std::size_t>(streak.max - streak.min + 1))) - 1;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js (beautified 47465-47493) @f74986c
+int pick_route(Dispatcher& node, std::vector<int> choices)
+{
     int choice;
     if (node.order == "sequence") {
         const auto next = std::ranges::upper_bound(choices, node.current);
@@ -255,10 +301,41 @@ int choose_route(Dispatcher& node, std::vector<int> choices)
         }
         choice = choices[node.pick.index(choices.size())];
     }
-    node.current = choice;
-    const auto streak = node.routes[choice].streak;
-    node.remaining = static_cast<int>(streak.min + node.pick.index(
-        static_cast<std::size_t>(streak.max - streak.min + 1))) - 1;
+    start_streak(node, choice);
+    return choice;
+}
+
+// port: app/site/next/js/BiMsX6Xn.js hb (aim-dispatch-group): routes sharing a group are versions of
+// one spot. They count as one choice, then one of the versions is drawn.
+int choose_route(Dispatcher& node, std::vector<int> choices)
+{
+    if (node.remaining > 0 && std::ranges::find(choices, node.current) != choices.end()) {
+        --node.remaining;
+        return node.current;
+    }
+    const auto group = [&](int route) -> const std::string& { return node.routes[route].group; };
+    if (std::ranges::all_of(choices, [&](int route) { return group(route).empty(); })) {
+        return pick_route(node, std::move(choices));
+    }
+    // The first free version stands for its group.
+    const auto first = [&](int route) {
+        return group(route).empty() ? route
+                                    : *std::ranges::find(choices, group(route), group);
+    };
+    std::vector<int> spots;
+    std::ranges::copy_if(choices, std::back_inserter(spots),
+                         [&](int route) { return first(route) == route; });
+    if (std::ranges::find(choices, node.current) != choices.end()) {
+        node.current = first(node.current);
+    }
+    int choice = pick_route(node, std::move(spots));
+    if (!group(choice).empty()) {
+        std::vector<int> versions;
+        std::ranges::copy_if(choices, std::back_inserter(versions),
+                             [&](int route) { return group(route) == group(choice); });
+        choice = versions[node.pick.index(versions.size())];
+    }
+    start_streak(node, choice);
     return choice;
 }
 
@@ -438,7 +515,8 @@ std::vector<Dispatcher> make_dispatchers(const SceneDoc& doc, Random random)
                 std::swap(streak.min, streak.max);
             }
             state.routes.push_back({&model, pos, route.value("rotationY", 0.0), streak,
-                                    stay, route.value("point", false)});
+                                    stay, route.value("point", false),
+                                    route.contains("group") ? route.at("group").dump() : ""});
         }
         result.push_back(std::move(state));
     }

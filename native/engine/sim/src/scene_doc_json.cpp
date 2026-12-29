@@ -150,6 +150,9 @@ json behavior_json(const Behavior& behavior)
         if (strafe.hold) {
             object["hold"] = *strafe.hold;
         }
+        if (strafe.accel) {
+            object["accel"] = *strafe.accel;
+        }
         object["counterStrafe"] = strafe.counterStrafe;
         return merge_extras(std::move(object), strafe.extras);
     }
