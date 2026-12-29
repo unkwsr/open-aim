@@ -1,19 +1,22 @@
 #include "av/assets/pack.hpp"
 #include "av/core/asset_trace.hpp"
-
 #include "av/core/path_text.hpp"
-#include "av_pack_ffi.h"
 
 #include <xxhash.h>
 #include <zstd.h>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <bit>
+#include <chrono>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
@@ -21,9 +24,20 @@ namespace av::assets {
 namespace {
 
 static_assert(std::endian::native == std::endian::little);
-static_assert(sizeof(Vertex) == sizeof(AvVertex) && std::is_trivially_copyable_v<Vertex>);
-static_assert(sizeof(TextureSlot) == sizeof(AvTextureSlot) &&
-              std::is_trivially_copyable_v<TextureSlot>);
+static_assert(sizeof(Vertex) == 18 * 4 && std::is_trivially_copyable_v<Vertex>);
+static_assert(sizeof(TextureSlot) == 11 * 4 && std::is_trivially_copyable_v<TextureSlot>);
+
+constexpr std::array<char, 8> pack_magic{'A', 'I', 'M', 'V', 'A', 'L', 'P', 'K'};
+constexpr std::size_t header_size = 36;
+constexpr std::uint64_t max_pack_bytes = 512u * 1024u * 1024u;
+
+std::atomic<std::uint64_t> tmp_counter{0};
+
+struct Header {
+    std::uint64_t source_key{};
+    std::uint64_t size{};
+    std::uint64_t checksum{};
+};
 
 class Hash {
 public:
@@ -83,160 +97,356 @@ void hash_bytes(Hash& hash, std::istream& input, std::uint64_t bytes)
     }
 }
 
-std::string utf8_path(const std::filesystem::path& path)
+bool is_valid_utf8(std::string_view s)
 {
-    const auto u8 = path.u8string();
-    return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+    for (std::size_t i = 0; i < s.size();) {
+        const auto b0 = static_cast<std::uint8_t>(s[i]);
+        if (b0 < 0x80) { ++i; continue; }
+        const std::size_t len = (b0 & 0xE0) == 0xC0 ? 2 : (b0 & 0xF0) == 0xE0 ? 3 : (b0 & 0xF8) == 0xF0 ? 4 : 0;
+        if (len == 0 || i + len > s.size()) return false;
+        const auto b1 = static_cast<std::uint8_t>(s[i + 1]);
+        if ((b1 & 0xC0) != 0x80) return false;
+        if (len == 2 && b0 < 0xC2) return false;
+        if (len == 3 && (((static_cast<std::uint8_t>(s[i + 2]) & 0xC0) != 0x80) ||
+                         (b0 == 0xE0 && b1 < 0xA0) || (b0 == 0xED && b1 >= 0xA0))) return false;
+        if (len == 4 && (((static_cast<std::uint8_t>(s[i + 2]) & 0xC0) != 0x80) ||
+                         ((static_cast<std::uint8_t>(s[i + 3]) & 0xC0) != 0x80) ||
+                         (b0 == 0xF0 && b1 < 0x90) || b0 > 0xF4 || (b0 == 0xF4 && b1 >= 0x90))) return false;
+        i += len;
+    }
+    return true;
 }
 
-std::string take_error(AvError& err)
+Header parse_header(const std::uint8_t* buf, std::uint64_t total_len)
 {
-    std::string msg = err.message ? err.message : "unknown pack error";
-    av_error_free(&err);
-    return msg;
+    if (total_len < header_size) throw std::runtime_error("truncated pack header");
+    if (std::memcmp(buf, pack_magic.data(), pack_magic.size()) != 0)
+        throw std::runtime_error("invalid pack signature");
+    std::uint32_t version{};
+    std::memcpy(&version, buf + 8, 4);
+    if (version != pack_version) throw std::runtime_error("unsupported pack version");
+    Header h{};
+    std::memcpy(&h.source_key, buf + 12, 8);
+    std::memcpy(&h.size, buf + 20, 8);
+    std::memcpy(&h.checksum, buf + 28, 8);
+    if (h.size != total_len - header_size) throw std::runtime_error("pack payload length mismatch");
+    return h;
 }
 
-struct PackGuard {
-    AvPack pack{};
-    ~PackGuard() { av_pack_free(&pack); }
+void write_header(std::ostream& out, const Header& h)
+{
+    std::array<std::uint8_t, header_size> buf{};
+    std::memcpy(buf.data(), pack_magic.data(), pack_magic.size());
+    std::memcpy(buf.data() + 8, &pack_version, 4);
+    std::memcpy(buf.data() + 12, &h.source_key, 8);
+    std::memcpy(buf.data() + 20, &h.size, 8);
+    std::memcpy(buf.data() + 28, &h.checksum, 8);
+    if (!out.write(reinterpret_cast<const char*>(buf.data()), static_cast<std::streamsize>(buf.size()))) {
+        throw std::runtime_error("pack write failed");
+    }
+}
+
+class Reader {
+public:
+    explicit Reader(std::span<const std::uint8_t> payload) : data_(payload) {}
+
+    void read_bytes(void* dst, std::size_t len)
+    {
+        if (len > remaining()) throw std::runtime_error("field exceeds pack payload");
+        if (len) {
+            std::memcpy(dst, data_.data() + pos_, len);
+            pos_ += len;
+        }
+    }
+
+    template <typename T>
+    T read()
+    {
+        static_assert(std::is_trivially_copyable_v<T>);
+        T v{};
+        read_bytes(&v, sizeof(T));
+        return v;
+    }
+
+    bool read_bool()
+    {
+        const auto v = read<std::uint8_t>();
+        if (v > 1) throw std::runtime_error("invalid pack boolean");
+        return v != 0;
+    }
+
+    std::size_t read_count(std::size_t elem_size)
+    {
+        const auto count = read<std::uint64_t>();
+        if (count > remaining() / elem_size || count > std::numeric_limits<std::size_t>::max()) {
+            throw std::runtime_error("invalid pack container length");
+        }
+        return static_cast<std::size_t>(count);
+    }
+
+    template <typename T>
+    std::vector<T> read_vec()
+    {
+        static_assert(std::is_trivially_copyable_v<T>);
+        std::vector<T> out(read_count(sizeof(T)));
+        read_bytes(out.data(), out.size() * sizeof(T));
+        return out;
+    }
+
+    std::string read_string()
+    {
+        std::string out(read_count(1), '\0');
+        read_bytes(out.data(), out.size());
+        if (!is_valid_utf8(out)) throw std::runtime_error("invalid utf-8 string in pack");
+        return out;
+    }
+
+    Texture read_texture()
+    {
+        const auto fmt = read<std::uint8_t>();
+        if (fmt > static_cast<std::uint8_t>(TextureFormat::bc3))
+            throw std::runtime_error("truncated or unreadable file");
+        Texture tex;
+        tex.format = static_cast<TextureFormat>(fmt);
+        tex.srgb = read_bool();
+        const auto count = read_count(8);
+        tex.mips.reserve(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            TextureMip mip;
+            mip.width = read<std::uint32_t>();
+            mip.height = read<std::uint32_t>();
+            mip.bytes = read_vec<std::uint8_t>();
+            tex.mips.push_back(std::move(mip));
+        }
+        return tex;
+    }
+
+    Pack read_pack(std::uint64_t source_key)
+    {
+        Pack pack;
+        pack.source_key = source_key;
+        auto& s = pack.scene;
+
+        const auto mesh_count = read_count(8);
+        s.meshes.reserve(mesh_count);
+        for (std::size_t i = 0; i < mesh_count; ++i) {
+            Mesh mesh;
+            mesh.name = read_string();
+            const auto prim_count = read_count(8);
+            mesh.primitives.reserve(prim_count);
+            for (std::size_t j = 0; j < prim_count; ++j) {
+                Primitive p;
+                p.vertices = read_vec<Vertex>();
+                p.indices = read_vec<std::uint32_t>();
+                p.material = read<std::uint32_t>();
+                p.mode = read<std::uint32_t>();
+                mesh.primitives.push_back(std::move(p));
+            }
+            s.meshes.push_back(std::move(mesh));
+        }
+
+        const auto node_count = read_count(8);
+        s.nodes.reserve(node_count);
+        for (std::size_t i = 0; i < node_count; ++i) {
+            Node n;
+            n.name = read_string();
+            n.mesh = read<std::uint32_t>();
+            n.parent = read<std::uint32_t>();
+            n.local = read<std::array<float, 16>>();
+            n.world = read<std::array<float, 16>>();
+            n.extras = read_string();
+            s.nodes.push_back(std::move(n));
+        }
+
+        const auto mat_count = read_count(8);
+        s.materials.reserve(mat_count);
+        for (std::size_t i = 0; i < mat_count; ++i) {
+            Material m;
+            m.name = read_string();
+            m.base_color = read<std::array<float, 4>>();
+            m.emissive = read<std::array<float, 3>>();
+            m.metallic = read<float>();
+            m.roughness = read<float>();
+            m.normal_scale = read<float>();
+            m.occlusion_strength = read<float>();
+            m.alpha_cutoff = read<float>();
+            const auto alpha = read<std::uint8_t>();
+            if (alpha > static_cast<std::uint8_t>(AlphaMode::blend))
+                throw std::runtime_error("truncated or unreadable file");
+            m.alpha_mode = static_cast<AlphaMode>(alpha);
+            m.double_sided = read_bool();
+            m.base_color_texture = read<TextureSlot>();
+            m.normal_texture = read<TextureSlot>();
+            m.metallic_roughness_texture = read<TextureSlot>();
+            m.occlusion_texture = read<TextureSlot>();
+            m.emissive_texture = read<TextureSlot>();
+            m.extras = read_string();
+            s.materials.push_back(std::move(m));
+        }
+
+        const auto tex_count = read_count(8);
+        s.textures.reserve(tex_count);
+        for (std::size_t i = 0; i < tex_count; ++i) {
+            s.textures.push_back(read_texture());
+        }
+        s.roots = read_vec<std::uint32_t>();
+
+        const auto blob_count = read_count(8);
+        pack.blobs.reserve(blob_count);
+        for (std::size_t i = 0; i < blob_count; ++i) {
+            PackedBlob b;
+            b.name = read_string();
+            b.bytes = read_vec<std::byte>();
+            pack.blobs.push_back(std::move(b));
+        }
+
+        const auto image_count = read_count(8);
+        pack.images.reserve(image_count);
+        for (std::size_t i = 0; i < image_count; ++i) {
+            PackedImage img;
+            img.name = read_string();
+            img.texture = read_texture();
+            pack.images.push_back(std::move(img));
+        }
+
+        if (remaining() != 0) throw std::runtime_error("unexpected extra pack data");
+        return pack;
+    }
+
+private:
+    std::size_t remaining() const { return data_.size() - pos_; }
+    std::span<const std::uint8_t> data_;
+    std::size_t pos_{0};
 };
 
-std::string to_string(const std::uint8_t* ptr, std::size_t len)
-{
-    if (!ptr || len == 0) {
-        return {};
+class Writer {
+public:
+    Writer(std::ostream& out, std::uint64_t source_key) : out_(out)
+    {
+        hash_.update(&source_key, sizeof(source_key));
     }
-    return std::string(reinterpret_cast<const char*>(ptr), len);
-}
 
-AvTextureSlot to_ffi_slot(const TextureSlot& slot)
-{
-    AvTextureSlot out{};
-    std::memcpy(&out, &slot, sizeof(AvTextureSlot));
-    return out;
-}
+    std::uint64_t size() const { return size_; }
+    std::uint64_t digest() const { return hash_.digest(); }
 
-TextureSlot from_ffi_slot(const AvTextureSlot& slot)
-{
-    TextureSlot out{};
-    std::memcpy(&out, &slot, sizeof(TextureSlot));
-    return out;
-}
-
-Texture from_ffi_texture(const AvTexture& tex)
-{
-    Texture out;
-    out.format = static_cast<TextureFormat>(tex.format);
-    out.srgb = tex.srgb;
-    out.mips.reserve(tex.mip_count);
-    for (std::size_t i = 0; i < tex.mip_count; ++i) {
-        const auto& m = tex.mips[i];
-        TextureMip mip;
-        mip.width = m.width;
-        mip.height = m.height;
-        if (m.bytes && m.byte_count > 0) {
-            mip.bytes.assign(m.bytes, m.bytes + m.byte_count);
+    void write_bytes(const void* data, std::size_t len)
+    {
+        if (!len) return;
+        if (!out_.write(static_cast<const char*>(data), static_cast<std::streamsize>(len))) {
+            throw std::runtime_error("pack write failed");
         }
-        out.mips.push_back(std::move(mip));
+        hash_.update(data, len);
+        size_ += len;
     }
-    return out;
-}
 
-Pack from_ffi_pack(const AvPack& ffi)
-{
-    Pack out;
-    out.source_key = ffi.source_key;
+    template <typename T>
+    void write(const T& v)
+    {
+        static_assert(std::is_trivially_copyable_v<T>);
+        write_bytes(&v, sizeof(T));
+    }
 
-    out.scene.meshes.reserve(ffi.scene.mesh_count);
-    for (std::size_t i = 0; i < ffi.scene.mesh_count; ++i) {
-        const auto& m = ffi.scene.meshes[i];
-        Mesh mesh;
-        mesh.name = to_string(m.name, m.name_len);
-        mesh.primitives.reserve(m.primitive_count);
-        for (std::size_t j = 0; j < m.primitive_count; ++j) {
-            const auto& p = m.primitives[j];
-            Primitive prim;
-            if (p.vertices && p.vertex_count > 0) {
-                prim.vertices.resize(p.vertex_count);
-                std::memcpy(prim.vertices.data(), p.vertices, p.vertex_count * sizeof(Vertex));
+    void write_bool(bool v) { write<std::uint8_t>(v ? 1u : 0u); }
+
+    void write_str(std::string_view s)
+    {
+        write<std::uint64_t>(s.size());
+        write_bytes(s.data(), s.size());
+    }
+
+    template <typename T>
+    void write_vec(std::span<const T> items)
+    {
+        static_assert(std::is_trivially_copyable_v<T>);
+        write<std::uint64_t>(items.size());
+        write_bytes(items.data(), items.size() * sizeof(T));
+    }
+
+    void write_texture(const Texture& tex)
+    {
+        write<std::uint8_t>(static_cast<std::uint8_t>(tex.format));
+        write_bool(tex.srgb);
+        write<std::uint64_t>(tex.mips.size());
+        for (const auto& mip : tex.mips) {
+            write(mip.width);
+            write(mip.height);
+            write_vec<std::uint8_t>(mip.bytes);
+        }
+    }
+
+    void write_pack(const Pack& pack)
+    {
+        const auto& s = pack.scene;
+        write<std::uint64_t>(s.meshes.size());
+        for (const auto& mesh : s.meshes) {
+            write_str(mesh.name);
+            write<std::uint64_t>(mesh.primitives.size());
+            for (const auto& p : mesh.primitives) {
+                write_vec<Vertex>(p.vertices);
+                write_vec<std::uint32_t>(p.indices);
+                write(p.material);
+                write(p.mode);
             }
-            if (p.indices && p.index_count > 0) {
-                prim.indices.assign(p.indices, p.indices + p.index_count);
-            }
-            prim.material = p.material;
-            prim.mode = p.mode;
-            mesh.primitives.push_back(std::move(prim));
         }
-        out.scene.meshes.push_back(std::move(mesh));
-    }
-
-    out.scene.nodes.reserve(ffi.scene.node_count);
-    for (std::size_t i = 0; i < ffi.scene.node_count; ++i) {
-        const auto& n = ffi.scene.nodes[i];
-        Node node;
-        node.name = to_string(n.name, n.name_len);
-        node.mesh = n.mesh;
-        node.parent = n.parent;
-        std::memcpy(node.local.data(), n.local, sizeof(n.local));
-        std::memcpy(node.world.data(), n.world, sizeof(n.world));
-        node.extras = to_string(n.extras, n.extras_len);
-        out.scene.nodes.push_back(std::move(node));
-    }
-
-    out.scene.materials.reserve(ffi.scene.material_count);
-    for (std::size_t i = 0; i < ffi.scene.material_count; ++i) {
-        const auto& m = ffi.scene.materials[i];
-        Material mat;
-        mat.name = to_string(m.name, m.name_len);
-        std::memcpy(mat.base_color.data(), m.base_color, sizeof(m.base_color));
-        std::memcpy(mat.emissive.data(), m.emissive, sizeof(m.emissive));
-        mat.metallic = m.metallic;
-        mat.roughness = m.roughness;
-        mat.normal_scale = m.normal_scale;
-        mat.occlusion_strength = m.occlusion_strength;
-        mat.alpha_cutoff = m.alpha_cutoff;
-        mat.alpha_mode = static_cast<AlphaMode>(m.alpha_mode);
-        mat.double_sided = m.double_sided;
-        mat.base_color_texture = from_ffi_slot(m.base_color_texture);
-        mat.normal_texture = from_ffi_slot(m.normal_texture);
-        mat.metallic_roughness_texture = from_ffi_slot(m.metallic_roughness_texture);
-        mat.occlusion_texture = from_ffi_slot(m.occlusion_texture);
-        mat.emissive_texture = from_ffi_slot(m.emissive_texture);
-        mat.extras = to_string(m.extras, m.extras_len);
-        out.scene.materials.push_back(std::move(mat));
-    }
-
-    out.scene.textures.reserve(ffi.scene.texture_count);
-    for (std::size_t i = 0; i < ffi.scene.texture_count; ++i) {
-        out.scene.textures.push_back(from_ffi_texture(ffi.scene.textures[i]));
-    }
-
-    if (ffi.scene.roots && ffi.scene.root_count > 0) {
-        out.scene.roots.assign(ffi.scene.roots, ffi.scene.roots + ffi.scene.root_count);
-    }
-
-    out.blobs.reserve(ffi.blob_count);
-    for (std::size_t i = 0; i < ffi.blob_count; ++i) {
-        const auto& b = ffi.blobs[i];
-        PackedBlob blob;
-        blob.name = to_string(b.name, b.name_len);
-        if (b.data && b.data_len > 0) {
-            blob.bytes.resize(b.data_len);
-            std::memcpy(blob.bytes.data(), b.data, b.data_len);
+        write<std::uint64_t>(s.nodes.size());
+        for (const auto& n : s.nodes) {
+            write_str(n.name);
+            write(n.mesh);
+            write(n.parent);
+            write(n.local);
+            write(n.world);
+            write_str(n.extras);
         }
-        out.blobs.push_back(std::move(blob));
+        write<std::uint64_t>(s.materials.size());
+        for (const auto& m : s.materials) {
+            write_str(m.name);
+            write(m.base_color);
+            write(m.emissive);
+            write(m.metallic);
+            write(m.roughness);
+            write(m.normal_scale);
+            write(m.occlusion_strength);
+            write(m.alpha_cutoff);
+            write<std::uint8_t>(static_cast<std::uint8_t>(m.alpha_mode));
+            write_bool(m.double_sided);
+            write(m.base_color_texture);
+            write(m.normal_texture);
+            write(m.metallic_roughness_texture);
+            write(m.occlusion_texture);
+            write(m.emissive_texture);
+            write_str(m.extras);
+        }
+        write<std::uint64_t>(s.textures.size());
+        for (const auto& t : s.textures) write_texture(t);
+        write_vec<std::uint32_t>(s.roots);
+
+        write<std::uint64_t>(pack.blobs.size());
+        for (const auto& b : pack.blobs) {
+            write_str(b.name);
+            write_vec<std::byte>(b.bytes);
+        }
+        write<std::uint64_t>(pack.images.size());
+        for (const auto& img : pack.images) {
+            write_str(img.name);
+            write_texture(img.texture);
+        }
     }
 
-    out.images.reserve(ffi.image_count);
-    for (std::size_t i = 0; i < ffi.image_count; ++i) {
-        const auto& img = ffi.images[i];
-        PackedImage image;
-        image.name = to_string(img.name, img.name_len);
-        image.texture = from_ffi_texture(img.texture);
-        out.images.push_back(std::move(image));
-    }
+private:
+    std::ostream& out_;
+    Hash hash_;
+    std::uint64_t size_{0};
+};
 
-    return out;
+Pack decode_payload(const Header& header, std::span<const std::uint8_t> payload)
+{
+    Hash hash;
+    hash.update(&header.source_key, sizeof(header.source_key));
+    hash.update(payload.data(), payload.size());
+    if (hash.digest() != header.checksum) {
+        throw std::runtime_error("pack checksum mismatch");
+    }
+    return Reader(payload).read_pack(header.source_key);
 }
 
 } // namespace
@@ -254,9 +464,7 @@ std::uint64_t hash_sources(std::span<const SourceFile> files)
 {
     std::vector<const SourceFile*> sorted;
     sorted.reserve(files.size());
-    for (const auto& file : files) {
-        sorted.push_back(&file);
-    }
+    for (const auto& file : files) sorted.push_back(&file);
     std::sort(sorted.begin(), sorted.end(), [](const auto* a, const auto* b) {
         return a->name < b->name;
     });
@@ -277,143 +485,33 @@ std::uint64_t hash_sources(std::span<const SourceFile> files)
 
 void write_pack(const std::filesystem::path& path, const Pack& pack)
 {
-    std::vector<std::vector<AvTextureMip>> tex_mips;
-    tex_mips.reserve(pack.scene.textures.size() + pack.images.size());
+    if (const auto parent = path.parent_path(); !parent.empty()) {
+        std::filesystem::create_directories(parent);
+    }
 
-    auto build_tex = [&](const Texture& tex) -> AvTexture {
-        auto& mips = tex_mips.emplace_back();
-        mips.reserve(tex.mips.size());
-        for (const auto& m : tex.mips) {
-            mips.push_back(AvTextureMip{
-                m.width,
-                m.height,
-                m.bytes.data(),
-                m.bytes.size(),
-            });
+    const auto ticks = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto seq = tmp_counter.fetch_add(1, std::memory_order_relaxed);
+    const auto base = path.filename().empty() ? std::string("pack") : av::path_text(path.filename());
+    const auto tmp = path.parent_path() / (base + ".tmp-" + std::to_string(ticks) + "-" + std::to_string(seq));
+
+    try {
+        {
+            std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+            if (!out) throw std::runtime_error("pack write failed");
+            write_header(out, Header{});
+            Writer writer(out, pack.source_key);
+            writer.write_pack(pack);
+            out.flush();
+            if (!out || !out.seekp(0)) throw std::runtime_error("pack write failed");
+            write_header(out, Header{pack.source_key, writer.size(), writer.digest()});
+            out.flush();
+            if (!out) throw std::runtime_error("pack write failed");
         }
-        return AvTexture{
-            static_cast<std::uint8_t>(tex.format),
-            tex.srgb,
-            mips.data(),
-            mips.size(),
-        };
-    };
-
-    std::vector<std::vector<AvPrimitive>> mesh_prims;
-    mesh_prims.reserve(pack.scene.meshes.size());
-    std::vector<AvMesh> meshes;
-    meshes.reserve(pack.scene.meshes.size());
-    for (const auto& m : pack.scene.meshes) {
-        auto& prims = mesh_prims.emplace_back();
-        prims.reserve(m.primitives.size());
-        for (const auto& p : m.primitives) {
-            prims.push_back(AvPrimitive{
-                reinterpret_cast<const AvVertex*>(p.vertices.data()),
-                p.vertices.size(),
-                p.indices.data(),
-                p.indices.size(),
-                p.material,
-                p.mode,
-            });
-        }
-        meshes.push_back(AvMesh{
-            reinterpret_cast<const std::uint8_t*>(m.name.data()),
-            m.name.size(),
-            prims.data(),
-            prims.size(),
-        });
-    }
-
-    std::vector<AvNode> nodes;
-    nodes.reserve(pack.scene.nodes.size());
-    for (const auto& n : pack.scene.nodes) {
-        AvNode node{};
-        node.name = reinterpret_cast<const std::uint8_t*>(n.name.data());
-        node.name_len = n.name.size();
-        node.mesh = n.mesh;
-        node.parent = n.parent;
-        std::memcpy(node.local, n.local.data(), sizeof(node.local));
-        std::memcpy(node.world, n.world.data(), sizeof(node.world));
-        node.extras = reinterpret_cast<const std::uint8_t*>(n.extras.data());
-        node.extras_len = n.extras.size();
-        nodes.push_back(node);
-    }
-
-    std::vector<AvMaterial> materials;
-    materials.reserve(pack.scene.materials.size());
-    for (const auto& m : pack.scene.materials) {
-        AvMaterial mat{};
-        mat.name = reinterpret_cast<const std::uint8_t*>(m.name.data());
-        mat.name_len = m.name.size();
-        std::memcpy(mat.base_color, m.base_color.data(), sizeof(mat.base_color));
-        std::memcpy(mat.emissive, m.emissive.data(), sizeof(mat.emissive));
-        mat.metallic = m.metallic;
-        mat.roughness = m.roughness;
-        mat.normal_scale = m.normal_scale;
-        mat.occlusion_strength = m.occlusion_strength;
-        mat.alpha_cutoff = m.alpha_cutoff;
-        mat.alpha_mode = static_cast<std::uint8_t>(m.alpha_mode);
-        mat.double_sided = m.double_sided;
-        mat.base_color_texture = to_ffi_slot(m.base_color_texture);
-        mat.normal_texture = to_ffi_slot(m.normal_texture);
-        mat.metallic_roughness_texture = to_ffi_slot(m.metallic_roughness_texture);
-        mat.occlusion_texture = to_ffi_slot(m.occlusion_texture);
-        mat.emissive_texture = to_ffi_slot(m.emissive_texture);
-        mat.extras = reinterpret_cast<const std::uint8_t*>(m.extras.data());
-        mat.extras_len = m.extras.size();
-        materials.push_back(mat);
-    }
-
-    std::vector<AvTexture> textures;
-    textures.reserve(pack.scene.textures.size());
-    for (const auto& t : pack.scene.textures) {
-        textures.push_back(build_tex(t));
-    }
-
-    std::vector<AvBlob> blobs;
-    blobs.reserve(pack.blobs.size());
-    for (const auto& b : pack.blobs) {
-        blobs.push_back(AvBlob{
-            reinterpret_cast<const std::uint8_t*>(b.name.data()),
-            b.name.size(),
-            reinterpret_cast<const std::uint8_t*>(b.bytes.data()),
-            b.bytes.size(),
-        });
-    }
-
-    std::vector<AvImage> images;
-    images.reserve(pack.images.size());
-    for (const auto& img : pack.images) {
-        images.push_back(AvImage{
-            reinterpret_cast<const std::uint8_t*>(img.name.data()),
-            img.name.size(),
-            build_tex(img.texture),
-        });
-    }
-
-    AvPack ffi_pack{};
-    ffi_pack.source_key = pack.source_key;
-    ffi_pack.scene = AvScene{
-        meshes.data(),
-        meshes.size(),
-        nodes.data(),
-        nodes.size(),
-        materials.data(),
-        materials.size(),
-        textures.data(),
-        textures.size(),
-        pack.scene.roots.data(),
-        pack.scene.roots.size(),
-    };
-    ffi_pack.blobs = blobs.data();
-    ffi_pack.blob_count = blobs.size();
-    ffi_pack.images = images.data();
-    ffi_pack.image_count = images.size();
-
-    AvError err{};
-    const auto path_u8 = utf8_path(path);
-    if (!av_pack_write(path_u8.c_str(), &ffi_pack, &err)) {
-        throw std::runtime_error(av::path_text(path) + ": " + take_error(err));
+        std::filesystem::rename(tmp, path);
+    } catch (const std::exception& e) {
+        std::error_code ec;
+        std::filesystem::remove(tmp, ec);
+        throw std::runtime_error(av::path_text(path) + ": " + e.what());
     }
 }
 
@@ -421,11 +519,9 @@ void write_pack(const std::filesystem::path& path, const Pack& pack)
 // native rendering trusts only the checksummed inner AIMVALPK archive.
 Pack read_skin_pack(const std::filesystem::path& path)
 {
-    static_assert(std::endian::native == std::endian::little);
     auto input = open_input(path);
     const auto length = start_input(input);
-    constexpr std::size_t limit = 512u * 1024u * 1024u;
-    if (length < 16 || length > limit) throw std::runtime_error("invalid skin pack length");
+    if (length < 16 || length > max_pack_bytes) throw std::runtime_error("invalid skin pack length");
     char magic[8];
     input.read(magic, 8);
     if (std::memcmp(magic, "AIMVALZ1", 8) != 0) {
@@ -435,7 +531,7 @@ Pack read_skin_pack(const std::filesystem::path& path)
     std::uint32_t size{}, index{};
     input.read(reinterpret_cast<char*>(&size), 4);
     input.read(reinterpret_cast<char*>(&index), 4);
-    if (!input || size < 76 || size > limit || index < 2 || index > 65536 || length <= 16u + index)
+    if (!input || size < 76 || size > max_pack_bytes || index < 2 || index > 65536 || length <= 16u + index)
         throw std::runtime_error("invalid compressed skin header");
     input.seekg(16u + index);
     std::vector<char> frame(static_cast<std::size_t>(length) - 16u - index);
@@ -443,36 +539,56 @@ Pack read_skin_pack(const std::filesystem::path& path)
         ZSTD_getFrameContentSize(frame.data(), frame.size()) != size ||
         ZSTD_findFrameCompressedSize(frame.data(), frame.size()) != frame.size())
         throw std::runtime_error("invalid skin Zstandard frame");
-    PackGuard guard;
-    AvError err{};
-    {
-        auto bytes = std::make_unique_for_overwrite<std::uint8_t[]>(size);
-        if (ZSTD_decompress(bytes.get(), size, frame.data(), frame.size()) != size)
-            throw std::runtime_error("skin decompression failed");
-        if (!av_pack_read_bytes(bytes.get(), size, &guard.pack, &err))
-            throw std::runtime_error(av::path_text(path) + ": " + take_error(err));
+    auto bytes = std::make_unique_for_overwrite<std::uint8_t[]>(size);
+    if (ZSTD_decompress(bytes.get(), size, frame.data(), frame.size()) != size)
+        throw std::runtime_error("skin decompression failed");
+    try {
+        const auto header = parse_header(bytes.get(), size);
+        return decode_payload(header, std::span<const std::uint8_t>(bytes.get() + header_size, size - header_size));
+    } catch (const std::exception& e) {
+        throw std::runtime_error(av::path_text(path) + ": " + e.what());
     }
-    return from_ffi_pack(guard.pack);
 }
 
 Pack read_pack(const std::filesystem::path& path)
 {
     const auto start = av::asset_trace::now();
-    PackGuard guard;
-    AvError err{};
-    const auto path_u8 = utf8_path(path);
-    if (!av_pack_read(path_u8.c_str(), &guard.pack, &err)) {
-        throw std::runtime_error(av::path_text(path) + ": " + take_error(err));
+    try {
+        auto input = open_input(path);
+        const auto length = start_input(input);
+        std::array<std::uint8_t, header_size> hdr_buf{};
+        if (length < header_size) throw std::runtime_error("truncated pack header");
+        copy_from(input, hdr_buf.data(), hdr_buf.size());
+        const auto header = parse_header(hdr_buf.data(), length);
+        std::vector<std::uint8_t> payload(static_cast<std::size_t>(header.size));
+        copy_from(input, payload.data(), payload.size());
+        auto pack = decode_payload(header, payload);
+        if (av::asset_trace::enabled()) {
+            av::asset_trace::elapsed("pack.read-checksum-parse", start, av::path_text(path.filename()));
+        }
+        return pack;
+    } catch (const std::exception& e) {
+        throw std::runtime_error(av::path_text(path) + ": " + e.what());
     }
-    if (av::asset_trace::enabled()) av::asset_trace::elapsed("pack.read-checksum-parse", start, av::path_text(path.filename()));
-    av::asset_trace::Span copy{"pack.materialize"};
-    return from_ffi_pack(guard.pack);
 }
 
 bool pack_is_current(const std::filesystem::path& path, std::uint64_t source_key)
 {
-    const auto path_u8 = utf8_path(path);
-    return av_pack_is_current(path_u8.c_str(), source_key);
+    try {
+        auto input = open_input(path);
+        const auto length = start_input(input);
+        if (length < header_size) return false;
+        std::array<std::uint8_t, header_size> hdr_buf{};
+        copy_from(input, hdr_buf.data(), hdr_buf.size());
+        const auto header = parse_header(hdr_buf.data(), length);
+        if (header.source_key != source_key) return false;
+        Hash hash;
+        hash.update(&header.source_key, sizeof(header.source_key));
+        hash_bytes(hash, input, header.size);
+        return hash.digest() == header.checksum;
+    } catch (...) {
+        return false;
+    }
 }
 
 } // namespace av::assets

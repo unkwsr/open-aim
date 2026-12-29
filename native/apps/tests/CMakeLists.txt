@@ -158,16 +158,13 @@ set_tests_properties(aimval_fpgraph_reference PROPERTIES SKIP_RETURN_CODE 77 TIM
 add_test(NAME aimval_viewmodel_packs
     COMMAND "${AIMVAL_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/check_viewmodel_packs.mjs")
 set_tests_properties(aimval_viewmodel_packs PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
-add_test(NAME aimval_rust_pack_tests
-    COMMAND "${CARGO_EXECUTABLE}" test --manifest-path "${PROJECT_SOURCE_DIR}/rust/Cargo.toml" -p av_pack)
-set_tests_properties(aimval_rust_pack_tests PROPERTIES TIMEOUT 60)
 add_executable(aimval_import_test
     ../import/main.cpp
     ../import/sources.cpp ../import/map_ao.cpp
     ../import/agent_sources.cpp
     ../import/skin_plan.cpp
 )
-target_link_libraries(aimval_import_test PRIVATE av_assets av_core av_platform av_audio)
+target_link_libraries(aimval_import_test PRIVATE av_assets av_core av_platform av_render basisu::basisu_encoder av_audio)
 target_compile_definitions(aimval_import_test PRIVATE AIMVAL_TEST_WATCH_OVERRIDES=1)
 
 add_executable(aimval_installer_tests installer_tests.cpp)
