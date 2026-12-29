@@ -104,6 +104,13 @@ struct WaveHudText {
     std::string label, value, sub;
 };
 [[nodiscard]] WaveHudText wave_hud_text(const av::sim::DrillWaves& waves);
+// raze-ult-hud-native-v1 (port: app/site/aim-audio/raze-intercept.mjs observe): the COUNTER RAZE ULT
+// prompt or result, and the session score under it.
+struct RazeInterceptHudText {
+    std::string title, sub;
+    bool win{};
+};
+[[nodiscard]] RazeInterceptHudText raze_intercept_hud_text(const av::sim::DrillRazeIntercept& raze);
 struct AbilityBarLayout {
     float row_left;
     float pitch;
@@ -280,6 +287,7 @@ struct IngameHudData {
         std::string sub;
     };
     std::optional<IsoDuelHud> iso_duel;
+    std::optional<RazeInterceptHudText> raze_intercept; // Replaces the wave chip on that card.
     int left_score{};
     int right_score{};
     bool show_scores{};
