@@ -1,0 +1,680 @@
+/* vc-ui collection (vc-collection-r12): the weapon wall, the weapon page and Buddies, drawn by collection.js and
+   buddy-collection.js. Every render is shown whole and large; light comes from the skin's own colour.
+   Motion: transform, opacity and clip-path only; entrances are one-shot. Nested CSS: everything sits under .vcc. */
+
+html[data-vc-native]:not(#vc):not(#vd) .vcc{
+  --es-head:var(--vc-font);--pad:clamp(28px,3.1vw,72px);--tabs-h:54px;--vcc-tint:#8fa2b8;--mint:#3dd5b0;--gold:#f2c94c;
+  --dim:rgba(236,232,225,.68);--faint:rgba(236,232,225,.56);--line:rgba(236,232,225,.14);
+  --shelf-h:clamp(236px,31.5vh,470px);--side:clamp(232px,17.6vw,360px);
+  position:fixed;left:0;right:0;top:var(--vcc-top,64px);bottom:0;z-index:40;overflow:hidden;isolation:isolate;contain:layout paint;
+  color:var(--vc-paper);background:#0d141c;font:500 14px/1.4 var(--vc-font);user-select:none;
+
+  &.is-pause{position:absolute;inset:0;--vcc-top:0px}
+  &.is-leaving{opacity:0;transition:opacity 180ms linear}
+  [hidden]{display:none!important}
+  :is(i,em,small,kbd,b,p,h1,h2){font-style:normal;margin:0}
+  svg{display:block;flex:none;width:1em;height:1em}
+  button{border-radius:0!important}
+  :where(button:not(.vc-btn)){border:0;padding:0;background:none;color:inherit;cursor:pointer;text-align:left}
+  button:disabled{cursor:default}
+  :is(button,input,[tabindex]):focus-visible{outline:none!important}
+  .vc-kbd{font:600 12px/1 var(--vc-font-cond)!important;letter-spacing:.04em!important}
+  .vc-btn{position:relative;overflow:clip!important;letter-spacing:.06em!important;text-transform:uppercase!important}
+
+  /* ---------- the room: a dark steel wall, panels with real seams, light falling from the top left ---------- */
+  .vcc-bg{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+  .vcc-wall{position:absolute;inset:0;
+    background:
+      radial-gradient(70% 62% at 30% -8%,rgba(150,182,220,.2),transparent 70%),
+      linear-gradient(180deg,rgba(9,13,19,0) 62%,rgba(6,9,14,.75)),
+      linear-gradient(102deg,transparent 24.9%,rgba(0,0,0,.42) 25%,rgba(200,220,245,.07) 25.12%,transparent 25.5%,transparent 63.9%,rgba(0,0,0,.42) 64%,rgba(200,220,245,.07) 64.12%,transparent 64.5%),
+      linear-gradient(102deg,#1b2531 0 25%,#17212c 25% 64%,#141c26 64%)}
+  .vcc-vig{position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,9,14,.5),transparent 13%),radial-gradient(120% 110% at 50% 42%,transparent 60%,rgba(5,8,12,.6))}
+  /* one skin = one slanted plane of its colour, cut in from the top; the previous one stays until it is covered */
+  .vcc-bgl{--t1:#54657a;position:absolute;inset:0;opacity:0;transition:opacity 260ms linear 260ms;
+    &::before{content:"";position:absolute;left:33%;right:23%;top:0;bottom:calc(var(--shelf-h) - 2px);
+      background:linear-gradient(96deg,rgba(255,255,255,.1),transparent 34%),linear-gradient(180deg,color-mix(in srgb,var(--t1) 74%,#101821),color-mix(in srgb,var(--t1) 40%,#0f1720) 72%,color-mix(in srgb,var(--t1) 22%,#0d141c));
+      clip-path:polygon(24% 0,100% 0,76% 100%,0 100%)}
+    &::after{content:"";position:absolute;left:33%;right:23%;top:0;bottom:calc(var(--shelf-h) - 2px);translate:calc(100% * .8) 0;
+      background:linear-gradient(180deg,color-mix(in srgb,var(--t1) 70%,#fff),color-mix(in srgb,var(--t1) 50%,transparent));clip-path:polygon(24% 0,25.2% 0,1.2% 100%,0 100%);opacity:.7}
+    &.is-on{opacity:1;z-index:1;transition:none}
+    &.is-on::before{animation:vcc-plane 560ms var(--vc-ease-snap) both}
+    &.is-on::after{animation:vcc-plane-line 620ms var(--vc-ease-snap) 60ms both}
+  }
+  &[data-view=overview] .vcc-bgl{opacity:0}
+  &[data-view=buddies]{--shelf-h:clamp(176px,23vh,340px);.vcc-bgl::before{opacity:.8}}
+
+  /* ---------- top bar: one tab per weapon ---------- */
+  .vcc-top{position:absolute;left:0;right:0;top:0;height:var(--tabs-h);padding:0 var(--pad);display:flex;align-items:center;gap:14px;z-index:5;background:linear-gradient(180deg,rgba(9,13,19,.72),rgba(9,13,19,.42));box-shadow:inset 0 -1px 0 var(--line);transition:opacity 260ms linear}
+  .vcc-back{display:grid;place-items:center;width:34px;height:34px;margin-left:-9px;font-size:20px;color:var(--dim);
+    svg{transition:translate var(--vc-t) var(--vc-ease)} &:hover{color:#fff} &:hover svg{translate:-4px 0}}
+  .vcc-tabs{position:relative;display:flex;align-self:stretch;min-width:0}
+  .vcc-tab{position:relative;display:flex;align-items:center;gap:7px;padding:0 clamp(9px,.86vw,20px);color:var(--dim);transition:color 140ms linear;
+    span{font:600 clamp(14px,.86vw,19px)/1 var(--vc-font-cond)!important;letter-spacing:.03em!important;text-transform:uppercase;white-space:nowrap}
+    b{font:600 13px/1 var(--vc-font-cond)!important;color:var(--faint);transition:color 140ms linear}
+    &:nth-child(2){margin-right:clamp(6px,.8vw,18px);&::after{content:"";position:absolute;right:calc(clamp(6px,.8vw,18px) * -.5);top:36%;bottom:36%;width:1px;background:var(--line)}}
+    &:hover{color:#fff}
+    &.is-on{color:#fff;b{color:var(--vc-coral)}}
+  }
+  .vcc-tab-mark{position:absolute;left:0;bottom:0;height:3px;background:var(--vc-coral);transform-origin:0 50%;transition:transform 380ms var(--vc-ease)}
+  .vcc-status{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0;font:500 13px/1 var(--vc-font-cond)!important;color:var(--dim)}
+  .vcc-st-msg{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:22vw;font:500 13px/1.2 var(--vc-font-cond)!important}
+  .vcc-st-dot{width:7px;height:7px;flex:none;rotate:45deg;background:var(--mint)}
+  .vcc-status[data-state=warn] .vcc-st-dot{background:var(--vc-amber)}
+  .vcc-status:is([data-state=busy],[data-state=check]) .vcc-st-dot{background:var(--vc-coral);animation:vc-pulse 1.2s ease-in-out infinite}
+  .vcc-st-bar{display:flex;align-items:center;gap:8px}
+  .vcc-st-bar progress{-webkit-appearance:none;appearance:none;width:110px;height:4px;border:0;background:rgba(236,232,225,.14)}
+  .vcc-st-bar progress::-webkit-progress-bar{background:rgba(236,232,225,.14)}
+  .vcc-st-bar progress::-webkit-progress-value{background:var(--mint)}
+  .vcc-st-pct{min-width:36px;font:800 17px/1 var(--vc-display)!important;color:var(--vc-paper)}
+  .vcc-esc{display:inline-flex;align-items:center;gap:8px;margin-left:14px;font:500 13px/1 var(--vc-font-cond)!important;color:var(--faint)}
+  .vcc-status:empty+:is(.vcc-esc,.vcc-pause){margin-left:auto}
+  .vcc-pause{min-height:36px;margin-left:16px;flex:none}
+  .vcc-chev-l{rotate:180deg}
+
+  /* views */
+  :is(.vcc-ov,.vcc-det,.vcc-bud){position:absolute;inset:0;transition:opacity 200ms linear,visibility 0s linear 0s}
+  &:not([data-view=overview]) .vcc-ov,&:not([data-view=detail]) .vcc-det,&:not([data-view=buddies]) .vcc-bud{visibility:hidden;opacity:0;pointer-events:none;transition:opacity 150ms linear,visibility 0s linear 150ms}
+
+  /* shared bits */
+  .vcc-pip{display:inline-block;flex:none;width:9px;height:9px;rotate:45deg;background:var(--tier)}
+  .vcc-lab{display:flex;align-items:baseline;gap:10px;font:600 15px/1 var(--vc-font-cond)!important;color:#fff;b{font:500 14px/1 var(--vc-font-cond)!important;color:var(--faint)}}
+  .vcc-note{max-width:34ch;font:500 14px/1.4 var(--vc-font)!important;color:var(--dim)}
+  .vcc-lnk{position:relative;display:inline-flex;align-items:center;gap:8px;padding:6px 0;font:600 15px/1 var(--vc-font-cond)!important;color:var(--vc-paper);
+    &::after{content:"";position:absolute;left:0;right:0;bottom:1px;height:1px;background:currentColor;opacity:.35;transform-origin:0 50%;transition:opacity 140ms linear,transform 300ms var(--vc-ease)}
+    &:hover::after{opacity:1;animation:vc-grow-x 320ms var(--vc-ease)} &:hover{color:#fff}
+    &.is-del{color:var(--dim)} &.is-del:hover,&.is-armed{color:var(--vc-coral)!important}}
+  .is-broken{opacity:.4!important;filter:brightness(0) drop-shadow(0 0 1px rgba(236,232,225,.6))!important}
+
+  /* ================================================================= OVERVIEW: the wall */
+  .vcc-ov{top:var(--tabs-h);display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:clamp(10px,1.9vh,26px) var(--pad) clamp(8px,1.5vh,20px)}
+  .vcc-ohead{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;position:relative;z-index:3}
+  .vcc-otitle{h1{font:900 clamp(34px,2.7vw,64px)/.86 var(--vc-display)!important;text-transform:uppercase;color:#fff}
+    p{display:flex;align-items:center;gap:10px;margin-top:8px;white-space:nowrap;font:500 clamp(14px,.82vw,18px)/1.1 var(--vc-font)!important;color:var(--dim)}
+    p i{width:4px;height:4px;rotate:45deg;background:var(--faint)}}
+  .vcc-loads{display:flex;align-items:stretch;gap:8px;height:clamp(46px,5.2vh,68px)}
+  /* one button: the shared .vc-btn with its wipe, in the Collection's reading size. Icon buttons are the same button, square. */
+  .vcc-btn{--vc-n:9px;flex:none;min-height:38px;padding:0 16px;gap:9px;font:600 15px/1 var(--vc-font-cond)!important;letter-spacing:.05em!important;white-space:nowrap;
+    span{font:inherit!important;letter-spacing:inherit} svg{font-size:17px;transition:rotate 320ms var(--vc-ease)} .vc-kbd{margin-left:2px;transition:color 140ms linear,border-color 140ms linear}
+    &:hover .vc-kbd{color:var(--vc-navy);border-color:rgba(15,25,35,.5)} &[aria-pressed=true]{--vc-edge:var(--vc-coral)}
+    &.is-del:hover,&.is-del.is-armed{--vc-wipe:var(--vc-coral);--vc-wipe-edge:#fff;color:#fff}}
+  .vcc-loads .vcc-btn{height:100%;padding:0 18px} .vcc-load-new:hover svg{rotate:90deg}
+  .vcc-obtn{&[data-find]:hover svg{rotate:-14deg}&[data-shuffle]:hover svg{rotate:180deg}}
+  .vcc-load{position:relative;width:clamp(132px,9.6vw,210px);
+    .vcc-load-go{position:absolute;inset:0;width:100%;overflow:hidden;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);background:rgba(236,232,225,.07);transition:background-color 140ms linear}
+    b{position:absolute;left:10px;bottom:7px;font:600 14px/1 var(--vc-font-cond)!important;color:var(--vc-paper);text-shadow:0 1px 4px #0b1017,0 0 8px #0b1017}
+    .vcc-load-art{position:absolute;inset:0;transition:transform 420ms var(--vc-ease);
+      img{position:absolute;width:74%;height:auto;filter:drop-shadow(0 3px 4px rgba(0,0,0,.45))}
+      img:nth-child(1){left:-4%;top:-16%} img:nth-child(2){left:34%;top:2%} img:nth-child(3){left:58%;top:36%;width:44%}}
+    .vcc-load-go:hover{background:rgba(236,232,225,.16);.vcc-load-art{transform:translate3d(0,-3px,0) scale(1.04)}}
+    &.is-on::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--vc-coral);pointer-events:none}
+    /* delete: a flap in the card's own cut corner; the card folds away and the bar below can bring it back */
+    .vcc-load-x{position:absolute;right:0;top:0;width:34px;height:34px;display:grid;place-items:start end;padding:6px 6px 0 0;font-size:12px;color:var(--vc-paper);background:rgba(9,13,19,.86);clip-path:polygon(0 0,100% 0,100% 100%);opacity:0;scale:.6;transform-origin:100% 0;transition:opacity 120ms linear,scale 220ms var(--vc-ease),background-color 120ms linear}
+    &:is(:hover,:focus-within) .vcc-load-x{opacity:1;scale:1} .vcc-load-x:is(:hover,:focus-visible){background:var(--vc-coral);color:#fff;scale:1.25}
+    &:has(.vcc-load-x:hover) .vcc-load-go{box-shadow:inset 0 0 0 1px var(--vc-coral)}
+    &.is-going{pointer-events:none;animation:vcc-fold 220ms var(--vc-ease) both}
+    &.is-naming .vcc-load-go b{opacity:0}
+    .vcc-load-name{position:absolute;left:4px;right:4px;bottom:3px;width:auto;height:24px;padding:0 6px;border:0;outline:0;box-sizing:border-box;width:calc(100% - 8px);background:var(--vc-paper);color:#0f1923;font:600 14px/1 var(--vc-font-cond)!important}}
+
+  .vcc-scene{position:relative;display:grid;grid-template-rows:1.12fr 1fr 1fr;min-height:0;margin-top:clamp(4px,1vh,16px)}
+  .vcc-rail{position:relative;display:flex;gap:clamp(18px,2.2vw,56px);min-height:0}
+  .vcc-bay{--tint:rgb(170,186,204);position:relative;flex:var(--g) 1 0;min-width:0;
+    /* the rail under the weapon and the light it throws up the wall */
+    .vcc-b-rail{position:absolute;left:0;right:0;bottom:clamp(6px,1vh,14px);height:3px;background:linear-gradient(90deg,color-mix(in srgb,var(--tint) 60%,#fff),color-mix(in srgb,var(--tint) 80%,#fff) 46%,color-mix(in srgb,var(--tint) 22%,transparent));transform-origin:0 50%;transition:transform 420ms var(--vc-ease);
+      &::after{content:"";position:absolute;left:0;right:0;top:3px;height:clamp(5px,.8vh,10px);background:linear-gradient(180deg,rgba(4,7,11,.75),transparent)}}
+    .vcc-b-glow{position:absolute;left:-2%;right:-2%;bottom:clamp(8px,1vh,16px);top:0;pointer-events:none;opacity:.78;transition:opacity 260ms linear;
+      background:radial-gradient(56% 92% at 56% 100%,color-mix(in srgb,var(--tint) 54%,transparent),color-mix(in srgb,var(--tint) 17%,transparent) 50%,transparent 74%)}
+    .vcc-b-hit{position:absolute;inset:0;z-index:3;width:100%}
+    /* the picture layer moves and dims; the shadows stay baked into it */
+    .vcc-b-pic{position:absolute;left:50%;bottom:-5%;z-index:1;height:121%;width:104%;translate:-50% 0;pointer-events:none;will-change:transform,opacity;transition:transform 460ms var(--vc-ease),opacity 220ms linear}
+    .vcc-b-img{position:absolute;inset:0;width:100%;height:100%;object-fit:scale-down;object-position:60% 100%;filter:drop-shadow(0 2px 1px rgba(0,0,0,.4)) drop-shadow(-14px 18px 14px rgba(3,6,10,.55))}
+    .vcc-b-txt{position:absolute;left:0;bottom:clamp(16px,2.3vh,30px);z-index:2;pointer-events:none;display:grid;gap:clamp(3px,.5vh,6px);max-width:62%;text-shadow:0 1px 6px rgba(9,13,19,.85)}
+    .vcc-b-gun{display:flex;align-items:center;gap:10px;font:900 clamp(25px,1.9vw,48px)/.9 var(--vc-display)!important;text-transform:uppercase;color:#fff;transition:translate 320ms var(--vc-ease)}
+    .vcc-b-fav{font-size:.5em;color:var(--gold)}
+    .vcc-b-skin{display:flex;align-items:center;gap:8px;font:600 clamp(14px,.86vw,20px)/1.15 var(--vc-font)!important;color:#f3efe8;em{font:500 1em/1 var(--vc-font)!important;color:var(--dim)}}
+    .vcc-b-n{font:500 clamp(13px,.74vw,17px)/1 var(--vc-font)!important;color:var(--dim)}
+    /* finishes of the equipped skin: one click changes it on the wall */
+    .vcc-b-looks{position:absolute;right:0;bottom:clamp(16px,2.3vh,30px);z-index:4;display:flex;gap:4px;
+      button{position:relative;width:clamp(20px,1.25vw,28px);height:clamp(20px,1.25vw,28px);background:linear-gradient(rgba(255,255,255,.2),rgba(255,255,255,.08)),var(--sw);clip-path:polygon(26% 0,100% 0,74% 100%,0 100%)!important;opacity:.85;transition:translate 220ms var(--vc-ease),opacity 120ms linear;
+        &:hover{opacity:1;translate:0 -4px}
+        &.is-on{opacity:1;&::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:#fff}}}}
+    .vcc-b-bud{position:absolute;right:20%;bottom:0;z-index:2;height:38%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 4px 5px rgba(0,0,0,.5))}
+    &:is([data-bay=operator],[data-bay=guardian]) .vcc-b-pic{bottom:-22%;height:150%}
+    &[data-bay=ghost]{.vcc-b-pic{width:88%;height:112%;bottom:6%;translate:-34% 0}}
+    &[data-bay=sheriff]{.vcc-b-bud{right:auto;left:40%}.vcc-b-pic{bottom:4%;height:92%;width:100%;translate:-44% 0}.vcc-b-img{object-position:100% 100%}}
+    &[data-bay=melee]{.vcc-b-pic{bottom:-3%;height:116%;width:100%}.vcc-b-img{object-position:100% 100%}}
+    /* the weapon you point at steps forward, the others leave the light */
+    .vcc-b-hit:hover~.vcc-b-pic{transform:translate3d(0,-2%,0) scale(1.035)}
+    .vcc-b-hit:hover~.vcc-b-glow{opacity:1}
+    .vcc-b-hit:hover~.vcc-b-txt .vcc-b-gun{translate:6px 0}
+    &:not(.is-skinned) .vcc-b-glow{opacity:.3}
+    &:not(.is-skinned) .vcc-b-rail{opacity:.55}
+    .vcc-b-img.is-next{opacity:0}
+    .vcc-b-img.is-wipe{animation:vcc-cut-in 520ms var(--vc-ease-snap) both}
+    .vcc-b-img.is-old{animation:vcc-fade 300ms linear 220ms reverse both}
+    &.is-await .vcc-b-pic{opacity:0;transition:none}
+    &.is-landed .vcc-b-glow{animation:vcc-flare 760ms var(--vc-ease) both}
+    &.is-landed .vcc-b-rail{animation:vc-grow-x 460ms var(--vc-ease) both}
+  }
+  .vcc-scene,.vcc-rail{pointer-events:none} .vcc-bay,.vcc-hook{pointer-events:auto}
+  .vcc-scene:hover .vcc-bay:not(:hover){.vcc-b-pic{opacity:.5}.vcc-b-glow{opacity:.2}}
+  .vcc-scene.is-relight .vcc-bay{.vcc-b-glow{animation:vcc-flare 800ms var(--vc-ease) calc(var(--n) * 60ms) both}.vcc-b-rail{animation:vc-grow-x 520ms var(--vc-ease) calc(var(--n) * 60ms) both}}
+
+  /* the end of the lowest rail: a charm and the spray hang from it */
+  .vcc-hooks{flex:.52 1 0;min-width:0;display:flex;gap:clamp(8px,1vw,24px);padding-top:clamp(4px,1vh,14px)}
+  .vcc-hook{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;padding:0 0 clamp(10px,1.4vh,18px)!important;
+    img{flex:1;min-height:0;max-width:92%;object-fit:scale-down;object-position:0 100%;margin-bottom:clamp(6px,1vh,12px);filter:drop-shadow(0 8px 9px rgba(0,0,0,.5));transform-origin:50% 0;transition:transform 420ms var(--vc-ease)}
+    b{font:600 clamp(14px,.86vw,20px)/1.1 var(--vc-font)!important;color:#f3efe8;white-space:nowrap}
+    span{margin-top:4px;font:500 clamp(13px,.72vw,16px)/1.25 var(--vc-font)!important;color:var(--dim)}
+    &.is-spray img{object-fit:cover;aspect-ratio:3/4;flex:0 1 62%;border:3px solid #ece8e1;box-sizing:border-box;rotate:-3deg;margin:auto 0 clamp(8px,1.2vh,14px) 4px}
+    &:hover img{transform:rotate(5deg)} &.is-bud:hover b{color:var(--vc-coral)}}
+  .vcc-hook-wire{display:none}
+
+  /* guns without skins: one line of silhouettes */
+  .vcc-quiet{display:flex;align-items:center;gap:clamp(6px,.8vw,20px);height:clamp(30px,4.4vh,56px);margin-top:clamp(6px,1.2vh,18px);
+    >span{flex:none;margin-right:6px;font:500 14px/1 var(--vc-font)!important;color:var(--faint)}
+    >div{display:flex;align-items:center;gap:7px;flex:1 1 0;min-width:0;height:100%}
+    img{height:58%;max-width:54%;min-width:0;object-fit:contain;opacity:.34;filter:grayscale(1) brightness(1.7);transition:opacity 160ms linear}
+    b{font:500 13px/1 var(--vc-font-cond)!important;color:var(--faint);transition:color 160ms linear}
+    >div:hover{img{opacity:.8}b{color:#fff}}}
+
+  /* ================================================================= WEAPON PAGE */
+  .vcc-stage{position:absolute;left:calc(var(--pad) + var(--side) * .74);right:calc(var(--pad) + var(--side) * .94);top:calc(var(--tabs-h) + 2vh);bottom:calc(var(--shelf-h) + 1vh);z-index:1;display:grid;place-items:center;transition:transform 420ms var(--vc-ease)}
+  .vcc-tilt{position:relative;width:100%;height:100%;display:grid;place-items:center;will-change:transform}
+  .vcc-hero{position:absolute;inset:0;width:100%;height:100%;object-fit:scale-down;pointer-events:none;filter:drop-shadow(0 3px 2px rgba(0,0,0,.35)) drop-shadow(-22px 34px 26px rgba(3,6,10,.55))}
+  .vcc-hero-old{position:absolute;inset:0;width:100%;height:100%;object-fit:scale-down;pointer-events:none;animation:vcc-cut-out 440ms var(--vc-ease-snap) both}
+  :is(.vcc-hero,.vcc-hero-old).is-small{inset:9%;width:82%;height:82%}
+  .vcc-hero.is-await{opacity:0}
+  /* a level with VFX: the blade's own glow; the level below is the plain still */
+  .vcc-hero.is-vfx{filter:drop-shadow(0 0 1px var(--vfx)) drop-shadow(0 0 6px color-mix(in srgb,var(--vfx) 90%,transparent)) drop-shadow(0 0 22px color-mix(in srgb,var(--vfx) 75%,transparent)) drop-shadow(-22px 34px 26px rgba(3,6,10,.55))}
+  .vcc-noart{position:absolute;left:50%;bottom:4%;translate:-50% 0;white-space:nowrap;font:500 14px/1 var(--vc-font)!important;color:var(--dim);opacity:0;transition:opacity 200ms linear}
+  .vcc-stage.is-noart .vcc-noart{opacity:1}
+  .vcc-stage.is-swap .vcc-hero{animation:vcc-cut-in 520ms var(--vc-ease-snap) both}
+  .vcc-stage.is-equip .vcc-hero{animation:vcc-kick 620ms var(--vc-ease) both}
+  .vcc-stage::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(104deg,transparent 40%,rgba(120,255,220,.4) 49%,#eafff8 50%,rgba(120,255,220,.4) 51%,transparent 60%);mix-blend-mode:screen}
+  .vcc-stage.is-equip::after{animation:vcc-sheen 760ms var(--vc-ease-snap) both}
+
+  /* left: what it is, its levels, what you can do */
+  .vcc-info{position:absolute;left:var(--pad);top:calc(var(--tabs-h) + clamp(16px,3.2vh,44px));bottom:calc(var(--shelf-h) + clamp(8px,1.6vh,24px));width:calc(var(--side) * 1.06);z-index:3;display:flex;flex-direction:column;pointer-events:none;transition:opacity 260ms linear,transform 360ms var(--vc-ease);
+    >*{pointer-events:auto}}
+  .vcc-name{width:max-content;max-width:calc(var(--side) * 1.3);font:900 clamp(38px,3.5vw,88px)/.88 var(--vc-display)!important;text-transform:uppercase;text-wrap:balance;color:#fff;text-shadow:0 2px 18px rgba(8,12,18,.4);
+    &.is-long{font-size:clamp(32px,2.75vw,68px)!important}}
+  .vcc-sub{display:flex;flex-wrap:wrap;align-items:center;gap:6px 0;margin-top:clamp(8px,1.2vh,14px)!important;
+    span{display:inline-flex;align-items:center;gap:8px;font:500 15px/1.1 var(--vc-font)!important;color:var(--dim)}
+    span+span::before{content:"";width:1px;height:12px;margin:0 3px 0 11px;background:rgba(236,232,225,.3)}
+    .is-tier{color:#fff;font-weight:600!important} .is-on{color:var(--mint);font-weight:600!important}}
+  .vcc-meta{margin-top:clamp(12px,2.2vh,30px);display:flex;flex-direction:column;gap:clamp(8px,1.3vh,16px)}
+  .vcc-block{display:grid;gap:clamp(6px,1vh,11px)}
+  /* levels: a ladder you read, lit up to the level you play */
+  .vcc-rungs{display:grid;width:calc(var(--side) * .8);
+    button{position:relative;display:grid;grid-template-columns:22px 24px 1fr;align-items:center;height:clamp(26px,3.5vh,44px);color:var(--faint);transition:color 140ms linear,translate 220ms var(--vc-ease);
+      &::before{content:"";position:absolute;left:-10px;top:3px;bottom:3px;width:3px;background:rgba(236,232,225,.2);transition:background-color 180ms linear}
+      b{font:800 clamp(17px,1vw,24px)/1 var(--vc-display)!important}
+      i{font-size:15px}
+      span{font:500 15px/1 var(--vc-font)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      &.is-lit{color:var(--vc-paper);&::before{background:var(--mint)}}
+      &.is-cur{color:#fff;span{font-weight:700!important}}
+      &:hover{color:#fff;translate:4px 0}}}
+  .vcc-act{margin-top:auto;display:grid;gap:clamp(4px,.8vh,10px)}
+  .vcc-act-1{display:flex;gap:6px}
+  .vcc-act-2{display:flex;flex-wrap:wrap;gap:8px}
+  .vcc-equip{position:relative;display:grid;place-items:center;width:clamp(176px,11.5vw,250px);height:clamp(42px,5vh,62px);padding:0 20px!important;overflow:hidden;isolation:isolate;color:#0f1923;background:var(--vc-paper);clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%)!important;transition:scale 90ms var(--vc-ease),color 140ms linear;
+    &::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--vc-coral);transform:translate3d(-112%,0,0) skewX(-14deg);transform-origin:0 100%;transition:transform 340ms var(--vc-ease);width:116%}
+    .vcc-eq-l{display:inline-flex;align-items:center;gap:9px;font:900 clamp(20px,1.3vw,30px)/1 var(--vc-display)!important;letter-spacing:.02em!important;text-transform:uppercase;svg{width:.8em;height:.8em} small{white-space:nowrap;font:600 14px/1 var(--vc-font-cond)!important;opacity:.75}}
+    &:hover:not(:disabled){color:#fff;&::before{transform:skewX(-14deg)}}
+    &:active:not(:disabled){scale:.97}
+    &.is-dl{width:auto;min-width:clamp(176px,11.5vw,250px)}
+    &:disabled{color:var(--dim);background:rgba(236,232,225,.1);.vcc-eq-l svg{color:var(--mint)}}
+    &.is-done{animation:vcc-eq-done 560ms var(--vc-ease) both;.vcc-eq-l svg{animation:vcc-fav-pop 520ms cubic-bezier(.2,1.6,.4,1) 80ms both}}
+    &[aria-busy=true]{pointer-events:none;opacity:.7}}
+  /* favorite star: a toggle of its own, never tied to equip. Outline off, gold solid on */
+  .vcc-fav-ico{display:block;width:1em;height:1em;overflow:visible}
+  .vcc-fav-fill{fill:currentColor;opacity:0;transform-origin:12px 12.6px;transform:scale(.3);transition:opacity 120ms linear,transform 260ms var(--vc-ease)}
+  .vcc-fav-line{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:miter;stroke-miterlimit:8}
+  :is(.vcc-fav,.vcc-ffav).is-on .vcc-fav-fill,:is(.vcc-s-fav,.vcc-b-fav) .vcc-fav-fill{opacity:1;transform:none}
+  :is(.vcc-star,.vcc-rand){clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}
+  .vcc-star{position:relative;display:grid;place-items:center;width:clamp(42px,5vh,62px);height:clamp(42px,5vh,62px);font-size:22px;color:var(--dim);background:rgba(236,232,225,.1);transition:color 140ms linear,background-color 140ms linear,scale 90ms var(--vc-ease);
+    .vcc-fav-ico{transition:transform 260ms var(--vc-ease)}
+    &:hover{color:#fff;background:rgba(236,232,225,.18)} &:hover .vcc-fav-ico{transform:rotate(-8deg) scale(1.1)} &:active{scale:.92}
+    &.is-on{color:var(--gold)}
+    &.is-pop .vcc-fav-ico{animation:vcc-fav-pop 560ms cubic-bezier(.2,1.6,.4,1) both}
+    &.is-pop .vcc-fav-burst b{animation:vcc-fav-shard 620ms cubic-bezier(.15,.8,.3,1) 40ms both}
+    &.is-unpop .vcc-fav-ico{animation:vcc-fav-unpop 420ms var(--vc-ease) both}}
+  .vcc-fav-burst{position:absolute;inset:0;pointer-events:none;
+    b{position:absolute;left:50%;top:50%;width:3px;height:9px;margin:-4.5px 0 0 -1.5px;background:var(--gold);opacity:0;--k:calc(sibling-index() - 1);transform:rotate(calc(var(--k) * 45deg)) translate3d(0,-10px,0)}
+    b:nth-child(even){height:6px;background:#fff}}
+
+  /* right: finishes as real renders, the rest of the set, the buddy */
+  .vcc-fin{position:absolute;right:var(--pad);top:calc(var(--tabs-h) + clamp(16px,3.2vh,44px));bottom:calc(var(--shelf-h) + clamp(8px,1.6vh,24px));width:var(--side);z-index:3;display:flex;flex-direction:column;gap:clamp(12px,2.4vh,30px);pointer-events:none;transition:opacity 260ms linear,transform 360ms var(--vc-ease);
+    >*{pointer-events:auto}
+    .vcc-lab{justify-content:space-between;padding-bottom:7px}}
+  .vcc-looks{display:flex;flex-direction:column;min-height:0;flex:0 1 auto;
+    >div{display:grid;grid-auto-rows:minmax(0,clamp(52px,8vh,120px));gap:4px;min-height:0}
+    &.is-many>div{grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,clamp(44px,6.4vh,92px))}}
+  .vcc-look{--sw:#77828f;position:relative;isolation:isolate;overflow:hidden;min-height:0;transition:translate 260ms var(--vc-ease);
+    &::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,color-mix(in srgb,var(--sw) 34%,rgba(13,19,27,.62)),rgba(13,19,27,.6));clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}
+    &::after{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--sw);transform-origin:50% 100%;transition:transform 260ms var(--vc-ease)}
+    img{position:absolute;right:-3%;top:-14%;height:128%;width:80%;object-fit:contain;filter:drop-shadow(0 4px 5px rgba(0,0,0,.45));transition:transform 360ms var(--vc-ease)}
+    img.is-tight{right:4%;top:6%;height:86%;width:72%}
+    span{position:absolute;left:13px;bottom:8px;max-width:88%;font:600 14px/1 var(--vc-font-cond)!important;color:var(--vc-paper);text-shadow:0 1px 4px #0b1017,0 0 8px #0b1017;white-space:nowrap}
+    .vcc-look-eq{position:absolute;left:12px;top:8px;font-size:14px;color:var(--mint);display:none} &.is-eq .vcc-look-eq{display:block}
+    &:hover{translate:-6px 0;img{transform:scale(1.07)}}
+    &.is-on{translate:-10px 0;&::before{background:linear-gradient(90deg,color-mix(in srgb,var(--sw) 62%,#131c26),color-mix(in srgb,var(--sw) 24%,#131c26))}&::after{background:#fff}span{color:#fff}}}
+  .is-many .vcc-look{img{width:104%;right:-10%;opacity:.95}img.is-tight{width:86%;right:3%}&:hover,&.is-on{translate:0 -2px}}
+  .vcc-set{>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(42%,1fr));gap:4px}
+    .vcc-set-i{position:relative;height:clamp(44px,6vh,86px);overflow:hidden;background:rgba(13,19,27,.55);transition:background-color 140ms linear;
+      img{position:absolute;left:0;top:-3%;width:100%;height:100%;object-fit:contain;transition:transform 360ms var(--vc-ease)}
+      span{position:absolute;left:8px;bottom:6px;font:600 13px/1 var(--vc-font-cond)!important;color:var(--vc-paper);text-shadow:0 1px 4px #0b1017,0 0 6px #0b1017}
+      &:hover{background:rgba(236,232,225,.16);img{transform:scale(1.08)}}}
+    .vcc-set-i{box-shadow:inset 3px 0 0 var(--sw,rgba(236,232,225,.25));&.is-eq .vcc-look-eq{display:block}} .vcc-look-eq{position:absolute;right:0;top:0;padding:4px 7px;font-size:13px;color:#0b1017;background:var(--mint);display:none}
+    .vcc-set-pick{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-top:10px;>span{font:500 14px/1 var(--vc-font)!important;color:var(--dim)}
+      button{position:relative;padding:7px 0;font:600 15px/1 var(--vc-font-cond)!important;color:var(--dim);transition:color 140ms linear;&:hover,&.is-on{color:#fff}&::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--vc-coral);transform:scaleX(0);transform-origin:0 50%;transition:transform 260ms var(--vc-ease)}&.is-on::after{transform:none}}}
+    .vcc-set-go{width:100%;margin-top:10px}}
+  .vcc-budlink{display:flex;align-items:center;gap:12px;margin-top:auto;font-size:24px;color:var(--dim);
+    img{height:44px} span{display:grid;gap:4px;font:500 14px/1 var(--vc-font)!important;color:var(--dim)} b{font:600 15px/1 var(--vc-font)!important;color:#fff;text-transform:capitalize}
+    >i{margin-left:auto;font:600 15px/1 var(--vc-font-cond)!important;color:var(--vc-paper);box-shadow:0 1px 0 rgba(236,232,225,.4);padding-bottom:4px} &:hover>i{color:#fff;box-shadow:0 1px 0 #fff}}
+
+  /* the shelf: filters, then the reel */
+  .vcc-shelf{position:absolute;left:0;right:0;bottom:0;height:var(--shelf-h);z-index:2;display:flex;flex-direction:column;gap:clamp(6px,1vh,14px);padding:clamp(8px,1.1vh,16px) 0 clamp(6px,1vh,14px);background:linear-gradient(180deg,rgba(9,13,19,.86),rgba(7,10,15,.96));transition:opacity 260ms linear,transform 360ms var(--vc-ease);
+    &::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,var(--line),color-mix(in srgb,var(--vcc-tint) 70%,#fff) 50%,var(--line))}}
+  .vcc-bar{display:flex;align-items:center;gap:clamp(8px,1vw,22px);flex:none;height:clamp(34px,3.9vh,48px);padding:0 var(--pad)}
+  .vcc-search{display:flex;align-items:center;gap:10px;flex:none;width:clamp(150px,12vw,250px);height:100%;padding:0 12px;font-size:16px;cursor:text;color:var(--dim);background:rgba(236,232,225,.08);box-shadow:inset 0 -2px 0 transparent;transition:box-shadow 140ms linear;
+    &:focus-within{box-shadow:inset 0 -2px 0 var(--vc-coral);color:#fff}}
+  .vcc-q{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;color:#fff;font:500 15px/1 var(--vc-font)!important;&::placeholder{color:var(--faint)}&::-webkit-search-cancel-button{display:none}}
+  .vcc-filters{flex:1;min-width:0;display:flex;align-items:center;gap:clamp(8px,1vw,22px);height:100%}
+  .vcc-ffav{display:flex;align-items:center;gap:7px;height:100%;padding:0 4px!important;font-size:17px;color:var(--dim);b{font:600 14px/1 var(--vc-font-cond)!important}&:hover{color:#fff}&.is-on{color:var(--gold)}
+    &.is-pop .vcc-fav-ico{animation:vcc-fav-pop 520ms cubic-bezier(.2,1.6,.4,1) both}}
+  .vcc-fgrp{display:flex;align-items:center;gap:2px;height:100%}
+  .vcc-fk,.vcc-ft{position:relative;display:flex;align-items:center;gap:7px;height:78%;padding:0 9px!important;font:600 14px/1 var(--vc-font-cond)!important;color:var(--dim);white-space:nowrap;transition:color 120ms linear,background-color 120ms linear;
+    span,b{font:inherit!important} b{color:var(--faint)}
+    &:hover{color:#fff;background:rgba(236,232,225,.08)} &.is-on{color:#0f1923;background:var(--vc-paper);b{color:rgba(15,25,35,.7)}}}
+  .is-hues{gap:3px}
+  .vcc-fh{position:relative;width:20px;height:20px;background:var(--sw);clip-path:polygon(26% 0,100% 0,74% 100%,0 100%)!important;opacity:.85;transition:translate 200ms var(--vc-ease),opacity 120ms linear;
+    &:hover{opacity:1;translate:0 -3px} &[data-hue=black]{background:linear-gradient(#59616c,#23262d)}}
+  .is-hues.is-set .vcc-fh{opacity:.3;&:hover{opacity:.8}&.is-on{opacity:1;translate:0 -3px}}
+  .vcc-count{margin-left:auto;white-space:nowrap;font:500 14px/1 var(--vc-font)!important;color:var(--dim)}
+  .vcc-sort{display:flex;gap:7px;height:100%;align-items:center;white-space:nowrap;font:500 14px/1 var(--vc-font)!important;color:var(--faint);b{font:600 14px/1 var(--vc-font)!important;color:var(--vc-paper)}&:hover b{color:#fff;text-decoration:underline;text-underline-offset:4px}}
+  .vcc-rand{display:grid;place-items:center;width:clamp(34px,3.9vh,48px);height:100%;font-size:18px;color:var(--vc-paper);background:rgba(236,232,225,.08);svg{transition:rotate 360ms var(--vc-ease)}&:hover:not(:disabled){background:var(--vc-paper);color:#0f1923;svg{rotate:180deg}}&:disabled{opacity:.4}}
+
+  .vcc-reel{position:relative;flex:1;min-height:0;margin:0 var(--pad);overflow-x:scroll;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:rgba(236,232,225,.36) transparent;outline:none}
+  .vcc-track{position:relative;height:100%}
+  .vcc-skin{--tint:rgba(236,232,225,.5);position:absolute;left:0;top:0;width:var(--cw);height:var(--ch);contain:strict;
+    .vcc-s-in{position:absolute;inset:0;isolation:isolate;overflow:hidden;transition:transform 260ms var(--vc-ease);
+      &::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(236,232,225,.035),rgba(236,232,225,.07));transition:opacity 140ms linear}
+      &::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(100deg,color-mix(in srgb,var(--tint) 58%,#141d27),color-mix(in srgb,var(--tint) 20%,#141d27));clip-path:polygon(0 0,0 0,-22% 100%,-22% 100%);transition:clip-path 340ms var(--vc-ease)}}
+    img{position:absolute;left:3%;top:-7%;width:94%;height:96%;object-fit:contain;filter:drop-shadow(0 5px 6px rgba(0,0,0,.42));transition:transform 360ms var(--vc-ease),opacity 180ms linear}
+    img.is-tight{top:4%;height:74%}
+    /* until a render is decoded its cell shows the gun's silhouette */
+    .vcc-s-ph{display:none;position:absolute;left:3%;top:-7%;width:94%;height:96%;background:rgba(236,232,225,.1);-webkit-mask:var(--ph) center/contain no-repeat;mask:var(--ph) center/contain no-repeat} &.is-loading .vcc-s-ph{display:block}
+    .vcc-s-rail{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--tint);opacity:.75}
+    .vcc-s-name{position:absolute;left:10px;right:10px;bottom:9px;display:flex;align-items:center;gap:7px;span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:600 clamp(13px,.76vw,18px)/1.15 var(--vc-font-cond)!important;color:#f0ece5;text-shadow:0 1px 4px #0b1017,0 0 8px #0b1017}.vcc-pip{width:8px;height:8px}}
+    .vcc-s-dots{position:absolute;left:10px;top:9px;display:flex;gap:2px;
+      i{width:11px;height:6px;background:linear-gradient(rgba(255,255,255,.16),rgba(255,255,255,.16)),var(--sw);clip-path:polygon(30% 0,100% 0,70% 100%,0 100%);opacity:.62;&.is-face{opacity:1}}
+      em{display:flex;align-items:center;gap:5px;font:600 13px/1 var(--vc-font-cond)!important;color:#fff;svg{color:var(--mint);font-size:12px}}}
+    .vcc-s-eq{position:absolute;right:9px;top:8px;font-size:17px;color:var(--mint);display:none} &.is-eq .vcc-s-eq{display:block}
+    .vcc-s-fav{position:absolute;right:9px;bottom:9px;font-size:14px;color:var(--gold);display:none} &.is-fav .vcc-s-fav{display:block} &.is-fav .vcc-s-name{right:28px}
+    &:hover{img{transform:translate3d(0,-2%,0) scale(1.07)}.vcc-s-in::before{background:rgba(236,232,225,.13)}}
+    &.is-on .vcc-s-in::after{clip-path:polygon(0 0,122% 0,100% 100%,-22% 100%)}
+    &.is-on .vcc-s-rail{height:4px;background:#fff;opacity:1}
+    &.is-pin .vcc-s-rail{height:4px;background:var(--vc-coral);opacity:1}
+    &:active .vcc-s-in{transform:scale(.97)}
+    &.is-loading img{opacity:0}
+    &.is-offer img{opacity:.6}
+    &.is-noart img{opacity:.4;filter:brightness(0) drop-shadow(0 0 1px rgba(236,232,225,.6))}
+    &.is-eqpop .vcc-s-eq,&.is-favpop .vcc-s-fav{animation:vcc-fav-pop 520ms cubic-bezier(.2,1.6,.4,1) both}}
+  .vcc-empty{position:absolute;left:0;right:0;top:52%;display:flex;justify-content:center;align-items:center;gap:20px;b{font:800 26px/1 var(--vc-display)!important;text-transform:uppercase}}
+
+  /* compare: two skins, one above the other, each with what it has */
+  .vcc-cmp{position:absolute;left:0;right:0;top:var(--tabs-h);bottom:var(--shelf-h);z-index:2;pointer-events:none;button{pointer-events:auto}}
+  .vcc-cmp-s{position:absolute;left:var(--pad);right:var(--pad);height:50%;&.is-a{top:0}&.is-b{top:50%}
+    h2{font:900 clamp(26px,2.1vw,52px)/.9 var(--vc-display)!important;text-transform:uppercase;color:#fff}
+    ul{display:grid;grid-template-columns:auto auto;justify-content:start;gap:clamp(4px,.7vh,9px) 20px;margin:clamp(8px,1.5vh,18px) 0 0;padding:0;list-style:none}
+    li{display:flex;align-items:center;gap:8px;font:500 15px/1.1 var(--vc-font)!important;color:var(--dim);&.is-only{color:#fff;font-weight:700!important;svg{color:var(--mint)}}}}
+  .vcc-cmp-t{position:absolute;left:0;top:50%;translate:0 -50%;width:calc(var(--side) * 1.2)}
+  .vcc-cmp-b{position:absolute;right:0;top:50%;translate:0 -50%;display:grid;justify-items:end;gap:10px}
+  .vcc-cmp-img{position:absolute;left:0;right:0;top:-4%;margin:auto;height:108%;width:62%;object-fit:scale-down;filter:drop-shadow(-16px 24px 18px rgba(3,6,10,.55))}
+  .vcc-cmp-line{position:absolute;left:var(--pad);right:var(--pad);top:50%;height:1px;background:linear-gradient(90deg,rgba(255,255,255,.4),rgba(255,255,255,.12))}
+  .vcc-cmp-x{position:absolute;right:var(--pad);top:10px;color:var(--dim)}
+  &[data-compare]{
+    :is(.vcc-info,.vcc-fin){opacity:0;visibility:hidden}
+    .vcc-stage{left:0;right:0;top:calc(var(--tabs-h) + (100% - var(--tabs-h) - var(--shelf-h)) * .48);bottom:var(--shelf-h);margin:0 19%}}
+  .vcc-cmp.is-in{.is-a{animation:vcc-left 460ms var(--vc-ease) both}.is-b{animation:vcc-left 460ms var(--vc-ease) 90ms both}.vcc-cmp-line{animation:vc-grow-x 460ms var(--vc-ease-snap) both;transform-origin:0 50%}}
+
+  /* inspect: everything steps aside, the render grows */
+  .vcc-insp-hint{position:absolute;left:50%;bottom:34px;z-index:3;display:flex;align-items:center;gap:12px;translate:-50% 0;font:500 15px/1 var(--vc-font)!important;color:var(--dim);opacity:0;pointer-events:none;transition:opacity 260ms linear;>i{width:4px;height:4px;rotate:45deg;background:var(--faint)}}
+  &[data-inspect]{
+    :is(.vcc-info,.vcc-fin,.vcc-shelf,.vcc-top){opacity:0;pointer-events:none;*{pointer-events:none}}
+    .vcc-info{transform:translate3d(-40px,0,0)} .vcc-fin{transform:translate3d(40px,0,0)} .vcc-shelf{transform:translate3d(0,60px,0)}
+    .vcc-insp-hint{opacity:1}
+    .vcc-stage{transform:translate3d(0,calc(var(--shelf-h) * .42),0) scale(var(--insp,1.28));cursor:grab;z-index:4;&:active{cursor:grabbing}}}
+
+  &[data-inspect] .vcc-bgl::before,&[data-inspect] .vcc-bgl::after{bottom:0}
+
+  /* toast */
+  .vcc-toast{position:absolute;left:50%;bottom:clamp(20px,4vh,52px);z-index:20;translate:-50% 0;display:flex;align-items:center;gap:18px;min-height:62px;padding:0 14px 0 0;background:linear-gradient(90deg,#1c2a37,#141f2a);color:var(--vc-paper);clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%);
+    &[hidden]{display:none}
+    .vcc-toast-t{font:600 17px/1.2 var(--vc-font)!important;color:#fff}
+    .vcc-toast-ic,.vcc-toast-art{align-self:stretch;flex:none;display:grid;place-items:center;clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%)}
+    .vcc-toast-ic{width:62px;padding-right:6px;box-sizing:border-box;font-size:22px;color:var(--vc-navy);background:var(--vc-teal)}
+    .vcc-toast-art{position:relative;width:128px;background:rgba(236,232,225,.1);img{position:absolute;width:74%;height:auto}img:nth-child(1){left:-4%;top:-8%}img:nth-child(2){left:26%;top:14%}img:nth-child(3){left:46%;top:44%;width:44%}}
+    .vcc-toast-time{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--vc-coral);transform-origin:0 50%;animation:vcc-time 6s linear forwards}
+    &:hover .vcc-toast-time{animation-play-state:paused}
+    &.is-in{animation:vcc-toast 360ms var(--vc-ease) both} &.is-out{animation:vcc-toast 200ms var(--vc-ease) reverse both}}
+  &[data-view=detail] .vcc-toast{bottom:calc(var(--shelf-h) + 16px)}
+
+  /* ================================================================= BUDDIES (buddy-collection.js): the same page, a charm on the gun */
+  .vcb{position:absolute;inset:0}
+  .vcb-stage{position:absolute;left:calc(var(--pad) + var(--side) * .8);right:calc(var(--pad) + var(--side) * .86);top:calc(var(--tabs-h) + 2vh);bottom:calc(var(--shelf-h) + 1vh);z-index:1;
+    canvas{opacity:0;transition:opacity 260ms linear} &.is-3d canvas{opacity:1}
+    .vcb-still{position:absolute;inset:0;width:100%;height:100%;object-fit:scale-down;filter:drop-shadow(-22px 34px 26px rgba(3,6,10,.55));transition:opacity 260ms linear} &.is-3d .vcb-still{opacity:0}
+    .vcb-charm{position:absolute;right:8%;bottom:0;height:34%;opacity:0;filter:drop-shadow(0 8px 8px rgba(0,0,0,.5))} &.is-still .vcb-charm[src]{opacity:1}}
+  .vcb-info{display:grid;gap:clamp(8px,1.3vh,14px);margin-top:clamp(16px,3vh,38px)}
+  .vcb-row{display:grid;gap:3px;b{font:900 clamp(22px,1.4vw,32px)/1 var(--vc-display)!important;text-transform:uppercase;color:var(--c)}span{max-width:32ch;font:500 15px/1.35 var(--vc-font)!important;color:var(--vc-paper)}}
+  .vcb-act{margin-top:auto;.vcb-all{width:auto}}
+  .vcb-pick{gap:0}
+  .vcb-grid{flex:1;min-height:0;display:grid;grid-template-rows:.62fr 1fr 1fr;gap:4px}
+  .vcb-tile{position:relative;overflow:hidden;background:rgba(13,19,27,.55);transition:translate 260ms var(--vc-ease),background-color 140ms linear;
+    &::after{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:rgba(236,232,225,.25)}
+    .vcb-in{position:absolute;inset:0;>img{position:absolute;right:6%;top:4%;height:92%;object-fit:scale-down;object-position:50% 0;filter:drop-shadow(0 8px 8px rgba(0,0,0,.5));transform-origin:50% 0;transition:transform 420ms var(--vc-ease)}}
+    .vcb-none{position:absolute;right:20%;top:32%;width:34px;height:34px;rotate:45deg;box-shadow:inset 0 0 0 2px rgba(236,232,225,.35)}
+    .vcb-tn{position:absolute;left:18px;bottom:14px;display:grid;gap:5px;font:900 clamp(22px,1.4vw,34px)/1 var(--vc-display)!important;text-transform:uppercase;color:#fff;em{font:500 14px/1 var(--vc-font)!important;text-transform:none;color:var(--dim)}}
+    .vcb-lock{position:absolute;left:18px;top:14px;font-size:18px;color:var(--dim)} .vcb-eq{position:absolute;left:18px;top:14px;font-size:18px;color:var(--mint)}
+    &.is-locked{cursor:default;.vcb-in>img{opacity:.5;filter:grayscale(.7)}}
+    &:not(.is-locked):hover{translate:-6px 0;background:rgba(236,232,225,.13);.vcb-in>img{transform:rotate(5deg)}}
+    &.is-on{translate:-10px 0;background:linear-gradient(90deg,#4d3a9e,#28235a);&::after{background:#fff}em{color:#fff}}}
+  .vcb .vcc-shelf>.vcc-lab{padding:clamp(4px,.8vh,10px) var(--pad) 0}
+  .vcb-guns{flex:1;min-height:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:clamp(6px,.5vw,12px);padding:0 var(--pad) clamp(8px,1.4vh,20px)}
+  .vcb-gun{position:relative;overflow:hidden;isolation:isolate;background:rgba(236,232,225,.05);transition:background-color 140ms linear;
+    &::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(100deg,#4d3a9e,#221f47);clip-path:polygon(0 0,0 0,-22% 100%,-22% 100%);transition:clip-path 340ms var(--vc-ease)}
+    >img:first-child{position:absolute;left:4%;top:-2%;width:92%;height:88%;object-fit:contain;filter:drop-shadow(0 6px 7px rgba(0,0,0,.45));transition:transform 360ms var(--vc-ease)}
+    .vcc-s-rail{position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(236,232,225,.4)}
+    >span{position:absolute;left:12px;bottom:12px;display:grid;gap:4px;font:800 clamp(20px,1.25vw,30px)/1 var(--vc-display)!important;text-transform:uppercase;color:#fff;text-shadow:0 1px 6px #0b1017;em{font:500 14px/1 var(--vc-font)!important;text-transform:none;color:var(--dim)}}
+    .vcb-gun-b{position:absolute;right:8px;bottom:8px;height:40%;object-fit:contain;filter:drop-shadow(0 4px 5px rgba(0,0,0,.5))}
+    &:hover{background:rgba(236,232,225,.12);>img:first-child{transform:translate3d(0,-2%,0) scale(1.05)}}
+    &.is-on{&::after{clip-path:polygon(0 0,122% 0,100% 100%,-22% 100%)}.vcc-s-rail{height:4px;background:#fff}}}
+
+  /* ================================================================= entrances (one-shot) */
+  &.is-wait :is(.vcc-scene,.vcc-ohead,.vcc-quiet){visibility:hidden}
+  &.is-wait-reel .vcc-track{visibility:hidden}
+  &.is-intro,&.is-back{
+    .vcc-b-rail{animation:vc-grow-x 620ms var(--vc-ease-snap) calc(60ms + var(--r) * 110ms) both}
+    .vcc-b-glow{animation:vcc-lights 700ms linear calc(260ms + var(--n) * 70ms) backwards}}
+  &.is-intro{
+    .vcc-otitle{animation:vcc-wipe 460ms var(--vc-ease-snap) both}
+    .vcc-loads>*{animation:vcc-rise 380ms var(--vc-ease) calc(120ms + sibling-index() * 40ms) backwards}
+    .vcc-b-pic{animation:vcc-hang 720ms var(--vc-ease) calc(180ms + var(--n) * 75ms) backwards}
+    .vcc-b-txt,.vcc-b-looks,.vcc-b-bud{animation:vcc-rise 420ms var(--vc-ease) calc(430ms + var(--n) * 75ms) backwards}
+    .vcc-hook{animation:vcc-rise 460ms var(--vc-ease) calc(720ms + sibling-index() * 80ms) backwards;&.is-bud img{animation:vcc-swing 1100ms cubic-bezier(.3,.6,.3,1) 760ms backwards}}
+    .vcc-quiet>*{animation:vcc-fade 360ms linear calc(760ms + var(--i,0) * 24ms) backwards}}
+  &.is-return .vcc-ov{animation:vcc-left 280ms var(--vc-ease) backwards}
+  &.is-back .vcc-ov{animation:vcc-fade 240ms linear both}
+  &.is-enter{
+    .vcc-name{animation:vcc-wipe 520ms var(--vc-ease-snap) 120ms backwards}
+    .vcc-sub{animation:vcc-fade 300ms linear 400ms backwards}
+    .vcc-rungs button{animation:vcc-left 380ms var(--vc-ease) calc(300ms + sibling-index() * 45ms) backwards}
+    :is(.vcc-note,.vcc-act,.vcb-info,.vcb-act){animation:vcc-rise 400ms var(--vc-ease) 460ms backwards}
+    :is(.vcc-look,.vcb-tile){animation:vcc-right 440ms var(--vc-ease) calc(220ms + sibling-index() * 55ms) backwards}
+    :is(.vcc-set,.vcc-budlink,.vcc-fin .vcc-lab){animation:vcc-fade 340ms linear 480ms backwards}
+    .vcc-shelf{animation:vcc-shelf-in 480ms var(--vc-ease) backwards}
+    .vcb-gun{animation:vcc-rise 400ms var(--vc-ease) calc(180ms + var(--i) * 45ms) backwards}
+    .vcb-stage{animation:vcc-fade 460ms linear 160ms backwards}}
+  &.is-enter:not(.is-flying):not(.is-flown) .vcc-tilt{animation:vcc-hang 640ms var(--vc-ease) 80ms backwards}
+  .vcc-track.is-in .vcc-s-in{animation:vcc-cell-in 400ms var(--vc-ease) calc(var(--d,0) * 34ms) backwards}
+  .vcc-head.is-swap{.vcc-name{animation:vcc-wipe 400ms var(--vc-ease-snap) both}.vcc-sub{animation:vcc-fade 240ms linear 180ms both}}
+  .vcc-fin.is-swap{.vcc-look{animation:vcc-right 360ms var(--vc-ease) calc(sibling-index() * 40ms) backwards}.vcc-set,.vcc-budlink{animation:vcc-fade 300ms linear 120ms backwards}}
+  .vcc-load.is-new{animation:vcc-rise 420ms var(--vc-ease) both}
+}
+html[data-vc-native] dialog.vcc-dialog[open]{background:#0d141c}
+/* the flying render (wall <-> stage) */
+html[data-vc-native] .vcc-ghost{position:fixed;left:0;top:0;z-index:60;pointer-events:none;transform-origin:0 0;will-change:transform;filter:drop-shadow(0 26px 24px rgba(0,0,0,.45));
+  img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill} i{display:none}}
+
+@keyframes vcc-rise{from{opacity:0;translate:0 14px}}
+@keyframes vcc-toast{from{opacity:0;translate:-50% 18px}}
+@keyframes vcc-time{to{transform:scaleX(0)}}
+@keyframes vcc-fold{to{opacity:0;transform:translateX(16px) scaleX(.2);transform-origin:100% 50%}}
+@keyframes vcc-fade{from{opacity:0}}
+@keyframes vcc-wipe{from{clip-path:polygon(0 0,0 0,-12% 110%,0 110%)}to{clip-path:polygon(0 0,125% 0,112% 110%,0 110%)}}
+@keyframes vcc-left{from{opacity:0;translate:-26px 0}}
+@keyframes vcc-right{from{opacity:0;translate:34px 0}}
+@keyframes vcc-hang{from{opacity:0;transform:translate3d(70px,0,0)}}
+@keyframes vcc-lights{0%{opacity:0}18%{opacity:.5}26%{opacity:.1}48%{opacity:.7}58%{opacity:.35}}
+@keyframes vcc-flare{0%{opacity:1;transform:scale(1.06)}}
+@keyframes vcc-swing{0%{transform:rotate(16deg)}35%{transform:rotate(-9deg)}65%{transform:rotate(4deg)}100%{transform:none}}
+@keyframes vcc-shelf-in{from{transform:translate3d(0,40%,0);opacity:0}}
+@keyframes vcc-cell-in{from{opacity:0;transform:translate3d(36px,0,0)}}
+@keyframes vcc-plane{from{clip-path:polygon(24% 0,100% 0,100% 0,24% 0)}to{clip-path:polygon(24% 0,100% 0,76% 100%,0 100%)}}
+@keyframes vcc-plane-line{from{clip-path:polygon(24% 0,25.2% 0,25.2% 0,24% 0)}to{clip-path:polygon(24% 0,25.2% 0,1.2% 100%,0 100%)}}
+@keyframes vcc-cut-in{from{clip-path:polygon(0 0,0 0,-20% 100%,-20% 100%);transform:translate3d(-24px,0,0)}to{clip-path:polygon(0 0,125% 0,105% 100%,-20% 100%);transform:none}}
+@keyframes vcc-cut-out{from{opacity:1;clip-path:polygon(0 0,125% 0,105% 100%,-20% 100%)}to{opacity:.4;clip-path:polygon(125% 0,125% 0,105% 100%,105% 100%);transform:translate3d(24px,0,0)}}
+@keyframes vcc-kick{0%{transform:none}28%{transform:translate3d(14px,-6px,0) rotate(-.8deg)}100%{transform:none}}
+@keyframes vcc-sheen{0%{opacity:1;transform:translate3d(-60%,0,0)}100%{opacity:0;transform:translate3d(60%,0,0)}}
+@keyframes vcc-eq-done{0%{scale:.94}45%{scale:1.03}100%{scale:1}}
+@keyframes vcc-fav-pop{0%{transform:scale(.55) rotate(-72deg)}55%{transform:scale(1.32) rotate(8deg)}100%{transform:none}}
+@keyframes vcc-fav-unpop{0%{transform:scale(1)}35%{transform:scale(.72) rotate(18deg)}100%{transform:none}}
+@keyframes vcc-fav-shard{0%{opacity:1;transform:rotate(calc(var(--k) * 45deg)) translate3d(0,-8px,0) scale(1,.4)}60%{opacity:1}100%{opacity:0;transform:rotate(calc(var(--k) * 45deg)) translate3d(0,-30px,0) scale(1,.2)}}
+
+/* narrower than 1500: tier names give way to their pips (the title still names them) */
+@media (max-width:1500px){html[data-vc-native]:not(#vc):not(#vd) .vcc{.vcc-ft span{display:none}.vcc-ft{padding:0 7px!important}.vcc-esc{display:none}.vcc-quiet>div{gap:5px}}}
+/* short screens: the finishes pair up at full height, the rest of the set goes in one row */
+@media (max-height:899px){html[data-vc-native]:not(#vc):not(#vd) .vcc{.vcc-looks.is-many>div{grid-auto-rows:minmax(0,46px)}.is-many .vcc-look{img{width:80%;right:-2%}img.is-tight{width:74%;right:3%}span{bottom:6px}.vcc-look-eq{top:5px}}.vcc-set>div{grid-template-columns:repeat(4,1fr)}.vcc-set-i{height:52px!important;span{left:4px!important;bottom:4px!important;font-size:12px!important}img{inset:-22% 0 20%!important}}}}
+
+/* nothing moves during a round */
+html[data-vc-native] body.al-training-active .vcc :is(*,*::before,*::after){animation:none!important;transition:none!important}
+/* motion levels: reduced = short fades, off = nothing moves (collection.js also skips the flights and classes) */
+html[data-vc-motion=reduced] .vcc :is(*,*::before,*::after){animation-name:vcc-fade!important;animation-duration:140ms!important;animation-delay:0ms!important}
+html[data-vc-motion=off] .vcc :is(*,*::before,*::after){animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){html[data-vc-native] .vcc :is(*,*::before,*::after){animation:none!important;transition-duration:1ms!important}}
+/* less in the way. Guns without skins are one line of words, the colour plane is calmer than the gun on it, names stand clear of the guns */
+html[data-vc-native]:not(#vc):not(#vd) .vcc{
+  .vcc-quiet{display:flex;align-items:baseline;gap:16px;height:auto;min-height:0;>span{font:600 14px/1.3 var(--vc-font-cond)!important;color:var(--dim)} p{margin:0;font:500 14px/1.3 var(--vc-font)!important;color:var(--faint)}}
+  .vcc-bg .vcc-bgl.is-on{opacity:.62}
+  .vcc-bay[data-bay=sheriff] .vcc-b-pic{width:88%;translate:-28% 0} .vcc-bay[data-bay=melee] .vcc-b-pic{width:84%;translate:-38% 0}
+  .vcc-toast{box-shadow:0 0 0 1px rgba(236,232,225,.12)}
+}
+/* every weapon stands in its own light. Loadout bays and skin tiles carry the skin's colour at rest, not only on hover,
+   dark and plain guns get a steel plane behind them, and names, chips and finishes are a size up */
+html[data-vc-native]:not(#vc):not(#vd):not(#ve) .vcc{
+  --shelf-h:clamp(250px,37vh,560px);
+  &[data-view=buddies]{--shelf-h:clamp(190px,26vh,380px)}
+
+  /* the loadout wall */
+  .vcc-bay{--lit:oklch(from color-mix(in oklab,var(--tint) 78%,#9fb4cc) max(l,.56) c h);
+    &::before{content:"";position:absolute;inset:clamp(4px,.8vh,10px) 0 clamp(6px,1vh,14px);background:linear-gradient(180deg,rgba(160,186,214,.035),rgba(160,186,214,.1));pointer-events:none}
+    .vcc-b-glow{left:0;right:0;top:clamp(4px,.8vh,10px);bottom:clamp(6px,1vh,14px);opacity:1;
+      background:
+        linear-gradient(104deg,transparent 30%,color-mix(in srgb,var(--lit) 26%,transparent) 30.2%,color-mix(in srgb,var(--lit) 62%,transparent) 74%,transparent 74.2%,transparent 75.6%,color-mix(in srgb,var(--lit) 60%,transparent) 75.8%,color-mix(in srgb,var(--lit) 60%,transparent) 76.6%,transparent 76.8%),
+        linear-gradient(0deg,color-mix(in srgb,var(--lit) 34%,transparent),transparent 62%)}
+    &:not(.is-skinned) .vcc-b-glow{opacity:.62}
+    &:not(.is-skinned) .vcc-b-rail{opacity:.8}
+    &:not(.is-skinned) .vcc-b-img{filter:brightness(1.28) contrast(1.06) drop-shadow(0 2px 1px rgba(0,0,0,.4)) drop-shadow(-14px 18px 14px rgba(3,6,10,.55))}
+    .vcc-b-hit:hover~.vcc-b-glow{opacity:1;filter:brightness(1.3)}
+    .vcc-b-rail{height:4px}
+    .vcc-b-txt{left:clamp(14px,1.1vw,28px)}
+    .vcc-b-gun{font-size:clamp(30px,2.5vw,62px)!important;text-shadow:0 2px 10px rgba(9,13,19,.7)}
+    .vcc-b-skin{font-size:clamp(16px,1vw,24px)!important;color:#fff}
+    .vcc-b-n{font-size:clamp(14px,.82vw,19px)!important;color:rgba(236,232,225,.8)}
+    .vcc-b-looks{right:clamp(12px,1vw,24px);gap:5px;button{width:clamp(24px,1.7vw,40px);height:clamp(24px,1.5vw,36px);opacity:1}}}
+  .vcc-scene:hover .vcc-bay:not(:hover){.vcc-b-pic{opacity:.62}.vcc-b-glow{opacity:.4}}
+  .vcc-rail{gap:clamp(8px,.6vw,16px)}
+  .vcc-bay[data-bay=sheriff] .vcc-b-pic{width:80%;height:84%;translate:-34% 0}
+
+  /* the weapon page */
+  .vcc-bg .vcc-bgl.is-on{opacity:.86}
+  .vcc-name{max-width:calc(var(--side) * 1.5);font-size:clamp(40px,3.7vw,96px)!important;&.is-long{font-size:clamp(32px,2.8vw,72px)!important}}
+  .vcc-rungs button{height:clamp(26px,3.2vh,44px)}
+  .vcc-act{gap:8px}
+  .vcc-lab{font:800 clamp(19px,1.2vw,30px)/1 var(--vc-display)!important;text-transform:uppercase;b{font:600 clamp(14px,.8vw,19px)/1 var(--vc-font-cond)!important;text-transform:none;color:var(--dim)}}
+  .vcc-rungs button{span{font-size:clamp(15px,.9vw,22px)!important} b{font-size:clamp(20px,1.25vw,30px)!important}}
+  .vcc-equip:disabled{color:var(--mint);background:rgba(61,213,176,.14)}
+  .vcc-look{&::before{background:linear-gradient(90deg,color-mix(in srgb,var(--sw) 58%,#141d27),color-mix(in srgb,var(--sw) 16%,#141d27))}
+    span{font-size:clamp(15px,.9vw,21px)!important;color:#fff}
+    &.is-on::before{background:linear-gradient(90deg,color-mix(in srgb,var(--sw) 88%,#1a2430),color-mix(in srgb,var(--sw) 46%,#1a2430))}}
+  .vcc-set{>div:first-of-type{grid-template-columns:repeat(3,1fr)}
+    .vcc-set-i{height:clamp(48px,6.6vh,96px);background:linear-gradient(180deg,rgba(160,186,214,.1),rgba(160,186,214,.2));img{height:86%;top:-6%} span{font-size:clamp(13px,.76vw,18px)!important}}}
+
+  /* the skins: lit tiles */
+  .vcc-shelf{background:linear-gradient(180deg,#101923,#0a1017)}
+  .vcc-skin{--lit:oklch(from color-mix(in oklab,var(--tint) 74%,#8fa6c0) max(l,.52) c h);
+    .vcc-s-in::before{background:linear-gradient(104deg,transparent 26%,color-mix(in srgb,var(--lit) 20%,transparent) 26.3%,color-mix(in srgb,var(--lit) 34%,transparent) 78%,transparent 78.3%),linear-gradient(0deg,color-mix(in srgb,var(--lit) 36%,#121b25),#16202b 74%)}
+    &:hover .vcc-s-in::before{background:linear-gradient(104deg,transparent 26%,color-mix(in srgb,var(--lit) 34%,transparent) 26.3%,color-mix(in srgb,var(--lit) 56%,transparent) 78%,transparent 78.3%),linear-gradient(0deg,color-mix(in srgb,var(--lit) 56%,#121b25),#1a2632 74%)}
+    &.is-on .vcc-s-in::after{background:linear-gradient(100deg,color-mix(in srgb,var(--lit) 84%,#1a2430),color-mix(in srgb,var(--lit) 48%,#1a2430))}
+    .vcc-s-rail{height:3px;background:var(--lit);opacity:1}
+    .vcc-s-name{left:12px;right:12px;bottom:12px;span{font-size:clamp(15px,.92vw,22px)!important;color:#fff}}
+    .vcc-s-dots i{width:15px;height:8px;opacity:.9}
+    .vcc-s-eq{font-size:22px}
+    &.is-noart img{opacity:.75;filter:brightness(0) invert(.62) drop-shadow(0 4px 5px rgba(0,0,0,.4))}}
+}
+
+/* ---------- r16 ----------
+   No bars of colour any more. The gun stands in a dark hall: a floor in perspective with a ring under it, the weapon's word on the
+   wall, and the skin's colour is just light, on the floor here and under the gun on every tile. */
+html[data-vc-native]:not(#vc):not(#vd):not(#ve) .vcc{
+  --cut:"Big Shoulders Stencil",var(--vc-display);
+  .vcc-wall{background:linear-gradient(180deg,rgba(6,9,14,.55),transparent 16%),radial-gradient(52% 58% at 50% 24%,#34455a,#1d2936 52%,#111923 100%)}
+  .vcc-bg .vcc-bgl{&.is-on{opacity:1}
+    &::before,&.is-on::before{left:18%;right:18%;top:auto;bottom:calc(var(--shelf-h) - 9vh);height:44vh;clip-path:none;animation:vcc-fade 420ms linear both;
+      background:radial-gradient(50% 42% at 50% 56%,oklch(from var(--t1) max(l,.62) c h / .55),oklch(from var(--t1) max(l,.5) c h / .2) 48%,transparent 74%)}
+    &::after,&.is-on::after{display:none}}
+  .vcc-hall{position:absolute;inset:0 0 var(--shelf-h);overflow:hidden;transition:opacity 260ms linear}
+  &[data-view=overview] .vcc-hall,&[data-view=buddies] .vcc-hall{opacity:0}
+  .vcc-word{position:absolute;left:50%;top:calc(var(--tabs-h) + 1vh);translate:-50% 0;font:900 min(calc(118vw / max(4,var(--n,6))),46vh)/.86 var(--cut)!important;text-transform:uppercase;white-space:nowrap;color:transparent;
+    background:linear-gradient(180deg,rgba(206,224,244,.15),rgba(206,224,244,.02) 82%);-webkit-background-clip:text;background-clip:text}
+  .vcc-floor{position:absolute;left:0;right:0;bottom:0;height:42%;perspective:900px;perspective-origin:50% -30%;-webkit-mask:linear-gradient(180deg,transparent,#000 46%);mask:linear-gradient(180deg,transparent,#000 46%)}
+  .vcc-grid{position:absolute;left:-40%;right:-40%;top:-40%;bottom:-60%;transform:rotateX(66deg);
+    background:repeating-linear-gradient(90deg,rgba(190,212,236,.15) 0 1px,transparent 1px 110px) 50% 0,repeating-linear-gradient(0deg,rgba(190,212,236,.15) 0 1px,transparent 1px 110px)}
+  .vcc-ring{position:absolute;left:50%;top:44%;width:min(49vw,1200px);aspect-ratio:1;translate:-50% -50%;transform:rotateX(76deg);border-radius:50%;
+    --rc:oklch(from var(--vcc-tint,#8fa2b8) max(l,.78) c h);
+    background:repeating-conic-gradient(from 0deg,var(--rc) 0 .5deg,transparent .5deg 5deg);
+    -webkit-mask:radial-gradient(closest-side,transparent 74.6%,#000 75% 75.6%,transparent 76% 91%,#000 91.4% 97%,transparent 97.4%);mask:radial-gradient(closest-side,transparent 74.6%,#000 75% 75.6%,transparent 76% 91%,#000 91.4% 97%,transparent 97.4%);opacity:.8;
+    &::before{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(closest-side,transparent 75%,var(--rc) 75% 75.7%,transparent 76%)}}
+  .vcc-floor.is-swap .vcc-ring{animation:vcc-ring 760ms var(--vc-ease-snap) both}
+  &[data-inspect] .vcc-hall{bottom:0}
+
+  /* what it is: the name in the cut face, the gun's own word as an outline, and small tags under it */
+  .vcc-name{font-family:var(--cut)!important;font-size:clamp(50px,4.7vw,120px)!important;line-height:.8!important;letter-spacing:-.005em!important;color:#fff;text-shadow:none;
+    em{font:inherit!important;letter-spacing:inherit!important;color:transparent;background:linear-gradient(178deg,#fff 34%,#c3d2e2 52%,#fff 53%,#93a7bc 96%);-webkit-background-clip:text;background-clip:text}filter:drop-shadow(0 5px 14px rgba(4,8,13,.55));
+    &.is-long{font-size:clamp(38px,3.3vw,86px)!important}
+    span{font:inherit!important;letter-spacing:.01em!important;color:transparent;-webkit-text-stroke:2px #e6eef7!important}}
+  .vcb .vcc-name{line-height:.94!important}
+  .vcb-act .vcb-all{width:max-content;padding:0 26px!important;.vcc-eq-l{white-space:nowrap}}
+  .vcc-sub{gap:4px;margin-top:clamp(9px,1.3vh,16px)!important;
+    span{height:19px;padding:0 8px;gap:6px;font:600 12px/19px var(--vc-font-cond)!important;letter-spacing:.05em!important;text-transform:uppercase;color:rgba(236,232,225,.82);background:rgba(190,212,236,.13);clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)}
+    span+span::before{content:none}
+    .is-tier{color:#0f1721;background:var(--vc-paper);.vcc-pip{scale:.8}}
+    .is-on{color:#0b1a17;background:var(--mint)}}
+
+  /* the main button: framed, cut, with a light that crosses it; equipped is a lit state of its own, not a grey one */
+  .vcc-act-1{gap:12px;padding:5px}
+  .vcc-equip{width:clamp(214px,13.4vw,320px);height:clamp(50px,5.9vh,76px);overflow:visible;clip-path:none!important;background:none;color:#fff;
+    &::before{inset:0;width:auto;transform:none;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);
+      background:linear-gradient(104deg,transparent 38%,rgba(255,255,255,.55) 49%,transparent 60%) 190% 0/60% 100% no-repeat,repeating-linear-gradient(-62deg,rgba(255,255,255,.13) 0 6px,transparent 6px 14px) 100% 0/34% 100% no-repeat,linear-gradient(180deg,#ff6873,#ff4655 46%,#d92c3d);transition:background-position 0s,filter 160ms linear}
+    .vcc-eq-f{position:absolute;inset:-5px;pointer-events:none;--f:#ff8a93;transition:inset 220ms var(--vc-ease);
+      background:linear-gradient(var(--f) 0 0) 18px 0/34% 2px no-repeat,linear-gradient(var(--f) 0 0) 100% 0/22px 2px no-repeat,linear-gradient(var(--f) 0 0) 100% 0/2px 16px no-repeat,linear-gradient(var(--f) 0 0) 0 100%/22px 2px no-repeat,linear-gradient(var(--f) 0 0) 0 100%/2px 16px no-repeat,linear-gradient(var(--f) 0 0) calc(100% - 18px) 100%/34% 2px no-repeat}
+    .vcc-eq-l{gap:10px;font-size:clamp(27px,1.75vw,42px)!important;letter-spacing:.03em!important;.vc-chev{width:9px;height:15px;background:currentColor;clip-path:polygon(0 0,45% 0,100% 50%,45% 100%,0 100%,55% 50%);transition:translate 220ms var(--vc-ease)} .vc-chev+.vc-chev{margin-left:-5px;opacity:.55}}
+    &:hover:not(:disabled){&::before{transform:none;filter:brightness(1.1);background-position:-120% 0,100% 0,0 0;transition:background-position 640ms var(--vc-ease),filter 160ms linear}.vcc-eq-f{inset:-8px}.vc-chev{translate:4px 0}.vc-chev+.vc-chev{translate:8px 0}}
+    &:active:not(:disabled) .vcc-eq-f{inset:-2px}
+    &.is-dl:active{scale:.98}
+    &.is-done .vcc-eq-f{animation:vcc-lock 520ms var(--vc-ease-snap) both}}
+  /* Equip is a key you push. It stands on a dark edge and goes down onto it; Equipped is the same key staying down, lit green.
+     The green runs over the red behind a bright edge, the words roll over, the check lands and throws sparks like the favorite star */
+  .vcc-equip.is-wear{--lip:6px;isolation:isolate;transition:none;margin-bottom:var(--lip);--cut:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);
+    &::after{content:"";position:absolute;inset:0;z-index:-2;translate:0 var(--lip);clip-path:var(--cut);background:#7d1620;transition:background-color 260ms linear}
+    &::before,.vcc-eq-p,.vcc-eq-l,.vcc-eq-f{translate:0 0;transition:translate 170ms cubic-bezier(.2,1.6,.4,1),inset 220ms var(--vc-ease),filter 160ms linear}
+    .vcc-eq-p{position:absolute;inset:0;z-index:-1;overflow:hidden;clip-path:var(--cut)}
+    .vcc-eq-on{position:absolute;inset:0 -26px;clip-path:polygon(0 0,0 0,-26px 100%,-26px 100%);transition:clip-path 200ms var(--vc-ease);
+      background:repeating-linear-gradient(-62deg,rgba(190,255,236,.2) 0 6px,transparent 6px 14px) calc(100% - 26px) 0/34% 100% no-repeat,linear-gradient(180deg,#4fe6c0,#1fa488 46%,#11705f)}
+    .vcc-eq-e{position:absolute;top:-10%;bottom:-10%;left:0;width:34px;opacity:0;transform:translate3d(-60px,0,0) skewX(-22deg);background:linear-gradient(90deg,transparent,rgba(255,255,255,.5) 55%,#fff)}
+    .vcc-eq-l{display:grid;place-items:center;height:1.25em;overflow:hidden;overflow:clip;text-shadow:0 1px 0 rgba(0,0,0,.22)}
+    :is(.vcc-eq-a,.vcc-eq-b){grid-area:1/1;font:inherit!important;letter-spacing:inherit!important;display:inline-flex;align-items:center;gap:10px;white-space:nowrap;transition:transform 300ms var(--vc-ease),opacity 160ms linear}
+    .vcc-eq-b{transform:translate3d(0,115%,0);opacity:0}
+    .vcc-eq-c{display:grid;place-items:center;width:.86em;height:.86em;color:#0c5a4c;background:#f1fffb;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);svg{width:.46em;height:.46em;color:inherit}}
+    .vcc-fav-burst b{background:#8dffe2}
+    &:hover:not(.is-equipped,:disabled){&::before{translate:0 -1px}.vcc-eq-l,.vcc-eq-f{translate:0 -1px}}
+    &:active:not(.is-equipped,:disabled),&[aria-busy=true]{&::before,.vcc-eq-p,.vcc-eq-l,.vcc-eq-f{translate:0 calc(var(--lip) - 1px);transition-duration:45ms;transition-timing-function:ease-out}&::before{filter:brightness(.86)}.vcc-eq-f{inset:-2px}}
+    &.is-equipped{cursor:default;color:#f3fffb;
+      &::after{background:#0a4238}
+      &::before,.vcc-eq-p,.vcc-eq-l,.vcc-eq-f{translate:0 3px}
+      .vcc-eq-on{clip-path:polygon(0 0,calc(100% + 26px) 0,100% 100%,-26px 100%);transition-duration:440ms}
+      .vcc-eq-f{--f:var(--mint)}
+      .vcc-eq-a{transform:translate3d(0,-115%,0);opacity:0} .vcc-eq-b{transform:none;opacity:1}}
+    &.is-done{.vcc-eq-e{animation:vcc-eq-edge 440ms var(--vc-ease) both}.vcc-eq-c{animation:vcc-fav-pop 520ms cubic-bezier(.2,1.6,.4,1) 220ms both}
+      .vcc-fav-burst b{animation:vcc-eq-spark 620ms cubic-bezier(.15,.8,.3,1) 260ms forwards}}
+    &.is-nod{.vcc-eq-c{animation:vcc-fav-pop 400ms cubic-bezier(.2,1.6,.4,1) both}.vcc-eq-f{animation:vcc-lock 400ms var(--vc-ease-snap) both}}
+    /* a running round is fetching the skin: the key stays down and light runs through it until it is there */
+    &[aria-busy=true]{opacity:1;.vcc-eq-e{opacity:.7;width:46%;animation:vcc-eq-wait 900ms linear infinite}}
+    &.is-na::after{background:#0d151d}}
+  .vcc-star{width:clamp(50px,5.9vh,76px);height:clamp(50px,5.9vh,76px);font-size:clamp(22px,1.5vw,34px);color:var(--vc-paper);clip-path:none;background:none;overflow:visible;
+    &::before{content:"";position:absolute;inset:0;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);background:linear-gradient(180deg,#3a4d61,#1b2733);transition:background-color 140ms linear,scale 220ms var(--vc-ease)}
+    &::after{content:"";position:absolute;inset:-6px;background:rgba(236,232,225,.62);clip-path:polygon(evenodd,50% 0,100% 50%,50% 100%,0 50%,50% 0,50% 4%,4% 50%,50% 96%,96% 50%,50% 4%);transition:scale 260ms var(--vc-ease)}
+    .vcc-fav-ico{position:relative;z-index:1;font-size:.9em}
+    &:hover{background:none;color:#fff;&::before{scale:1.05}&::after{scale:1.1}}
+    &.is-on{color:#2a1a04;&::before{background:linear-gradient(180deg,#fbe6c4,#e3b368 50%,#dd9422)}&::after{background:#e3b368}}}
+
+  /* finishes: the gun in each finish on plain steel, the first large, the rest in a row; colour only as the small chip that names it */
+  .vcc-fin{gap:clamp(8px,1.7vh,24px)}
+  .vcc-looks>div{grid-template-columns:repeat(var(--c,2),1fr);grid-template-rows:minmax(0,clamp(66px,9vh,124px));grid-auto-rows:minmax(0,clamp(54px,6.8vh,96px));gap:6px}
+  .vcc-looks:not(.is-many)>div:not(:has(>:nth-child(2):last-child))>:first-child{grid-column:1/-1}
+  .vcc-look{background:none;container-type:inline-size;
+    &::before,&.is-on::before{background:radial-gradient(62% 74% at 58% 40%,rgba(176,202,230,.34),transparent 76%),linear-gradient(180deg,#2a3a4a,#17212c);clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}
+    &::after,&.is-on::after{left:9px;right:auto;top:9px;bottom:auto;width:14px;height:8px;background:var(--sw);transform:skewX(-20deg);box-shadow:0 0 0 1px rgba(8,13,19,.7)}
+    img,img.is-tight{left:9%;right:auto;top:2%;width:86%;height:78%}
+    /* a finish may be called anything: it wraps, and a long one (is-long) is set smaller too */
+    span{left:10px;right:8px;max-width:none;bottom:8px;font-size:clamp(12px,19cqw,clamp(14px,.84vw,20px))!important;line-height:1.02!important;white-space:normal;overflow-wrap:anywhere;text-wrap:balance}
+    &.is-long span{font-size:clamp(11px,15cqw,clamp(12.5px,.76vw,18px))!important}
+    .vcc-look-eq{left:auto;right:9px;top:7px;padding:0;background:none;color:var(--mint);font-size:16px}
+    &:hover,&.is-on{translate:0}
+    &:hover::before{filter:brightness(1.22)}
+    &.is-on::before{background:radial-gradient(62% 74% at 58% 40%,rgba(214,232,250,.6),transparent 78%),linear-gradient(180deg,#4a6078,#253443);box-shadow:inset 0 0 0 2px var(--vc-paper),inset 0 -5px 0 var(--vc-coral);clip-path:none}}
+  .vcc-looks:not(.is-many)>div:not(:has(>:nth-child(2):last-child))>:first-child img{left:20%;width:78%;height:96%}
+  .vcc-set .vcc-set-i{box-shadow:none;background:radial-gradient(62% 74% at 50% 36%,rgba(176,202,230,.28),transparent 76%),linear-gradient(180deg,#26343f,#151e28);clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%)}
+
+  /* the same light on the shelf and the loadout wall */
+  .vcc-skin{
+    .vcc-s-in::before{background:radial-gradient(58% 34% at 50% 62%,color-mix(in srgb,var(--lit) 46%,transparent),transparent 78%),radial-gradient(70% 70% at 50% 30%,rgba(176,202,230,.2),transparent 76%),linear-gradient(180deg,#22303d,#131c26)}
+    &:hover .vcc-s-in::before{background:radial-gradient(64% 40% at 50% 62%,color-mix(in srgb,var(--lit) 72%,transparent),transparent 80%),radial-gradient(70% 70% at 50% 30%,rgba(176,202,230,.34),transparent 76%),linear-gradient(180deg,#2d3e4e,#18232e)}
+    .vcc-s-rail{height:2px;opacity:.75}
+    &.is-on{.vcc-s-in::after{background:radial-gradient(64% 40% at 50% 62%,color-mix(in srgb,var(--lit) 70%,transparent),transparent 80%),radial-gradient(70% 70% at 50% 30%,rgba(214,232,250,.42),transparent 78%),linear-gradient(180deg,#43586d,#202e3b);box-shadow:inset 0 0 0 2px var(--vc-paper)}
+      .vcc-s-rail{height:5px;opacity:1;background:var(--vc-coral)}}}
+  .vcc-bay .vcc-b-glow{background:radial-gradient(46% 26% at 56% 68%,color-mix(in srgb,var(--lit) 62%,transparent),transparent 80%),radial-gradient(58% 70% at 58% 34%,rgba(186,208,232,.24),transparent 78%),linear-gradient(180deg,rgba(120,146,174,.14),rgba(120,146,174,.05))}
+
+  /* a gun sits in the middle of its bay whatever empty margin its render has: the drawn part (fitGun) is fitted into
+     the free box (--x --y = centre, --w --h = size, in % of the bay), never past an edge */
+  .vcc-bay{container-type:size;--x:55;--y:44;--w:86;--h:74;
+    .vcc-b-pic,&:is([data-bay]) .vcc-b-pic{left:0;right:0;top:0;bottom:0;width:auto;height:auto;translate:none}
+    .vcc-b-img:not(.is-fit){opacity:0}
+    .vcc-b-img.is-fit{--iw:min(var(--cap),calc(var(--w) * 1cqw / var(--bw)),calc(var(--h) * 1cqh / var(--bh)));inset:auto;width:var(--iw);height:calc(var(--iw) / var(--ar));object-fit:contain;
+      left:calc(var(--x) * 1cqw - var(--iw) * var(--bx));top:calc(var(--y) * 1cqh - var(--iw) / var(--ar) * var(--by))}
+    &:is([data-bay=operator],[data-bay=guardian]){--x:57;--w:80;--h:62;--y:42}
+    &[data-bay=ghost]{--x:59;--w:66;--h:66;--y:43}
+    &[data-bay=sheriff]{--x:62;--w:62;--h:58;--y:38}
+    &[data-bay=melee]{--x:60;--w:66;--h:58;--y:42}}
+
+  .vcc-rungs button{&.is-na:not(.is-cur){opacity:.5} &.is-cur.is-na::before{background:rgba(236,232,225,.6)}}
+  .vcc-equip.is-na:disabled{color:rgba(236,232,225,.78);
+    &::before{background:repeating-linear-gradient(-62deg,rgba(236,232,225,.09) 0 6px,transparent 6px 14px),linear-gradient(180deg,#2b3946,#18222c)} .vcc-eq-f{--f:rgba(236,232,225,.4)}}
+
+  /* which knife of the set: two tiles with their picture, the chosen one framed */
+  .vcc-set .vcc-set-pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(30%,1fr));gap:6px;margin-top:6px;
+    button{height:clamp(30px,3.6vh,52px);padding:0;display:flex;align-items:center;gap:5px;overflow:hidden;color:rgba(236,232,225,.8);background:rgba(160,186,214,.1);clip-path:polygon(0 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%);
+      img{position:static;flex:0 0 25%;width:25%;height:120%;object-fit:contain} span{all:unset;min-width:0;font:600 clamp(13px,.74vw,18px)/1 var(--vc-font-cond)}
+      &::after{height:3px}
+      &:hover{color:#fff;background:rgba(160,186,214,.22)} &.is-on{color:#fff;background:rgba(160,186,214,.26)}}}
+}
+@keyframes vcc-ring{from{opacity:0;transform:rotateX(76deg) scale(.7) rotateZ(-24deg)}}
+@keyframes vcc-eq-edge{0%{opacity:1;transform:translate3d(-60px,0,0) skewX(-22deg)}80%{opacity:1}100%{opacity:0;transform:translate3d(340px,0,0) skewX(-22deg)}}
+@keyframes vcc-eq-wait{0%{transform:translate3d(-110%,0,0) skewX(-22deg)}100%{transform:translate3d(240%,0,0) skewX(-22deg)}}
+@keyframes vcc-eq-spark{0%{opacity:1;transform:rotate(calc(var(--k)*45deg)) translate3d(0,-16px,0)}60%{opacity:1}100%{opacity:0;transform:rotate(calc(var(--k)*45deg)) translate3d(0,-62px,0) scale(1,.3)}}
+@keyframes vcc-lock{0%{inset:-26px;opacity:0}60%{opacity:1}100%{inset:-5px}}
+@keyframes vcc-lit{0%{filter:brightness(2.6)}100%{filter:none}}
+
+/* ---------- a stage instead of empty walls (scene.js), in the skin's colour, behind the gun and in every bay of the loadout ---------- */
+html[data-vc-native]:not(#vc):not(#vd):not(#ve) .vcc{
+  .vcc-place{position:absolute;inset:0 0 calc(var(--shelf-h) - 2px);background:50% 40%/cover no-repeat;opacity:0;transition:opacity 420ms linear;visibility:hidden;
+    &::after{content:"";position:absolute;inset:48% 0 0;background:linear-gradient(180deg,transparent,#0d151e 96%)} &.is-in{opacity:.9;visibility:visible}}
+  &[data-view=overview] .vcc-place{opacity:0;visibility:hidden}
+  .vcc-word{display:none}
+  .vcc-vig{background:linear-gradient(180deg,rgba(6,9,14,.5),transparent 20%),linear-gradient(90deg,rgba(8,13,20,.72),rgba(8,13,20,.16) 26%,transparent 42% 62%,rgba(8,13,20,.3) 78%,rgba(8,13,20,.74))}
+  .vcc-bay.has-place .vcc-b-glow{background:radial-gradient(50% 30% at 56% 70%,color-mix(in srgb,var(--lit) 58%,transparent),transparent 80%),linear-gradient(90deg,rgba(10,16,24,.82),rgba(10,16,24,.12) 46%,rgba(10,16,24,.3)),linear-gradient(0deg,rgba(10,16,24,.6),transparent 50%),var(--place) 50% 42%/cover}
+  .vcc-bay.has-place:not(.is-skinned) .vcc-b-glow{opacity:.9}
+}

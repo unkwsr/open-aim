@@ -1720,6 +1720,7 @@ ViewmodelLighting StaticMap::viewmodel_lighting(const MapCamera& camera,
     const float key = m.arena ? 1.0f : environment.key;
     const float ambient = m.arena ? 1.0f : environment.ambient;
     result.sun_color = scaled3(m.lighting.sun.color, m.lighting.sun.intensity * key);
+    result.sun_light = scaled3(m.lighting.sun.color, m.lighting.sun.intensity);
     result.sky_color = scaled3(m.lighting.sky.color, m.lighting.sky.intensity * ambient);
     result.sky_up = to_view_vec({0.0f, 1.0f, 0.0f}, false);
     XMFLOAT4X4 inv_view{};

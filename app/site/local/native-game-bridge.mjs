@@ -14,6 +14,17 @@ export function nativeEngineWanted() {
   } catch { return false; }
 }
 
+// pause-freeze-v1: Chromium answers decode() only when it draws the page. Behind another window (a screenshot
+// tool, Alt+Tab) that can take forever, and the pause menu waits for it: the round stayed paused with a page that
+// took no clicks. The picture gets a short head start, never a veto.
+export function pictureReady(image, ms = 400) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    const done = () => { clearTimeout(timer); resolve(); };
+    try { image.decode().then(done, done); } catch { done(); }
+  });
+}
+
 const storageSnapshot = () => {
   const values = {};
   try { for (let i = 0; i < localStorage.length; i += 1) { const k = localStorage.key(i); if (k) values[k] = localStorage.getItem(k); } } catch {}
@@ -57,6 +68,95 @@ function webResult(m) {
     flashesFaced: m.flashesFaced || 0, flashesBlinded: m.flashesBlinded || 0, flashBlindSeconds: m.flashBlindSeconds || 0,
     native: true,
   };
+}
+// aim-telemetry-v1 (21 Dec 2026): one window "aim-telemetry" CustomEvent per finished round of the player's,
+// for an external coach. ms and degrees, null when not measured; ticks are 128 Hz. Per-target fields come
+// from native/engine/sim/src/drill_record.hpp (lives):
+//   spawnAngleDeg  crosshair to head center when the target was first seen
+//   reactionMs     seen -> first of 2 ticks turning toward the head at >= 30 deg/s (crosshair off the head)
+//   firstHitMs     seen -> first hit, killMs seen -> kill
+//   stop/stopErrDeg  flick end vs the head along the flick: over/under/on, |stopAlongDeg| = degrees past or
+//                  short of the head center where the flick slowed to 20% of its peak speed
+//   missErrDeg     median crosshair to head center angle of misses attributed to it (nearest seen within 10 deg)
+//   onTarget       tracking drills: ticks held on it with fire down / ticks it was alive and visible
+// Round: movingShotRatio = shots with movement error > 0.01 deg (app/shooting-error.js STILL_ERROR_DEG);
+// trackingOnTarget = covered / frames (fire-held ticks on any bot, as the web "coverage"), trackingHead =
+// coveredHead / frames when the drill scores head zones.
+// aim-detail-v2 (21 Dec 2026), thresholds in drill_record.hpp; screen x right, y up; deg/ms 1 decimal:
+//   flickDirDeg    direction of the first flick (reaction until speed <= 20% of peak), 0 right, 90 up
+//   peakSpeedDps   peak 3-tick view speed in that flick; distanceM eye to head when seen
+//   movingWhenSeen head moving > 0.5 m/s when seen
+//   onTargetMs     seen -> crosshair first on the head sphere or (humanoids) the feet-to-head body box
+//   settleMs       seen -> first of 4 ticks on target with crosshair speed relative to it < 20 deg/s
+//   corrections    reversals along / across the flick (> 15 deg/s, within 10 deg) after it stopped
+//   missYawDeg/missPitchDeg  mean signed miss offset, + right of / above the head center
+//   headHits; rushedShots = attributed shots fired at > 60 deg/s view speed
+// Round: trackingLagMs median (+ trails, - leads) offset along the target's motion / its angular speed
+// over fire-held ticks, null when it moved < 5 deg/s on most; trackingReacquireMs median time from a
+// target direction change back onto it; accuracyHalves hits/shots in each half of the round.
+const TICK_MS = 1000 / 128;
+const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const int = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+const ratio = (a, b) => (num(a) !== null && num(b) !== null && b > 0 ? Math.min(1, Math.max(0, a / b)) : null);
+const sinceSeen = (seen, tick) => (num(seen) !== null && num(tick) !== null && tick >= seen ? (tick - seen) * TICK_MS : null);
+const r1 = (v) => (num(v) !== null ? Math.round(v * 10) / 10 : null);
+const r2 = (v) => (num(v) !== null ? Math.round(v * 100) / 100 : null);
+const bool = (v) => (typeof v === "boolean" ? v : null);
+const count = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
+export function aimTelemetry(m, doc, now = Date.now()) {
+  let shareCode = null;
+  try { shareCode = globalThis.__aimSceneBrief?.()?.shareCode ?? null; } catch {}
+  if (typeof shareCode !== "string" || !/^[0-9a-f]{16}$/.test(shareCode)) shareCode = null;
+  const tracking = doc?.rules?.scoring === "tracking";
+  const errors = Array.isArray(m.shootingErrors) ? m.shootingErrors : [];
+  const targets = (Array.isArray(m.lives) ? m.lives : []).slice(0, 300).map((l) => {
+    const a = l.approach && typeof l.approach === "object" ? l.approach : null;
+    const stop = a && ["over", "under", "on"].includes(a.stop) ? a.stop : null;
+    return {
+      spawnAngleDeg: num(l.spawnAngleDeg),
+      reactionMs: sinceSeen(l.seenTick, l.reactionTick),
+      firstHitMs: sinceSeen(l.seenTick, l.firstHitTick),
+      killMs: sinceSeen(l.seenTick, l.killTick),
+      stop,
+      stopErrDeg: a && num(a.stopAlongDeg) !== null ? Math.abs(a.stopAlongDeg) : null,
+      straightness: a && num(a.straightness) !== null ? Math.min(1, Math.max(0, a.straightness)) : null,
+      shots: int(l.shots), hits: int(l.hits),
+      missErrDeg: num(l.missErrDeg),
+      onTarget: ratio(l.onTargetTicks, l.aliveTicks),
+      flickDirDeg: num(l.flickDirDeg) !== null ? r1(((l.flickDirDeg % 360) + 360) % 360) : null,
+      distanceM: r1(l.distanceM),
+      movingWhenSeen: bool(l.movingWhenSeen),
+      peakSpeedDps: r1(l.peakSpeedDps),
+      onTargetMs: r1(sinceSeen(l.seenTick, l.onTargetTick)),
+      settleMs: r1(sinceSeen(l.seenTick, l.settleTick)),
+      corrections: count(l.corrections),
+      missYawDeg: r1(l.missYawDeg),
+      missPitchDeg: r1(l.missPitchDeg),
+      headHits: count(l.headHits),
+      rushedShots: count(l.rushedShots),
+    };
+  });
+  return {
+    v: 1, shareCode, at: now,
+    durationMs: num(m.time) !== null ? m.time * 1000 : null,
+    shots: int(m.shots), hits: int(m.hits), headshots: int(m.headshots),
+    kills: Number.isInteger(m.kills) && m.kills >= 0 ? m.kills : null,
+    movingShotRatio: errors.length ? errors.filter((e) => num(e?.movement) !== null && e.movement > 0.01).length / errors.length : null,
+    trackingOnTarget: tracking ? ratio(m.covered, m.frames) : null,
+    trackingHead: tracking && m.trackingZones === true ? ratio(m.coveredHead, m.frames) : null,
+    trackingLagMs: tracking ? r1(m.trackingLagMs) : null,
+    trackingReacquireMs: tracking ? r1(m.trackingReacquireMs) : null,
+    accuracyHalves: Array.isArray(m.accuracyHalves) && m.accuracyHalves.length === 2
+      ? m.accuracyHalves.map((v) => (num(v) !== null ? r2(Math.min(1, Math.max(0, v))) : null))
+      : [null, null],
+    targets,
+  };
+}
+function sendAimTelemetry(m, doc) {
+  try {
+    if (m.watch || typeof window === "undefined") return;
+    window.dispatchEvent(new CustomEvent("aim-telemetry", { detail: aimTelemetry(m, doc) }));
+  } catch (err) { try { console.warn("[native] aim-telemetry failed:", err?.message); } catch {} }
 }
 // OkAdunfX.js Fv(): kill feed entries name the bot's template, scene id, name and look.
 function botRef(doc, template) {
@@ -155,7 +255,7 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
   async function showPauseFrame(url) {
     if (!url) return;
     freezeImg.src = url;
-    try { await freezeImg.decode(); } catch {}
+    await pictureReady(freezeImg);
     if (disposed || web || state !== "paused") return;
     freezeImg.style.filter = "blur(6px) saturate(70%)";
     freezeImg.style.transform = "scale(1.02)";
@@ -183,7 +283,7 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
     if (!url) return;
     rememberSpawn(loadedDoc, url);
     freezeImg.src = url;
-    try { await freezeImg.decode(); } catch {}
+    await pictureReady(freezeImg);
     if (disposed || web || state !== "ready") return;
     freezeImg.style.filter = "none";
     freezeImg.style.transform = "none";
@@ -325,6 +425,7 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
       state = "idle"; loadedDoc = null;
       replayDoc = playedDoc;
       clearPauseFrame();
+      sendAimTelemetry(m, playedDoc); // aim-telemetry-v1: both the auto-restart and the results path
       // pr52-auto-restart-v1 (open-aim PR 52, OkAdunfX.js autoRestartOnDeath): killed by a bot
       // with the setting on (default) skips the results and plays the same drill again, after
       // the native death camera. Rebuilt in place, so the window does not go back to the menu.
@@ -419,6 +520,9 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
   }
 
   async function prepare(report, signal) {
+    // on-demand-content-v1: every way into a round passes here, so a drill on a map that is not downloaded gets it first.
+    const map = doc?.environment?.map;
+    if (typeof map === "string") await window.__aimContent?.mapReady(map, report, signal);
     if (!web && targetTask()) toWeb("Target Workshop plays on the web engine");
     // web-spawners-v1 (18 Dec 2026): the native engine reads only "fixed" and "area" spawners; grid/slots drills
     // (Grid shooting, 3x3 gridshot, 5x5 grid, Three-ball grid, Long-range micro-adjustments, Peek practice)
@@ -506,6 +610,8 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
       if (weapon === "vandal" && skin === "prelude-vandal") {
         storage["es-prelude-chroma"] = localStorage.getItem("es-prelude-chroma") || "standard";
       }
+      const levels = localStorage.getItem("es-skin-levels");
+      if (levels) storage["es-skin-levels"] = levels;
       const ok = await api.prepareSkin(weapon, storage);
       return ok === true && state === "paused";
     },

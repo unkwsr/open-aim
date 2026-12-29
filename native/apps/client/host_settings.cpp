@@ -1,5 +1,7 @@
 #include "host_settings.hpp"
 #include "host_settings_crosshair.hpp"
+#include "av/core/skin_levels.hpp"
+#include "../../engine/render/viewmodel/glow_math.hpp"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -64,6 +66,9 @@ constexpr AgentAction agent_actions[]{
     // save from before (no cypher* keys) still plays with the Jett keys he used.
     {"cypher", "cypherTrapwire", "ability1"}, {"cypher", "cypherCage", "ability2"},
     {"cypher", "cypherSpycam", "ability3"},
+    // hush-kit-v1: Hush plays with the Jett keys (C, Q, E, X) until she has her own Controls tab.
+    {"hush", "cloudburst", "ability1"}, {"hush", "updraft", "ability2"},
+    {"hush", "tailwind", "ability3"},   {"hush", "bladestorm", "ultimate"},
 };
 
 // Web actions with the same name in AimVal's default-binds.json.
@@ -582,6 +587,13 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             ok(key);
         }
     }
+    // skin-levels-v1: {"family": level}. Without the key every skin plays its highest level.
+    const auto* skin_levels = text(storage, "es-skin-levels");
+    if (av::skin_levels::choose(skin_levels ? *skin_levels : "{}")) {
+        if (skin_levels) ok("es-skin-levels");
+    } else {
+        bad("es-skin-levels");
+    }
     // Gun buddies: the Electron Buddy Collection saves es-gun-buddy-<weapon> (buddy-collection.js,
     // unkwsr/open-aim PR 50). buddy-seasons-v1: only buddies earned on the Leaderboards
     // (es-buddy-unlocks, a JSON list the service sends) are shown; same rule as buddyOf there.
@@ -602,7 +614,7 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
     };
     for (const std::string_view weapon : {"classic", "ghost", "sheriff", "spectre", "stinger",
              "bulldog", "marshal", "outlaw", "bucky", "judge", "ares", "odin", "guardian",
-             "phantom", "vandal", "operator", "bandit", "warden", "shorty"}) {
+             "phantom", "vandal", "operator", "bandit", "warden", "shorty", "frenzy"}) {
         const auto key = "es-gun-buddy-" + std::string(weapon);
         const auto* v = text(storage, key);
         std::string_view buddy = has_radiant ? "radiant" : has_immortal ? "immortal" : "none";
@@ -714,6 +726,9 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
             pick("legsFov", {0, 80, 90, 100, 110, 120}, settings.legs_fov);
             pick("legsOffset", {8, 12, 16, 20, av::self_body::distance_cm, 24}, settings.legs_offset_cm);
             on("valorantLighting", settings.valorant_lighting);
+            if (o.contains("glow")) {
+                if (const auto level = av::glow::parse_level(o["glow"])) settings.weapon_glow = *level;
+            }
             ok("aim-native-video-v1");
         } else {
             bad("aim-native-video-v1");

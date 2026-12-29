@@ -5,13 +5,40 @@
   window.__aimPlayerModel = localStorage.getItem('es-player-model') || 'jett';
   const folderHas = (weapon,id) => (window.__aimFolderSkins || []).some(s => s.weapon === weapon && s.id === id);
   const SKIN = 'es-vandal-skin';
+  // skin-merge-v1: one skin, two ids (skin-merge.js). Saved ids move to the one Collection shows; the old id is
+  // kept, so the choice comes back when the imported skins are gone.
+  window.__aimSkinAlias = (weapon,id) => {
+    // skin-state-parts-v1: VCT knives are one skin per color (the MVP pack, its outline from the first kill)
+    if (weapon === 'melee' && window.__aimSkinStateParts === true && /^vct-202[56]-(sigil|karambit)-[a-z]+(-[a-z]+)?$/.test(id || '') && !id.endsWith('-mvp')) return id + '-mvp';
+    const list = (window.__aimFolderSkins || []).filter(s => s.weapon === weapon);
+    return id && list.find(s => s.replaces === id)?.id || list.find(s => s.id === id)?.sameAs || id;
+  };
+  const MERGED = ['vandal','phantom','sheriff','ghost','guardian','operator','warden','melee']; // skin-dedupe-v1: and knives
+  for (const weapon of MERGED) {
+    const [from,to] = (localStorage.getItem('es-skin-was-' + weapon) || '').split('>');
+    if (to && localStorage.getItem('es-' + weapon + '-skin') === to && !folderHas(weapon,to)) localStorage.setItem('es-' + weapon + '-skin', from);
+  }
   const savedVandal = localStorage.getItem(SKIN);
   if (savedVandal === 'holo-meridian') localStorage.setItem(SKIN, 'holo-meridian-level-2');/* holo-meridian-lvl2-only-v1 */
-  else if (['kuronami-vandal-white', 'kuronami-vandal-purple'].includes(savedVandal)) localStorage.setItem(SKIN, 'kuronami-vandal-standard');
+  else if (['kuronami-vandal-white', 'kuronami-vandal-purple'].includes(savedVandal)) { // not in Collection: the imported color when installed, else Standard
+    const imported = savedVandal.replace('kuronami-vandal-', 'kuronami-vandal-all-');
+    localStorage.setItem(SKIN, folderHas('vandal', imported) ? imported : 'kuronami-vandal-standard');
+  }
   else if(savedVandal&&!folderHas('vandal',savedVandal)&&!['default-vandal','black-market-vandal','holo-meridian','holo-meridian-level-2','champions-vandal','champions-vandal-mvp','vct-2025-vandal','rgx-vandal-yellow','rgx-vandal-blue','gaia-vandal-orange','gaia-vandal-white','gaia-vandal-blue','primordium-vandal','primordium-vandal-cobalt','kuronami-vandal-standard','kuronami-vandal-black-red','prime-vandal','prime-vandal-orange','prime-vandal-blue','prime-vandal-yellow','singularity-vandal','rogue-vandal','rogue-vandal-white','evori-vandal-pink','solarstride-vandal-blue','solarstride-vandal-purple','prelude-vandal'/* rogue-vandal-v1 rogue-vandal-white-v1 evori-vandal-v1 solarstride-vandal-v1 prelude-vandal-v1 */].includes(savedVandal))localStorage.setItem(SKIN,'default-vandal');
+  for (const weapon of MERGED) {
+    const saved = localStorage.getItem('es-' + weapon + '-skin'), now = window.__aimSkinAlias(weapon,saved);
+    if (now === saved) {
+      // skin-dedupe-v1: the remembered id now plays itself (its pair switched over): remember the way back instead
+      const [from,to] = (localStorage.getItem('es-skin-was-' + weapon) || '').split('>');
+      if (saved && from === saved && to && to !== saved) localStorage.setItem('es-skin-was-' + weapon, to + '>' + saved);
+      continue;
+    }
+    localStorage.setItem('es-skin-was-' + weapon, saved + '>' + now);
+    localStorage.setItem('es-' + weapon + '-skin', now);
+  }
   const savedMelee = localStorage.getItem('es-melee-skin');
-  if (savedMelee === 'reaver-karambit') localStorage.setItem('es-melee-skin', 'damascus-karambit');
-  else if (['silkleaf-fan', 'orange-butterfly'].includes(savedMelee)) localStorage.setItem('es-melee-skin', 'default');
+  // reaver-karambit is the Reaver Karambit (Purple) tile now; it no longer turns into Champions 2021 Karambit.
+  if (['silkleaf-fan', 'orange-butterfly'].includes(savedMelee)) localStorage.setItem('es-melee-skin', 'default');
   window.__aimMeleeSkin = localStorage.getItem('es-melee-skin') || 'default';
   function restoreSkin(weapon, choices, fallback = 'default', missing = fallback) {
     const key = 'es-' + weapon + '-skin';
@@ -25,6 +52,7 @@
   window.__aimSheriffSkin = restoreSkin('sheriff', ['default', 'singularity-sheriff', 'arcane-sheriff', 'kuronami-sheriff-white', 'kuronami-sheriff-black-red'] /* kuronami-sheriff-v1 */);
   window.__aimOperatorSkin = restoreSkin('operator', ['default', 'rogue-operator']);
   window.__aimGuardianSkin = restoreSkin('guardian', ['default', 'prime-guardian']);
+  window.__aimWardenSkin = restoreSkin('warden', ['default']); // warden-skins-v1: imported skins only
   localStorage.setItem('es-classic-skin','default');
   window.__aimClassicSkin = 'default';
   window.__aimGhostSkin = restoreSkin('ghost', ['default', 'smite-ghost', 'phaseguard-ghost'] /* phaseguard-ghost-v1 */);
@@ -399,6 +427,7 @@
       ['standard','Standard'], ['purple-red','CN'], ['pacific','Pacific'], ['americas','Americas'], ['green','EMEA']
     ].flatMap(([color, label]) => {
       const id = 'vct-2026-sigil-' + color;
+      if (window.__aimSkinStateParts === true) return [[id + '-mvp', 'VCT 2026 Sigil (' + label + ')']]; // skin-state-parts-v1
       return [[id, 'VCT 2026 Sigil (' + label + ')'], [id + '-mvp', 'VCT 2026 Sigil (' + label + ' MVP)']];
     })]){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.melee=id;b.setAttribute('role','radio');const active=window.__aimMeleeSkin===id;b.classList.toggle('is-active',active);b.setAttribute('aria-checked',String(active));b.onclick=()=>{localStorage.setItem('es-melee-skin',id);window.__aimMeleeSkin=id;for(const item of row.querySelectorAll('button')){const on=item===b;item.classList.toggle('is-active',on);item.setAttribute('aria-checked',String(on));}};row.lastChild.append(b);}anchor.after(row);
   }

@@ -1,0 +1,48 @@
+/* vc-ui drillview: the calm version of the shared controls, for the screens that list drills. The colour, the cut corner
+   and the hover wipe stay; frames, brackets, rulers and barcode marks around them go, so the detail left is the drill's own. */
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) .vc-sh-meta::before, :is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) .vc-sh-meta::after { display: none !important; }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) :is(.vc-cta, .vc-btn-primary):not(:focus-visible)::after { display: none !important; }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) :is(.vc-cta, .vc-btn-primary):focus-visible::after { inset: -4px !important; background: none !important; box-shadow: 0 0 0 2px var(--vc-gold) !important; opacity: 1 !important; scale: 1 !important; clip-path: none !important; }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) :is(.vc-cta, .vc-btn-primary)::before { background: linear-gradient(rgba(60, 0, 10, .3) 0 0) 0 100%/100% 4px no-repeat, var(--vc-bar, var(--vc-coral)) !important; }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) :is(.vc-cta, .vc-btn-primary):hover::before { background: linear-gradient(rgba(60, 0, 10, .3) 0 0) 0 100%/100% 4px no-repeat, #ff5865 !important; }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) :is(.vc-cta, .vc-btn-primary) > :first-child::before { display: none !important; }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) .vc-btn-primary { padding-left: 22px; }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) .vc-cta { margin: 0; }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) .vc-btn { background: rgba(236, 232, 225, .12); }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) .vc-btn::after { display: none; }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) .vc-btn:focus-visible { background: rgba(208, 161, 92, .4); }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) .vc-icon-btn { background: none; }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) .vc-btn-text::before { display: none; }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) :is(.vc-btn, .vc-btn-primary, .vc-btn-text) { font-size: 15px; letter-spacing: .03em !important; }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) .vc-sh :is(.vc-sh-kicker, .vc-sh-stat > span, .vc-sh-keys span) { letter-spacing: .02em !important; text-transform: none !important; font-size: 15px !important; color: var(--vc-paper-dim) !important; }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) .vc-sh .vc-sh-stat > b small { color: var(--vc-paper-dim) !important; font-size: .62em !important; }
+:is(#vc-ws, .tw-root, .es-lb, .vc-career, .vcs-home) .vc-sh .vc-sh-kicker::before { display: none !important; }
+
+/* progress over runs (drillview.js chart): your line, your best so far in gold, one point per run */
+.vcd-chart { --es-head: var(--vc-font-cond); position: relative; min-height: 60px; height: 100%; }
+.vcd-plot { position: absolute; inset: 0 0 22px; }
+.vcd-plot > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.vcd-chart path { fill: none; vector-effect: non-scaling-stroke; }
+.vcd-chart .vcd-area { fill: rgba(236, 232, 225, .06); }
+.vcd-chart .vcd-line { stroke: rgba(236, 232, 225, .8); stroke-width: 2; stroke-linejoin: round; }
+.vcd-chart .vcd-best { stroke: var(--vc-gold); stroke-width: 2; }
+.vcd-plot > i { position: absolute; width: 18px; height: 18px; margin: -9px; }
+.vcd-plot > i::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--vc-paper); transition: scale 140ms var(--vc-ease); }
+.vcd-plot > i.is-pb::before { background: var(--vc-gold); inset: 5px; }
+.vcd-plot > i.is-last::before { background: var(--vc-coral); inset: 4px; box-shadow: 0 0 0 2px #fff; }
+.vcd-plot > i:hover { z-index: 5; }
+.vcd-plot > i:hover::before { scale: 1.6; }
+.vcd-plot > i:hover::after { content: attr(data-tip); position: absolute; left: 50%; bottom: 24px; translate: -50% 0; padding: 7px 10px; background: var(--vc-paper); color: var(--vc-navy); font: 600 14px/1 var(--vc-font-cond); white-space: nowrap; }
+.vcd-plot > i.is-r:hover::after { left: auto; right: 0; translate: none; }
+.vcd-plot > i.is-l:hover::after { left: 0; translate: none; }
+.vcd-tag { position: absolute; translate: -50% -30px; --es-head: var(--vc-display); font: 800 20px/1 var(--vc-display) !important; color: var(--vc-gold-hi); pointer-events: none; }
+.vcd-tag.is-r { translate: -100% -30px; } .vcd-tag.is-l { translate: 0 -30px; }
+.vcd-plot:has(> i:hover) .vcd-tag { opacity: 0; }
+.vcd-x { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; }
+.vcd-x em { font: 600 13px/1 var(--vc-font-cond) !important; font-style: normal !important; color: var(--vc-paper-dim); }
+.vcd-bars { display: inline-flex; align-items: flex-end; gap: 3px; height: 22px; }
+.vcd-bars i { width: 4px; height: var(--h); background: rgba(236, 232, 225, .4); }
+.vcd-bars i.is-best { background: var(--vc-gold); }
+.vcd-delta { --es-head: var(--vc-font-cond); font: 600 14px/1 var(--vc-font-cond) !important; font-style: normal !important; }
+.vcd-delta.is-up { color: var(--vc-teal); } .vcd-delta.is-down { color: var(--vc-coral); }
+@keyframes vcd-draw { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -4% -20% 0); } }

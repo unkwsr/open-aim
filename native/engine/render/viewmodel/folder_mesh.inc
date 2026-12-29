@@ -79,14 +79,23 @@ struct FolderMesh {
             {"TEXCOORD",0,DXGI_FORMAT_R32G32_FLOAT,0,24,D3D11_INPUT_PER_VERTEX_DATA,0}};
         require(gpu->CreateInputLayout(fields,3,vsb->GetBufferPointer(),vsb->GetBufferSize(),&layout),"AVFX layout");
     }
+    // Whether draw() draws anything this frame.
+    bool visible(const ViewmodelInput& input,float inspect,bool idle) const {
+        const bool persistent=event=="always"||event=="idle"||event=="ads";
+        if(event=="idle" && (!idle || input.ads>.01f))return false;
+        if(event=="ads" && input.ads<=.01f)return false;
+        const float t=clock(input,inspect);
+        return t>=0 && (persistent || t<duration);
+    }
+    float clock(const ViewmodelInput& input,float inspect) const {
+        return (event=="inspect"?inspect:event=="equip"?input.equip_seconds:event=="reload"?input.reload_seconds:
+                event=="fire"?input.fire_seconds:input.seconds)-delay;
+    }
     void draw(ID3D11DeviceContext* ctx,const ViewmodelInput& input,float inspect,bool idle,const glm::mat4& projection,
               const glm::mat4& world,ID3D11BlendState* blendState) const {
         const bool persistent=event=="always"||event=="idle"||event=="ads";
-        if(event=="idle" && (!idle || input.ads>.01f))return;
-        if(event=="ads" && input.ads<=.01f)return;
-        float t=(event=="inspect"?inspect:event=="equip"?input.equip_seconds:event=="reload"?input.reload_seconds:
-                 event=="fire"?input.fire_seconds:input.seconds)-delay;
-        if(t<0 || (!persistent && t>=duration))return;
+        if(!visible(input,inspect,idle))return;
+        const float t=clock(input,inspect);
         float alpha=event=="ads"?input.ads:1.f;
         if(!persistent && fade>0)alpha*=glm::clamp(std::min(t,duration-t)/fade,0.f,1.f);
         const float phase=clip>0?(loop?std::fmod(t,clip):std::min(t,clip))/clip:0.f;

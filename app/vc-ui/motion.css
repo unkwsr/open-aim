@@ -1,0 +1,115 @@
+/* vc-ui motion: panel entrances for the in-round menus (buy, pause), Settings tab content transition, Collection
+   decode-gated reveal, lobby plan card skeleton, nav + settings-tab icon size. Loads last (main.js VC_SCREENS), so it wins
+   over the older one-shot fades in round.css / screens.css without editing them.
+   Rules: transform / opacity / clip-path only; one-shot; ~400-600 ms; a click or key skips (motion.js finishes them);
+   reduced motion and data-vc-motion=off/reduced show everything at rest. */
+
+@keyframes vcm-fade { from { opacity: 0; } }
+@keyframes vcm-left { from { opacity: 0; transform: translate3d(-26px, 0, 0); } }
+@keyframes vcm-right { from { opacity: 0; transform: translate3d(30px, 0, 0); } }
+@keyframes vcm-rise { from { opacity: 0; transform: translate3d(0, 16px, 0); } }
+@keyframes vcm-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes vcm-grow { from { transform: scaleX(0); } }
+@keyframes vcm-swap { from { opacity: 0; transform: translate3d(28px, 0, 0); } 30% { opacity: .6; } }
+/* the backdrop: a slanted wipe from the left edge (VALORANT's panel cut) */
+@keyframes vcm-wipe { from { clip-path: polygon(0 0, 0 0, -12% 100%, -12% 100%); } to { clip-path: polygon(0 0, 112% 0, 100% 100%, -12% 100%); } }
+/* a headline revealed by the same slant, with a short slide */
+@keyframes vcm-word { from { clip-path: polygon(0 0, 0 0, -20% 100%, -20% 100%); transform: translate3d(-14px, 0, 0); } to { clip-path: polygon(0 -10%, 130% -10%, 110% 110%, -20% 110%); transform: none; } }
+
+/* ------------------------------------------------------------------ buy menu: backdrop wipe → header → column heads → tiles → detail */
+@media (prefers-reduced-motion: no-preference) {
+html[data-vc-native]:not([data-vc-motion=off]):not([data-vc-motion=reduced]):not(#vc):not(#es):not(#vm) body .al-buy.vc-buy-on {
+  animation: vcm-fade 120ms linear both;
+  & .vc-buy-deco { animation: vcm-wipe 300ms var(--vc-ease-snap) backwards; }
+  & .vc-buy-deco .vc-buy-ghost { animation: vcm-right 420ms var(--vc-ease) 120ms backwards; }
+  & .vc-buy-deco :is(.vc-buy-plane, .vc-buy-shard) { animation: vcm-fade 360ms linear 80ms backwards; }
+  & .vc-buy-deco :is(.vc-buy-ruler, .vc-buy-ruler-b) { animation: vcm-grow 420ms var(--vc-ease-snap) 160ms both; transform-origin: left center; }
+  & .vc-buy-title { animation: vcm-left 300ms var(--vc-ease) 110ms backwards; }
+  & .vc-buy-title h2 { animation: vcm-word 340ms var(--vc-ease-snap) 130ms backwards; }
+  & .vc-buy-load { animation: vcm-right 300ms var(--vc-ease) 170ms backwards; }
+  & .al-buy-head { animation: vcm-draw 240ms var(--vc-ease-snap) calc(190ms + var(--vc-c, 0) * 32ms) backwards; }
+  & .al-buy-tile { animation: vcm-rise 230ms var(--vc-ease) calc(220ms + var(--vc-c, 0) * 32ms + min(var(--vc-k, 0), 8) * 14ms) backwards; }
+  & .al-buy-detail { animation: vcm-right 300ms var(--vc-ease) 260ms backwards; }
+  & .al-buy-bar > i > i { animation: vcm-grow 260ms var(--vc-ease) 380ms backwards; }
+  & :is(.al-buy-line, .al-buy-foot) { animation: vcm-fade 200ms linear 380ms backwards; }
+}
+
+/* ------------------------------------------------------------------ pause: slab wipe → PAUSED → drill → rows → the round's numbers */
+html[data-vc-native]:not([data-vc-motion=off]):not([data-vc-motion=reduced]):not(#vc):not(#es):not(#vm) body .al-pause-layer {
+  animation: vcm-fade 120ms linear both;
+  & .vc-pause-rail { animation: vcm-wipe 280ms var(--vc-ease-snap) backwards; }
+  & .vc-pause-shard { animation: vcm-rise 260ms var(--vc-ease) 80ms backwards; }
+  & .vc-pause-word { animation: vcm-word 320ms var(--vc-ease-snap) 130ms backwards; }
+  & .al-pause-id { animation: vcm-left 260ms var(--vc-ease) 200ms backwards; }
+  & .al-pause-acts > * { animation: vcm-left 220ms var(--vc-ease) calc(210ms + min(sibling-index(), 10) * 24ms) backwards; }
+  & .al-pause-act.is-primary::before { animation: vcm-grow 300ms var(--vc-ease-snap) 230ms both; transform-origin: left center; }
+  & .vc-pause-keys { animation: vcm-fade 220ms linear 380ms backwards; }
+  & .vc-pause-stat { animation: vcm-rise 300ms var(--vc-ease) calc(200ms + min(sibling-index(), 4) * 50ms) backwards; }
+}
+}
+
+/* ------------------------------------------------------------------ Settings: tab change = short content swap (motion.js adds .vcm-st-in at the click) */
+@media (prefers-reduced-motion: no-preference) {
+html[data-vc-native]:not([data-vc-motion=off]):not([data-vc-motion=reduced]):not(#vc) body:not(.al-training-active) .st-main.vcm-st-in {
+  & > :is(.st-list, .aim-lang-panel) > * { animation: vcm-swap 360ms cubic-bezier(.25, .8, .25, 1) calc(min(sibling-index(), 12) * 26ms) backwards; }
+  & > :is(.st-list, .aim-lang-panel) h3.hall-dialog-section::after { animation: vcm-grow 380ms var(--vc-ease-snap) calc(min(sibling-index(), 12) * 18ms + 80ms) both; transform-origin: left center; }
+  & > .st-side { animation: vcm-swap 380ms cubic-bezier(.25, .8, .25, 1) 60ms backwards; }
+}
+html[data-vc-native]:not([data-vc-motion=off]):not([data-vc-motion=reduced]):not(#vc) body:not(.al-training-active) .st-view.vcm-st-in .st-tab.is-active::after { animation: vcm-grow 300ms var(--vc-ease-snap) backwards; }
+}
+
+/* ------------------------------------------------------------------ Collection: nothing of the overview shows until its art is decoded */
+html[data-vc-native] .vcc.is-wait .vcc-ov { visibility: hidden; }
+/* back from Buddies: the overview slides back in once, no full stagger replay */
+@media (prefers-reduced-motion: no-preference) {
+html[data-vc-native]:not([data-vc-motion=off]) .vcc.is-return .vcc-ov { animation: vcm-left 280ms var(--vc-ease) backwards; }
+}
+
+/* ------------------------------------------------------------------ lobby: the drill card shows its map art as a skeleton until the plan is decoded */
+:root[data-vc-native]:not(#vc):not(#vd) :is(.es-ml-card .es-ml-plan:not(.has-plan), .es-ml:is(.vc-intro, .vc-enter) .es-ml-card .es-ml-plan) { background: linear-gradient(180deg, rgba(10, 15, 21, .5), rgba(10, 15, 21, .86)), var(--vcm-plan-art, none) 50% 40% / cover no-repeat, #0e151d; }
+@media (prefers-reduced-motion: no-preference) {
+:root[data-vc-native]:not([data-vc-motion=off]):not(#vc):not(#vd) .es-ml-plan > svg.vcm-plan-in { animation: vcm-fade 240ms linear backwards; }
+}
+
+/* back to the lobby on the map picker: the picker stays hidden until its art is decoded (match-lobby.js waitFan, ≤ 600 ms) */
+html[data-vc-native]:not([data-vc-motion=off]) .es-ml.vcm-wait :is(.es-ml-scene, .es-ml-fan, .es-ml-fanedge, .es-ml-bg) { animation: vcm-late 1ms linear 800ms backwards !important; }
+
+/* ------------------------------------------------------------------ icons: nav and settings tabs at 16 px, full contrast */
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab > .vc-tab-ic { width: 16px; height: 16px; top: 7px; color: rgba(236, 232, 225, .86); }
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab:hover > .vc-tab-ic { color: var(--vc-coral); }
+:root[data-vc-native]:not(#vc):not(#vd) body .hall-topnav .hall-tab.is-active > .vc-tab-ic { color: var(--vc-coral); }
+html[data-vc-native]:not(#vc) .st-view .st-tab > svg.vci { width: 16px !important; height: 16px !important; top: 7px; color: rgba(236, 232, 225, .86) !important; opacity: 1; }
+html[data-vc-native]:not(#vc) .st-view .st-tab:hover > svg.vci { color: var(--vc-paper) !important; }
+html[data-vc-native]:not(#vc) .st-view .st-tab.is-active > svg.vci { color: var(--vc-coral) !important; }
+
+/* ------------------------------------------------------------------ Target Workshop: the page holds (hidden) while target-workshop.js
+   re-renders on mount (several innerHTML passes in the first ~250 ms), then enters in order: header → filter bar → cards. */
+@keyframes vcm-late { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+/* fail-safe: whatever happens to screens.js, the hold lasts at most 700 ms */
+html[data-vc-native]:not([data-vc-motion=off]) .tw-root:not(.vcs-seen) > .tw-page { animation: vcm-late 1ms linear 700ms backwards; }
+:root[data-vc-native]:not([data-vc-motion=off]):not(#vc):not(#vm) body:not(.al-training-active) .tw-root.vcs-entering .tw-page {
+  & .tw-bar { animation: vcm-fade 220ms linear 260ms backwards; }
+  & .tw-bar .tw-keys { animation: vcm-right 300ms var(--vc-ease) 320ms backwards; }
+  & .tw-chips .vc-tab { animation: vcm-left 300ms var(--vc-ease) calc(280ms + sibling-index() * 35ms) backwards; }
+  & .tw-chips .vc-tab.is-on::after { animation: vcm-grow 420ms var(--vc-ease-snap) 440ms backwards; }
+  & .tw-card { animation-delay: calc(400ms + min(var(--i), 8) * 60ms); }
+  & .tw-card .tw-pv canvas { animation-delay: calc(620ms + min(var(--i), 8) * 60ms); }
+  & .tw-card .tw-pv-frame { animation-delay: calc(780ms + min(var(--i), 8) * 60ms); }
+  & .tw-card .tw-idx { animation-delay: calc(660ms + min(var(--i), 8) * 60ms); }
+  & .tw-card :is(.tw-k, .tw-name, .tw-desc, .tw-stats) { animation-delay: calc(660ms + min(var(--i), 8) * 60ms); }
+  & .tw-card .tw-play::before { animation-delay: calc(820ms + min(var(--i), 8) * 60ms); }
+  & .tw-card .tw-play > * { animation-delay: calc(1100ms + min(var(--i), 8) * 60ms); }
+}
+}
+
+/* ------------------------------------------------------------------ Settings first open: rows wait for the header (screens.js appends it
+   in the same pass that starts the entry), then come in after the title instead of before it */
+@media (prefers-reduced-motion: no-preference) {
+html[data-vc-native]:not([data-vc-motion=off]) .st-view:not(:has(.vcs-sh)) > :is(.st-main, .st-tabbar) { animation: vcm-late 1ms linear 500ms backwards; }
+:root[data-vc-native]:not([data-vc-motion=off]):not(#vc):not(#vm) body:not(.al-training-active) .st-view.vcs-enter.vcs-tab-in {
+  & .st-list > * { animation-delay: calc(200ms + min(sibling-index(), 16) * 22ms); }
+  & .st-list h3.hall-dialog-section::after { animation-delay: calc(320ms + min(sibling-index(), 16) * 22ms); }
+  & .st-side { animation-delay: 220ms; }
+}
+}

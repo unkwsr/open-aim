@@ -1,0 +1,239 @@
+/* vc-ui polish: the parts every screen shares, last in the list so they win. One rule per idea:
+   1 small text is at least 13px, plain case, no wide spacing   2 quiet text stays readable   3 one key cap
+   4 one small button   5 one press and one focus mark. Screen layouts are not touched here. */
+:root[data-vc-native]:not(#es):not(#vc):not(#p1):not(#p2) body {
+  /* ---- 1 labels */
+  & :is(.es-discord-panel-action, .es-discord-panel-head span,
+    .es-sens-convert > span, .es-sens-grid > label, .es-sens-stats span, .es-tool-body > h3,
+    .tw-sec, .tw-readout span, .tw-row-foot span, .tw-screen-label, .tw-tag, .tw-back, .tw-tune-k, .tw-help, .tw-val > small,
+    .st-bar > p, .al-number-field small, .al-number-unit, .hall-field-local, .hall-flash-name, .hall-flash-name small,
+    .st-hit-crumb > *, .st-hits-head small, .st-search-clear, .st-tab-count, .vcs-key > span,
+    .kb-at > span, .kb-at > small, .kb-at-note, .hall-crosshair-code > p,
+    .aim-hs-card > small, .aim-hs-limits, .aim-hs-file em, .aim-lang-mark, .aim-lang-sub, .aim-lang-box > h4, .aim-lang-keeps, .aim-lang-pv-stat small, .aim-lang-pv-chip,
+    .ap-role, .ap-foot > span, .ap-top > *, .ap-kit > span, .ap-badge,
+    .es-pl-len small, .es-pl-rkv small, .es-ml-new, .tl-wait-line,
+    .al-hud-chip > span, .al-arena-tag, .vc-load-edge > span, .vc-load-steps > span, .vc-load-bn-mode b, .vc-load-ld > span, .vc-load-bn-title) {
+    font-size: 13px !important; line-height: 1.3 !important; letter-spacing: 0 !important; text-transform: none !important;
+  }
+  & :is(.es-sens-grid > label, .es-sens-convert > span, .aim-lang-box > h4, .tw-sec, .st-bar > p, .ap-foot > span, .al-arena-tag, .hall-crosshair-code > p, .tw-help) { font-size: 14px !important; }
+  &:not(#p3) :is(.es-tool-body > h3, .ap-role, .vc-load-bn-mode b, .vc-load-ld > span) { font-size: 17px !important; }
+  &:not(#p3) .vc-load-bn-title { font: 800 30px/1 var(--vc-display) !important; text-transform: uppercase !important; }
+  &:not(#p3) .ap-kit > span { font-size: 16px !important; }
+  & .es-tool-body > h3 { font-family: var(--vc-font) !important; font-weight: 600 !important; color: var(--vc-paper) !important; }
+  & :is(.vc-sh-stat b) { letter-spacing: 0 !important; }
+  & :is(.vc-eog-rail > span, .vc-eog-tabmeta > span, .vc-eog-tab > span) { letter-spacing: .02em !important; }
+
+  /* ---- 2 quiet text */
+  & :is(.es-sens-stats span, .tw-sec, .tw-readout span, .tw-row-foot span, .tw-help, .al-number-unit, .hall-crosshair-code > p,
+    .st-hit-crumb > span, .st-bar > p, .aim-hs-limits, .aim-lang-mark, .aim-lang-sub, .aim-lang-keeps, .st-save > span > span, .vcs-key > span, .kb-at > span, .st-tab-count,
+    .ap-foot > span, .vc-pause-keys span, .vc-load-steps > span:not(.active), .al-pause-act .vc-pause-val, .es-discord-panel-action) { color: rgba(236, 232, 225, .66) !important; opacity: 1 !important; }
+  & :is(.vcs-st-rail > button > span, .vcw-shelftab:not(.is-on) > span, .vc-tab:not(.is-on, .is-active, [aria-selected=true]) > span, .st-tab:not(.is-active) > span, .tw-tabs .vc-tab:not(.is-on, .is-active, [aria-selected=true]), .vc-pause-opt) { color: rgba(236, 232, 225, .62) !important; opacity: 1 !important; }
+  & .vcs-st-rail > button.is-on > span { color: #fff !important; }
+  & .vc-pause-keys { opacity: 1 !important; }
+
+  /* ---- 3 key caps */
+  & :is(.vc-kbd, .vcr-kbd, .es-ml-keys kbd, .ap-foot kbd, .ap-key, .vc-pause-keys kbd, .hall-search kbd, .kb-head kbd, .es-ml-fanhead small) {
+    display: inline-grid !important; place-items: center !important; min-width: 22px !important; height: 20px !important; padding: 0 6px !important; box-sizing: border-box !important; vertical-align: middle;
+    font: 600 12px/1 var(--vc-font-cond) !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--vc-paper) !important;
+    border: 0 !important; border-radius: 0 !important; background: rgba(9, 12, 19, .5) !important; box-shadow: inset 0 0 0 1px rgba(236, 232, 225, .34) !important;
+  }
+  & .vc-btn:hover :is(.vc-kbd, .vcr-kbd) { color: var(--vc-navy) !important; background: none !important; box-shadow: inset 0 0 0 1px rgba(15, 25, 35, .4) !important; }
+
+  /* ---- 4 small buttons: option rows, key binds, card actions */
+  & :is(.hall-choice-options > button, .hall-segment > button, .kb-cap, .kb-reset, .hall-crosshair-code-regen, .hall-dialog-btn, .es-col-note-open, .st-go, .aim-hs-btn, .tw-foot-btn, .es-tool-ghost) {
+    font-size: 15px !important; line-height: 1.1 !important; letter-spacing: 0 !important; text-transform: none !important;
+  }
+  &:not(#p3) :is(.kb-reset, .hall-crosshair-code-regen, .hall-dialog-btn, .es-col-note-open, .st-go, .aim-hs-btn, .tw-foot-btn) { text-transform: uppercase !important; letter-spacing: .02em !important; }
+  & :is(.hall-choice-options, .hall-segment) > button { min-height: 34px !important; height: auto !important; padding: 5px 14px !important; }
+  & .hall-choice-options > button.has-sub { padding-block: 6px !important; }
+  & .hall-choice-options > button small { display: block !important; margin-top: 2px !important; font-size: 13px !important; line-height: 1.1 !important; letter-spacing: 0 !important; text-transform: none !important; color: inherit !important; opacity: .72 !important; }
+  & :is(.kb-cap, .kb-reset, .hall-crosshair-code-regen, .es-col-note-open, .st-go) { min-height: 36px !important; }
+  & :is(.hall-dialog-btn, .aim-hs-btn) { min-height: 38px !important; }
+  &:not(#p3) :is(.hall-crosshair-code > div > .hall-dialog-btn:last-child, .tw-foot-btn:last-child, .aim-hs-card:not(.is-on) .aim-hs-btn:first-child) { font: 800 20px/1 var(--vc-display) !important; }
+  &:not(#p3) :is(.aim-hs-btn.is-primary, .hall-dialog-btn.is-primary, .es-tool-primary, .tw-foot-btn.is-primary) { font-size: 19px !important; }
+
+  /* ---- 5 press and focus, the same everywhere */
+  & :is(.vc-btn, .vc-btn-primary, .vc-btn-text, .vc-cta, .vc-icon-btn, .es-ml-go, .es-ml-band, .es-ml-tool, .es-ml-drop, .addrow, .vcr-tool, .vcr-back, .vcw-star, .vcw-opt, .vcw-map, .twh-fav, .twh-item, .es-tool-x, .es-tool-primary, .kb-cap, .kb-reset, .st-go, .aim-hs-btn, .hall-dialog-btn, .hall-crosshair-code-regen, .es-col-note-open, .tw-foot-btn, .vcc-star, .vcc-load-go, .es-bar-btn):not(:disabled):active { scale: .97 !important; transition-duration: 60ms !important; }
+  & :is(button, a, select, [tabindex]):focus-visible { outline: 2px solid var(--vc-gold) !important; outline-offset: 2px !important; }
+  & :is(.es-bar-btn, .es-ml-tool, .es-ml-drop, .es-ml-tabs > button, .addrow, .vcw-opt, .vcw-sortbtn, .vcr-tool, .twh-saved, .twh-fav, .vcw-star, .tw-back, .es-tool-x, .vcc-ft, .vcc-sort) { transition: color .14s linear, background-color .14s linear, opacity .14s linear, scale .14s var(--vc-ease) !important; }
+  & :is(.addrow, .twh-fav, .es-tool-x, .vcr-back):hover { background-color: rgba(236, 232, 225, .14) !important; color: #fff !important; }
+  & :is(.es-ml-tool, .es-ml-drop, .es-bar-btn, .vcw-sortbtn, .vcr-tool, .tw-back, .twh-saved):hover { color: #fff !important; }
+
+  /* ---- per screen */
+  /* key binds: the note is one sentence again (flex had eaten its spaces) */
+  & .kb-head { flex-wrap: nowrap !important; } & .kb-head p, & .kb-head p * { display: inline !important; font-size: 14px !important; } & .kb-head p { flex: 1; display: block !important; }
+  & .kb-head p kbd { display: inline-block !important; height: auto !important; padding: 2px 6px !important; }
+  /* agent picker: the paused round no longer shows through its words */
+  & .aim-agent-pick { background: radial-gradient(60% 70% at 18% 40%, rgba(255, 70, 85, .12), transparent 70%), #0b1018 !important; }
+  & .es-tool:focus-visible { outline: 0 !important; }
+  & .es-tool-head :is(h2, div)::before { content: none !important; }
+  & .aim-agent-pick .ap-kick { display: none !important; }
+  & .aim-agent-pick .ap-card { height: clamp(300px, 48vh, 620px) !important; } & .aim-agent-pick .ap-name { font-size: 32px !important; letter-spacing: 0 !important; }
+  & .aim-agent-pick .ap-face { opacity: .82 !important; filter: grayscale(.25) !important; } & .aim-agent-pick .ap-card:is(:hover, .is-on, [aria-selected=true]) .ap-face { opacity: 1 !important; filter: none !important; }
+  & .aim-agent-pick .ap-kit .ap-ix { display: none !important; } & .aim-agent-pick .ap-kit > span { min-height: 42px !important; } & .aim-agent-pick .ap-kit i { font-size: 14px !important; }
+  /* agent tabs over the ability keys */
+  &:not(#p3) .kb-agent-tabs { display: grid !important; grid-template-columns: repeat(4, 1fr) !important; gap: 4px !important; padding: 0 !important; background: none !important; box-shadow: none !important; height: auto !important; }
+  &:not(#p3) .kb-agent-tabs > button { display: flex !important; align-items: center !important; justify-content: flex-start !important; gap: 8px !important; height: 44px !important; min-width: 0 !important; margin: 0 !important; padding: 0 8px 0 4px !important; background: rgba(236, 232, 225, .06) !important; }
+  &:not(#p3) .kb-agent-tabs > button > img { position: static !important; flex: none !important; margin: 0 !important; height: 38px !important; width: 38px !important; }
+  &:not(#p3) .kb-agent-tabs > button > span { font-size: 15px !important; color: inherit !important; } & .kb-agent-tabs > button > small { display: none !important; }
+  &:not(#p3) .kb-agent-tabs .kb-at-note { grid-column: 1 / -1 !important; padding: 4px 0 0 !important; font-size: 14px !important; color: rgba(236, 232, 225, .66) !important; }
+  & .kb-head p :is(b, kbd) { margin-inline: .28em !important; } & .kb-head p span + span { margin-left: .28em !important; }
+  /* labels the CSS writes itself */
+  & :is(.hall-crosshair-tabs, .hall-crosshair-profiles, .st-monitor)::before, & .aim-hs-card::after { font: 600 14px/1.2 var(--vc-font-cond) !important; letter-spacing: 0 !important; text-transform: none !important; }
+  & :is(.hall-crosshair-tabs, .hall-crosshair-profiles)::before { color: rgba(236, 232, 225, .66) !important; } & .st-monitor::before { content: "Live, true size" !important; }
+  &:not(#p3) .al-number-field small:not(.al-number-unit) { font: 500 14px/1.4 var(--vc-font) !important; color: rgba(236, 232, 225, .72) !important; }
+  &:not(#p3) .vc-load-mini-k { font-size: 14px !important; letter-spacing: 0 !important; text-transform: none !important; }
+  /* Career, first visit: the same page edge as every other screen */
+  & .rov-empty.has-vhx { margin: 0 !important; } & .rov-scroll:has(> .rov-empty.has-vhx), & .rov:has(.vhx-empty) .rov-scroll { padding: 0 !important; max-width: none !important; width: 100% !important; }
+  & .vc-career.vhx-empty { max-width: none !important; width: 100% !important; }
+  /* Drills: typing a search brings the results up */
+  & #vc-ws.is-query :is(.vcw-hero, .vcw-maps) { display: none !important; }
+  /* Pause and loading: the drill's own name instead of its file name */
+  & .al-pause-id h1[data-nice] { font-size: 0 !important; } & .al-pause-id h1[data-nice]::after { content: attr(data-nice); font-size: 30px; line-height: 1.1; }
+  /* Replays without the reader: no empty cards that look like loading */
+  & #vc-rp .vcr-steps { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 340px)); gap: 2px; margin: 0; padding: 0; list-style: none; counter-reset: n; }
+  & #vc-rp .vcr-steps li { counter-increment: n; display: grid; grid-template-columns: 34px 1fr; gap: 6px 0; padding: 22px 22px 24px; background: rgba(236, 232, 225, .06); box-shadow: inset 0 2px var(--vc-coral); }
+  & #vc-rp .vcr-steps li::before { content: counter(n); grid-row: 1 / 3; font: 800 30px/.9 var(--vc-display); color: var(--vc-coral); }
+  & #vc-rp .vcr-steps b { font: 800 clamp(34px, 2.4vw, 56px)/1 var(--vc-display) !important; text-transform: uppercase; color: #fff; }
+  & #vc-rp .vcr-steps span { font: 500 16px/1.4 var(--vc-font) !important; color: rgba(236, 232, 225, .78); }
+  & #vc-rp .vcr-steps { grid-template-columns: repeat(3, 1fr); gap: 0; width: 100%; }
+  & #vc-rp .vcr-steps li { position: relative; grid-template-columns: 1fr; align-content: end; gap: 8px; min-height: clamp(220px, 32vh, 420px); margin-left: -22px; padding: 30px 60px 34px 56px; box-shadow: none; clip-path: polygon(44px 0, 100% 0, calc(100% - 44px) 100%, 0 100%);
+    background: linear-gradient(180deg, #ff5b68, #d92f40) 0 0/100% 4px no-repeat, repeating-linear-gradient(-62deg, rgba(255, 255, 255, .045) 0 7px, transparent 7px 18px) 100% 0/46% 100% no-repeat, linear-gradient(180deg, #2a3d50, #16212d); }
+  & #vc-rp .vcr-steps li:first-child { margin-left: 0; clip-path: polygon(0 0, 100% 0, calc(100% - 44px) 100%, 0 100%); padding-left: 34px; } & #vc-rp .vcr-steps li:last-child { clip-path: polygon(44px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%); }
+  & #vc-rp .vcr-steps li::before { grid-row: auto; font-size: clamp(90px, 13vh, 170px); line-height: .8; }
+  & #vc-rp .vcr-steps b { font-size: clamp(34px, 2.4vw, 56px) !important; } & #vc-rp .vcr-steps span { max-width: 34ch; font-size: 17px !important; }
+  /* Buy menu: one label size instead of five tracked ones */
+  &:not(#p3) :is(.al-buy-head, .al-buy-dcat, .al-buy-bar, .al-buy-kv, .al-buy-dmg th, .al-buy-dmg td:first-child, .al-buy-dfoot, .vc-buy-slot-k, .vc-buy-cred-k, .al-buy-chip, .al-buy-orig) { font-size: 14px !important; letter-spacing: 0 !important; text-transform: none !important; }
+  &:not(#p3) .al-buy-tag::after { font-size: 14px !important; letter-spacing: 0 !important; }
+  &:not(#p3) .al-buy-foot kbd { font-size: 12px !important; }
+  &:not(#p3) :is(.vc-buy-kick, .vc-buy-edgel) { display: none !important; }
+  &:not(#p3) .al-buy-dfoot { color: var(--vc-gold) !important; }
+  /* Agent picker: fills the screen, keys under the kit with room to the cards */
+  &:not(#p3) .aim-agent-pick .ap-panel { width: min(1620px, calc(100vw - 96px)) !important; grid-template-columns: minmax(330px, 1fr) 3fr !important; gap: 28px 56px !important; }
+  &:not(#p3) .aim-agent-pick .ap-foot { flex-wrap: wrap !important; }
+  & .aim-agent-pick .ap-badge { translate: 0 -12px !important; } & .al-buy-tile.is-gear .al-buy-chips { bottom: 52px !important; }
+  /* chart numbers stay readable where a line runs through them */
+  & .al-result-overlay.vc-eog svg text { paint-order: stroke; stroke: #0d1a26; stroke-width: 5px; stroke-linejoin: round; }
+}
+
+/* ---------- leftovers of the plain square buttons on Drills and Target get the slanted tiles, tabs and steel plates of Training history ---------- */
+html[data-vc-native]:not(#vc):not(#vd):not(#ve) body {
+  & #vc-ws .vcw-maps { gap: 0; height: clamp(88px, 8.6vh, 124px); }
+  & #vc-ws .vcw-map { margin-left: -17px; padding: 0 12px 13px 32px; clip-path: polygon(22px 0, 100% 0, calc(100% - 22px) 100%, 0 100%) !important; }
+  & #vc-ws .vcw-map:first-child { margin-left: 0; padding-left: 16px; clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%) !important; } & #vc-ws .vcw-map:last-child { clip-path: polygon(22px 0, 100% 0, 100% 100%, 0 100%) !important; }
+  & #vc-ws .vcw-map::before { background: linear-gradient(0deg, rgba(9, 14, 20, .9), rgba(9, 14, 20, 0) 80%), var(--pic, none) center/cover; filter: none; } & #vc-ws .vcw-map.is-on::before { background: linear-gradient(0deg, rgba(214, 48, 63, .95), rgba(214, 48, 63, .25) 85%), var(--pic, none) center/cover; }
+  & #vc-ws .vcw-map strong { font-size: 25px !important; text-shadow: 0 2px 7px rgba(0, 0, 0, .7); } & #vc-ws .vcw-map-n { color: var(--vc-paper); }
+  & #vc-ws .vcw-opt { min-height: 34px; padding: 0 16px; background: linear-gradient(180deg, #2b3d50, #1d2b39); color: rgba(236, 232, 225, .88); clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%) !important; }
+  & #vc-ws .vcw-opt:hover { background: linear-gradient(180deg, #3b5269, #2a3d50); color: #fff; } & #vc-ws .vcw-opt:is(.is-on, [aria-pressed=true], [aria-selected=true]) { background: linear-gradient(180deg, #ff5b68, #dc3444); color: #fff; } & #vc-ws .vcw-opt:is(.is-on, [aria-pressed=true], [aria-selected=true]) * { color: #fff !important; } & #vc-ws .vcw-opt::after { content: none; }
+  & #vc-ws .vcw-opt:first-child { margin-left: 0 !important; }
+  & :is(#vc-ws .vcw-hacts, .twh-acts) :is(.vc-btn:not(.is-on), .vc-icon-btn, .vcw-star, .twh-fav, .twh-add) { background: linear-gradient(180deg, #3a5067, #223140) !important; box-shadow: none !important; border: 0 !important; color: #fff; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%) !important; }
+  & :is(#vc-ws .vcw-hacts, .twh-acts) :is(.vc-btn:not(.is-on), .vc-icon-btn, .vcw-star, .twh-fav, .twh-add):hover { background: linear-gradient(180deg, #55738f, #38506a) !important; color: #fff !important; }
+}
+
+/* ---------- downloads. One look for a skin or map that is not here yet: steel plate with a down arrow and its size, a coral fill with
+   the numbers while it loads, amber when it failed ---------- */
+:root[data-vc-native]:not(#vc):not(#vd):not(#ve) body {
+  & .es-ml .es-ml-go.is-content { height: clamp(66px, 7vh, 82px); padding-bottom: 24px; min-width: 360px; }
+  & .es-ml .es-ml-go.is-content::before { background: repeating-linear-gradient(-62deg, rgba(190, 212, 236, .1) 0 6px, transparent 6px 14px) 100% 0/30% 100% no-repeat, linear-gradient(180deg, #46607a, #26384a); }
+  & .es-ml .es-ml-go.is-content:hover::before { background-position: 100% 0, 0 0; filter: brightness(1.18); }
+  & .es-ml .es-ml-go.is-content::after { --f: #9dbad6; content: attr(data-sub); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 17px; font: 600 16px/1 var(--vc-font-cond); letter-spacing: 0; text-transform: none; color: rgba(236, 232, 225, .92); white-space: nowrap; overflow: hidden; }
+  & .es-ml .es-ml-go.is-loading::before { background: repeating-linear-gradient(-62deg, rgba(255, 255, 255, .16) 0 6px, transparent 6px 14px) 0 0/var(--dl, 0%) 100% no-repeat, linear-gradient(180deg, #ff6873, #d92c3d) 0 0/var(--dl, 0%) 100% no-repeat, #1a2836; transition: background-size .25s linear; }
+  & .es-ml .es-ml-go.is-loading:hover::before { background-position: 0 0; } & .es-ml .es-ml-go.is-loading::after { --f: #ff8a93; } & .es-ml .es-ml-go.is-loading > .vc-chev { display: none; }
+  & .es-ml .es-ml-go.is-failed::before { background: linear-gradient(180deg, #a8641c, #6b3c10); } & .es-ml .es-ml-go.is-failed::after { --f: #ffb65c; } & .es-ml .es-ml-go.is-failed > .vc-chev { rotate: none; }
+
+  & .es-ml-band .dl { display: none; }
+  & .es-ml-band.is-absent .pic { filter: saturate(.4) brightness(.8); } & .es-ml-band.is-absent:is(:hover, :focus-visible) .pic { filter: none; }
+  & .es-ml-band.is-absent .n::after { content: none !important; }
+  & .es-ml-band.is-absent .dl { position: absolute; z-index: 2; right: 0; top: 0; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 20px; font: 600 16px/1 var(--vc-font-cond) !important; --es-head: var(--vc-font-cond); color: #fff; background: linear-gradient(180deg, #46607a, #26384a); clip-path: polygon(0 0, 100% 0, 100% 100%, 11px 100%); }
+  & .es-ml-band.is-absent .dl::before { content: ""; width: 10px; height: 12px; background: currentColor; clip-path: polygon(35% 0, 65% 0, 65% 45%, 100% 45%, 50% 100%, 0 45%, 35% 45%); }
+  & .es-ml-band.is-getting .dl { background: linear-gradient(180deg, #ff5b68, #dc3444); }
+  & .es-ml-band.is-getting .pic { filter: none; mask: linear-gradient(0deg, #000 var(--dl), rgba(0, 0, 0, .28) calc(var(--dl) + 1%)); transition: none; }
+
+  & .es-ml .es-ml-disk { position: absolute; z-index: 3; right: 10px; top: 46px; height: 28px; padding: 0 12px; font: 600 14px/28px var(--vc-font-cond) !important; color: rgba(236, 232, 225, .85); background: rgba(9, 14, 20, .82); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%); }
+  & .es-ml .es-ml-disk[hidden] { display: none; } & .es-ml .es-ml-disk:hover { color: #fff; background: #2f4559; } & .es-ml .es-ml-disk.is-armed { color: #fff; background: #dc3444; }
+
+  & .vcc .vcc-equip.is-dl { --e: #7fa3c6; min-width: 300px; height: clamp(66px, 7.2vh, 88px); padding-bottom: 22px !important; color: #fff !important; }
+  & .vcc .vcc-equip.is-dl::before { background: repeating-linear-gradient(-62deg, rgba(190, 212, 236, .12) 0 6px, transparent 6px 14px) 100% 0/34% 100% no-repeat, linear-gradient(180deg, #46607a, #26384a) !important; }
+  & .vcc .vcc-equip.is-dl .vcc-eq-l { color: #fff !important; } & .vcc .vcc-equip.is-dl .vcc-eq-l svg { color: #fff; } & .vcc .vcc-equip.is-dl b { font: inherit !important; }
+  & .vcc .vcc-equip.is-dl > small { position: absolute; left: 0; right: 0; bottom: 13px; text-align: center; font: 600 16px/1 var(--vc-font-cond) !important; color: rgba(236, 232, 225, .92); white-space: nowrap; }
+  & .vcc .vcc-equip.is-getting::before { background: repeating-linear-gradient(-62deg, rgba(255, 255, 255, .16) 0 6px, transparent 6px 14px) 0 0/var(--dl, 0%) 100% no-repeat, linear-gradient(180deg, #ff6873, #d92c3d) 0 0/var(--dl, 0%) 100% no-repeat, #1a2836 !important; }
+  & .vcc .vcc-s.is-getting::after { content: ""; position: absolute; left: 0; bottom: 0; width: var(--dl, 0%); height: 5px; background: var(--vc-coral); }
+}
+
+/* ---------- one set of tabs and plates on every page (the ones of Training history): slanted steel, the picked one coral and pointing
+   down. Counts sit in the display face. Drill cards get a body, so their text never lies on the map behind the page. ---------- */
+html[data-vc-native]:not(#vc):not(#vd):not(#ve):not(#vf) body {
+  --tabcut: polygon(11px 0, 100% 0, calc(100% - 11px) 100%, 0 100%); --tabon: polygon(11px 0, 100% 0, calc(100% - 9px) calc(100% - 8px), calc(50% + 8px) calc(100% - 8px), 50% 100%, calc(50% - 8px) calc(100% - 8px), 2px calc(100% - 8px));
+  & :is(#vc-ws .vcw-tabs, .twh-filters.vc-tabs, .es-ml-kinds, .tw-tabs.vc-tabs) { display: flex; align-items: flex-start; gap: 0 !important; margin: 0; }
+  & :is(#vc-ws .vcw-tabs .vc-tab, .twh-filters .vc-tab, .es-ml .es-ml-kinds button) { --es-head: var(--vc-display); position: relative; display: inline-flex; align-items: center; gap: 9px; height: 40px; min-height: 0; margin: 0 0 8px -8px !important; padding: 0 24px 1px !important; border: 0 !important;
+    font: 800 19px/1 var(--vc-display) !important; letter-spacing: .02em !important; text-transform: uppercase !important; color: rgba(236, 232, 225, .82) !important; background: linear-gradient(180deg, #2b3d50, #1d2b39) !important; box-shadow: inset 0 2px 0 rgba(206, 224, 244, .16) !important; clip-path: var(--tabcut) !important; transition: color .14s linear; }
+  & :is(#vc-ws .vcw-tabs .vc-tab, .twh-filters .vc-tab, .es-ml .es-ml-kinds button):first-child { margin-left: 0 !important; }
+  & :is(#vc-ws .vcw-tabs .vc-tab, .twh-filters .vc-tab, .es-ml .es-ml-kinds button)::after { display: none !important; }
+  & :is(#vc-ws .vcw-tabs .vc-tab, .twh-filters .vc-tab, .es-ml .es-ml-kinds button) > * { font: inherit !important; letter-spacing: inherit !important; text-transform: inherit !important; color: inherit !important; margin: 0 !important; vertical-align: 0; }
+  & :is(#vc-ws .vcw-tabs .vc-tab, .twh-filters .vc-tab, .es-ml .es-ml-kinds button) > :is(em, i, .vcw-n) { opacity: .66; }
+  & :is(#vc-ws .vcw-tabs .vc-tab, .twh-filters .vc-tab, .es-ml .es-ml-kinds button):hover { color: #fff !important; background: linear-gradient(180deg, #3b5269, #2a3d50) !important; }
+  & :is(#vc-ws .vcw-tabs .vc-tab[aria-selected=true], .twh-filters .vc-tab.is-on, .es-ml .es-ml-kinds button.on) { height: 48px; margin-bottom: 0 !important; padding-bottom: 9px !important; color: #fff !important; background: repeating-linear-gradient(-62deg, rgba(255, 255, 255, .12) 0 5px, transparent 5px 12px) 100% 0/34% 100% no-repeat, linear-gradient(180deg, #ff5b68, #dc3444) !important; clip-path: var(--tabon) !important; }
+  & :is(#vc-ws .vcw-tabs .vc-tab[aria-selected=true], .twh-filters .vc-tab.is-on, .es-ml .es-ml-kinds button.on) > * { opacity: 1; }
+  & .es-ml .es-ml-kinds { height: auto; } & .es-ml .es-ml-kinds button::before { display: none; }
+  & .twh-filters .vc-tab { height: 34px; padding: 0 16px 1px !important; font-size: 17px !important; } & .twh-filters .vc-tab.is-on { height: 42px; }
+
+  /* the type tabs of one map: the same cells, small enough for the side panel */
+  & .es-ml .es-ml-tabs { gap: 4px 0; padding: 10px 12px 8px; }
+  & .es-ml .es-ml-tabs button { --es-head: var(--vc-font-cond); height: 30px; margin-left: -5px; padding: 0 13px !important; font: 600 15px/1 var(--vc-font-cond) !important; color: rgba(236, 232, 225, .84) !important; background: linear-gradient(180deg, #2b3d50, #1d2b39) !important; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%) !important; }
+  & .es-ml .es-ml-tabs button:first-child { margin-left: 0; } & .es-ml .es-ml-tabs button::after { display: none; } & .es-ml .es-ml-tabs button:hover { background: linear-gradient(180deg, #3b5269, #2a3d50) !important; color: #fff !important; }
+  & .es-ml .es-ml-tabs button.on { background: linear-gradient(180deg, #ff5b68, #dc3444) !important; color: #fff !important; } & .es-ml .es-ml-tabs button.on em { color: rgba(255, 255, 255, .8) !important; }
+
+  /* drill cards: a body of steel under picture and text */
+  & #vc-ws .vcw-tile { background: linear-gradient(180deg, rgba(32, 46, 61, .96), rgba(19, 29, 40, .96)); box-shadow: inset 0 1px 0 rgba(236, 232, 225, .16); padding-bottom: 10px; }
+  & #vc-ws .vcw-bar { background: linear-gradient(180deg, rgba(20, 30, 41, .97), rgba(14, 22, 31, .97)); }
+  & .vc-career .vhx-start .vc-btn { background: linear-gradient(180deg, #3a5067, #26384a); font: 800 21px/1 var(--vc-display) !important; text-transform: uppercase; color: #fff; min-height: 50px; padding: 0 26px; }
+  & #vc-rp .vcr-art { height: 100%; } & #vc-rp .vcr-shade { height: 100%; box-shadow: none; }
+}
+
+/* ---------- pause and buy menu: the drill's map behind the panel, rows as steel plates, gold as metal ---------- */
+html[data-vc-native]:not(#vc):not(#vd):not(#ve):not(#vf) body {
+  & .vc-pause-rail { clip-path: none; background: none; filter: drop-shadow(24px 0 40px rgba(0, 0, 0, .45)); }
+  & .vc-pause-art { position: absolute; inset: 0; clip-path: polygon(0 0, 100% 0, calc(100% - 72 * var(--u)) 100%, 0 100%); background: linear-gradient(90deg, rgba(12, 19, 27, .93), rgba(12, 19, 27, .8) 60%, rgba(12, 19, 27, .62)), linear-gradient(0deg, rgba(12, 19, 27, .8), transparent 60%), var(--map, none) 60% 50%/cover, #101a24; }
+  & .vc-pause-rail::after { content: ""; position: absolute; inset: 0 calc(-12 * var(--u)) 0 0; background: linear-gradient(180deg, #ff5b68, #dc3444); clip-path: polygon(calc(100% - 12 * var(--u)) 0, 100% 0, calc(100% - 72 * var(--u)) 100%, calc(100% - 84 * var(--u)) 100%); }
+  & .al-pause-acts > .al-pause-act:not(.is-primary):not(.is-exit):is([data-vc-act], .es-change-skin) { height: calc(56 * var(--u)) !important; margin-bottom: calc(6 * var(--u)) !important; padding: 0 calc(26 * var(--u)) 0 calc(18 * var(--u)) !important; font: 800 calc(25 * var(--u))/1 var(--vc-display) !important; --es-head: var(--vc-display); letter-spacing: .02em !important; background: linear-gradient(90deg, rgba(43, 61, 80, .95), rgba(29, 43, 57, .88)) !important; box-shadow: inset 4px 0 0 var(--vc-coral), inset 0 1px 0 rgba(206, 224, 244, .16) !important; clip-path: polygon(0 0, 100% 0, calc(100% - 14 * var(--u)) 100%, 0 100%) !important; }
+  & .al-pause-act.is-primary { height: calc(76 * var(--u)) !important; clip-path: polygon(0 0, 100% 0, calc(100% - 19 * var(--u)) 100%, 0 100%) !important; } & .al-pause-act.is-primary::before { background: repeating-linear-gradient(-62deg, rgba(255, 255, 255, .14) 0 6px, transparent 6px 14px) 100% 0/38% 100% no-repeat, linear-gradient(180deg, #ff5b68, #dc3444); }
+  & .al-pause-act.is-exit { height: calc(54 * var(--u)) !important; background: rgba(60, 20, 28, .72) !important; box-shadow: inset 4px 0 0 var(--vc-coral) !important; clip-path: polygon(0 0, 100% 0, calc(100% - 14 * var(--u)) 100%, 0 100%) !important; font: 800 calc(22 * var(--u))/1 var(--vc-display) !important; --es-head: var(--vc-display); color: #ff9aa2 !important; }
+  & .al-pause-timer-state { clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%) !important; min-width: calc(58 * var(--u)); }
+
+  & .al-buy.vc-buy-on { isolation: isolate; } & .vc-buy-deco { z-index: -1; background: linear-gradient(180deg, rgba(10, 16, 23, .5), rgba(10, 16, 23, .84) 60%, rgba(10, 16, 23, .94)), var(--map, none) 50% 30%/cover; } & .vc-buy-grid { opacity: .5; }
+  & .al-buy-tile.is-owned:not(#p3) { background-color: #b98d54 !important; background-image: linear-gradient(104deg, transparent 58%, rgba(255, 246, 226, .5) 66%, transparent 76%), linear-gradient(180deg, #f5e4c4, #cfa66c 48%, #9a6c38) !important; }
+}
+:root[data-vc-native]:not([data-vc-motion=off]) .vc-pause-rail::after { animation: vc-blade 420ms var(--vc-ease-snap) 60ms backwards; }
+@keyframes vc-blade { from { translate: 0 -100%; } }
+
+/* ---------- one plate for every second-choice button in the app: two cut corners, a coral bar on the left, a lit top edge.
+   Hover runs hatching across it from the left and the bar grows; press sinks it. Backgrounds only, so nothing around it moves. ---------- */
+html[data-vc-native]:not(#vc):not(#vd):not(#ve):not(#vf) body {
+  --plate-cut: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  & :is(.vc-btn:not(.vc-btn-primary, .is-on, .on, [aria-pressed=true]), .vcc-btn, #vc-ws .vcw-star.vcw-hstar, .twh-fav, .es-ml-tool, .vhx-more, .hall-dialog-btn:not(.is-primary, .primary), .st-view .st-btn) {
+    border: 0 !important; clip-path: var(--plate-cut) !important; color: #fff !important; box-shadow: none !important; outline-offset: -3px;
+    background: linear-gradient(var(--vc-coral) 0 0) 0 60%/3px 38% no-repeat, linear-gradient(rgba(214, 230, 248, .42) 0 0) 100% 0/calc(100% - 9px) 1.5px no-repeat,
+      repeating-linear-gradient(-62deg, rgba(255, 255, 255, .13) 0 5px, transparent 5px 12px) 0 0/0% 100% no-repeat, linear-gradient(180deg, #38506a, #1f2f3f) !important;
+    transition: background-size .26s var(--vc-ease), filter .14s linear, translate .09s var(--vc-ease) !important; }
+  & :is(.vc-btn:not(.vc-btn-primary, .is-on, .on, [aria-pressed=true]), .vcc-btn, #vc-ws .vcw-star.vcw-hstar, .twh-fav, .es-ml-tool, .vhx-more, .hall-dialog-btn:not(.is-primary, .primary), .st-view .st-btn):is(:hover, :focus-visible):not(:disabled) { background-size: 5px 100%, calc(100% - 9px) 1.5px, 100% 100%, 100% 100% !important; filter: brightness(1.22); }
+  & :is(.vc-btn, .vcc-btn, .vcw-star, .twh-fav, .es-ml-tool, .vhx-more, .hall-dialog-btn):active:not(:disabled) { translate: 0 2px; }
+  & :is(.vc-btn, .vcc-btn, .vhx-more)::before, & :is(.vc-btn, .vcc-btn, .vhx-more)::after { display: none !important; }
+  /* the drill you picked stands on its card as a model, in the light of its map */
+  & .es-ml-plan > .es-ml-model { position: absolute; inset: 0; width: 100%; height: 100%; } & .es-ml-plan.is-model > svg { visibility: hidden; }
+  & .es-ml-plan.is-model { background: radial-gradient(90% 60% at 50% 42%, #38516c, transparent 75%), repeating-linear-gradient(-62deg, rgba(255, 255, 255, .035) 0 26px, transparent 26px 78px), linear-gradient(180deg, #1b2a3a, #0f1822); }
+  /* Target Workshop: the stage is the range itself, with the task playing on its wall */
+  & .twh-pv.is-range { background: linear-gradient(180deg, rgba(13, 21, 30, .12), rgba(13, 21, 30, .3)), url("/local/loading/maps/range.cover.webp") 50% 40%/cover; } & .twh-pv.is-range::after { background: linear-gradient(90deg, rgba(13, 21, 30, .55), transparent 34%), linear-gradient(0deg, rgba(13, 21, 30, .5), transparent 30%); }
+  /* drill cards: a body of their own, their text off the edge, a lift and a red foot under the pointer */
+  & #vc-ws .vcw-c { background: linear-gradient(180deg, #223140, #141e29); box-shadow: inset 0 1.5px 0 rgba(214, 230, 248, .22); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%); transition: translate .2s var(--vc-ease), filter .14s linear; }
+  & #vc-ws .vcw-c .vcw-cv { clip-path: none; } & #vc-ws .vcw-c .vcw-cb { padding: 12px 16px 14px; }
+  & #vc-ws .vcw-c:is(:hover, :focus-within) { translate: 0 -5px; } & #vc-ws .vcw-c::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--vc-coral); transform: scaleX(0); transform-origin: 0 50%; transition: transform .26s var(--vc-ease); } & #vc-ws .vcw-c:is(:hover, :focus-within)::after { transform: none; }
+  /* the bars of the last runs stay clear of the red edge */
+  & #vc-ws .vcw-hrec .vcw-bars { margin-left: 18px; }
+  /* Training history before the first run fills its page */
+  & .vc-career .vhx-start { height: calc(100vh / var(--vc-zoom, 1) - 330px); min-height: 420px; }
+  /* Replays: with a few matches the cards are larger, so the wall under the stage is used */
+  & #vc-rp[data-few] { --card: min(calc((100vw - 2 * var(--pad) - 12px - 8 * var(--gap)) / 9), 23vh); }
+  /* no match yet: the stage of the other pages behind it, and the three steps as tall slabs over the full width */
+  & #vc-rp:is([data-state=off], [data-state=loading], [data-state=empty], [data-state=none]) .vcr-art { height: 100%; background: var(--vcr-scene, none) 50% 0/cover no-repeat !important; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { html[data-vc-native] body :is(.vc-btn, .vcc-btn, .vhx-more) { transition: none !important; } }

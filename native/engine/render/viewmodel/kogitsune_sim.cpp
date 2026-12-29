@@ -8,6 +8,7 @@
 #endif
 #include <d3d11.h>
 #include <d3dcompiler.h>
+#include "av/render/shader_cache.hpp"
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <wrl/client.h>
@@ -1091,13 +1092,13 @@ std::unique_ptr<KogitsuneSim> KogitsuneSim::create(ID3D11Device* device, const a
     require(device->CreateBlendState(&bd, &impl->premul_blend), "Create KogitsuneSim blend");
 
     ComPtr<ID3DBlob> vs_code, ps_code, err;
-    if (FAILED(D3DCompile(kKogitsuneShader, sizeof(kKogitsuneShader) - 1, "kogitsune_sim",
+    if (FAILED(av::render::cached_compile(kKogitsuneShader, sizeof(kKogitsuneShader) - 1, "kogitsune_sim",
                           nullptr, nullptr, "vs_main", "vs_5_0", D3DCOMPILE_ENABLE_STRICTNESS,
                           0, &vs_code, &err))) {
         throw std::runtime_error(err ? static_cast<const char*>(err->GetBufferPointer())
                                      : "KogitsuneSim VS failed");
     }
-    if (FAILED(D3DCompile(kKogitsuneShader, sizeof(kKogitsuneShader) - 1, "kogitsune_sim",
+    if (FAILED(av::render::cached_compile(kKogitsuneShader, sizeof(kKogitsuneShader) - 1, "kogitsune_sim",
                           nullptr, nullptr, "ps_main", "ps_5_0", D3DCOMPILE_ENABLE_STRICTNESS,
                           0, &ps_code, &err))) {
         throw std::runtime_error(err ? static_cast<const char*>(err->GetBufferPointer())

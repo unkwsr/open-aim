@@ -1,6 +1,7 @@
 #include "av/sim/hitscan.hpp"
 #include "av/sim/drill_round.hpp"
 #include "av/core/melee_motion.hpp"
+#include "av/core/reload_tail.hpp"
 
 #include <doctest/doctest.h>
 
@@ -108,6 +109,11 @@ TEST_CASE("Melee combo window and per skin swing counts")
     CHECK(swing_count("damascus-karambit") == 4);
     CHECK(swing_count("champions-2021-karambit-mvp") == 4);
     CHECK(swing_count("champions-2021-karambit") == 3);
+    // Imported melee skins take the count from their own motion pack once it is loaded.
+    CHECK(swing_count("melee-test-blade-standard") == 3);
+    av::melee::imported_swings().set("melee-test-blade-standard", 4);
+    CHECK(swing_count("melee-test-blade-standard") == 4);
+    CHECK(swing_count("melee-test-blade-red") == 3);
     const auto& knife = rules().weapon("melee");
     for (const auto count : {3u, 4u, 5u, 7u}) {
         auto state = equip_weapon(knife);
@@ -851,4 +857,79 @@ TEST_CASE("Semi-auto trigger rules follow the VALORANT gun blueprints")
     CHECK(shots("odin", true, false) >= 11);
     CHECK(shots("judge", true, false) >= 3);
     CHECK(shots("frenzy", true, false) >= 9);
+}
+
+TEST_CASE("knife-forms-v1: an inspect that reaches its timer changes the knife's shape, which then stays")
+{
+    using av::melee::NaruForm;
+    const auto& knife = rules().weapon("melee");
+    auto state = equip_weapon(knife);
+    ShotRandom random(1);
+    WeaponInput input;
+    input.formSwap = {3.844, 2.933};
+    const auto step = [&](double seconds) {
+        for (auto n = std::llround(seconds * tick_rate); n > 0; --n) {
+            (void)step_weapon(state, knife, input, PlayerState{}, {}, random);
+            input.inspect = input.fire = false;
+        }
+    };
+    const auto inspect = [&](double seconds) { input.inspect = true; step(seconds); };
+    step(1);
+    inspect(3.8);
+    CHECK(state.naru.form == NaruForm::katana);
+    step(.1); // a tap is enough, and the clip goes on in the shape it began in
+    CHECK(state.naru.form == NaruForm::kunai);
+    CHECK(state.melee.form == NaruForm::katana);
+    CHECK(state.melee.inspect);
+    CHECK_FALSE(state.melee.transform);
+    step(6); // only once per inspect
+    CHECK(state.naru.form == NaruForm::kunai);
+    input.fire = true;
+    step(1);
+    CHECK(state.melee.form == NaruForm::kunai);
+    inspect(2.8); // the way back, cut off by a swing
+    input.fire = true;
+    step(4);
+    CHECK(state.naru.form == NaruForm::kunai);
+    inspect(2.5); // and by a new inspect, which starts over
+    inspect(2.9);
+    CHECK(state.naru.form == NaruForm::kunai);
+    step(.1);
+    CHECK(state.naru.form == NaruForm::katana);
+
+    // Putting the knife away before the timer is due keeps the shape as well.
+    inspect(2);
+    (void)step_weapon(state, rules().weapon("vandal"), input, PlayerState{}, {}, random);
+    step(4);
+    CHECK(state.naru.form == NaruForm::katana);
+    inspect(3.9);
+    (void)step_weapon(state, rules().weapon("vandal"), input, PlayerState{}, {}, random);
+    step(1);
+    CHECK(state.naru.form == NaruForm::kunai);
+}
+
+TEST_CASE("knife-forms-v1: the shape in hand names its own pack, and an inspect ends in the shape it began in")
+{
+    using namespace av::melee;
+    imported_forms().set("melee-test-scythe", {"melee-test-scythe-knife", {3.8, 2.9}});
+    CHECK(form_id("melee-test-scythe", NaruForm::katana) == "melee-test-scythe");
+    CHECK(form_id("melee-test-scythe", NaruForm::kunai) == "melee-test-scythe-knife");
+    CHECK(form_id("naru-kami", NaruForm::kunai) == "naru-kami");
+    imported_forms().set("melee-test-scythe", {});
+    CHECK(form_id("melee-test-scythe", NaruForm::kunai) == "melee-test-scythe");
+    CHECK(shown_form(NaruForm::kunai, NaruForm::katana, true) == NaruForm::katana);
+    CHECK(shown_form(NaruForm::kunai, NaruForm::katana, false) == NaruForm::kunai);
+}
+
+TEST_CASE("reload-tail-v1: a reload clip plays on after the gun is ready, until something takes the hands")
+{
+    av::vm::ReloadTail tail;
+    CHECK(tail.age(10, -1.f, 2.5, false) < 0.f);              // no reload yet
+    CHECK(tail.age(12.49, 2.49f, 2.5, false) == doctest::Approx(2.49f));
+    CHECK(tail.age(12.6, -1.f, 2.5, false) == doctest::Approx(2.6f)); // ready, the clip goes on without a step
+    CHECK(tail.age(12.7, -1.f, 2.5, true) < 0.f);             // aiming ends it
+    CHECK(tail.age(12.8, -1.f, 2.5, false) < 0.f);            // for good
+
+    CHECK(tail.age(21, 1.f, 2.5, false) == doctest::Approx(1.f));
+    CHECK(tail.age(21.1, -1.f, 2.5, false) < 0.f);            // a reload cut short has no rest
 }

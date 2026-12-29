@@ -99,6 +99,11 @@ function artifact(name) {
 function devAssets(add, stage) {
     // The private channel carries only the generated runtime files this release uses.
     const root = process.env.AIMVAL_RELEASE_ASSETS || join(repo, 'assets-local');
+    // skins.json is the mark of skins, banners and sounds imported from a VALORANT install. Those stay
+    // on that PC, so such a folder is never the source of a release.
+    if (existsSync(join(root, 'skins.json'))) {
+        throw new Error(`${root} holds imported VALORANT assets (skins.json). Release from a clean checkout.`);
+    }
     const registry = JSON.parse(readFileSync(join(repo, 'data/skins/registry.json'), 'utf8'));
     const prelude = registry.skins.find(skin => skin.family === 'prelude-chaos-vandal');
     const required = ['ui/hud/ammo_icon.png', 'ui/hud/minimap_player.png',

@@ -69,6 +69,7 @@ template<class Catalog>
 }
 template<class Skin>
 [[nodiscard]] bool same_skin_identity(const Skin& a, const Skin& b) {
+    if constexpr (requires { a.level; }) if (a.level != b.level) return false; // another level is another model
     return a.pack == b.pack && a.id == b.id;
 }
 [[nodiscard]] inline bool stock_skin_selection(std::string_view selected, std::string_view weapon) {

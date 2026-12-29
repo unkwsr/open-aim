@@ -4,18 +4,35 @@
 #include "av/render/scene_target.hpp"
 
 #include "client.hpp"
+#include "drill_session.hpp"
+#include "gun_light.hpp"
+#include "av/sim/hitscan.hpp"
 #include "agents/agent_renderer.hpp"
+#include "finisher/finisher.hpp"
+#include "av/core/file_layers.hpp"
 #include "map_session.hpp"
 #include "av/core/json.hpp"
+#include "av/core/melee_motion.hpp"
+#include "av/core/log.hpp"
 #include "crosshair.hpp"
+#include "kill_banner.hpp"
+#include "studio_shot.hpp"
+
+#include <glm/ext/matrix_clip_space.hpp>
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <d3d11sdklayers.h>
+#include <dxgi1_4.h>
 #include <wincodec.h>
 
 #include <algorithm>
 #include <chrono>
+#include <iostream>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <format>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -466,9 +483,168 @@ json verify_pvs(const Offscreen& output, av::StaticMap& map, const std::vector<M
     return result;
 }
 
+// The light where the camera stands: the map drawn from there in six small pictures, back in linear light, averaged
+// over all directions. Returns the hue (brightness 1) and the brightness as the game's shaders take it (.4 a dark
+// room, 4 in the open). `sunny` is the average that counts as 3.5, what guns get without this.
+std::array<float, 4> spot_light(ID3D11Device* device, ID3D11DeviceContext* context, av::StaticMap& map,
+                                const av::MapCamera& camera, const av::MapEnvironment& environment, av::MapVideo video)
+{
+    // a set brightness in white light, to compare with a picture of the game
+    if (const char* v = std::getenv("AIMVAL_GUN_PLACE_SET")) return {1.f, 1.f, 1.f, std::clamp(static_cast<float>(std::atof(v)), 0.f, 8.f)};
+    constexpr unsigned side = 32;
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = desc.Height = side;
+    desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+    desc.Format = format;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+    ComPtr<ID3D11Texture2D> color, read;
+    ComPtr<ID3D11RenderTargetView> target;
+    require(device->CreateTexture2D(&desc, nullptr, &color), "Create the light probe");
+    require(device->CreateRenderTargetView(color.Get(), nullptr, &target), "Create the light probe target");
+    desc.BindFlags = 0;
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    require(device->CreateTexture2D(&desc, nullptr, &read), "Create the light probe readback");
+    video.samples = 1;
+    video.scale = 1;
+    video.ssao = video.map_vfx = false;
+
+    // the tone curve of map_shader.inc, backwards (columns, as glm keeps them)
+    const glm::mat3 in{.59719f, .07600f, .02840f, .35458f, .90834f, .13383f, .04823f, .01566f, .83777f};
+    const glm::mat3 out{1.60475f, -.10208f, -.00327f, -.53108f, 1.10813f, -.07276f, -.07367f, -.00605f, 1.07602f};
+    const glm::mat3 before = glm::inverse(in), after = glm::inverse(out);
+    const auto linear = [&](const unsigned char* p) {
+        glm::vec3 c{p[0], p[1], p[2]};
+        for (int i = 0; i < 3; ++i) {
+            const float v = c[i] / 255;
+            c[i] = v <= .04045f ? v / 12.92f : std::pow((v + .055f) / 1.055f, 2.4f);
+        }
+        c = after * c;
+        for (int i = 0; i < 3; ++i) {
+            const float y = std::clamp(c[i], 0.f, .95f);
+            const float a = 1 - .983729f * y, b = .0245786f - .4329510f * y, d = -.000090537f - .238081f * y;
+            c[i] = (-b + std::sqrt(b * b - 4 * a * d)) / (2 * a);
+        }
+        return glm::max(before * c * .6f, glm::vec3{0});
+    };
+
+    glm::vec3 sum{0};
+    float weights = 0;
+    constexpr float quarter = glm::half_pi<float>();
+    for (int face = 0; face < 6; ++face) {
+        auto eye = camera;
+        eye.yaw = face < 4 ? face * quarter : 0;
+        eye.pitch = face < 4 ? 0 : (face == 4 ? 1 : -1) * (quarter - .001f);
+        eye.roll = 0;
+        eye.fov_16_9 = glm::degrees(2 * std::atan(16.f / 9)); // 90 degrees both ways in a square picture
+        (void)map.draw(context, target.Get(), side, side, eye, environment, video, false);
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        context->CopyResource(read.Get(), color.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        require(context->Map(read.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Read the light probe");
+        for (unsigned y = 0; y < side; ++y) {
+            for (unsigned x = 0; x < side; ++x) {
+                const glm::vec2 at{(x + .5f) * 2 / side - 1, (y + .5f) * 2 / side - 1};
+                const float weight = std::pow(1 + glm::dot(at, at), -1.5f); // the part of the sphere this pixel covers
+                sum += weight * linear(static_cast<const unsigned char*>(mapped.pData) + y * mapped.RowPitch + x * 4);
+                weights += weight;
+            }
+        }
+        context->Unmap(read.Get(), 0);
+    }
+    const glm::vec3 light = glm::max(sum / weights, glm::vec3{1e-5f});
+    const float bright = std::max(glm::dot(light, glm::vec3{.2126f, .7152f, .0722f}), 1e-5f);
+    float sunny = .23f; // the brightest of 12 places on Ascent
+    if (const char* v = std::getenv("AIMVAL_GUN_PLACE_SUNNY")) sunny = std::max(static_cast<float>(std::atof(v)), 1e-4f);
+    const float place = std::clamp(3.5f * bright / sunny, .4f, 4.f);
+    if (!std::getenv("AIMVAL_GUN_LIGHT_BAKE")) av::log(av::LogLevel::info, std::format("Light of the spot: average {:.4f} {:.4f} {:.4f}, brightness {:.4f}, place {:.2f}",
+                                          light.r, light.g, light.b, bright, place));
+    return {light.r / bright, light.g / bright, light.b / bright, place};
+}
+
+// The grid of GunLight for this map: every two meters, over every floor, at the height of the eyes.
+void bake_gun_light(ID3D11Device* device, ID3D11DeviceContext* context, av::StaticMap& map, const fs::path& root, const std::string& name,
+                    av::MapCamera camera, const av::MapEnvironment& environment, const av::MapVideo& video, const fs::path& file)
+{
+    const auto file_name = map_collision_path(root, name);
+    const auto world = av::sim::ProjectileWorld::load_map(file_name);
+    const auto ground = av::sim::CollisionWorld::load_map(file_name);
+    glm::dvec3 low{1e9}, high{-1e9};
+    for (const auto& t : ground.terrain_triangles()) {
+        for (const auto& p : t) {
+            low = glm::min(low, glm::dvec3{p.x, p.y, p.z});
+            high = glm::max(high, glm::dvec3{p.x, p.y, p.z});
+        }
+    }
+    std::vector<GunLight::Spot> spots;
+    const auto begin = std::chrono::steady_clock::now();
+    constexpr double cell = GunLight::cell;
+    for (double x = std::ceil(low.x / cell) * cell; x <= high.x; x += cell) {
+        for (double z = std::ceil(low.z / cell) * cell; z <= high.z; z += cell) {
+            double y = high.y + 1;
+            for (int floors = 0; floors < 8 && y > low.y; ++floors) {
+                const auto hit = world.raycast_solid({x, y, z}, {0, -1, 0}, y - low.y + 1);
+                if (!hit) break;
+                y -= hit->distance;
+                const double floor = y;
+                y -= .3;
+                if (std::abs(hit->normal.y) < .6 || world.raycast_solid({x, floor + .05, z}, {0, 1, 0}, 1.7)) continue; // steep, or no room to stand
+                camera.eye = {static_cast<float>(x), static_cast<float>(floor + 1.6), static_cast<float>(z)};
+                spots.push_back({{x, floor + 1.6, z}, spot_light(device, context, map, camera, environment, video)});
+            }
+        }
+    }
+    GunLight::save(file, spots);
+    av::log(av::LogLevel::info, std::format("Light grid {}: {} places in {:.0f} s", name, spots.size(),
+                                          std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count()));
+}
+
+bool wants_spot_light()
+{
+    const char* v = std::getenv("AIMVAL_GUN_PLACE");
+    return v && *v == '1';
+}
+
 // Renders options.sequence: {"fps", "seconds", "out", "events": [{"t", "viewmodel", "melee",
-// "held", "inspect", "fire", "heavy"}]}. Each frame builds the same ViewmodelInput fields a drill
+// "held", "inspect", "fire", "heavy", "combo", "ads", "reload", "kill": eliminations so far}]}. Each frame builds the same ViewmodelInput fields a drill
 // fills from its clock, so the clip, emission and effect timing match play.
+// With "round": true the gun is the round's own: "hold" (the trigger, true or false), "ads" and "reload" are what a
+// player presses, and the weapon simulation of a round makes the shots, the recoil of gun and view and the aiming.
+struct RoundGun {
+    av::sim::WeaponRules rules;
+    const av::sim::WeaponDefinition* weapon{};
+    av::sim::WeaponState previous, now;
+    av::sim::WeaponInput press;
+    av::sim::ShotRandom random{1};
+    av::vm::ReloadTail tail;
+    double start{};
+    std::int64_t ticks{};
+
+    explicit RoundGun(const fs::path& root)
+        : rules(av::sim::WeaponRules::load(root / "data/rulesets/upstream-weapons.json", root / "data/rulesets/upstream.json"))
+    {
+    }
+    void equip(const std::string& id, double at)
+    {
+        weapon = &rules.weapon(id);
+        previous = now = av::sim::equip_weapon(*weapon);
+        start = at;
+        ticks = 0;
+    }
+    // Up to the picture at `t`; presses count from the tick after them.
+    double advance(double t, bool aimed)
+    {
+        const double due = (t - start) / av::sim::tick_seconds;
+        for (; static_cast<double>(ticks) < due; ++ticks) {
+            previous = now;
+            av::sim::update_weapon_zoom(now, *weapon, aimed ? 1 : 0);
+            (void)av::sim::step_weapon(now, *weapon, press, av::sim::PlayerState{}, {}, random);
+            press.reload = false;
+        }
+        return std::clamp(due - static_cast<double>(ticks - 1), 0., 1.);
+    }
+};
+
 template <class Pose>
 void render_sequence(Offscreen& output, av::StaticMap& map, const Pose& pose,
                      const av::ViewmodelInput& base, const Options& options, const fs::path& root,
@@ -491,8 +667,14 @@ void render_sequence(Offscreen& output, av::StaticMap& map, const Pose& pose,
     av::Viewmodel* model{};
     bool melee{};
     double equip_start{};
-    std::optional<double> inspect_start, fire_at;
+    std::unique_ptr<RoundGun> round;
+    bool aimed{};
+    std::optional<double> inspect_start, fire_at, reload_at, kill_at;
     bool heavy{};
+    // knife-forms-v1: the shape in hand and the one its inspect began in, kept per knife like the game does.
+    std::map<std::string, bool> other_shape;
+    bool inspected_other{}, shape_due{};
+    unsigned combo{};
 
     av::SceneTarget scene;
     scene.reset(output.device.Get(), width, height, options.map_video.samples,
@@ -504,8 +686,25 @@ void render_sequence(Offscreen& output, av::StaticMap& map, const Pose& pose,
     if (view.valorant_lighting) {
         view.map_lighting = map.viewmodel_lighting(pose.camera, pose.environment, video);
     }
+    view.world_camera = pose.camera;
+    if (const char* v = std::getenv("AIMVAL_GLOW")) view.glow_level = std::atoi(v);
+    {
+        const auto& e = pose.camera.eye;
+        view.spot_light = GunLight::load(root, fs::path(options.map).string()).at({e[0], e[1], e[2]});
+    }
+    if (wants_spot_light()) {
+        view.spot_light = spot_light(output.device.Get(), output.context.Get(), map, pose.camera, pose.environment, video);
+    }
+    std::optional<KillBanner> banner;
+    std::vector<DrillKillEvent> kills;
+    std::string shown;
+    const int pause = script.value("pause", 0); // milliseconds after each frame, to leave the PC to others
     std::size_t next = 0;
     const auto frames = static_cast<unsigned>(std::llround(length * fps));
+    // For checks: every frame three times as plain pixels, whole, without the effects, and the map alone. No pictures then.
+    std::ofstream layers;
+    if (script.contains("layers")) layers.open(fs::path(script.at("layers").get<std::string>()), std::ios::binary);
+    if (script.value("round", false)) round = std::make_unique<RoundGun>(root);
     for (unsigned frame = 0; frame < frames; ++frame) {
         const double t = frame / fps;
         for (; next < events.size() && events[next].at("t").get<double>() <= t + 1e-9; ++next) {
@@ -520,44 +719,219 @@ void render_sequence(Offscreen& output, av::StaticMap& map, const Pose& pose,
                                                            viewmodel_id(pack, fs::path(id).wstring()));
                 }
                 model = slot.get();
+                shown = id;
                 melee = e.value("melee", false);
                 equip_start = e.value("held", false) ? at - 100 : at;
                 inspect_start.reset();
                 fire_at.reset();
+                reload_at.reset();
+                if (round && !melee) round->equip(e.at("weapon").get<std::string>(), at);
+            }
+            if (round && round->weapon) {
+                if (e.contains("hold")) round->press.fire = e.at("hold").get<bool>();
+                if (e.contains("ads")) aimed = e.at("ads").get<bool>();
+                if (e.value("reload", false)) round->press.reload = true;
+                if (e.value("hold", false) || e.value("ads", false) || e.value("reload", false)) inspect_start.reset();
             }
             // Let an offscreen sequence exercise both edges of the ADS animation.
             if (e.contains("ads")) view.ads = e.at("ads").get<bool>() ? 1.f : 0.f;
-            if (e.value("inspect", false)) inspect_start = at;
+            if (e.value("inspect", false)) {
+                inspect_start = at;
+                inspected_other = other_shape[shown];
+                shape_due = true;
+            }
+            if (e.value("reload", false)) reload_at = at;
+            if (e.contains("kill")) {
+                kill_at = at;
+                view.eliminations = e.at("kill").get<unsigned>();
+                kills.push_back({.seconds = at, .headshot = false, .tier = view.eliminations, .skin = shown, .ordinal = view.eliminations});
+            }
             if (e.value("fire", false)) {
                 fire_at = at;
+                if (melee) inspect_start.reset();
                 heavy = e.value("heavy", false);
+                combo = e.value("combo", 0u);
             }
         }
         // Drills start their clock well before the first input; keep looping clips off zero.
         view.seconds = static_cast<float>(t + 5);
         view.equip_seconds = static_cast<float>(t - equip_start);
         view.inspect_seconds = inspect_start ? static_cast<float>(t - *inspect_start) : -1.f;
+        view.reload_seconds = reload_at ? static_cast<float>(t - *reload_at) : -1.f;
+        view.elimination_seconds = kill_at ? static_cast<float>(t - *kill_at) : -1.f;
         view.fire_seconds = fire_at ? static_cast<float>(t - *fire_at) : -1.f;
         view.fire_tick = fire_at ? std::llround(*fire_at * 128) : -1;
         view.fire_heavy = fire_at && heavy;
+        view.melee_heavy = melee && view.fire_heavy;
+        view.melee_combo = melee && fire_at ? combo : 0;
         view.fire_burst_span = 0;
         view.fire_burst_index = 0;
         view.fire_interval_seconds = 0;
         view.is_melee = melee;
+        if (melee) {
+            auto& other = other_shape[shown];
+            const auto swap = av::melee::imported_forms().get(shown).swap;
+            if (inspect_start && shape_due && swap[inspected_other] > 0 && t - *inspect_start >= swap[inspected_other]) {
+                other = !inspected_other;
+                shape_due = false;
+            }
+            view.melee_form_now = other;
+            view.melee_kunai = inspect_start ? inspected_other : other;
+        }
         view.native_graph_frame = !melee;
         view.zoomable = !melee;
+        auto camera = pose.camera;
+        if (round && round->weapon) {
+            const auto& weapon = *round->weapon;
+            const double part = round->advance(t, aimed);
+            const auto& gun = round->now;
+            view.fire_seconds = view.reload_seconds = -1.f;
+            view.fire_tick = -1;
+            view.fov_horizontal = base.fov_horizontal;
+            view.ads = static_cast<float>(std::lerp(round->previous.adsAmount, gun.adsAmount, part));
+            view.zoomable = !weapon.levels.empty();
+            view.run_speed = static_cast<float>(weapon.runSpeed);
+            view.ammo = gun.magazine;
+            view.magazine_size = weapon.magazineSize;
+            set_viewmodel_fire(view, round->previous, gun, part, weapon);
+            if (gun.reloadEndTick) {
+                view.reload_seconds = static_cast<float>(std::max(0.0, weapon.reloadSeconds -
+                    (static_cast<double>(gun.reloadEndTick - (gun.tick - 1)) - part) * av::sim::tick_seconds));
+            }
+            const float running = view.reload_seconds;
+            view.reload_seconds = round->tail.age(t, running, weapon.reloadSeconds, view.ads > 0.f);
+            view.reload_done = running < 0.f && view.reload_seconds >= 0.f;
+            if (view.reload_done && ((view.fire_seconds >= 0.f && view.fire_seconds < view.reload_seconds) ||
+                                     (view.inspect_seconds >= 0.f && view.inspect_seconds < view.reload_seconds) ||
+                                     !(model && model->reload_tail(view.reload_seconds)))) {
+                view.reload_done = false;
+                view.reload_seconds = -1.f;
+            }
+            set_viewmodel_recoil(view, round->previous, gun, part, weapon);
+            camera.yaw += static_cast<float>(std::lerp(round->previous.cameraRecoil.yaw, gun.cameraRecoil.yaw, part));
+            camera.pitch += static_cast<float>(std::lerp(round->previous.cameraRecoil.pitch, gun.cameraRecoil.pitch, part));
+            camera.fov_16_9 = static_cast<float>(2 * std::atan(std::tan(camera.fov_16_9 * glm::pi<double>() / 360) /
+                std::lerp(round->previous.zoomMagnification, gun.zoomMagnification, part)) * 180 / glm::pi<double>());
+            view.world_camera = camera;
+        }
         video.vfx_seconds = static_cast<float>(t + 5);
-        (void)map.draw(output.context.Get(), scene.target(), width, height, pose.camera,
+        (void)map.draw(output.context.Get(), scene.target(), width, height, camera,
                        pose.environment, video, options.pvs);
         if (model) {
             model->draw(output.context.Get(), scene.target(), width, height, view);
         }
         scene.finish(output.context.Get(), output.target.Get());
+        if (!kills.empty()) {
+            if (!banner) banner.emplace(output.device.Get(), root);
+            banner->draw(output.context.Get(), output.target.Get(), width, height, kills, t, shown);
+            kills.clear();
+        } else if (banner) {
+            banner->draw(output.context.Get(), output.target.Get(), width, height, {}, t, shown);
+        }
+        if (pause > 0) std::this_thread::sleep_for(std::chrono::milliseconds(pause));
+        if (layers.is_open()) {
+            const auto put = [&] {
+                const auto full = output.pixels(); // half as wide and high
+                const std::size_t w = width / 2, h = height / 2, line = std::size_t{width} * 4;
+                std::vector<unsigned char> p(w * h * 4);
+                for (std::size_t y = 0; y < h; ++y) {
+                    for (std::size_t x = 0; x < w * 4; ++x) {
+                        const auto at = y * 2 * line + x / 4 * 8 + x % 4;
+                        p[y * w * 4 + x] = static_cast<unsigned char>((full[at] + full[at + 4] + full[at + line] + full[at + line + 4] + 2) / 4);
+                    }
+                }
+                layers.write(reinterpret_cast<const char*>(p.data()), static_cast<std::streamsize>(p.size()));
+            };
+            put();
+            for (const bool gun : {true, false}) {
+                (void)map.draw(output.context.Get(), scene.target(), width, height, camera, pose.environment, video, options.pvs);
+                if (gun && model) {
+                    view.without_effects = true;
+                    model->draw(output.context.Get(), scene.target(), width, height, view);
+                    view.without_effects = false;
+                }
+                scene.finish(output.context.Get(), output.target.Get());
+                put();
+            }
+            continue;
+        }
         char name[32];
         std::snprintf(name, sizeof name, "frame_%05u.png", frame);
         save_png(out / name, output.pixels(), width, height);
     }
     output.check_debug();
+}
+
+// Video memory this program uses now, in megabytes.
+double video_memory(ID3D11Device* device, ID3D11DeviceContext* context)
+{
+    context->Flush();
+    ComPtr<IDXGIDevice> dxgi;
+    ComPtr<IDXGIAdapter> adapter;
+    ComPtr<IDXGIAdapter3> memory;
+    DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+    require(device->QueryInterface(IID_PPV_ARGS(&dxgi)), "Get the graphics device");
+    require(dxgi->GetAdapter(&adapter), "Get the graphics card");
+    require(adapter.As(&memory), "Get the graphics card's memory");
+    require(memory->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info), "Read the video memory");
+    return static_cast<double>(info.CurrentUsage) / 1e6;
+}
+
+// Cost of one skin: idle, a held spray with its effects, then inspect, in milliseconds per frame.
+// port: none (a tool for this repository; AIMVAL_BENCH_VIEWMODEL=1 with --shot)
+json benchmark_viewmodel(const Offscreen& output, av::SceneTarget& scene, av::Viewmodel& model,
+                         av::ViewmodelInput view, unsigned width, unsigned height)
+{
+    constexpr int frames = 300, warmup = 60;
+    constexpr double step = 1. / 240, interval = .1;
+    ComPtr<ID3D11Query> disjoint, begin, end;
+    D3D11_QUERY_DESC desc{D3D11_QUERY_TIMESTAMP_DISJOINT, 0};
+    require(output.device->CreateQuery(&desc, &disjoint), "Create timer");
+    desc.Query = D3D11_QUERY_TIMESTAMP;
+    require(output.device->CreateQuery(&desc, &begin), "Create timer");
+    require(output.device->CreateQuery(&desc, &end), "Create timer");
+    const auto wait = [&](ID3D11Query* query, void* data, UINT size) {
+        while (output.context->GetData(query, data, size, 0) == S_FALSE) std::this_thread::yield();
+    };
+    json report;
+    for (const std::string_view part : {"idle", "spray", "inspect"}) {
+        const bool spray = part == "spray", inspect = part == "inspect";
+        std::vector<double> gpu, cpu;
+        for (int i = 0; i < warmup + frames; ++i) {
+            // a test beside a running game: small batches with pauses
+            if (i % 60 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(150));
+            const double t = i * step;
+            view.seconds = static_cast<float>(20 + (spray ? 5 : 0) + t);
+            view.equip_seconds = static_cast<float>(100 + t);
+            const auto shot = std::floor(t / interval);
+            view.fire_seconds = spray ? static_cast<float>(t - shot * interval) : -1.f;
+            view.fire_tick = spray ? static_cast<std::int64_t>(shot * 13 + 1) : -1;
+            view.inspect_seconds = inspect ? static_cast<float>(i) * 4.f / (warmup + frames) : -1.f;
+            output.context->Begin(disjoint.Get());
+            output.context->End(begin.Get());
+            const auto start = std::chrono::steady_clock::now();
+            model.draw(output.context.Get(), scene.target(), width, height, view);
+            const auto stop = std::chrono::steady_clock::now();
+            output.context->End(end.Get());
+            output.context->End(disjoint.Get());
+            D3D11_QUERY_DATA_TIMESTAMP_DISJOINT clock{};
+            UINT64 a{}, b{};
+            wait(disjoint.Get(), &clock, sizeof clock);
+            wait(begin.Get(), &a, sizeof a);
+            wait(end.Get(), &b, sizeof b);
+            if (i < warmup || clock.Disjoint || !clock.Frequency) continue;
+            gpu.push_back(double(b - a) * 1000 / double(clock.Frequency));
+            cpu.push_back(std::chrono::duration<double, std::milli>(stop - start).count());
+        }
+        const auto numbers = [](std::vector<double> values) {
+            if (values.empty()) return json::object();
+            std::ranges::sort(values);
+            return json{{"median", values[values.size() / 2]},
+                        {"p95", values[values.size() * 95 / 100]}, {"max", values.back()}};
+        };
+        report[std::string(part)] = {{"gpu_ms", numbers(gpu)}, {"cpu_ms", numbers(cpu)}};
+    }
+    return report;
 }
 
 }
@@ -608,7 +982,8 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
         }
         auto weapon_view = options.weapon_view;
         weapon_view.anisotropy = options.map_video.anisotropy;
-        const bool scope = weapon_view.ads > 0 && av::sniper_scope(options.viewmodel);
+        const bool warden = options.viewmodel == L"warden" || options.viewmodel.find(L"-warden") != std::wstring::npos;
+        const bool scope = weapon_view.ads > 0 && (warden || av::sniper_scope(options.viewmodel));
         if (weapon_view.ads > 0) {
             const auto rules = av::read_json(root / "data/rulesets/upstream-weapons.json");
             auto id = fs::path(options.viewmodel).string();
@@ -618,6 +993,8 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
                 id = "operator";
             } else if (id.find("phantom") != std::string::npos) {
                 id = "phantom";
+            } else if (warden) {
+                id = "warden";
             }
             const auto& weapons = rules.at("weapons");
             const auto found = std::ranges::find_if(weapons,
@@ -631,15 +1008,21 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
                     std::tan(pose.camera.fov_16_9 * radians / 2) / zoom) / radians;
             }
         }
+        if (const char* file = std::getenv("AIMVAL_GUN_LIGHT_BAKE")) {
+            bake_gun_light(output.device.Get(), output.context.Get(), map, root, fs::path(options.map).string(), pose.camera,
+                           pose.environment, options.map_video, file);
+            return;
+        }
         if (options.sequence) {
             render_sequence(output, map, pose, weapon_view, options, root, width, height);
             return;
         }
         std::optional<av::agents::Renderer> agents;
         std::optional<av::agents::Instance> instance;
-        std::string look, motion, weapon;
+        std::string look, motion, weapon, look_clip;
         double agent_seconds{};
         av::MapOpaquePass draw_agent;
+        std::optional<av::finisher::Effect> finisher;
         if (options.agent_shot) {
             const auto agent = av::read_json(*options.agent_shot);
             agents.emplace(output.device.Get(), root);
@@ -666,11 +1049,47 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
             instance->dead = agent.value("dead", false);
             instance->face_vfx = agent.value("face_vfx", true);
             instance->team_tint = agent.value("team_tint", -1);
-            draw_agent = [&](ID3D11RenderTargetView* target, ID3D11DepthStencilView* depth,
+            av::finisher::BodyState body;
+            const glm::vec3 feet = instance->position;
+            const float yaw = instance->yaw;
+            if (!options.finisher.empty()) {
+                const auto started = std::chrono::steady_clock::now();
+                finisher.emplace(output.device.Get(), av::pack_root(root) / "finishers" / (options.finisher + ".pack"));
+                const auto& script = finisher->script();
+                std::size_t triangles = 0;
+                for (const auto& prop : script.props) triangles += prop.indices / 3;
+                std::cout << "finisher " << script.id << ": " << script.length << " s, " << script.props.size() << " props, "
+                          << triangles << " prop triangles, loaded in " << std::chrono::duration<double, std::milli>(
+                                 std::chrono::steady_clock::now() - started).count() << " ms\n";
+                body = script.body(options.finisher_seconds);
+                instance->outline = false;
+                instance->burn = body.burn;
+                instance->burn_color = body.color;
+                instance->position += glm::vec3{std::cos(yaw) * body.offset.x + std::sin(yaw) * body.offset.z,
+                    body.offset.y, -std::sin(yaw) * body.offset.x + std::cos(yaw) * body.offset.z};
+                instance->death_seconds = options.finisher_seconds;
+                if (script.clip.is_object() && agents->add_clip("finisher", script.clip)) {
+                    instance->death_clip = "finisher";
+                    instance->death_seconds = std::min(instance->death_seconds, script.clip.at("duration").get<double>() - .051);
+                } else if (const auto clip = agents->death_clip("Normal", "Front", 999)) {
+                    look_clip = clip->key;
+                    instance->death_clip = look_clip;
+                    instance->death_seconds = std::min(instance->death_seconds, clip->hold);
+                } else {
+                    instance->death_seconds = -1;
+                }
+            }
+            draw_agent = [&, body, feet, yaw](ID3D11RenderTargetView* target, ID3D11DepthStencilView* depth,
                              unsigned w, unsigned h) {
+                if (!body.hidden)
                 agents->draw(output.context.Get(), target, depth, w, h, pose.camera,
                              pose.environment, true, agent_seconds, {&*instance, 1},
                              options.map_video.anisotropy);
+                if (finisher) {
+                    finisher->draw(output.context.Get(), target, depth, w, h, pose.camera,
+                                   av::finisher::placement(feet, yaw), options.finisher_seconds);
+                    std::cout << "drawn " << finisher->drawn() << "\n";
+                }
             };
         }
         av::SceneTarget scene;
@@ -682,9 +1101,23 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
                        pose.environment, video, options.pvs, -1, draw_agent);
         if (!options.viewmodel.empty()) {
             const auto pack = viewmodel_pack(root, options.viewmodel);
+            const bool bench = std::getenv("AIMVAL_BENCH_VIEWMODEL");
+            const double memory_before = bench ? video_memory(output.device.Get(), output.context.Get()) : 0;
+            const auto load_start = std::chrono::steady_clock::now();
             av::Viewmodel viewmodel(output.device.Get(), pack, root, viewmodel_id(pack, options.viewmodel));
+            const double load_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - load_start).count();
             if (!scope) {
+                // Test captures: pictures with the weapon glow setting (0-3), which captures leave out.
+                if (const char* v = std::getenv("AIMVAL_GLOW")) weapon_view.glow_level = std::atoi(v);
                 weapon_view.world_camera = pose.camera; // muzzle-port-v1
+                {
+                    const auto& e = pose.camera.eye;
+                    weapon_view.spot_light = GunLight::load(root, fs::path(options.map).string()).at({e[0], e[1], e[2]});
+                }
+                if (wants_spot_light()) {
+                    weapon_view.spot_light = spot_light(output.device.Get(), output.context.Get(), map, pose.camera,
+                                                        pose.environment, video);
+                }
                 weapon_view.valorant_lighting = options.map_video.valorant_lighting;
                 if (options.map_video.valorant_lighting) {
                     weapon_view.map_lighting = map.viewmodel_lighting(pose.camera, pose.environment, video);
@@ -700,8 +1133,27 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
                     viewmodel.prepare(warm);
                     viewmodel.prepare(weapon_view);
                 }
+                const auto first_start = std::chrono::steady_clock::now();
                 viewmodel.draw(output.context.Get(), scene.target(), width, height,
                                weapon_view);
+                const double first_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - first_start).count();
+                const double memory_after = bench ? video_memory(output.device.Get(), output.context.Get()) : 0;
+                if (bench) {
+                    auto report = benchmark_viewmodel(output, scene, viewmodel, weapon_view, width, height);
+                    report["skin"] = fs::path(options.viewmodel).string();
+                    report["load_ms"] = load_ms;
+                    report["first_draw_ms"] = first_ms;
+                    report["video_mb"] = memory_after - memory_before;
+                    if (wants_spot_light()) {
+                        const auto begin = std::chrono::steady_clock::now();
+                        for (int i = 0; i < 10; ++i) {
+                            (void)spot_light(output.device.Get(), output.context.Get(), map, pose.camera, pose.environment, video);
+                        }
+                        report["spot_ms"] = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count() / 10;
+                    }
+                    write_json(options.output.value_or(fs::path("viewmodel-bench.json")), report);
+                    return;
+                }
             }
         }
         scene.finish(output.context.Get(), output.target.Get());
@@ -711,7 +1163,8 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
             av::Crosshair hud(output.device.Get(), root, scope);
             av::CrosshairInput input;
             input.scope = scope ? options.weapon_view.ads : 0;
-            input.warden_scope = scope && options.viewmodel == L"warden";
+            input.warden_scope = scope && warden;
+            input.scope_skin = fs::path(options.viewmodel).string();
             input.tour_scope = scope && options.viewmodel == L"tourdeforce";
             input.ads = options.weapon_view.ads > 0;
             hud.draw(output.context.Get(), output.target.Get(), width, height, profile, input);
@@ -721,6 +1174,137 @@ void run_map_offscreen(const Options& options, const Settings& settings, const f
         save_png(options.output.value_or(fs::path(label + "-" + std::to_string(options.pose) +
                                                   ".png")), std::move(pixels), width, height);
     }
+}
+
+namespace {
+
+std::array<float, 16> studio_columns(const glm::mat4& m)
+{
+    std::array<float, 16> out{};
+    for (int c = 0; c < 4; ++c)
+        for (int r = 0; r < 4; ++r) out[static_cast<std::size_t>(c * 4 + r)] = m[c][r];
+    return out;
+}
+
+// One frame of the gun over black and over white, `factor` times the size, matted and averaged
+// back down. The view window is in view-space metres.
+std::vector<unsigned char> studio_frame(Offscreen& output, av::SceneTarget& scene,
+                                        av::Viewmodel& model, av::ViewmodelInput view,
+                                        unsigned w, unsigned h, unsigned factor,
+                                        float left, float right, float bottom, float top,
+                                        const glm::mat4& turn = glm::mat4{1})
+{
+    // The gun 10 m ahead, turned so its barrel points left: VALORANT's own side views show the
+    // gun's left side. Orthographic, so every colour of a gun keeps one scale.
+    constexpr float distance = 10.f;
+    view.studio_view = studio_columns(glm::translate(glm::mat4{1}, {0.f, 0.f, -distance}) *
+        glm::rotate(glm::mat4{1}, glm::half_pi<float>(), {0.f, 1.f, 0.f}) * turn);
+    view.studio_projection = studio_columns(
+        glm::orthoRH_ZO(left, right, bottom, top, distance - 5.f, distance + 5.f));
+    std::vector<unsigned char> frames[2];
+    for (int pass = 0; pass < 2; ++pass) {
+        const float shade = static_cast<float>(pass);
+        const float clear[]{shade, shade, shade, 0};
+        output.context->ClearRenderTargetView(scene.target(), clear);
+        model.draw(output.context.Get(), scene.target(), w * factor, h * factor, view);
+        scene.finish(output.context.Get(), output.target.Get());
+        frames[pass] = output.pixels();
+    }
+    return studio::matte(frames[0], frames[1], w * factor, h * factor, factor);
+}
+
+}
+
+void run_studio_shot(const Options& options, const fs::path& root)
+{
+    const auto frame = studio::canvas(options.studio_width);
+    constexpr unsigned supersample = 2;
+    const unsigned w = frame.width * supersample, h = frame.height * supersample;
+    Offscreen output(options.d3d_debug, w, h);
+    const auto pack = viewmodel_pack(root, options.studio);
+    av::Viewmodel model(output.device.Get(), pack, root, viewmodel_id(pack, options.studio));
+    av::ViewmodelInput view;
+    view.studio = true;
+    view.anisotropy = 16;
+    // Settled idle: long after the equip, no action running.
+    view.seconds = 20;
+    view.equip_seconds = 100;
+    view.native_graph_frame = true;
+    // AIMVAL_STUDIO_MOMENT=inspect:1.5 (or fire, heavy, kills): the gun at that moment instead of at rest. A skin whose color
+    // comes and goes shows the one of its icon only then.
+    if (const auto* moment = std::getenv("AIMVAL_STUDIO_MOMENT"); moment && *moment) {
+        const std::string text(moment);
+        const auto colon = text.find(':');
+        const auto what = text.substr(0, colon);
+        const float value = colon == std::string::npos ? 0.f : std::strtof(text.c_str() + colon + 1, nullptr);
+        if (what == "inspect") view.inspect_seconds = value;
+        else if (what == "fire" || what == "heavy") {
+            view.fire_seconds = value;
+            view.fire_tick = 1;
+            view.melee_heavy = view.fire_heavy = what == "heavy";
+        } else if (what == "kills") {
+            view.eliminations = static_cast<int>(value);
+            view.elimination_seconds = 5;
+        }
+    }
+    av::SceneTarget scene;
+    scene.reset(output.device.Get(), w, h, 4, false);
+    // First a wide look (one millimetre a pixel) to find where the gun is, then the framed picture.
+    constexpr float metre = .001f;
+    const float half_w = w * metre / 2, half_h = h * metre / 2;
+    auto probe = studio_frame(output, scene, model, view, w, h, 1, -half_w, half_w, -half_h, half_h);
+    auto box = studio::alpha_box(probe, w, h);
+    // AIMVAL_STUDIO_FACE=1 (knives): a held knife can face the camera with its edge. Try the other two axes
+    // towards the camera and keep the turn that shows the most (the flat side, as the game's icons), long
+    // side across.
+    glm::mat4 turn{1};
+    if (const auto* face = std::getenv("AIMVAL_STUDIO_FACE"); face && *face == '1' && box) {
+        const auto area = [](const auto& b) { return float(b->x1 - b->x0) * float(b->y1 - b->y0); };
+        float best = area(box);
+        for (const auto& candidate : {glm::rotate(glm::mat4{1}, glm::half_pi<float>(), {0.f, 1.f, 0.f}),
+                                      glm::rotate(glm::mat4{1}, glm::half_pi<float>(), {0.f, 0.f, 1.f})}) {
+            auto p = studio_frame(output, scene, model, view, w, h, 1, -half_w, half_w, -half_h, half_h, candidate);
+            const auto b = studio::alpha_box(p, w, h);
+            if (b && area(b) > best * 1.3f) { best = area(b); turn = candidate; probe = std::move(p); box = b; }
+        }
+        if (box && box->y1 - box->y0 > box->x1 - box->x0) {
+            const glm::mat4 across = glm::rotate(glm::mat4{1}, glm::half_pi<float>(), {1.f, 0.f, 0.f}) * turn;
+            auto p = studio_frame(output, scene, model, view, w, h, 1, -half_w, half_w, -half_h, half_h, across);
+            const auto b = studio::alpha_box(p, w, h);
+            if (b && b->x1 - b->x0 > b->y1 - b->y0) { turn = across; probe = std::move(p); box = b; }
+        }
+    }
+    // AIMVAL_STUDIO_FLIP=1..3: 1 turns the picture upside down (in its plane), 2 shows the back, 3 both. The game's
+    // icons of some knives (fans) are held the other way round than the hand holds them.
+    if (const auto* flip = std::getenv("AIMVAL_STUDIO_FLIP"); flip && *flip >= '1' && *flip <= '3' && box) {
+        const int bits = *flip - '0';
+        if (bits & 1) turn = glm::rotate(glm::mat4{1}, glm::pi<float>(), {1.f, 0.f, 0.f}) * turn;
+        if (bits & 2) turn = glm::rotate(glm::mat4{1}, glm::pi<float>(), {0.f, 1.f, 0.f}) * turn;
+        probe = studio_frame(output, scene, model, view, w, h, 1, -half_w, half_w, -half_h, half_h, turn);
+        box = studio::alpha_box(probe, w, h);
+    }
+    if (!box) throw std::runtime_error("The gun has no visible pixels");
+    const float x0 = -half_w + box->x0 * metre, x1 = -half_w + box->x1 * metre;
+    const float y1 = half_h - box->y0 * metre, y0 = half_h - box->y1 * metre;
+    const float fit = studio::fit_scale(frame, x1 - x0, y1 - y0);
+    const float scale = options.studio_scale.value_or(fit);
+    json report{{"pack", fs::path(options.studio).string()},
+                {"box_m", {x0, y0, x1, y1}},
+                {"fit_scale", fit},
+                {"scale", scale},
+                {"width", frame.width},
+                {"height", frame.height},
+                {"clipped", box->x0 == 0 || box->y0 == 0 || box->x1 == w || box->y1 == h}};
+    if (!options.studio_probe) {
+        const float cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        const float hw = frame.width / (2 * scale), hh = frame.height / (2 * scale);
+        auto pixels = studio_frame(output, scene, model, view, frame.width, frame.height, supersample,
+                                   cx - hw, cx + hw, cy - hh, cy + hh, turn);
+        output.check_debug();
+        save_png(*options.output, std::move(pixels), frame.width, frame.height);
+    }
+    auto sidecar = *options.output;
+    write_json(sidecar.replace_extension(".json"), report);
 }
 
 void save_render_target_png(const fs::path& file, ID3D11Device* device,

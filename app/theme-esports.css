@@ -377,7 +377,7 @@ html[data-aim-local]:not(#es) body :is(.hall-search, .aim-local-actions) { borde
 
 /* Lobby header logo */
 html[data-aim-local]:not(#es) body .hall-brand > img:not(.hall-brand-logo),
-html[data-aim-local]:not(#es) body .hall-brand:has(> .hall-brand-logo) > span {
+html[data-aim-local]:not(#es) body .hall-brand.es-has-logo > span {
   display: none !important;
 }
 html[data-aim-local]:not(#es) body .hall-brand > .hall-brand-logo {
@@ -3890,7 +3890,7 @@ html[data-aim-local]:not(#es) body .es-code-box button[type="submit"] {
   background: var(--es-raised) !important; color: var(--es-muted) !important; box-shadow: none !important;
   font: 800 12px var(--es-head) !important; letter-spacing: .1em; cursor: pointer; transition: background-color .15s, color .15s;
 }
-html[data-aim-local]:not(#es) body .es-code-box:has(input:not(:placeholder-shown)) button[type="submit"] {
+html[data-aim-local]:not(#es) body .es-code-box input:not(:placeholder-shown) ~ button[type="submit"] {
   background: var(--es-red) !important; color: white !important; border-left-color: var(--es-red) !important;
 }
 html[data-aim-local]:not(#es) body .es-code-box button[type="submit"]:focus-visible { box-shadow: inset 0 0 0 1px white !important; }
@@ -3903,10 +3903,10 @@ html.es-quiet-nav #nprogress { display: none !important; }
    goes to the right end. The toolbar box itself is dissolved (display: contents) so its pieces join the
    game's own row. */
 /* has-subtree-fix-v1: the "> :not(...)" rule tests --es-wt via @container style() (see the results screen note). */
-html[data-aim-local]:not(#es) body .pw-head:has(> .es-workshop-toolbar) { --es-wt: 1; }
-html[data-aim-local]:not(#es) body .pw-head:has(> .es-workshop-toolbar) > h2 { order: 1; }
-html[data-aim-local]:not(#es) body .pw-head:has(> .es-workshop-toolbar) > .pw-sub { order: 2; }
-html[data-aim-local]:not(#es) body .pw-head:has(> .es-workshop-toolbar) > .pw-head-lead { order: 5; }
+html[data-aim-local]:not(#es) body .pw-head.es-has-toolbar { --es-wt: 1; }
+html[data-aim-local]:not(#es) body .pw-head.es-has-toolbar > h2 { order: 1; }
+html[data-aim-local]:not(#es) body .pw-head.es-has-toolbar > .pw-sub { order: 2; }
+html[data-aim-local]:not(#es) body .pw-head.es-has-toolbar > .pw-head-lead { order: 5; }
 @container style(--es-wt: 1) { html[data-aim-local]:not(#es) body .pw-head.pw-head > :not(h2, .pw-sub, .pw-head-lead, .es-workshop-toolbar) { order: 7; } }
 html[data-aim-local]:not(#es) body .pw-head > .es-workshop-toolbar { display: contents; }
 html[data-aim-local]:not(#es) body .pw-head > .es-workshop-toolbar > .es-head-tab { order: 3; }

@@ -175,8 +175,10 @@ void update_shooter(Bot& bot, const ShooterBehavior& behavior, const Frame& fram
     if (cadence && --bot.magazine <= 0) {
         bot.reloadTick = frame.tick + ticks(weapon.reloadSeconds);
     }
-    bot.nextFireTick = frame.tick + (cadence ? interval
-        : ticks(bot.rng.range(behavior.fireInterval.value_or(s.fireInterval))));
+    const auto pause = cadence ? interval : ticks(bot.rng.range(behavior.fireInterval.value_or(s.fireInterval)));
+    // hush-kit-v2: a concussed bot fires slower.
+    bot.nextFireTick = frame.tick + (bot.hush.fireScale < 1
+        ? static_cast<std::int64_t>(static_cast<double>(pause) / bot.hush.fireScale) : pause);
 }
 
 }

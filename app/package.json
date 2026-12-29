@@ -31,9 +31,11 @@
       "*.css",
       "training-set.json",
       "content-list.json",
+      "build.json",
       "i18n/**/*",
       "package.json",
       "studio/**/*",
+      "vc-ui/**/*",
       "build/icon.ico",
       "!worker-trace-main.cjs",
       "!*.bak*",
@@ -44,7 +46,11 @@
     "extraResources": [
       {
         "from": "../base",
-        "to": "base"
+        "to": "base",
+        "filter": [
+          "**/*",
+          "!aim-maps/**"
+        ]
       },
       {
         "from": "../site_meta.json",
@@ -57,7 +63,8 @@
           "**/*",
           "!**/source.json",
           "!aim-maps/**",
-          "!aim-viewmodel/**"
+          "!aim-viewmodel/**",
+          "!media/**"
         ]
       },
       {

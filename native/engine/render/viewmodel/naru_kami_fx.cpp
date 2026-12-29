@@ -7,6 +7,7 @@
 #endif
 #include <d3d11.h>
 #include <d3dcompiler.h>
+#include "av/render/shader_cache.hpp"
 #include <glm/gtc/matrix_transform.hpp>
 #include <wrl/client.h>
 
@@ -251,7 +252,7 @@ ComPtr<ID3DBlob> compile(const char* entry, const char* profile)
 {
     ComPtr<ID3DBlob> code;
     ComPtr<ID3DBlob> error;
-    if (FAILED(D3DCompile(naru_fx_shader, sizeof(naru_fx_shader) - 1, "naru_fx", nullptr, nullptr,
+    if (FAILED(av::render::cached_compile(naru_fx_shader, sizeof(naru_fx_shader) - 1, "naru_fx", nullptr, nullptr,
                           entry, profile, D3DCOMPILE_ENABLE_STRICTNESS, 0, &code, &error))) {
         throw std::runtime_error(error ? static_cast<const char*>(error->GetBufferPointer())
                                        : "Failed to compile naru-kami-fx shader");

@@ -5,12 +5,22 @@
 #include "av/core/json.hpp"
 #include "av/platform/valorant_running.hpp"
 
+#include <fcntl.h>
+#include <io.h>
+#include <xxhash.h>
+
+#include <cstdio>
+#include <memory>
 #include <system_error>
+#include <vector>
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
+#include <format>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <stdexcept>
 #include <string_view>
 
@@ -105,6 +115,68 @@ void import(const Inputs& inputs, const fs::path& path, json* row = nullptr)
     }
     std::cout << "Imported " << path.filename().string() << " in "
               << static_cast<std::uint64_t>(elapsed) << " ms" << std::endl;
+}
+
+// Puts the effects in <folder> (<id>.vfx.json, <id>.vfx.bin and their pictures) into a finished
+// skin pack, so new effects do not need the raw model and clips again.
+void add_effects(const Sources& sources, const fs::path& source, const fs::path& folder,
+                 const std::string& id, const fs::path& target, bool keep_pictures)
+{
+    auto pack = assets::read_skin_pack(source);
+    // Pictures the effects share with the pack (the sight frame's) need not be in the folder again. The effects' own
+    // pictures must be, or a missing one would go unnoticed, unless the caller only changes part of them (knives).
+    const auto own_picture = [&](const std::string& name) {
+        return name.starts_with("aim-viewmodel/" + id + "-fx-");
+    };
+    std::set<std::string> known;
+    for (const auto& image : pack.images) {
+        if (keep_pictures || !own_picture(image.name)) known.insert(image.name);
+    }
+    const auto inputs = sources.effects(folder, id, known);
+    auto extra = inputs.build(inputs.key());
+    // What the new description still uses and the folder does not bring stays.
+    std::string used;
+    if (keep_pictures) {
+        std::ifstream input(folder / (id + ".vfx.json"), std::ios::binary);
+        used.assign(std::istreambuf_iterator<char>(input), {});
+    }
+    const auto kept = [&](const std::string& name) {
+        return keep_pictures && used.find('"' + fs::path(name).filename().string() + '"') != std::string::npos &&
+            std::ranges::none_of(extra.images, [&](const auto& image) { return image.name == name; });
+    };
+    const auto old = [&](const auto& entry) {
+        return entry.name.starts_with("aim-viewmodel/" + id + ".vfx.") ||
+            (own_picture(entry.name) && !kept(entry.name)) ||
+            // A picture made again under its old name (kill effects): readers take the first one they find.
+            std::ranges::any_of(extra.images, [&](const auto& image) { return image.name == entry.name; });
+    };
+    std::erase_if(pack.blobs, old);
+    std::erase_if(pack.images, old);
+    std::ranges::move(extra.blobs, std::back_inserter(pack.blobs));
+    std::ranges::move(extra.images, std::back_inserter(pack.images));
+    pack.source_key ^= inputs.key();
+    fs::create_directories(target.parent_path());
+    assets::write_pack(target, pack);
+}
+
+// The model description and effects of a finished skin pack as files, for rebuilding only its effects.
+void effect_files(const fs::path& source, const fs::path& folder, const std::string& id)
+{
+    const auto pack = assets::read_skin_pack(source);
+    fs::create_directories(folder);
+    bool found = false;
+    for (const auto* extension : {".json", ".vfx.json", ".vfx.bin"}) {
+        const auto name = "aim-viewmodel/" + id + extension;
+        const auto blob = std::ranges::find(pack.blobs, name, &assets::PackedBlob::name);
+        if (blob == pack.blobs.end()) continue;
+        found = true;
+        std::ofstream output(folder / (id + extension), std::ios::binary | std::ios::trunc);
+        output.write(reinterpret_cast<const char*>(blob->bytes.data()),
+                     static_cast<std::streamsize>(blob->bytes.size()));
+        output.close();
+        if (!output) throw std::runtime_error("cannot write " + (folder / (id + extension)).string());
+    }
+    if (!found) throw std::runtime_error(source.string() + " holds no " + id);
 }
 
 std::set<std::string> pack_ids(const fs::path& folder)
@@ -285,9 +357,123 @@ bool import_registry_skins(const fs::path& root, const fs::path& packs, const So
     return imported > 0;
 }
 
+// small-packs-v1: --shrink <out folder> <level> <pack...>: the packs again, as small as they get without changing a
+// byte of what is in them (assets::shrink_pack). The first pack is the base of the others, so give the colors and
+// levels of one skin together, or one pack. Prints "<name> <size before> <size after>" for each.
+int shrink(int argc, char** argv)
+{
+    const fs::path out(argv[2]);
+    const int level = std::stoi(argv[3]);
+    fs::create_directories(out);
+    fs::path base;
+    av::assets::ShrinkCache cache;
+    int failed = 0;
+    for (int i = 4; i < argc; ++i) {
+        const fs::path from(argv[i]);
+        const auto to = out / from.filename();
+        try {
+            const auto before = fs::file_size(from), after = assets::shrink_pack(from, to, base, level, &cache);
+            if (base.empty()) base = to;
+            std::cout << from.filename().string() << ' ' << before << ' ' << after << std::endl;
+        } catch (const std::exception& error) {
+            ++failed;
+            std::cerr << "FAILED " << from.filename().string() << ": " << error.what() << std::endl;
+        }
+    }
+    return failed ? 1 : 0;
+}
+
+// shrink-as-v1: --shrink-as <out folder> <level> <pack>=<id>...: like --shrink, but each pack is written under <id>, its
+// own names renamed: the files aim-viewmodel/<stem>.* and <stem>-*, and every "<stem>" in its json (skin.id, picture
+// names), so a skin keeps the id the engine's built-in rules and the saved choices use. The first pack is the base.
+void rename_pack(av::assets::Pack& pack, const std::string& from, const std::string& to)
+{
+    const auto rename = [&](std::string& name) {
+        const auto prefix = std::string("aim-viewmodel/") + from;
+        if (name.starts_with(prefix) && name.size() > prefix.size() &&
+            (name[prefix.size()] == '.' || name[prefix.size()] == '-'))
+            name = "aim-viewmodel/" + to + name.substr(prefix.size());
+    };
+    for (auto& blob : pack.blobs) {
+        rename(blob.name);
+        if (!blob.name.ends_with(".json")) continue;
+        std::string text(reinterpret_cast<const char*>(blob.bytes.data()), blob.bytes.size());
+        std::string out;
+        out.reserve(text.size());
+        for (std::size_t at = 0; at < text.size();) {
+            const bool opens = at > 0 && (text[at - 1] == '"' || text[at - 1] == '/');
+            const auto end = at + from.size();
+            if (opens && text.compare(at, from.size(), from) == 0 && end < text.size() &&
+                (text[end] == '"' || text[end] == '.' || text[end] == '-')) {
+                out += to;
+                at = end;
+            } else {
+                out += text[at++];
+            }
+        }
+        blob.bytes.assign(reinterpret_cast<const std::byte*>(out.data()),
+                          reinterpret_cast<const std::byte*>(out.data()) + out.size());
+    }
+    for (auto& image : pack.images) rename(image.name);
+}
+
+int shrink_as(int argc, char** argv)
+{
+    const fs::path out(argv[2]);
+    const int level = std::stoi(argv[3]);
+    fs::create_directories(out);
+    fs::path base;
+    av::assets::ShrinkCache cache;
+    int failed = 0;
+    for (int i = 4; i < argc; ++i) {
+        const std::string arg(argv[i]);
+        const auto eq = arg.rfind('=');
+        if (eq == std::string::npos || eq + 1 == arg.size()) {
+            ++failed;
+            std::cerr << "FAILED " << arg << ": expected <pack>=<id>" << std::endl;
+            continue;
+        }
+        const fs::path from(arg.substr(0, eq));
+        const auto id = arg.substr(eq + 1);
+        const auto to = out / (id + ".pack");
+        auto plain = out / (id + ".plain");
+        try {
+            auto pack = av::assets::read_pack(from);
+            rename_pack(pack, from.stem().string(), id);
+            av::assets::write_pack(plain, pack);
+            const auto after = av::assets::shrink_pack(plain, to, base, level, &cache);
+            if (base.empty()) base = to;
+            std::cout << from.filename().string() << " -> " << to.filename().string() << ' ' << after << std::endl;
+        } catch (const std::exception& error) {
+            ++failed;
+            std::cerr << "FAILED " << arg << ": " << error.what() << std::endl;
+        }
+        std::error_code ignored;
+        fs::remove(plain, ignored);
+    }
+    return failed ? 1 : 0;
+}
+
+// --hash: the XXH3 of what comes in, as 16 hexadecimal digits.
+int hash_input()
+{
+    if (_setmode(_fileno(stdin), _O_BINARY) == -1) throw std::runtime_error("cannot read the input as bytes");
+    const std::unique_ptr<XXH3_state_t, decltype(&XXH3_freeState)> state{XXH3_createState(), &XXH3_freeState};
+    if (!state || XXH3_64bits_reset(state.get()) == XXH_ERROR) throw std::runtime_error("cannot start the hash");
+    std::vector<char> part(1U << 20U);
+    for (std::size_t n = 0; (n = std::fread(part.data(), 1, part.size(), stdin)) > 0;)
+        XXH3_64bits_update(state.get(), part.data(), n);
+    if (std::ferror(stdin)) throw std::runtime_error("the input broke off");
+    std::cout << std::format("{:016x}", XXH3_64bits_digest(state.get()));
+    return 0;
+}
+
 int run(int argc, char** argv)
 {
     const std::string_view command = argc > 1 ? argv[1] : "";
+    if (command == "--hash" && argc == 2) return hash_input();
+    if (command == "--shrink" && argc > 4) return shrink(argc, argv);
+    if (command == "--shrink-as" && argc > 4) return shrink_as(argc, argv);
     const bool defer = (command == "--all" || command == "--skins") && argc == 3 &&
         std::string_view(argv[2]) == "--defer-for-valorant";
     auto next_scan = Clock::time_point::min();
@@ -298,15 +484,29 @@ int run(int argc, char** argv)
             next_scan = now + std::chrono::milliseconds(250);
         }
     };
-    const bool takes_id = command == "--map" || command == "--viewmodel" || command == "--agent";
+    const bool takes_id = command == "--map" || command == "--viewmodel" || command == "--agent" ||
+        command == "--finisher";
     const bool takes_dir = command == "--agent-rig";
+    if (command == "--add-effects" &&
+        (argc == 6 || (argc == 7 && std::string_view(argv[6]) == "--keep-pictures"))) {
+        require_id(argv[4]);
+        add_effects(Sources(find_data_root()), argv[2], argv[3], argv[4], argv[5], argc == 7);
+        return 0;
+    }
+    if (command == "--effect-files" && argc == 5) {
+        require_id(argv[4]);
+        effect_files(argv[2], argv[3], argv[4]);
+        return 0;
+    }
     if ((!takes_id && !takes_dir && command != "--all" && command != "--agents" &&
             command != "--verify" && command != "--audio" && command != "--skins" &&
-            command != "--sights" && command != "--buddies" && command != "--cloudburst") ||
-        (!defer && argc != ((takes_id || takes_dir) ? 3 : 2))) {
+            command != "--sights" && command != "--buddies" && command != "--finishers" && command != "--cloudburst") ||
+        (!defer && argc != ((takes_id || takes_dir) ? 3 : 2) && !(takes_dir && argc == 4))) {
         std::cerr << "Usage: aimval_import --all | --map <id> | --viewmodel <id> | "
-                     "--skins | --sights | --buddies | --agents | --agent <id> | --agent-rig <dir> | "
-                     "--audio | --cloudburst | --verify\n";
+                     "--skins | --sights | --buddies | --finishers | --finisher <id> | --agents | --agent <id> | "
+                     "--agent-rig <dir> [id] | --audio | --cloudburst | --verify | "
+                     "--add-effects <skin pack> <folder> <id> <new pack> [--keep-pictures] | "
+                     "--effect-files <skin pack> <folder> <id>\n";
         return 2;
     }
 
@@ -322,6 +522,16 @@ int run(int argc, char** argv)
         import_buddies(packs, sources, checkpoint);
         return 0;
     }
+    if (command == "--finishers" || command == "--finisher") {
+        const auto ids = command == "--finisher" ? std::set<std::string>{argv[2]} : sources.finishers();
+        for (const auto& id : ids) {
+            checkpoint();
+            require_id(id);
+            import(sources.finisher(id), pack_path(packs, "finishers", id));
+        }
+        std::cout << "Finisher packs: " << ids.size() << " processed\n";
+        return 0;
+    }
     if (command == "--cloudburst") {
         import_cloudburst(root, packs);
         return 0;
@@ -332,7 +542,12 @@ int run(int argc, char** argv)
     }
     if (command == "--agent-rig") {
         const fs::path folder(argv[2]);
-        import(sources.staged_agent(folder), pack_path(root / "assets-local/content", "agents", "kayo"));
+        const std::string id = argc > 3 ? argv[3] : "kayo";
+        require_id(id);
+        if (id == "rig" || id == "default" || id.starts_with("weapon-")) {
+            throw std::runtime_error("--agent-rig cannot replace the shared pack " + id);
+        }
+        import(sources.staged_agent(folder), pack_path(root / "assets-local/content", "agents", id));
         return 0;
     }
     if (command == "--skins") {
@@ -422,8 +637,12 @@ int run(int argc, char** argv)
             require_id(id);
             verify(sources.viewmodel(id), pack_path(packs, "viewmodels", id));
         }
+        const auto upstream_agents = sources.agents();
         for (const auto& id : agent_ids) {
             require_id(id);
+            if (id == "hush" && !upstream_agents.contains(id)) {
+                continue; // Extracted on this PC with --agent-rig; upstream has no source for it.
+            }
             const auto skin = id.starts_with("weapon-") ? id.substr(7) : std::string{};
             if (!skin.empty() && sources.has_skin3p(skin)) {
                 verify(sources.skin3p(skin), pack_path(packs, "agents", id));
@@ -449,7 +668,9 @@ int run(int argc, char** argv)
 int main(int argc, char** argv)
 {
     try {
-        if (!SetPriorityClass(GetCurrentProcess(), PROCESS_MODE_BACKGROUND_BEGIN)) {
+        // Background mode also limits the disk to a trickle. A long conversion with the game closed may turn it off.
+        if (!std::getenv("AIMVAL_IMPORT_FULL_SPEED") &&
+            !SetPriorityClass(GetCurrentProcess(), PROCESS_MODE_BACKGROUND_BEGIN)) {
             throw std::system_error(GetLastError(), std::system_category(),
                                     "Set import background mode");
         }

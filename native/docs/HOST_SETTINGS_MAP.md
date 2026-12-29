@@ -44,6 +44,7 @@ The `ready` message lists `settingsApplied` and `settingsInvalid` keys.
 | `aim-scope-zoom2-v1` | `key` | `scope_zoom_key_only` |
 | `aim-anti-aliasing-v1` | `off/smaa/msaa` | `anti_aliasing` 0 / 1 (FXAA) / 3 (MSAA 4x) |
 | `aim-sky-background-v1` | `original` / `autumn` | `skybox` (`original` -> false, else true) |
+| `aim-native-video-v1` | `aa`, `af`, `display`, `ssao`, `mapVfx`, `valorantLighting`, `glow` | `anti_aliasing`, `anisotropic_filtering`, `display_mode`, `ssao`, `map_vfx`, `valorant_lighting`, `weapon_glow` (0 off .. 3 high, viewmodel bloom, see SKINS_VFX.md "Weapon glow") |
 | `load.rank` | id or index | `rank` (enemy rank for the round) |
 
 ## Not mapped yet

@@ -19,6 +19,7 @@ cbuffer Actor : register(b1) {
     float4 outlineParams;
     uint4 headMask[2];
     float4 bodyProjection;
+    float4 burn;
 };
 Texture2D albedo : register(t0);
 Texture2D orm : register(t1);
@@ -99,7 +100,27 @@ static const float outlineRamp[32] = {
     250, 223, 195, 168, 141, 114, 87, 60, 32, 5, 0, 0, 0, 0, 0, 0
 };
 
+// skin-finishers-v1: the victim burns away through noise with a glowing edge.
+float burnHash(float3 p) {
+    p = frac(p * .1031);
+    p += dot(p, p.yzx + 33.33);
+    return frac((p.x + p.y) * p.z);
+}
+float burnNoise(float3 p) {
+    const float3 c = floor(p), f = smoothstep(0, 1, p - c);
+    return lerp(lerp(lerp(burnHash(c), burnHash(c + float3(1, 0, 0)), f.x),
+                     lerp(burnHash(c + float3(0, 1, 0)), burnHash(c + float3(1, 1, 0)), f.x), f.y),
+                lerp(lerp(burnHash(c + float3(0, 0, 1)), burnHash(c + float3(1, 0, 1)), f.x),
+                     lerp(burnHash(c + float3(0, 1, 1)), burnHash(c + float3(1, 1, 1)), f.x), f.y), f.z);
+}
+
 float4 ps(Pixel input) : SV_TARGET {
+    float burnEdge = 0;
+    if (burn.w > 0) {
+        const float left = burnNoise(input.world * 11) * .7 + burnNoise(input.world * 31) * .3 - burn.w * 1.05;
+        if (left < 0) discard;
+        burnEdge = saturate(1 - left * 10);
+    }
     if (actorOptions.y < 0 && distance(input.world, eye.xyz) < eye.w) discard;
     float4 albedoSample = albedo.Sample(atlas, input.uv);
     float3 base = albedoSample.rgb;
@@ -160,7 +181,7 @@ float4 ps(Pixel input) : SV_TARGET {
              + .38 * sky.w);
         return float4(srgb(environmentSky.w > 0 ? aces(lambert) : saturate(lambert)), 1);
     }
-    float3 view = normalize(eye.xyz - input.world);
+)" R"(    float3 view = normalize(eye.xyz - input.world);
     // port: app/site/next/js/BiMsX6Xn.js (beautified 36869-36914) @f74986c
     // shortcut: analytic roughness filtering in place of Three.js PMREM convolution.
     float3 horizon = lerp(environmentSky.rgb, 1, .55);
@@ -212,6 +233,7 @@ float4 ps(Pixel input) : SV_TARGET {
             lerp(float3(1, .0109601, 0), float3(1, .838799, .00091), saturate(actorOptions.z));
         color = lerp(color, highlight, saturate(alpha));
     }
+    color = lerp(color, saturate(burn.rgb * 1.6 + .1), burnEdge * burnEdge);
     return float4(srgb(color), localBody ? albedoSample.a : 1);
 }
 
