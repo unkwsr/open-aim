@@ -1,0 +1,10 @@
+cbuffer Frame:register(b0){float4x4 projection,modelView,normalView;float4 tint,timing;};
+struct V{float3 p:POSITION;float3 n:NORMAL;float2 uv:TEXCOORD0;};
+struct P{float4 p:SV_POSITION;float2 uv:TEXCOORD0;float3 q:TEXCOORD1;};
+float3 srgb(float3 c){return lerp(c*12.92,1.055*pow(max(c,1e-5),1./2.4)-.055,step(.0031308,c));}
+float hs(float2 p){return frac(sin(dot(p,float2(12.9898,78.233)))*43758.5453);}
+float vn(float2 p){float2 a=floor(p),f=frac(p);f=f*f*(3.-2.*f);return lerp(lerp(hs(a),hs(a+float2(1,0)),f.x),lerp(hs(a+float2(0,1)),hs(a+1.),f.x),f.y);}
+float fb(float2 p){return vn(p)*.55+vn(p*2.1+3.7)*.3+vn(p*4.3+9.1)*.15;}
+struct Q{float4 p:SV_POSITION;float2 uv:TEXCOORD0;float3 q:TEXCOORD1;};static const float3 K=float3(1.000,0.227,0.471);
+Q vs_main(V v){Q o;o.p=mul(projection,mul(modelView,float4(v.p,1)));o.uv=v.uv;o.q=v.p;return o;}
+float4 ps_main(Q i):SV_TARGET{float t=timing.x/.433;float h=saturate((i.q.y+26.6)/33.);float a=smoothstep(0.,.18,t)*(1.-smoothstep(.45,1.,t))*smoothstep(.0,.55,h)*smoothstep(0.,.3,i.uv.x)*smoothstep(0.,.3,1.-i.uv.x);if(a<.01)discard;float2 e=float2(i.uv.x*9.,i.q.y*.05);a*=.45+.75*vn(e+t);return float4(K,a*.34);}
