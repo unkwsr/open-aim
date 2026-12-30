@@ -1,0 +1,324 @@
+{
+ "item": {
+  "name": "Movement Training · Jump & Land",
+  "description": "Jump sideways between the blue and gold floor pads. Land, stop and hit the bot in the matching lane. Reverse direction after each shot. The score counts hits, not jumps.",
+  "shareCode": "7ac31b8e4d620f01",
+  "sceneKey": "set-7ac31b8e4d620f01",
+  "createTime": "2026-12-30 10:05:00",
+  "updateTime": "2026-12-30 10:05:00",
+  "mapId": null,
+  "type": "basic",
+  "sort": 120,
+  "status": 1,
+  "featured": false,
+  "playCount": 0
+ },
+ "scene": {
+  "name": "Movement Training · Jump & Land",
+  "description": "Jump sideways between the blue and gold floor pads. Land, stop and hit the bot in the matching lane. Reverse direction after each shot. The score counts hits, not jumps.",
+  "shareCode": "7ac31b8e4d620f01",
+  "sceneKey": "set-7ac31b8e4d620f01",
+  "createTime": "2026-12-30 10:05:00",
+  "updateTime": "2026-12-30 10:05:00",
+  "authorNickname": "Movement Training",
+  "authorUid": "local",
+  "blockCount": 11,
+  "schemaVersion": 2,
+  "doc": {
+   "schemaVersion": 2,
+   "meta": {
+    "id": "set-7ac31b8e4d620f01",
+    "name": "Movement Training · Jump & Land",
+    "seed": 42001,
+    "createdAt": 0
+   },
+   "environment": {
+    "skyColor": "#8193aa",
+    "fogNear": 30,
+    "fogFar": 90,
+    "ambientIntensity": 1.5,
+    "keyLightIntensity": 1.3,
+    "lightingVersion": 2,
+    "fogEnabled": false,
+    "studioArenaSize": 20
+   },
+   "playerSpawn": {
+    "position": {
+     "x": -1.65,
+     "y": 0,
+     "z": 0
+    },
+    "yaw": 0
+   },
+   "blocks": [
+    {
+     "id": "floor",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": -0.25,
+      "z": -5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 20,
+      "y": 0.5,
+      "z": 20
+     },
+     "collidable": true,
+     "color": "#434c58"
+    },
+    {
+     "id": "side-0",
+     "shape": "box",
+     "position": {
+      "x": -10,
+      "y": 3,
+      "z": -5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.4,
+      "y": 6,
+      "z": 20
+     },
+     "collidable": true,
+     "color": "#364354"
+    },
+    {
+     "id": "end-0",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 3,
+      "z": -15
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 20,
+      "y": 6,
+      "z": 0.4
+     },
+     "collidable": true,
+     "color": "#293442"
+    },
+    {
+     "id": "side-2",
+     "shape": "box",
+     "position": {
+      "x": 10,
+      "y": 3,
+      "z": -5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.4,
+      "y": 6,
+      "z": 20
+     },
+     "collidable": true,
+     "color": "#364354"
+    },
+    {
+     "id": "end-2",
+     "shape": "box",
+     "position": {
+      "x": 0,
+      "y": 3,
+      "z": 5
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 20,
+      "y": 6,
+      "z": 0.4
+     },
+     "collidable": true,
+     "color": "#293442"
+    },
+    {
+     "id": "mark-left",
+     "shape": "box",
+     "position": {
+      "x": -1.65,
+      "y": 0.005,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.45,
+      "y": 0.01,
+      "z": 3.8
+     },
+     "collidable": false,
+     "color": "#42c9ff"
+    },
+    {
+     "id": "guide-left",
+     "shape": "box",
+     "position": {
+      "x": -1.65,
+      "y": 0.005,
+      "z": -6.8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.08,
+      "y": 0.01,
+      "z": 9.6
+     },
+     "collidable": false,
+     "color": "#42c9ff"
+    },
+    {
+     "id": "wall-left",
+     "shape": "box",
+     "position": {
+      "x": -1.65,
+      "y": 1.5,
+      "z": -14.74
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.22,
+      "y": 3,
+      "z": 0.08
+     },
+     "collidable": false,
+     "color": "#42c9ff"
+    },
+    {
+     "id": "mark-right",
+     "shape": "box",
+     "position": {
+      "x": 1.65,
+      "y": 0.005,
+      "z": 0
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 1.45,
+      "y": 0.01,
+      "z": 3.8
+     },
+     "collidable": false,
+     "color": "#ffb74c"
+    },
+    {
+     "id": "guide-right",
+     "shape": "box",
+     "position": {
+      "x": 1.65,
+      "y": 0.005,
+      "z": -6.8
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.08,
+      "y": 0.01,
+      "z": 9.6
+     },
+     "collidable": false,
+     "color": "#ffb74c"
+    },
+    {
+     "id": "wall-right",
+     "shape": "box",
+     "position": {
+      "x": 1.65,
+      "y": 1.5,
+      "z": -14.74
+     },
+     "rotationY": 0,
+     "size": {
+      "x": 0.22,
+      "y": 3,
+      "z": 0.08
+     },
+     "collidable": false,
+     "color": "#ffb74c"
+    }
+   ],
+   "actors": [
+    {
+     "id": "actor-1",
+     "name": "Practice bot",
+     "body": {
+      "shape": "humanoid",
+      "headSize": 1,
+      "bodyWidth": 0.44,
+      "bodyHeight": 0,
+      "look": "bot"
+     },
+     "color": "#ff4655",
+     "behaviors": [
+      {
+       "kind": "respawn",
+       "delay": [
+        0.65,
+        0.65
+       ],
+       "mode": "inPlace"
+      }
+     ],
+     "health": 150
+    }
+   ],
+   "spawners": [
+    {
+     "id": "spawner-1",
+     "name": "left",
+     "kind": "fixed",
+     "actorTemplateId": "actor-1",
+     "position": {
+      "x": -1.65,
+      "y": 0.3,
+      "z": -12
+     },
+     "size": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+     },
+     "maxAlive": 1,
+     "spawnDelay": [
+      0.1,
+      0.1
+     ],
+     "faceTarget": true,
+     "groundSnap": true
+    },
+    {
+     "id": "spawner-2",
+     "name": "right",
+     "kind": "fixed",
+     "actorTemplateId": "actor-1",
+     "position": {
+      "x": 1.65,
+      "y": 0.3,
+      "z": -12
+     },
+     "size": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+     },
+     "maxAlive": 1,
+     "spawnDelay": [
+      0.1,
+      0.1
+     ],
+     "faceTarget": true,
+     "groundSnap": true
+    }
+   ],
+   "rules": {
+    "duration": 60,
+    "scoring": "clicking",
+    "weapon": "vandal",
+    "playerMovable": true,
+    "fireMode": "hold"
+   }
+  }
+ }
+}

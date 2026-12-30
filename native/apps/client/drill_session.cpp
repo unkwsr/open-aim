@@ -1080,6 +1080,10 @@ DrillSession::DrillSession(InitState init, const fs::path& root, int rank,
 
 void DrillSession::resume()
 {
+    training_.jumps.interrupt();
+    key_until_.fill(0);
+    recovery_start_ = -1;
+    last_strafe_ = 0;
     held_.reset();
     click_ = jump_ = reload_ = alternate_ = inspect_ = release_fire_ = false;
     ads_held_ = false;
@@ -1117,6 +1121,7 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     if (playback_) return; // run-replay-v1: watching, the recording plays
     used_unranked_aids_ |= !easy_aids() && angle_aids_.any();
     const auto& binds = player.binds;
+    training_.options = player.training;
     slot_keys_ = {
         hud_keybind_label(binds, "equipPrimary", "1"),
         hud_keybind_label(binds, "equipSecondary", "2"),
@@ -1141,16 +1146,28 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
     // keybinds, so actions bound to the wheel (jump, weapons, abilities) fire. Press and release
     // in the same sample, like a tap.
     auto edges = sample.edges;
-    if (sample.wheel != 0) {
-        const unsigned wheel_key = sample.wheel > 0 ? 255u : 256u;
+    const auto wheel_tap = [&](unsigned wheel_key) {
         edges.push_back({wheel_key, true});
         edges.push_back({wheel_key, false});
-    }
+    };
+    if (sample.wheel_up || sample.wheel > 0) wheel_tap(255);
+    if (sample.wheel_down || sample.wheel < 0) wheel_tap(256);
+    const auto input_tick = static_cast<std::int64_t>(round_.tick());
     for (const auto& edge : edges) {
         if (edge.key >= held_.size()) {
             continue;
         }
         const bool fresh_down = edge.down && !held_[edge.key];
+        if (fresh_down && training_.options.enabled) {
+            key_until_[edge.key] = input_tick + 14;
+            if (training_.options.show("history")) {
+                auto& history = training_.history;
+                const auto label = training_key_label(edge.key, std::to_string(edge.key));
+                if (!history.empty()) history += " ";
+                history += label;
+                while (history.size() > 22) history.erase(0, history.find(' ') + 1);
+            }
+        }
         held_.set(edge.key, edge.down);
         if (edge.down) {
             click_ |= bound("fire", edge.key);
@@ -1212,8 +1229,41 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
             }
         }
     }
-    const auto scroll = scroll_action(sample.wheel, player.scroll_jump, player.scroll_cycle);
+    auto scroll = scroll_action(sample.wheel, player.scroll_jump, player.scroll_cycle);
+    scroll.jump |= (sample.wheel_up && scroll_action(1, player.scroll_jump, false).jump)
+                || (sample.wheel_down && scroll_action(-1, player.scroll_jump, false).jump);
+    if (sample.wheel && bound("jump", sample.wheel > 0 ? 255u : 256u))
+        scroll.cycle = 0;
     jump_ |= scroll.jump;
+    if (training_.options.enabled) {
+        const auto lit = [&](unsigned code) {
+            return code && code < held_.size() && (held_[code] || key_until_[code] > input_tick);
+        };
+        const auto append = [](std::string& line, const std::string& name) {
+            if (!line.empty()) line += " ";
+            line += name;
+        };
+        training_.keys.clear();
+        training_.mouse.clear();
+        training_.actions.clear();
+        for (unsigned k = 1; k < held_.size(); ++k) {
+            if (!lit(k)) continue;
+            append(k <= 6 || k >= 255 ? training_.mouse : training_.keys,
+                   training_key_label(k, std::to_string(k)));
+        }
+        if (training_.options.show("actions")) {
+            for (const auto& [action, slots] : binds.items()) {
+                if (!slots.is_array()) continue;
+                if (std::ranges::any_of(slots, [&](const auto& key) {
+                    return key.is_number_integer() && lit(key.template get<unsigned>());
+                })) append(training_.actions, action);
+            }
+            const bool wheel_jump = (lit(255) && scroll_action(1, player.scroll_jump, false).jump) ||
+                                    (lit(256) && scroll_action(-1, player.scroll_jump, false).jump);
+            if (wheel_jump && training_.actions.find("jump") == std::string::npos)
+                append(training_.actions, "jump");
+        }
+    }
     if (scroll.cycle != 0) {
         const int from = pending_slot_.value_or(active_slot());
         const int to = cycle_slot(from, scroll.cycle, 3,
@@ -1334,6 +1384,8 @@ bool DrillSession::buy(const std::string& id)
 
 void DrillSession::advance(double elapsed, DrillAudio* audio)
 {
+    if (elapsed > 0 && elapsed < .5)
+        training_.fps = training_.fps > 0 ? std::lerp(training_.fps, 1. / elapsed, .08) : 1. / elapsed;
     if (death_age_) *death_age_ += elapsed;
     if (skip_fade_age_) *skip_fade_age_ += elapsed; // skip-death-fade-v1
     const bool was_complete = result().complete;
@@ -1487,6 +1539,36 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             run_record_["inputs"].push_back(replay::encode_input(input));
         }
         round_.step(input);
+        if (!playback_ && training_.options.enabled) {
+            const auto& current = round_.player();
+            const auto& gun = round_.weapon_state();
+            const int tick = static_cast<int>(round_.tick());
+            training_.speed = std::hypot(current.velocity.x, current.velocity.z);
+            training_.move_error = gun.movementError;
+            training_.last_spread = gun.viewmodel_burst.last_tick >= 0 ? gun.viewmodel_burst.spread_degrees : -1;
+            if (!current.trainingJumpAllowed) training_.jumps.interrupt();
+            else training_.jumps.step(tick, previous_.grounded, current.grounded, input.movement.jump,
+                current.trainingJumped, training_.options.tolerance, training_.speed);
+            if (input.movement.strafe != 0 && input.movement.strafe != last_strafe_ && last_strafe_ != 0)
+                recovery_start_ = tick;
+            if (input.movement.strafe == 0 && last_strafe_ != 0 && recovery_start_ < 0)
+                recovery_start_ = tick;
+            last_strafe_ = input.movement.strafe;
+            if (recovery_start_ >= 0) {
+                if (tick - recovery_start_ > 64) recovery_start_ = -1;
+                else if (gun.movementError <= .02) {
+                    training_.recovery_ticks = tick - recovery_start_;
+                    recovery_start_ = -1;
+                }
+            }
+        }
+        if (!playback_) {
+            const auto& abilities = round_.ability_state();
+            if (const auto& pack = abilities.rzSat)
+                throw_review_.record(pack->born, pack->id, pack->position, pack->stuck);
+            for (const auto& cage : abilities.cyCages)
+                throw_review_.record(cage.bornTick, cage.id, cage.position, cage.landed);
+        }
         previous_holoflare_ = holoflare_;
         const auto& held = round_.weapon_state();
         if (melee_skin != "holoflare") {

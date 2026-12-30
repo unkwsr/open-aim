@@ -5,6 +5,8 @@ target_link_libraries(aimval_shop_stream_tests PRIVATE av_core)
 add_test(NAME aimval_shop_stream_tests COMMAND aimval_shop_stream_tests)
 
 add_executable(aimval_tests
+    throw_review.cpp
+    training_tests.cpp
     core_tests.cpp
     sim_collision.cpp
     sim_movement.cpp

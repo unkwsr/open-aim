@@ -17,6 +17,9 @@ export function nativeEngineWanted() {
 const storageSnapshot = () => {
   const values = {};
   try { for (let i = 0; i < localStorage.length; i += 1) { const k = localStorage.key(i); if (k) values[k] = localStorage.getItem(k); } } catch {}
+  if (typeof globalThis.__aimTrainingSettings === "function") {
+    values["aim-training-hud-v1"] = JSON.stringify(globalThis.__aimTrainingSettings());
+  }
   return values;
 };
 const plainDoc = (doc) => JSON.parse(JSON.stringify(doc));
@@ -315,6 +318,14 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
       saveHostLoadout(m);
     }
     else if (m.type === "result") {
+      if (!m.watch && m.training?.attempts > 0) {
+        try {
+          const key = "aim-training-history-v1";
+          const old = JSON.parse(localStorage.getItem(key) || "[]");
+          const entry = { ...m.training, date: new Date().toISOString() };
+          localStorage.setItem(key, JSON.stringify([entry, ...(Array.isArray(old) ? old : [])].slice(0, 10)));
+        } catch { /* Storage restrictions should not prevent finishing a round. */ }
+      }
       // watch-no-history-v1 (18 Dec 2026, user report): a watched leaderboard replay is someone else's round.
       // Its score must not go into your history or best ("My best", "vs last run"); Hwnlm6zD.js skips the saves.
       globalThis.__aimWatchedRound = !!m.watch;

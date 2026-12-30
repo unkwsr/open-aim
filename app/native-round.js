@@ -263,6 +263,13 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
   let lockedAgent = null;
   let missingShown = false; // install-check-v1
   const withLock = (settings) => (lockedAgent ? { ...settings, "aim-agent": lockedAgent } : settings);
+  let movementDrill = false;
+  function roundSettings(storage) {
+    const settings = withLock(settingsOf(storage));
+    if (movementDrill) settings["aim-movement-drill"] = "1";
+    else delete settings["aim-movement-drill"];
+    return settings;
+  }
   async function load(doc, brief, storage) {
     // install-check-v1: an installed game without the engine exe = a broken install. The loading screen only says
     // "Preparation failed", so a Windows message box says what happened (once per session).
@@ -326,7 +333,8 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     if (typeof item.docBytes !== "number") delete item.docBytes;
     const scene = { authorNickname: "", authorUid: "", blockCount: Array.isArray(doc.blocks) ? doc.blocks.length : 0, description: "", doc };
     lockedAgent = LOCK_AGENTS.has(doc.rules?.lockAgent) ? doc.rules.lockAgent : null;
-    let settings = withLock(settingsOf(storage));
+    movementDrill = ["7ac31b8e4d620f01", "7ac31b8e4d620f02"].includes(code.toLowerCase());
+    let settings = roundSettings(storage);
     // No `rank`: the doc already carries the picked (or the drill's own) enemy rank (rank-scene-v1).
     const msg = { type: "load", drill: { item, scene }, storage: settings };
     // run-replay-v1: a Watch started for this drill plays the downloaded run, as the agent it was played with.
@@ -380,7 +388,7 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
   ipcMain.on("aim:native:cmd", (event, type, storage) => {
     if (event.sender !== getWindow()?.webContents) return;
     // live-settings-v1: resume carries the current settings, so pause-menu changes apply without a restart.
-    if ((type === "resume" || type === "replay") && storage && typeof storage === "object") send({ type, storage: withLock(settingsOf(storage)) });
+    if ((type === "resume" || type === "replay") && storage && typeof storage === "object") send({ type, storage: roundSettings(storage) });
     else if (type === "start" || type === "resume" || type === "quit-round" || type === "handback" || type === "restart") send({ type });
     // replay-controls-v1: Watch controls from the page ({ seek: seconds, speed, paused }).
     else if (type === "watch-control" && watching && storage && typeof storage === "object") {

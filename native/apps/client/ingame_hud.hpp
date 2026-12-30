@@ -329,6 +329,7 @@ struct IngameHudData {
     std::string arena_tag;
     // player-ropes-v1: web RopeHint ("Press F to grab the rope"). Empty draws nothing.
     std::string rope_hint;
+    TrainingHud training;
     std::optional<ReplayHud> replay;
 };
 

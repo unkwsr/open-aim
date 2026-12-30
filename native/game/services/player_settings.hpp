@@ -3,6 +3,7 @@
 #include "av/core/self_body.hpp"
 #include "video_settings.hpp"
 #include "tracer_settings.hpp"
+#include "training.hpp"
 
 #include <filesystem>
 #include <algorithm>
@@ -180,6 +181,7 @@ struct PlayerSettings {
     std::vector<std::string> favorites;
     nlohmann::json crosshair = nlohmann::json::object();
     nlohmann::json binds = nlohmann::json::object();
+    TrainingOptions training;
 };
 
 [[nodiscard]] inline bool scope_zoom_key_bound(const PlayerSettings& settings)
@@ -311,19 +313,8 @@ bool apply_host_audio_mix(const nlohmann::json&, PlayerSettings&);
 // physical-keys-v1: what is printed on the key in the player's layout (av::key_print, set by the client); 0 = use the name below.
 inline char (*hud_key_print)(unsigned) noexcept = nullptr;
 
-[[nodiscard]] inline std::string hud_keybind_label(
-    const nlohmann::json& binds, std::string_view action, std::string_view fallback)
+[[nodiscard]] inline std::string training_key_label(unsigned vk, std::string_view fallback)
 {
-    const auto it = binds.find(std::string(action));
-    if (it == binds.end() || !it->is_array() || it->empty()) return std::string(fallback);
-    // hud-keys-v1: the first key that is set (primary may be cleared with only the secondary bound).
-    unsigned vk = 0;
-    for (const auto& key : *it) {
-        vk = key.is_number_unsigned() ? key.get<unsigned>()
-           : key.is_number_integer()  ? static_cast<unsigned>(std::max(0, key.get<int>()))
-                                      : 0u;
-        if (vk != 0) break;
-    }
     if (vk == 0) return std::string(fallback);
     if (const char print = hud_key_print ? hud_key_print(vk) : char{0}) return std::string(1, print);
     if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) {
@@ -339,6 +330,13 @@ inline char (*hud_key_print)(unsigned) noexcept = nullptr;
     case 256: return "WD";
     case 0x09: return "TAB";
     case 0x20: return "SPC";
+    case 0x25: return "LEFT";
+    case 0x26: return "UP";
+    case 0x27: return "RIGHT";
+    case 0x28: return "DOWN";
+    case 0xA1: return "RSHF";
+    case 0xA3: return "RCTL";
+    case 0xA5: return "RALT";
     case 0xA0:
     case 0x10: return "SHF";
     case 0xA2:
@@ -350,6 +348,18 @@ inline char (*hud_key_print)(unsigned) noexcept = nullptr;
     case 0xBB: return "=";
     default: return std::string(fallback);
     }
+}
+
+[[nodiscard]] inline std::string hud_keybind_label(
+    const nlohmann::json& binds, std::string_view action, std::string_view fallback)
+{
+    const auto it = binds.find(std::string(action));
+    if (it == binds.end() || !it->is_array()) return std::string(fallback);
+    for (const auto& key : *it) {
+        if (key.is_number_integer() && key > 0 && key <= 256)
+            return training_key_label(key.get<unsigned>(), fallback);
+    }
+    return "Unbound";
 }
 
 }

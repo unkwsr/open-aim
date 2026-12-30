@@ -1,6 +1,7 @@
 #pragma once
 
 #include "client.hpp"
+#include "throw_review.hpp"
 #include "av/core/melee_motion.hpp"
 #include "av/core/self_body.hpp"
 #include "av/core/tour_de_force_presentation.hpp"
@@ -511,6 +512,9 @@ public:
     }
     [[nodiscard]] const av::sim::CollisionWorld& collision() const noexcept { return collision_; }
     [[nodiscard]] std::shared_ptr<const std::vector<HeadWallLine>> head_wall_lines();
+    [[nodiscard]] const TrainingHud& training_hud() const { return training_; }
+    [[nodiscard]] const auto& throw_review() const { return throw_review_; }
+    void mark_review_aid() { used_unranked_aids_ = true; }
     [[nodiscard]] bool used_unranked_aids() const { return used_unranked_aids_; }
     [[nodiscard]] const av::sim::WeaponDefinition& weapon() const { return round_.weapon(); }
     [[nodiscard]] const av::sim::DrillBodies& bodies() const { return bodies_; }
@@ -635,6 +639,7 @@ private:
     bool advance_route_session(bool running);
     AngleAidSettings angle_aids_;
     bool minimap_bots_gated_ = false;
+    ThrowReview<av::sim::Vec3> throw_review_;
     bool used_unranked_aids_{};
     std::optional<av::sim::RouteSession> route_session_;
     bool route_session_attempted_{};
@@ -710,6 +715,10 @@ private:
         std::uint32_t seen_duel{};
         std::string seen_result;
     } iso_session_;
+    TrainingHud training_;
+    std::array<std::int64_t, 257> key_until_{};
+    int recovery_start_ = -1;
+    double last_strafe_ = 0;
     av::sim::DrillInput intent_;
     std::bitset<257> held_;
     double tick_budget_{}, hit_feedback_{}, previous_time_{};

@@ -3533,7 +3533,11 @@ struct DrillRound::State {
         }
         modifiers.blockers = blockers;
         // player-ropes-v1: on a rope the ride replaces the movement step (web TP before the mover).
+        player.trainingJumpAllowed = false;
+        player.trainingJumped = false;
         if (!step_rope(move, input.use, movable)) {
+            player.trainingJumpAllowed = movable && !abilityStep.blockJump && !ability.cyCamPossessed;
+            player.trainingJumped = move.jump && player.grounded;
             movement.step(player, move, collision, modifiers);
         }
         
