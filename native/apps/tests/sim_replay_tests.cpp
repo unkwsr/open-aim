@@ -3,7 +3,7 @@
 // then replays those inputs into a fresh round with the same seed and checks that every tick and
 // the final result are identical. Also replays inputs rounded to float (how a recording would be
 // stored) and runs a different seed to show the seed matters.
-#include "av/sim/drill_round.hpp"
+#include "av/sim/run_replay.hpp"
 #include "av/sim/scene_doc.hpp"
 #include "av/sim/collision.hpp"
 #include "av/core/json.hpp"
@@ -140,36 +140,47 @@ TEST_CASE("Replaying a recorded run's inputs reproduces it exactly" * doctest::s
 
 // run-replay-v1: replay one real run saved by the game (AIMVAL_RECORD_DIR) and compare with what the
 // player got. AIMVAL_REPLAY_FILE=<run-*.json> aimval_tests --source-file="*sim_replay*"
-namespace {
-
-DrillInput decode_run_input(const nlohmann::json& a)
+TEST_CASE("Recorded inputs and timed events use the same schema as Watch")
 {
-    DrillInput in;
-    in.movement.view = {a[0].get<double>(), a[1].get<double>()};
-    in.movement.forward = a[2].get<double>();
-    in.movement.strafe = a[3].get<double>();
-    const auto f = a[4].get<std::uint32_t>();
-    in.movement.jump = f & 1; in.movement.crouch = f & 2; in.movement.walk = f & 4; in.fire = f & 8;
-    in.reload = f & 16; in.alternate = f & 32; in.inspect = f & 64; in.inspectHeld = f & 128;
-    in.naruKami = f & 256; in.kuronamiMelee = f & 512; in.ability1 = f & 1024; in.ability1Held = f & 2048;
-    in.ability2 = f & 4096; in.ability3 = f & 8192; in.ultimate = f & 16384; in.glide = f & 32768;
-    in.weaponSelect = f & 65536; in.use = f & 131072;
-    if (!a[5].is_null()) in.zoom = a[5].get<int>();
-    in.meleeSwingCount = a[6].get<unsigned>();
-    return in;
-}
-
+    using nlohmann::json;
+    DrillInput input;
+    input.fire = input.ability1Held = input.use = true;
+    input.zoom = 2;
+    input.movement.view = {.25, -.4};
+    const auto row = replay::encode_input(input);
+    json run = {{"inputs", {row, row}}, {"result", {{"ticks", 2}}},
+                {"events", json::array({{{"at", 0}, {"kind", "timer"}, {"paused", true}},
+                                        {{"at", 1}, {"kind", "timer"}, {"paused", false}}})}};
+    const auto tape = replay::Tape::decode(run);
+    REQUIRE(tape.events.size() == 2);
+    CHECK(tape.events[0].action == replay::Action::timer);
+    CHECK(tape.events[0].paused);
+    CHECK_FALSE(tape.events[1].paused);
+    CHECK(replay::encode_input(tape.inputs.front()) == row);
+    SUBCASE("empty") { run["inputs"].clear(); }
+    SUBCASE("truncated") { run["inputs"].erase(1); }
+    SUBCASE("short row") { run["inputs"][0] = json::array({0}); }
+    SUBCASE("missing payload") { run["events"][0].erase("paused"); }
+    SUBCASE("bad kind") { run["events"][0]["kind"] = "unknown"; }
+    SUBCASE("late event") { run["events"][1]["at"] = 2; }
+    SUBCASE("unordered") { std::swap(run["events"][0], run["events"][1]); }
+    CHECK_THROWS(replay::Tape::decode(run));
 }
 
 TEST_CASE("A recorded real run replays to the same result" * doctest::skip(std::getenv("AIMVAL_REPLAY_FILE") == nullptr))
 {
     const auto rec = av::read_json(std::getenv("AIMVAL_REPLAY_FILE"));
-    const DrillResources res;
-    const auto movement = MovementRules::load_ruleset(rules.parent_path(), rec.value("ruleset", "upstream"));
+    const auto tape = replay::Tape::decode(rec);
+    const auto version = rec.value("rules", 1);
+    const auto bodies = DrillBodies::load(rules);
+    const auto weapons = WeaponRules::load(rules.parent_path() / "upstream-weapons.json",
+                                           rules.parent_path() / "upstream.json", version);
+    auto movement = MovementRules::load_ruleset(rules.parent_path(), rec.value("ruleset", "upstream"));
+    if (version < 2) movement.remove_hit_slow();
     DrillFile file;
     file.source = rec.value("source", "");
     file.item.shareCode = rec.value("shareCode", "");
-    file.doc = parse_scene_doc(rec["doc"], file.source);
+    file.doc = parse_scene_doc(rec.at("doc"), file.source);
     const auto blocks = drill_blocks(file.doc, false), projBlocks = drill_blocks(file.doc, true);
     const std::filesystem::path collision = rec.value("collision", "");
     std::optional<DrillMapWorlds> mapWorlds;
@@ -183,39 +194,46 @@ TEST_CASE("A recorded real run replays to the same result" * doctest::skip(std::
         cw = &plain->collision; pw = &plain->projectiles; gw = &plain->ground;
     }
     DrillOptions options{.botGround = gw, .agent = agent_from_string(rec.value("agent", "jett"))};
-    if (rec["rank"].is_string()) options.rank = rec["rank"].get<std::string>();
-    DrillRound round(file, rules, res.bodies, movement, res.weapons, *cw, *pw, options);
+    options.rulesVersion = version;
+    if (rec.contains("rank") && rec.at("rank").is_string()) options.rank = rec.at("rank").get<std::string>();
+    DrillRound round(file, rules, bodies, movement, weapons, *cw, *pw, options);
     // Weapon switches and buys, as DrillLoadout::select / buy build them (fresh state; a gun drawn
     // before keeps its magazine; draw time from player-loadout.json).
     const auto loadout = aimval::DrillLoadoutRules::load(rules.parent_path() / "player-loadout.json");
     std::map<std::string, int> magazine;
     std::size_t ev = 0, tick = 0;
-    const auto& events = rec["events"];
-    for (const auto& a : rec["inputs"]) {
-        while (ev < events.size() && events[ev]["at"].get<std::size_t>() == tick) {
+    const auto& events = tape.events;
+    for (const auto& input : tape.inputs) {
+        REQUIRE_FALSE(round.result().complete);
+        while (ev < events.size() && events[ev].at == tick) {
             const auto& e = events[ev++];
-            if (e["kind"] == "armor") { round.buy_armor(e["id"].get<std::string>()); continue; }
-            const auto name = e["weapon"].get<std::string>();
+            if (replay::apply_round_event(round, e)) continue;
+            const auto& name = e.item;
             magazine[round.weapon().id] = round.weapon_state().magazine;
-            const auto& def = res.weapons.weapon(name);
+            const auto& def = weapons.weapon(name);
             auto state = equip_weapon(def);
-            if (e["kind"] == "equip" && magazine.contains(name)) state.magazine = magazine[name];
+            if (e.action == replay::Action::equip && magazine.contains(name)) state.magazine = magazine[name];
             round.cancel_ability_weapon();
             round.equip(name, state, loadout.ready_seconds(loadout.slot_for(name), def));
         }
-        round.step(decode_run_input(a));
+        round.step(input);
         ++tick;
     }
     const auto& r = round.result();
-    const auto& want = rec["result"];
-    std::cout << "recorded run " << file.source << ": " << rec["inputs"].size() << " ticks, "
-              << rec["events"].size() << " weapon/armor events\n"
-              << "  played:   score " << want["score"] << ", kills " << want["kills"] << ", hits " << want["hits"]
-              << "/" << want["shots"] << ", headshots " << want["headshots"] << ", end " << want["endReason"] << "\n"
+    CHECK(r.complete);
+    CHECK(round.tick() == tape.inputs.size());
+    CHECK(ev == events.size());
+    const auto& want = tape.result;
+    std::cout << "recorded run " << file.source << ": " << rec.at("inputs").size() << " ticks, "
+              << events.size() << " recorded events\n"
+              << "  played:   score " << want.at("score") << ", kills " << want.at("kills") << ", hits " << want.at("hits")
+              << "/" << want.at("shots") << ", headshots " << want.at("headshots") << ", end " << want.at("endReason") << "\n"
               << "  replayed: score " << r.score << ", kills " << r.kills << ", hits " << r.hits << "/" << r.shots
               << ", headshots " << r.headshots << ", end " << r.endReason << (r.complete ? "" : " (not finished)") << "\n";
-    CHECK(r.score == want["score"].get<double>());
-    CHECK(r.kills == want["kills"].get<std::uint64_t>());
-    CHECK(r.hits == want["hits"].get<std::uint64_t>());
-    CHECK(r.shots == want["shots"].get<std::uint64_t>());
+    CHECK(r.endReason == want.at("endReason").get<std::string>());
+    CHECK(r.headshots == want.at("headshots").get<std::uint64_t>());
+    CHECK(r.score == want.at("score").get<double>());
+    CHECK(r.kills == want.at("kills").get<std::uint64_t>());
+    CHECK(r.hits == want.at("hits").get<std::uint64_t>());
+    CHECK(r.shots == want.at("shots").get<std::uint64_t>());
 }

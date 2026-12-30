@@ -232,29 +232,31 @@ const InputSample& RawInput::drain(bool capture)
     } else {
         drain_messages();
     }
-    if (retimer_.enabled()) {
-        if (!captured_) {
-            // Menus use the cursor; pending smooth-aim movement is dropped.
-            retimer_.clear();
-        } else {
-            // A mouse press flushes pending movement so a shot uses the latest
-            // aim (upstream drains with 'flush' on mousedown).
-            bool mouse_press = false;
-            for (const auto& edge : sample_.edges) {
-                if (edge.down && edge.key >= VK_LBUTTON && edge.key <= VK_XBUTTON2) {
-                    mouse_press = true;
-                    break;
-                }
-            }
-            const double now_ms = static_cast<double>(monotonic_ns()) / 1'000'000.0;
-            retimer_.feed(sample_.dx, sample_.dy, now_ms);
-            const MouseRetimer::Delta delta =
-                retimer_.take(now_ms - MouseRetimer::delay_ms, mouse_press);
-            sample_.dx = delta.dx;
-            sample_.dy = delta.dy;
-        }
+    if (captured_) {
+        finish_sample(retimer_.enabled() ? static_cast<double>(monotonic_ns()) / 1'000'000.0 : 0.0);
+    } else {
+        retimer_.clear();
     }
     return sample_;
+}
+
+void RawInput::finish_sample(double now_ms)
+{
+    if (retimer_.enabled()) {
+        // Flush on press so the shot uses all motion received in this frame.
+        const bool press = std::ranges::any_of(sample_.edges, [](const KeyEdge& edge) {
+            return edge.down && edge.key >= VK_LBUTTON && edge.key <= VK_XBUTTON2;
+        });
+        retimer_.feed_batch(mouse_reports_, now_ms);
+        const auto delta = retimer_.take(now_ms - MouseRetimer::delay_ms, press);
+        sample_.dx = delta.dx;
+        sample_.dy = delta.dy;
+    } else {
+        // set_enabled(false) flushes the previously delayed tail into immediate counts.
+        const auto tail = retimer_.take(0);
+        sample_.dx += tail.dx;
+        sample_.dy += tail.dy;
+    }
 }
 
 void RawInput::begin_sample()
@@ -263,6 +265,7 @@ void RawInput::begin_sample()
     sample_.dy = 0;
     sample_.wheel = 0;
     sample_.edges.clear();
+    mouse_reports_.clear();
 }
 
 void RawInput::edge(unsigned key, bool down, std::int64_t qpc)
@@ -311,6 +314,8 @@ void RawInput::consume(std::span<const std::byte> bytes, unsigned count, std::in
             if ((mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0) {
                 sample_.dx += mouse.lLastX;
                 sample_.dy += mouse.lLastY;
+                if (retimer_.enabled() && (mouse.lLastX || mouse.lLastY))
+                    mouse_reports_.push_back({mouse.lLastX, mouse.lLastY});
             }
             constexpr unsigned buttons[] = {
                 VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2

@@ -9,6 +9,7 @@
 #include "av/input/raw_input.hpp"
 #include "loadout_rules.hpp"
 #include "av/sim/drill_history.hpp"
+#include "av/sim/run_replay.hpp"
 #include "av/sim/lobby_data.hpp"
 #include "av/sim/route_planner.hpp"
 #include "combat_report.hpp"
@@ -415,13 +416,22 @@ public:
     // run-replay-v1 (16 Dec 2026): Watch. Plays a recorded run (save_run's file) instead of the
     // player's input; the camera follows the recorded aim. False if the file does not fit.
     bool set_playback(const nlohmann::json& run);
-    [[nodiscard]] bool playback() const { return playback_; }
+    [[nodiscard]] bool playback() const { return bool(playback_); }
+    // A replay can run out of input before the current simulation reaches its end.
+    [[nodiscard]] bool playback_exhausted() const {
+        return playback_ && playback_pos_ == playback_size() && !result().complete;
+    }
+    [[nodiscard]] bool playback_verified() const;
+    [[nodiscard]] auto playback_tape() const { return playback_; }
+    void start_playback(std::shared_ptr<const av::sim::replay::Tape> tape);
     // buy-release-v2: keys the round thinks are held (virtual-key codes; 255/256 = wheel).
     [[nodiscard]] const std::bitset<257>& held_keys() const { return held_; }
     [[nodiscard]] std::size_t playback_pos() const { return playback_pos_; }
-    [[nodiscard]] std::size_t playback_size() const { return playback_inputs_.size(); }
-    // The recorded result when watching (null otherwise).
-    [[nodiscard]] const nlohmann::json& playback_result() const { return playback_result_; }
+    [[nodiscard]] std::size_t playback_size() const { return playback_ ? playback_->inputs.size() : 0; }
+    [[nodiscard]] const nlohmann::json& playback_result() const {
+        static const nlohmann::json empty;
+        return playback_ ? playback_->result : empty;
+    }
     // replay-controls-v1 (16 Dec 2026): ticks (playback positions) at which the watched player got a
     // kill so far; a rebuild for a seek starts a fresh list, so callers keep their own union.
     [[nodiscard]] const std::vector<std::size_t>& playback_kill_ticks() const { return playback_kill_ticks_; }
@@ -639,11 +649,9 @@ private:
     // run-replay-v1 (16 Dec 2026, test): with AIMVAL_RECORD_DIR set, every tick's input is kept and the
     // run is written there when the round ends, so apps/tests/sim_replay_tests.cpp can replay it.
     nlohmann::json run_record_;
-    bool run_record_saved_ = false;
     std::string run_file_;
-    bool playback_ = false;
-    std::vector<av::sim::DrillInput> playback_inputs_;
-    nlohmann::json playback_events_, playback_result_;
+    std::shared_ptr<const av::sim::replay::Tape> playback_;
+    void apply_playback_events();
     std::size_t playback_pos_ = 0, playback_event_ = 0;
     void record_run_event(std::string_view kind, nlohmann::json detail);
     av::sim::DrillRound round_;

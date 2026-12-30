@@ -483,3 +483,65 @@ TEST_CASE("Smooth aim preserves total movement across many reports")
     CHECK(applied == fed);
 }
 
+
+TEST_CASE("Smooth aim times buffered reports across both short and long frames")
+{
+    for (const int ms : {4, 7, 8, 9, 16, 17, 33}) {
+        CAPTURE(ms);
+        av::MouseRetimer r;
+        r.set_enabled(true);
+        r.feed_batch({}, 100.);
+        const std::vector<av::MouseRetimer::Delta> batch(ms, {10, -5});
+        r.feed_batch(batch, 100. + ms);
+        auto d = r.take(100. + ms - r.delay_ms);
+        CHECK(d.dx == 10 * (ms - 2));
+        CHECK(d.dy == -5 * (ms - 2));
+        CHECK(r.take(0., true).dx == 20);
+        CHECK(r.take(1000.).dx == 0);
+    }
+}
+
+TEST_CASE("Smooth aim preserves direction changes, flushes on disable and clears on focus loss")
+{
+    av::MouseRetimer r;
+    r.set_enabled(true);
+    r.feed_batch({}, 100.);
+    const std::array<av::MouseRetimer::Delta, 4> batch{{{10,0},{10,0},{-10,0},{-10,0}}};
+    r.feed_batch(batch, 104.);
+    CHECK(r.take(102.).dx == 20);
+    r.set_enabled(false);
+    CHECK(r.take(104.).dx == -20);
+    CHECK(r.take(105.).dx == 0);
+    r.set_enabled(true);
+    r.feed_batch(batch, 110.);
+    r.clear();
+    CHECK(r.take(1000.).dx == 0);
+}
+
+TEST_CASE("Raw smooth aim drains a low FPS frame in order and flushes once on click or disable")
+{
+    av::RawInput input(nullptr);
+    input.set_smooth_aim(true);
+    input.begin_sample();
+    input.finish_sample(100.);
+    std::array<RAWINPUT, 16> records{};
+    for (auto& r : records) {
+        r.header = {RIM_TYPEMOUSE, sizeof(RAWINPUT)};
+        r.data.mouse.lLastX = 10;
+    }
+    input.begin_sample();
+    input.consume(std::as_bytes(std::span(records)), 16, 1);
+    input.finish_sample(116.);
+    CHECK(input.sample().dx == 140);
+    input.begin_sample();
+    SUBCASE("click") {
+        records[0].data.mouse.usButtonFlags = RI_MOUSE_LEFT_BUTTON_DOWN;
+    }
+    SUBCASE("disable") { input.set_smooth_aim(false); }
+    input.consume(std::as_bytes(std::span(records).first<1>()), 1, 2);
+    input.finish_sample(117.);
+    CHECK(input.sample().dx == 30);
+    input.begin_sample();
+    input.finish_sample(120.);
+    CHECK(input.sample().dx == 0);
+}

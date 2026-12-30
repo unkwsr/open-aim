@@ -1,6 +1,7 @@
 #include "av/render/scene_target.hpp"
 #include "av/render/map_profiler.hpp"
 #include "../client/live_frame_profile.hpp"
+#include "../client/host_snapshot.hpp"
 #include "av/assets/pack.hpp"
 #include "av/core/file_layers.hpp"
 #include "../client/drill_draw.hpp"
@@ -861,4 +862,40 @@ TEST_CASE("DXBC cache retries a device-rejected entry and only persists accepted
     }, creation)));
     CHECK(FAILED(creation));
     CHECK_FALSE(std::filesystem::exists(path));
+}
+
+TEST_CASE("Host snapshot limits live copies but always refreshes previews and resizes")
+{
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0,
+        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)));
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = desc.Height = 16;
+    desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+    ComPtr<ID3D11Texture2D> back;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &back)));
+    aimval::HostSnapshot snapshot;
+    const auto capture = [&](int frame, bool preview = false) {
+        const auto t = aimval::HostSnapshot::Clock::time_point{} +
+            std::chrono::duration_cast<aimval::HostSnapshot::Clock::duration>(
+                std::chrono::nanoseconds(frame * 1'000'000'000LL / 240));
+        return snapshot.capture(device.Get(), context.Get(), back.Get(), preview, t);
+    };
+    int copies = 0;
+    for (int i = 0; i < 240; ++i) copies += capture(i);
+    CHECK(copies == 60);
+    REQUIRE(capture(240));
+    CHECK_FALSE(capture(241));
+    REQUIRE(capture(241, true));
+    REQUIRE(capture(242));
+    desc.Width = 32;
+    REQUIRE(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, back.ReleaseAndGetAddressOf())));
+    REQUIRE(capture(243));
+    REQUIRE(snapshot.texture());
+    D3D11_TEXTURE2D_DESC result{};
+    snapshot.texture()->GetDesc(&result);
+    CHECK(result.Width == 32);
 }
