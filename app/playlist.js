@@ -34,7 +34,16 @@
     for (const r of allRuns()) if (codes.includes(r.shareCode)) { const v = valueOf(r, timed); if (v != null && (best == null || (timed ? v < best : v > best))) best = v; }
     return best;
   }
-  const minutes = (p) => Math.max(1, Math.round(p.items.reduce((a, it) => a + it.rounds * 75, 0) / 60)); // rough: 75 s a round
+  function minutes(p) {
+    const seconds = p.items.reduce((sum, item) => {
+      const info = lenInfo.get(item.code);
+      const override = Number.isFinite(item.secs) && item.secs > 0 &&
+        (!info?.lengths || info.lengths.includes(item.secs));
+      const duration = override ? item.secs : info?.lobby || info?.def || 75;
+      return sum + item.rounds * duration;
+    }, 0);
+    return Math.max(1, Math.round(seconds / 60));
+  }
 
   const mine = () => get(LISTS, []);
   const saveMine = (v) => put(LISTS, v);
@@ -59,7 +68,7 @@
     const mid = el("div", "es-pl-rkv");
     if (r.id !== "off") { const i = el("img"); i.src = `/studio/icons/ranks/${r.id}.png`; i.alt = ""; i.draggable = false; mid.append(i); }
     const tx = el("span"); tx.append(el("b", "", r.id === "off" ? "Off" : r.name), el("small", "", "Enemy rank")); mid.append(tx);
-    box.title = r.reaction ? `Reacts ${((r.reaction[0] + r.reaction[1]) / 2).toFixed(2)} s · ${r.heads ? "goes for your head" : "aims at your body"}` : "Bots don't shoot back";
+    box.title = RK().describe(r);
     box.append(less, mid, more);
     return box;
   }
