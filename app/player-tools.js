@@ -10,6 +10,7 @@
   let currentPanel = null;
 
   function closePanel() {
+    currentPanel?.querySelector("dialog[open]")?.close();
     currentPanel?.remove();
     currentPanel = null;
   }
@@ -27,7 +28,7 @@
     // Keys typed here belong to the panel, not the game's shortcuts.
     for (const type of ["keydown", "keyup", "keypress"]) {
       shade.addEventListener(type, (event) => {
-        if (type === "keydown" && event.key === "Escape") closePanel();
+        if (type === "keydown" && event.key === "Escape" && !shade.querySelector("dialog[open]")) closePanel();
         event.stopPropagation();
       });
     }
@@ -168,6 +169,236 @@
 
   const formatNumber = (value, digits = 3) => (Number.isFinite(value) ? String(+value.toFixed(digits)) : "–");
 
+  function comparisonValues(base) {
+    if (!Number.isFinite(base) || base < 0.01 || base > 20) return [];
+    const step = Math.round(base * 150);
+    const start = Math.max(10, Math.min(20000 - step * 2, Math.round(base * 1000) - step));
+    const values = [0, 1, 2].map(i => (start + step * i) / 1000);
+    if (!values.includes(base)) values[base < 1 ? 0 : 2] = base;
+    for (let i = 2; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [values[i], values[j]] = [values[j], values[i]];
+    }
+    return values;
+  }
+
+  function comparisonScore(hits, shots, elapsed) {
+    const ms = elapsed / hits;
+    return { ms: Math.round(ms), accuracy: Math.round(100 * hits / shots), score: hits / shots / Math.max(ms, 1) };
+  }
+
+  const thresholds = { tracking: [0.4, 0.6, 0.8], switching: [0.001, 0.002, 0.003] };
+  function trackingCredit(duration, dx, dy) {
+    if (duration > 500) return null;
+    return Math.hypot(dx, dy) <= 15 ? duration : 0;
+  }
+
+  function skillRank(mode, score) {
+    return ["Practice", "Bronze", "Silver", "Gold"][thresholds[mode].filter(t => score >= t).length];
+  }
+
+  function duelResult(mode, rounds) {
+    const tracking = mode === "tracking";
+    const scores = rounds.map(({ score }) => tracking ? (score * 100).toFixed(1) + "%" : (score * 1000).toFixed(2));
+    const [a, b] = scores.map(parseFloat);
+    return { scores, outcome: a === b ? "Draw" : a > b ? "Player 1 wins" : "Player 2 wins" };
+  }
+
+  function compareSensitivity(body, field, updateResults, duel = false) {
+    const base = Number(field.value);
+    const values = duel ? [base, base] : comparisonValues(base);
+    if (!field.reportValidity() || !values.length || !base) {
+      field.focus();
+      return;
+    }
+    const dialog = document.createElement("dialog");
+    dialog.className = "es-compare";
+    dialog.innerHTML = `<h3>${duel ? "Local duel · Two players" : "Sensitivity comparison"}</h3>
+      <label>Discipline <select><option value="switching">Target switching</option><option value="tracking">Tracking</option></select></label>
+      <small></small>
+      <p role="status"></p><canvas width="560" height="300" aria-label="Mouse aiming exercise"></canvas>
+      <div class="es-results"></div>
+      <button type="button" class="es-tool-primary">Start round</button>
+      <button type="button">Cancel</button>`;
+    body.append(dialog);
+    const [start, cancel] = dialog.querySelectorAll("button");
+    const canvas = dialog.querySelector("canvas");
+    const ctx = canvas.getContext("2d");
+    const note = dialog.querySelector("p");
+    const results = dialog.querySelector(".es-results");
+    const targets = [[130,90],[415,180],[240,240],[355,55],[85,190],[445,95],[180,155],[375,220]];
+    let rounds = [];
+    const turn = () => duel ? `Player ${rounds.length + 1}` : `Round ${rounds.length + 1}/3`;
+    let x, y, hits, shots, began;
+    const mode = dialog.querySelector("select");
+    const tracking = () => mode.value === "tracking";
+    let frame, last, onTarget, target;
+    function showRecord(score) {
+      const key = "openvaim-practice-v1-" + mode.value;
+      let best = 0;
+      let saved = true;
+      try {
+        best = Number(localStorage.getItem(key)) || 0;
+        if (score > best) localStorage.setItem(key, String(score));
+      } catch { saved = false; }
+      best = Math.max(best, score || 0);
+      const format = n => tracking() ? (n * 100).toFixed(1) + "%" : (n * 1000).toFixed(2);
+      const limits = thresholds[mode.value].map(format).join(" / ");
+      const metric = tracking() ? "time on target" : "targets/s × accuracy";
+      const record = best ? skillRank(mode.value, best) + " · " + format(best) : "—";
+      dialog.querySelector("small").textContent =
+        `${saved ? "Local best" : "Unsaved"}: ${record} · Bronze / Silver / Gold: ${limits} (${metric})`;
+    }
+    mode.onchange = ready;
+    function ready() {
+      cancelAnimationFrame(frame);
+      mode.disabled = rounds.length > 0;
+      if (duel) {
+        const metric = tracking() ? "Time on target" : "Targets/s × accuracy";
+        dialog.querySelector("small").textContent =
+          `Take turns on this PC. No network or saved scores. Same mouse and DPI for both players. ${metric} · Higher wins.`;
+        start.textContent = `Start · ${turn()}`;
+      } else showRecord();
+      began = null;
+      canvas.hidden = true;
+      start.disabled = false;
+      const task = tracking() ? "Follow the target for 10 seconds without clicking" : "Click 8 targets";
+      note.textContent = `${turn()} · ${task}. Esc releases the mouse.` +
+        (duel ? "" : " Relative mouse preview only, not a game calibration.");
+      start.focus();
+    }
+    function draw() {
+      ctx.fillStyle = "#101925";
+      ctx.fillRect(0, 0, 560, 300);
+      ctx.fillStyle = "#ff5260";
+      ctx.beginPath();
+      ctx.arc(...(tracking() ? target : targets[hits]), 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "white";
+      ctx.fillRect(x - 9, y - 1, 18, 2);
+      ctx.fillRect(x - 1, y - 9, 2, 18);
+    }
+    function finish() {
+      if (duel) {
+        const { scores, outcome } = duelResult(mode.value, rounds);
+        note.textContent = outcome;
+        scores.forEach((score, i) => {
+          const entry = document.createElement("div");
+          entry.textContent = `Player ${i + 1} · ${score}`;
+          entry.className = "es-duel-score";
+          results.append(entry);
+        });
+        start.textContent = "Rematch";
+        start.disabled = false;
+        start.focus();
+        return;
+      }
+      const best = rounds.reduce((a,b) => a.score >= b.score ? a : b);
+      showRecord(best.score);
+      note.textContent = "Choose a result to preview it. Use the trainer button to save your sensitivity.";
+      for (const row of rounds) {
+        const button = document.createElement("button");
+        button.type = "button";
+        const detail = tracking() ? `${(row.score * 100).toFixed(1)}% on target` : `${row.accuracy}% · ${row.ms} ms/target`;
+        button.textContent = `${row.value} · ${detail} · ${skillRank(mode.value, row.score)}${row === best ? " · Best" : ""}`;
+        button.onclick = () => {
+          field.value = row.value;
+          updateResults();
+          dialog.close();
+          field.focus();
+        };
+        results.append(button);
+      }
+      start.textContent = "Repeat test";
+      start.disabled = false;
+      results.firstChild.focus();
+    }
+    function track(now) {
+      if (began == null || document.pointerLockElement !== canvas) return;
+      const elapsed = Math.max(last, Math.min(10000, now - began));
+      const credit = trackingCredit(elapsed - last, target[0] - x, target[1] - y);
+      if (credit === null) {
+        document.exitPointerLock();
+        ready();
+        note.textContent = "Round interrupted by a long pause. Restart this round.";
+        return;
+      }
+      onTarget += credit;
+      last = elapsed;
+      if (elapsed >= 10000) return completeRound({ score: onTarget / 10000 });
+      target = [280 + 195 * Math.sin(elapsed / 780), 150 + 90 * Math.sin(elapsed / 490)];
+      note.textContent = `${turn()} · ${Math.ceil((10000 - elapsed) / 1000)} s`;
+      draw();
+      frame = requestAnimationFrame(track);
+    }
+    function lockChanged() {
+      if (document.pointerLockElement === canvas) {
+        x = 280; y = 150; hits = shots = 0;
+        began = performance.now();
+        if (tracking()) {
+          target = [x, y];
+          last = onTarget = 0;
+          track(began);
+          return;
+        }
+        note.textContent = `${turn()} · 0/8`;
+        draw();
+      } else if (began != null) ready();
+    }
+    document.addEventListener("pointerlockchange", lockChanged);
+    dialog.onclose = () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("pointerlockchange", lockChanged);
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+      dialog.remove();
+    };
+    cancel.onclick = () => dialog.close();
+    start.onclick = async () => {
+      if (rounds.length === values.length) {
+        rounds = [];
+        results.replaceChildren();
+        start.textContent = "Start round";
+        ready();
+        return;
+      }
+      canvas.hidden = false;
+      mode.disabled = true;
+      start.disabled = true;
+      try { await canvas.requestPointerLock(); }
+      catch { ready(); note.textContent = "Mouse capture unavailable. Click Start round to retry."; }
+    };
+    canvas.onmousemove = event => {
+      if (began == null) return;
+      const gain = values[rounds.length] / base;
+      x = Math.max(0, Math.min(560, x + event.movementX * gain));
+      y = Math.max(0, Math.min(300, y + event.movementY * gain));
+      draw();
+    };
+    canvas.onmousedown = event => {
+      if (tracking() || event.button !== 0 || began == null) return;
+      shots++;
+      const [tx, ty] = targets[hits];
+      if (Math.hypot(tx - x, ty - y) > 15) return;
+      hits++;
+      if (hits < targets.length) {
+        note.textContent = `${turn()} · ${hits}/8`;
+        draw();
+        return;
+      }
+      completeRound(comparisonScore(hits, shots, performance.now() - began));
+    };
+    function completeRound(result) {
+      rounds.push({ value: values[rounds.length], ...result });
+      began = null;
+      document.exitPointerLock();
+      canvas.hidden = true;
+      if (rounds.length === values.length) finish();
+      else ready();
+    };
+    dialog.showModal();
+    ready();
+  }
+
   function openSens() {
     const body = showPanel("Sensitivity tools", "Work out eDPI and cm/360, and convert your sensitivity from or to other games (same mouse DPI).");
     let dpi = 800;
@@ -181,6 +412,8 @@
         <div><span>cm / 360°</span><b data-o="cm">–</b></div>
         <div><span>inches / 360°</span><b data-o="in">–</b></div>
       </div>
+      <button type="button" class="es-tool-primary es-compare-open">Compare sensitivities</button>
+      <button type="button" class="es-duel-open">Local duel · 2 players</button>
       <h3>Convert from another game</h3>
       <div class="es-sens-grid">
         <label>Game<select data-f="game">${GAMES.filter((game) => game.id !== "valorant").map((game) => `<option value="${game.id}">${game.name}</option>`).join("")}</select></label>
@@ -212,6 +445,8 @@
         .join("");
     }
 
+    body.querySelector(".es-compare-open").onclick = () => compareSensitivity(body, field("val"), updateResults);
+    body.querySelector(".es-duel-open").onclick = () => compareSensitivity(body, field("val"), updateResults, true);
     body.addEventListener("input", updateResults);
     body.addEventListener("change", updateResults);
     body.addEventListener("click", (event) => {
@@ -233,5 +468,5 @@
     updateResults();
   }
 
-  window.__aimTools = { open: showPanel, openBackups, openSens, close: closePanel };
+  window.__aimTools = { open: showPanel, openBackups, openSens, close: closePanel, comparisonValues, comparisonScore, skillRank, trackingCredit, duelResult };
 })();
