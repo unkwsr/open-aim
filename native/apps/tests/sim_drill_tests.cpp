@@ -1,7 +1,7 @@
 #include "av/core/json.hpp"
 #include "av/sim/drill_history.hpp"
 #include "av/sim/studio.hpp"
-#include "drill_runtime.hpp"
+#include "drill_targets.hpp"
 #include "sim_drill_fixture.hpp"
 
 #include <algorithm>
@@ -2346,4 +2346,38 @@ TEST_CASE("CrosshairSensor head zone ignores body aim and triggers on head")
         round.step(in);
     }
     CHECK(round.bots().size() == 2);
+}
+
+TEST_CASE("Presented targets retain the old pose across reordering but never across respawns")
+{
+    const auto bodies = DrillBodies::load(test::rules);
+    ActorBody body;
+    body.shape = BodyShape::sphere;
+    std::vector<drill_detail::Bot> bots(2);
+    for (unsigned i = 0; i < bots.size(); ++i) {
+        auto& b = bots[i].view;
+        b.id = i + 1;
+        b.body = &body;
+        b.position = {double(i), 0, -5};
+    }
+    drill_detail::DrillTargets targets;
+    targets.snapshot(bots);
+    std::swap(bots[0], bots[1]);
+    bots[0].view.position.x = 7;
+    bots[1].view.position.x = 9;
+    auto shown = targets.build(bodies, bots);
+    REQUIRE(shown.size() == 2);
+    CHECK(shown[0].shapes.front().center.x == 1);
+    CHECK(shown[1].shapes.front().center.x == 0);
+    ++bots[1].view.bornTick;
+    bots[0].view.ccDismiss = true;
+    shown = targets.build(bodies, bots);
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].shapes.front().center.x == 9);
+    targets.clear_snapshot();
+    bots[0].view.ccDismiss = false;
+    bots[1].view.alive = false;
+    shown = targets.build(bodies, bots);
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].shapes.front().center.x == 7);
 }

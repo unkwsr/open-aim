@@ -107,37 +107,6 @@ DrillFile apply_client_launch(DrillFile loaded, const DrillLaunchOptions& launch
     return loaded;
 }
 
-// run-replay-v1: one tick's input, every field DrillRound::step reads.
-nlohmann::json encode_run_input(const DrillInput& in)
-{
-    const auto& m = in.movement;
-    return nlohmann::json::array({m.view.yaw, m.view.pitch, m.forward, m.strafe,
-        (m.jump ? 1 : 0) | (m.crouch ? 2 : 0) | (m.walk ? 4 : 0) | (in.fire ? 8 : 0) | (in.reload ? 16 : 0)
-            | (in.alternate ? 32 : 0) | (in.inspect ? 64 : 0) | (in.inspectHeld ? 128 : 0)
-            | (in.naruKami ? 256 : 0) | (in.kuronamiMelee ? 512 : 0) | (in.ability1 ? 1024 : 0)
-            | (in.ability1Held ? 2048 : 0) | (in.ability2 ? 4096 : 0) | (in.ability3 ? 8192 : 0)
-            | (in.ultimate ? 16384 : 0) | (in.glide ? 32768 : 0) | (in.weaponSelect ? 65536 : 0)
-            | (in.use ? 131072 : 0),
-        in.zoom ? nlohmann::json(*in.zoom) : nlohmann::json(nullptr), in.meleeSwingCount});
-}
-
-DrillInput decode_run_input(const nlohmann::json& a)
-{
-    DrillInput in;
-    in.movement.view = {a[0].get<double>(), a[1].get<double>()};
-    in.movement.forward = a[2].get<double>();
-    in.movement.strafe = a[3].get<double>();
-    const auto f = a[4].get<std::uint32_t>();
-    in.movement.jump = f & 1; in.movement.crouch = f & 2; in.movement.walk = f & 4; in.fire = f & 8;
-    in.reload = f & 16; in.alternate = f & 32; in.inspect = f & 64; in.inspectHeld = f & 128;
-    in.naruKami = f & 256; in.kuronamiMelee = f & 512; in.ability1 = f & 1024; in.ability1Held = f & 2048;
-    in.ability2 = f & 4096; in.ability3 = f & 8192; in.ultimate = f & 16384; in.glide = f & 32768;
-    in.weaponSelect = f & 65536; in.use = f & 131072;
-    if (!a[5].is_null()) in.zoom = a[5].get<int>();
-    in.meleeSwingCount = a[6].get<unsigned>();
-    return in;
-}
-
 DrillFile prepare_client_drill(const fs::path& root, const Drill& drill,
                                const DrillLaunchOptions& launch)
 {
@@ -1363,79 +1332,11 @@ bool DrillSession::buy(const std::string& id)
     return true;
 }
 
-bool DrillSession::set_playback(const nlohmann::json& run)
-{
-    if (!run.is_object() || !run.contains("inputs") || !run["inputs"].is_array()) return false;
-    try {
-        std::vector<DrillInput> inputs;
-        inputs.reserve(run["inputs"].size());
-        for (const auto& a : run["inputs"]) inputs.push_back(decode_run_input(a));
-        playback_inputs_ = std::move(inputs);
-    } catch (const std::exception&) {
-        return false;
-    }
-    playback_events_ = run.value("events", nlohmann::json::array());
-    playback_result_ = run.value("result", nlohmann::json::object());
-    playback_ = true;
-    playback_pos_ = playback_event_ = 0;
-    if (const char* dbg = std::getenv("AIMVAL_WATCH_DEBUG"); dbg && *dbg && run_record_.is_object()) {
-        // run-replay-v1 (debug): what this watch round was actually built from, to diff with the recording.
-        auto built = run_record_;
-        built.erase("inputs");
-        built.erase("events");
-        std::ofstream(fs::path(dbg), std::ios::binary | std::ios::app) << built.dump() << "\n";
-    }
-    run_record_ = nullptr;
-    intent_ = {};
-    return true;
-}
-
-std::string DrillSession::save_run()
-{
-    if (playback_ || run_record_.is_null() || !result().complete) return {};
-    if (run_record_saved_) return run_file_;
-    run_record_saved_ = true;
-    const auto& r = result();
-    run_record_["result"] = {{"score", r.score}, {"kills", r.kills}, {"hits", r.hits}, {"shots", r.shots},
-        {"headshots", r.headshots}, {"time", r.time}, {"endReason", r.endReason}, {"ticks", round_.tick()},
-        {"rank", r.rank}};
-    const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::system_clock::now().time_since_epoch()).count();
-    const auto dir_text = run_record_["recordDir"].get<std::string>();
-    const fs::path dir(std::u8string(dir_text.begin(), dir_text.end()));
-    std::error_code ec;
-    fs::create_directories(dir, ec);
-    const auto code = run_record_.value("shareCode", "");
-    const auto path = dir / std::format("run-{}-{}.json", code.empty() ? "local" : code, stamp);
-    std::ofstream out(path, std::ios::binary);
-    out << run_record_.dump();
-    if (!out) return {};
-    run_file_ = utf8_text(path);
-    av::log(av::LogLevel::info, std::format("run-replay: saved {} ({} ticks)", run_file_, run_record_["inputs"].size()));
-    return run_file_;
-}
-
-void DrillSession::record_run_event(std::string_view kind, nlohmann::json detail)
-{
-    if (run_record_.is_null()) return;
-    detail["kind"] = kind;
-    detail["at"] = run_record_["inputs"].size();
-    run_record_["events"].push_back(std::move(detail));
-}
-
-// pause-timer-native-v1. The switch goes into the recording, or a replay would end at the normal time.
-// A watched run follows its recording, not the viewer's switch.
-void DrillSession::set_timer_paused(bool on)
-{
-    if (playback_ || on == round_.timer_paused()) return;
-    record_run_event("timer", {{"paused", on}});
-    round_.set_timer_paused(on);
-}
-
 void DrillSession::advance(double elapsed, DrillAudio* audio)
 {
     if (death_age_) *death_age_ += elapsed;
     if (skip_fade_age_) *skip_fade_age_ += elapsed; // skip-death-fade-v1
+    const bool was_complete = result().complete;
     previous_shots_ = result().shots;
     hit_feedback_ = std::max(0.0, hit_feedback_ - elapsed);
     aim_spring_.step(static_cast<float>(elapsed));
@@ -1449,22 +1350,8 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         // port: app/site/local/weapon-loadout.mjs (select) @f74986c
         // port: app/site/next/js/CnrSARj_.js (switch request at the tick boundary) @f74986c
         if (playback_) {
-            // run-replay-v1: the recorded switches and buys, at the tick they were made.
-            while (playback_event_ < playback_events_.size() &&
-                   playback_events_[playback_event_].value("at", std::size_t{0}) <= playback_pos_) {
-                const auto& e = playback_events_[playback_event_++];
-                const auto kind = e.value("kind", "");
-                if (kind == "armor") { round_.buy_armor(e.value("id", "")); continue; }
-                if (kind == "timer") { round_.set_timer_paused(e.value("paused", false)); continue; }
-                const auto name = e.value("weapon", "");
-                if (kind == "buy") { buy(name); continue; }
-                bool slotted = false;
-                for (int slot = 0; slot < 3; ++slot) if (slot_weapon(slot) == name) { pending_slot_ = slot; slotted = true; }
-                // The viewer's loadout may not hold the recorded gun (runs saved before "launch" was
-                // recorded): equip it anyway, as a fresh draw, like the headless replay does.
-                if (!slotted && !name.empty()) buy(name);
-            }
-            if (playback_pos_ >= playback_inputs_.size()) break;
+            if (playback_exhausted()) break;
+            apply_playback_events();
         }
         if (track_no_fire_) pending_slot_.reset(); // bot-tracking-nogun-v1: no weapon switch
         bool picked = false; // auto-equip-v1: the player chose a slot this tick
@@ -1593,11 +1480,11 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         // bot-tracking-nogun-v1: no gun means no ADS (setEquipZoomBlocked(__aimNoGun)).
         if (track_no_fire_) input.zoom = 0;
         if (playback_) {
-            input = playback_inputs_[playback_pos_++];
+            input = playback_->inputs[playback_pos_++];
             view_.yaw = input.movement.view.yaw / radians;
             view_.pitch = input.movement.view.pitch / radians;
         } else if (!run_record_.is_null()) {
-            run_record_["inputs"].push_back(encode_run_input(input));
+            run_record_["inputs"].push_back(replay::encode_input(input));
         }
         round_.step(input);
         previous_holoflare_ = holoflare_;
@@ -1870,7 +1757,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             tick_budget_ -= tick_seconds;
         }
     }
-    if (result().complete) save_run();
+    if (result().complete && !was_complete) save_run();
     shot_effects_.expire(fx_time());
     const auto cc_rockets = round_.copycat_rockets();
     const auto cc_booms = round_.copycat_booms();

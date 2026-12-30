@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 #include <limits>
+#include <span>
 
 namespace av {
 
@@ -35,6 +36,8 @@ public:
             immediate_dx_ += delta.dx;
             immediate_dy_ += delta.dy;
         }
+        last_at_ = std::numeric_limits<double>::lowest();
+        last_drain_ = -1;
         enabled_ = enabled;
     }
 
@@ -60,6 +63,23 @@ public:
         if (at_ms > last_at_) last_at_ = at_ms;
     }
 
+    // RAWINPUT does not timestamp individual buffered packets. Preserve their order and
+    // estimate the intervals between consecutive drains, including at low frame rates.
+    // A single report after an idle gap still uses the short first-report span.
+    void feed_batch(std::span<const Delta> reports, double now_ms)
+    {
+        if (!enabled_ || !std::isfinite(now_ms)) return;
+        const double previous = last_drain_;
+        last_drain_ = now_ms;
+        if (reports.empty()) return;
+        const double step = previous >= 0 && previous < now_ms
+            ? (now_ms - previous) / reports.size() : first_span_ms;
+        for (std::size_t i = 0; i < reports.size(); ++i) {
+            const auto& d = reports[i];
+            feed(d.dx, d.dy, now_ms - (reports.size() - 1 - i) * step);
+        }
+    }
+
     // Movement to apply up to `until_ms`. With flush, everything read so far is
     // applied (a mouse press, pointer-lock loss, or disabling smooth aim).
     Delta take(double until_ms, bool flush = false) noexcept
@@ -78,6 +98,8 @@ public:
     void clear() noexcept
     {
         pending_.clear();
+        last_at_ = std::numeric_limits<double>::lowest();
+        last_drain_ = -1;
         immediate_dx_ = 0;
         immediate_dy_ = 0;
         frac_dx_ = 0.0;
@@ -117,6 +139,12 @@ private:
         }
         frac_dx_ += sx;
         frac_dy_ += sy;
+        // The entire stream sums to integer counts. Avoid a one-count rounding
+        // residue after splitting fractional reports across multiple frames.
+        if (pending_.empty()) {
+            frac_dx_ = std::round(frac_dx_);
+            frac_dy_ = std::round(frac_dy_);
+        }
         Delta out;
         out.dx = static_cast<std::int64_t>(std::floor(frac_dx_));
         out.dy = static_cast<std::int64_t>(std::floor(frac_dy_));
@@ -126,6 +154,7 @@ private:
     }
 
     bool enabled_{false};
+    double last_drain_ = -1;
     double last_at_{std::numeric_limits<double>::lowest()};
     double frac_dx_{0.0};
     double frac_dy_{0.0};

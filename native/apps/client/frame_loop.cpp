@@ -28,6 +28,8 @@
 #include "agent_smoke.hpp"
 #include "capture_mirror.hpp"
 #include "host_link.hpp"
+#include "host_snapshot.hpp"
+#include "watch_controls.hpp"
 #include "host_settings.hpp"
 #include "ingame_hud.hpp"
 #include "kill_banner.hpp"
@@ -479,19 +481,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // round is rebuilt here from the last loaded drill with a new seed, keeping map, guns and sounds.
     nlohmann::json host_round_drill;
     nlohmann::json host_watch; // run-replay-v1: the recorded run a "load" with "watch" plays back
-    // replay-controls-v1 (16 Dec 2026): Watch controls. Space pause, Left/Right 5 s, Up/Down speed,
-    // 0-9 jump to 0-90 %, the restart key back to the start.
-    double replay_speed = 1.0;
-    bool replay_paused = false;
-    std::vector<std::size_t> replay_kills; // kill ticks seen so far (kept over seek rebuilds)
-    std::string replay_name;
-    std::optional<double> pending_replay_seek; // a host "watch-control" seek, applied at the next input step
-    // Cursor control: the mouse is not captured while watching, so keys come from GetAsyncKeyState
-    // (window focused only) and the bar takes clicks and drags.
-    std::array<bool, 256> replay_keys_held{};
-    bool replay_click_held = false, replay_dragging = false;
-    int replay_hover = -1;
-    std::optional<float> replay_scrub;
+    WatchControls watch;
     bool host_carry_loadout = false, host_loadout_changed = false, host_inplace_restart = false;
     bool host_inplace_ready = false; // replay-inplace-v1: stop at "ready" instead of playing
     // Host rounds: the host's scene already carries its enemy rank (openVaim's server applies it), so
@@ -513,12 +503,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::uint64_t host_focus_asked_at = 0;
     const char* host_pause_reason = "escape";
     nlohmann::json host_pause_detail = nlohmann::json::object();
-    Microsoft::WRL::ComPtr<ID3D11Texture2D> host_last_frame;
+    HostSnapshot host_snapshot;
     // start-preview-v1: a loaded host round draws one frozen spawn frame before "ready".
     bool host_ready_shot = false;
     nlohmann::json host_ready_payload;
-    UINT host_last_frame_w{};
-    UINT host_last_frame_h{};
     const HWND host_owner = reinterpret_cast<HWND>(options.owner_hwnd);
     if (options.host_pipe) {
         host.emplace(*options.host_pipe);
@@ -1292,22 +1280,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             renderer.target()->GetResource(&back);
             Microsoft::WRL::ComPtr<ID3D11Texture2D> back_tex;
             if (SUCCEEDED(back.As(&back_tex))) {
-                D3D11_TEXTURE2D_DESC desc{};
-                back_tex->GetDesc(&desc);
-                if (!host_last_frame || host_last_frame_w != desc.Width || host_last_frame_h != desc.Height) {
-                    host_last_frame.Reset();
-                    desc.Usage = D3D11_USAGE_DEFAULT;
-                    desc.BindFlags = 0;
-                    desc.CPUAccessFlags = 0;
-                    desc.MiscFlags = 0;
-                    if (SUCCEEDED(renderer.device()->CreateTexture2D(&desc, nullptr, &host_last_frame))) {
-                        host_last_frame_w = desc.Width;
-                        host_last_frame_h = desc.Height;
-                    }
-                }
-                if (host_last_frame) {
-                    renderer.context()->CopyResource(host_last_frame.Get(), back_tex.Get());
-                }
+                host_snapshot.capture(renderer.device(), renderer.context(), back_tex.Get(), frame.preview_shot);
                 if (capture_mirror && !frame.preview_shot) {
                     capture_mirror->submit(renderer.context(), back_tex.Get());
                 }
@@ -2023,9 +1996,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (drill && drill->playback()) {
                 // run-replay-v1: a watched run is not a round of the viewer's; say if it gave the recorded result.
                 const auto& want = drill->playback_result();
-                const bool same = want.is_object() && want.value("score", -1.0) == result.score &&
-                    want.value("kills", std::uint64_t{0}) == result.kills && want.value("hits", std::uint64_t{0}) == result.hits &&
-                    want.value("shots", std::uint64_t{0}) == result.shots;
+                const bool same = drill->playback_verified();
+                if (drill->playback_exhausted()) body["endReason"] = "replay_exhausted";
                 body["watch"] = {{"verified", same}, {"recorded", want}, {"played", drill->playback_pos()},
                                  {"inputs", drill->playback_size()}, {"tick", drill->round().tick()}};
             } else if (drill) {
@@ -2191,15 +2163,6 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
         }
     };
-    // replay-controls-v1: the page's Watch controls (same as the keys): {seek: seconds, speed, paused}.
-    const auto apply_watch_control = [&](const nlohmann::json& m) {
-        if (m.contains("seek") && m["seek"].is_number()) pending_replay_seek = m["seek"].get<double>();
-        if (m.contains("speed") && m["speed"].is_number()) {
-            const double v = m["speed"].get<double>();
-            for (const double s : {.25, .5, 1., 2., 4.}) if (std::abs(v - s) < 1e-6) replay_speed = s;
-        }
-        if (m.contains("paused") && m["paused"].is_boolean()) replay_paused = m["paused"].get<bool>();
-    };
     const auto announce_pause = [&](bool quick_escape) {
         if (host->connected() && host_phase == HostPhase::playing && menus->screen() == Screen::pause) {
             // Escape or focus loss in the round: freeze and hand the pause menu to the host.
@@ -2209,11 +2172,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
             } else {
                 // The normal Escape menu can open without a frame. A fresh JPEG would stall readback,
                 // then host disk I/O and image.decode() before the pause controls even appear.
-                if (host_last_frame && !quick_escape) {
+                if (host_snapshot.texture() && !quick_escape) {
                     try {
                         const auto shot = std::filesystem::temp_directory_path() /
                             ("aimval-pause-" + std::to_string(GetCurrentProcessId()) + ".jpg");
-                        save_texture_jpeg(shot, renderer.device(), renderer.context(), host_last_frame.Get());
+                        save_texture_jpeg(shot, renderer.device(), renderer.context(), host_snapshot.texture());
                         const auto u8 = shot.u8string();
                         host_pause_detail["frame"] = std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
                     } catch (...) {
@@ -2264,7 +2227,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         }
         if (type == "handback") return MenuAction::none;
         if (type == "watch-control") {
-            apply_watch_control(*message);
+            watch.apply(*message);
             return MenuAction::none;
         }
         const auto refuse = [&](std::string text) {
@@ -2286,10 +2249,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 // run-replay-v1: a watched run plays the drill exactly as it was recorded (the page gives
                 // every round a new seed, and the start gun can carry over from the last round).
                 host_watch = nullptr;
-                replay_speed = 1.0;
-                replay_paused = false;
-                replay_kills.clear();
-                replay_name = message->value("watchName", std::string());
+                watch = {};
+                watch.name = message->value("watchName", std::string());
                 if (message->contains("watch") && message->at("watch").is_string()) {
                     std::ifstream in(std::filesystem::path(message->at("watch").get<std::string>()), std::ios::binary);
                     host_watch = nlohmann::json::parse(in, nullptr, false);
@@ -3072,13 +3033,15 @@ nlohmann::json run(const Options& options, const Settings& settings,
                             drill.emplace(root, chosen, rank, menus->ui_prefs().agent,
                                           // web-movement-v1: Electron rounds move like the web 3D
                                           // (upstream.json: accel 36.75, braking 30, min friction on).
-                                          host ? std::string("upstream") : menus->movement_ruleset(),
+                                          host && host_watch.is_object() ? host_watch.value("ruleset", "upstream")
+                                              : host ? std::string("upstream") : menus->movement_ruleset(),
                                           std::move(session_launch));
                             const auto slots_stage = std::chrono::steady_clock::now();
                             host_timings["sessionMs"] = std::chrono::duration<double, std::milli>(
                                 slots_stage - drill_stage).count();
                             if (host) drill->set_easy_aids(host_easy_aids);
-                            if (host && host_watch.is_object()) drill->set_playback(host_watch);
+                            if (host && host_watch.is_object() && !drill->set_playback(host_watch))
+                                throw std::runtime_error("Invalid or incomplete recording");
                             if (viewmodel_job.valid()) viewmodel_job.get(); // load-overlap-v1
                             preload_viewmodels(*drill);
                             host_timings["slotViewmodelsMs"] = std::chrono::duration<double, std::milli>(
@@ -3526,112 +3489,29 @@ nlohmann::json run(const Options& options, const Settings& settings,
             !host_focus_lost && !drill->result().complete;
         // During play the host queue is only read here, for the Watch controls; the rest waits for the menu.
         if (host && drill && drill->playback())
-            for (const auto& m : host->take("watch-control")) apply_watch_control(m);
-        std::optional<double> replay_seek = replay_on ? pending_replay_seek : std::nullopt; // seconds from the start
-        bool replay_to_pause = false; // Esc while watching (the mouse is free, so raw Esc never arrives)
-        pending_replay_seek.reset();
+            for (const auto& m : host->take("watch-control")) watch.apply(m);
+        WatchControls::Action watch_action;
         if (replay_on) {
-            const double duration = static_cast<double>(drill->playback_size()) * av::sim::tick_seconds;
-            double at = static_cast<double>(drill->playback_pos()) * av::sim::tick_seconds;
-            static constexpr std::array<double, 5> speeds{.25, .5, 1., 2., 4.};
-            const auto bound = [&](const char* bind, unsigned vk) {
-                if (!menus->settings().binds.contains(bind)) return false;
-                for (const auto& key : menus->settings().binds.at(bind))
-                    if (key.is_number_integer() && key.get<long long>() == static_cast<long long>(vk)) return true;
-                return false;
-            };
-            // Pressed this frame (the window must be focused: GetAsyncKeyState sees every window).
-            std::vector<unsigned> pressed;
-            const bool focused = window.focused();
-            const auto poll_key = [&](unsigned vk) {
-                const bool now = focused && av::physical_key_down(vk);
-                if (now && !replay_keys_held[vk]) pressed.push_back(vk);
-                replay_keys_held[vk] = now;
-            };
-            for (const unsigned vk : {unsigned(VK_SPACE), unsigned(VK_LEFT), unsigned(VK_RIGHT), unsigned(VK_UP),
-                                      unsigned(VK_DOWN), unsigned(VK_ESCAPE)}) poll_key(vk);
-            for (unsigned vk = '0'; vk <= '9'; ++vk) poll_key(vk);
-            for (unsigned vk = VK_NUMPAD0; vk <= VK_NUMPAD9; ++vk) poll_key(vk);
-            if (menus->settings().binds.contains("restart"))
-                for (const auto& key : menus->settings().binds.at("restart"))
-                    if (key.is_number_integer() && key.get<long long>() > 0 && key.get<long long>() < 256 &&
-                        key.get<long long>() != VK_LBUTTON) poll_key(static_cast<unsigned>(key.get<long long>()));
-            // The bar under the cursor (same pixels the HUD draws in; see the buy menu for the mapping).
-            replay_hover = -1;
-            std::optional<float> cursor_x;
-            POINT cursor{};
-            RECT client{};
-            if (focused && GetCursorPos(&cursor) && ScreenToClient(window.handle(), &cursor) &&
-                GetClientRect(window.handle(), &client) && client.right > 0 && client.bottom > 0) {
-                float x = float(cursor.x) * float(renderer.width()) / float(client.right);
-                float y = float(cursor.y) * float(renderer.height()) / float(client.bottom);
-                float hud_w = float(renderer.width()), hud_h = float(renderer.height());
-                if (shown_frame[2] > 0 && shown_frame[3] > 0) {
-                    x -= shown_frame[0];
-                    y -= shown_frame[1];
-                    hud_w = shown_frame[2];
-                    hud_h = shown_frame[3];
-                }
-                const auto lay = ReplayBarLayout::at(hud_w, hud_h);
-                replay_hover = lay.hit(x, y);
-                cursor_x = x;
-                const bool click = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
-                const bool click_edge = click && !replay_click_held;
-                replay_click_held = click;
-                if (click_edge) {
-                    if (replay_hover == ReplayBarLayout::play) replay_paused = !replay_paused;
-                    else if (replay_hover >= ReplayBarLayout::speed0 && replay_hover < ReplayBarLayout::speed0 + 5)
-                        replay_speed = ReplayBarLayout::speeds[static_cast<std::size_t>(replay_hover - ReplayBarLayout::speed0)];
-                    else if (replay_hover == ReplayBarLayout::timeline) replay_dragging = true;
-                }
-                if (replay_dragging) {
-                    replay_scrub = lay.time_at(x, static_cast<float>(duration));
-                    if (!click) { // let go: jump there
-                        replay_dragging = false;
-                        replay_seek = at = *replay_scrub;
-                        replay_scrub.reset();
-                    }
-                }
-            } else {
-                replay_click_held = false;
-                if (replay_dragging && replay_scrub) replay_seek = at = *replay_scrub;
-                replay_dragging = false;
-                replay_scrub.reset();
-            }
-            for (const unsigned k : pressed) {
-                if (k == VK_ESCAPE) { replay_to_pause = true; continue; }
-                if (bound("restart", k)) { replay_seek = 0.; at = 0.; replay_paused = false; }
-                else if (k == VK_SPACE) replay_paused = !replay_paused;
-                else if (k == VK_LEFT) { at = std::max(0., replay_seek.value_or(at) - 5.); replay_seek = at; }
-                else if (k == VK_RIGHT) { at = std::min(duration, replay_seek.value_or(at) + 5.); replay_seek = at; }
-                else if (k == VK_UP || k == VK_DOWN) {
-                    auto it = std::ranges::find(speeds, replay_speed);
-                    std::size_t i = it == speeds.end() ? 2 : static_cast<std::size_t>(it - speeds.begin());
-                    if (k == VK_UP && i + 1 < speeds.size()) ++i;
-                    if (k == VK_DOWN && i > 0) --i;
-                    replay_speed = speeds[i];
-                } else if ((k >= '0' && k <= '9') || (k >= VK_NUMPAD0 && k <= VK_NUMPAD9)) {
-                    const unsigned digit = k >= VK_NUMPAD0 ? k - VK_NUMPAD0 : k - '0';
-                    at = duration * digit / 10.;
-                    replay_seek = at;
-                }
-            }
+            watch_action = watch.poll(window, menus->settings().binds, renderer.width(), renderer.height(),
+                                      shown_frame, drill->playback_pos(), drill->playback_size());
         }
-        if (replay_seek) {
+        if (const auto replay_seek = watch_action.seek) {
             // Seek: forward runs the skipped ticks at once (no sound); back builds the round again from
             // memory (same drill, worlds and launch) and runs forward to the target.
             const auto size = drill->playback_size();
             const auto target = std::min<std::size_t>(size > 2 ? size - 2 : 0,
-                static_cast<std::size_t>(std::max(0., *replay_seek) / av::sim::tick_seconds));
+                static_cast<std::size_t>(std::clamp(*replay_seek, 0., size * av::sim::tick_seconds)
+                                         / av::sim::tick_seconds));
             const auto keep_kills = [&] {
                 for (const auto t : drill->playback_kill_ticks())
-                    if (std::ranges::find(replay_kills, t) == replay_kills.end()) replay_kills.push_back(t);
+                    if (std::ranges::find(watch.kills, t) == watch.kills.end()) watch.kills.push_back(t);
             };
             keep_kills();
             const auto seek_start = std::chrono::steady_clock::now();
             const auto seek_from = drill->playback_pos();
             const bool rebuilt = target < seek_from;
             if (target < drill->playback_pos()) {
+                auto tape = drill->playback_tape();
                 auto file = drill->drill_file();
                 auto collision = drill->collision();
                 auto projectiles = *drill->camera_world();
@@ -3654,7 +3534,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 drill.emplace(root, std::move(file), rank, std::move(collision), std::move(projectiles),
                               std::move(ground), std::move(agent), std::move(ruleset), std::move(launch));
                 drill->set_easy_aids(host_easy_aids);
-                drill->set_playback(host_watch);
+                drill->start_playback(std::move(tape));
                 preload_viewmodels(*drill);
                 drill->set_tracer_skins({slot_skins[0].id, slot_skins[1].id, slot_skins[2].id});
                 if (threaded_render) render_thread.emplace(settings.lag, draw, id - 1);
@@ -3682,7 +3562,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 return false;
             });
         if (host_restart) host_pause_reason = "restart";
-        if (replay_to_pause) host_pause_reason = "escape";
+        if (watch_action.pause_menu) host_pause_reason = "escape";
         // A WM_KEYDOWN with bit 30 clear is a new press, not the held key that closed the shop.
         // If two taps arrived in one pump, the shop took the first and the second can pause.
         const bool escape_pause = !replay_on && !buy_open && escape_is_exit && escape.count;
@@ -3691,7 +3571,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 return !awaiting_escape_release && edge.down &&
                     std::ranges::find(exit_keys, edge.key) != exit_keys.end();
             });
-        if (host_focus_lost || replay_to_pause || host_agent_pick || host_restart || escape_pause || exit_binding) {
+        if (host_focus_lost || watch_action.pause_menu || host_agent_pick || host_restart || escape_pause || exit_binding) {
             if (!menus) {
                 break;
             }
@@ -3795,7 +3675,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     ? av::sim::tick_seconds
                     : fast_test ? .1
                     : std::min(.1, static_cast<double>(now - previous_frame_time) / 1e9);
-                drill->advance(drill->playback() ? (replay_paused ? 0.0 : elapsed * replay_speed) : elapsed,
+                drill->advance(drill->playback() && !drill->result().complete
+                                   ? (watch.paused ? 0.0 : elapsed * watch.speed) : elapsed,
                                audio ? &*audio : nullptr);
                 // studio-take-native-v1: a Studio recording round streams its take to the page
                 // (native-round.js -> native-game-bridge.mjs -> window.__aimStudioTake).
@@ -4082,19 +3963,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             if (drill && drill->playback()) {
                 // replay-controls-v1: the Watch bar; no agent or buy hint while watching.
                 frame.ingame_hud.arena_tag.clear();
-                ReplayHud rp;
-                rp.name = replay_name;
-                rp.seconds = static_cast<float>(static_cast<double>(drill->playback_pos()) * av::sim::tick_seconds);
-                rp.duration = static_cast<float>(static_cast<double>(drill->playback_size()) * av::sim::tick_seconds);
-                rp.speed = static_cast<float>(replay_speed);
-                rp.paused = replay_paused;
-                rp.hover = replay_hover;
-                rp.scrub = replay_scrub;
-                for (const auto t : replay_kills) rp.kills.push_back(static_cast<float>(static_cast<double>(t) * av::sim::tick_seconds));
-                for (const auto t : drill->playback_kill_ticks())
-                    if (std::ranges::find(replay_kills, t) == replay_kills.end())
-                        rp.kills.push_back(static_cast<float>(static_cast<double>(t) * av::sim::tick_seconds));
-                frame.ingame_hud.replay = std::move(rp);
+                frame.ingame_hud.replay = watch.hud(drill->playback_pos(), drill->playback_size(),
+                                                    drill->playback_kill_ticks());
             }
             // ability-key-labels-v1: the ability bar shows the bound keys (agent keybinds from the
             // host map onto ability1..ultimate), not fixed C/Q/E/X.
@@ -4585,11 +4455,11 @@ nlohmann::json run(const Options& options, const Settings& settings,
             // start-preview-v1: save the frozen spawn frame (world + gun, no native HUD) and send
             // "ready" with its path; the page shows it behind its start screen.
             host_ready_shot = false;
-            if (host_last_frame) {
+            if (host_snapshot.texture()) {
                 try {
                     const auto shot = std::filesystem::temp_directory_path() /
                         ("aimval-start-" + std::to_string(GetCurrentProcessId()) + ".jpg");
-                    save_texture_jpeg(shot, renderer.device(), renderer.context(), host_last_frame.Get());
+                    save_texture_jpeg(shot, renderer.device(), renderer.context(), host_snapshot.texture());
                     const auto u8 = shot.u8string();
                     host_ready_payload["frame"] = std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
                 } catch (...) {
@@ -4605,8 +4475,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
             break;
         }
         if (death_captured && !options.play_test) break;
-        if (presentation && presentation->result && presentation->result->stats.complete &&
-            (!presentation->death_age || presentation->fade >= 1) && !presentation->win_coast) {
+        if (presentation && presentation->result && ((drill && drill->playback_exhausted()) ||
+            (presentation->result->stats.complete && (!presentation->death_age || presentation->fade >= 1)
+             && !presentation->win_coast))) {
             stop_render_thread();
             (void)input.drain(false);
             show_results(*presentation->result);

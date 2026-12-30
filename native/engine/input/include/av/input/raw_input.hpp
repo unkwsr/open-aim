@@ -73,6 +73,8 @@ public:
     [[nodiscard]] bool buffered() const noexcept { return buffered_; }
 
     void begin_sample();
+    // Complete a captured batch after all calls to consume() for this frame.
+    void finish_sample(double now_ms);
     void consume(std::span<const std::byte> bytes, unsigned count, std::int64_t qpc);
 
     [[nodiscard]] const InputSample& sample() const noexcept { return sample_; }
@@ -97,6 +99,7 @@ private:
     alignas(RAWINPUT) std::array<std::byte, 64 * 1024> buffer_{};
     detail::MouseClip clip_;
     MouseRetimer retimer_;
+    std::vector<MouseRetimer::Delta> mouse_reports_;
     unsigned hidden_{};
     bool captured_{};
     bool buffered_{false};

@@ -2,6 +2,7 @@
 #include "../client/drill_draw.hpp"
 #include "../client/ingame_hud.hpp"
 #include "../client/map_session.hpp"
+#include "../client/watch_controls.hpp"
 
 #include "av/audio/bank.hpp"
 #include "av/core/json.hpp"
@@ -2259,5 +2260,80 @@ TEST_CASE("Pause timer holds the round open and its recording plays back the sam
     CHECK(watched.result().time == doctest::Approx(session.result().time));
     CHECK(watched.round().paused_seconds() == doctest::Approx(session.round().paused_seconds()));
     CHECK(watched.result().score == session.result().score);
+    CHECK(watched.playback_verified());
+    CHECK_FALSE(watched.playback_exhausted());
     fs::remove_all(dir);
+}
+
+TEST_CASE("Watch rejects a short recording and finishes a divergent legacy run as unverified")
+{
+    const Drill drill{"aimval-arena", "", "", "", "vandal", "arena.json"};
+    DrillSession watched(source, drill, 1, "jett");
+    const auto row = replay::encode_input(DrillInput{});
+    nlohmann::json run{{"inputs", {row}}, {"result", {{"score", 0}, {"ticks", 2}}}};
+    CHECK_FALSE(watched.set_playback(run));
+    CHECK_FALSE(watched.playback());
+    run["result"].erase("ticks");
+    REQUIRE(watched.set_playback(run));
+    watched.advance(2 * tick_seconds, nullptr);
+    CHECK(watched.playback_exhausted());
+    CHECK_FALSE(watched.playback_verified());
+    CHECK(watched.save_run().empty());
+
+    DrillSession rebuilt(source, drill, 1, "jett");
+    rebuilt.start_playback(watched.playback_tape());
+    CHECK(rebuilt.playback_pos() == 0);
+    CHECK_FALSE(rebuilt.playback_exhausted());
+    rebuilt.advance(tick_seconds, nullptr);
+    CHECK(rebuilt.playback_exhausted());
+}
+
+TEST_CASE("Saving a run retries after a temporary folder failure and publishes one complete file")
+{
+    const auto dir = fs::path(AV_TEST_SCRATCH) /
+        ("retry-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(dir.parent_path());
+    { std::ofstream blocked(dir); REQUIRE(blocked.good()); }
+    const auto* old = _wgetenv(L"AIMVAL_RECORD_DIR");
+    const std::wstring previous = old ? old : L"";
+    _wputenv_s(L"AIMVAL_RECORD_DIR", dir.c_str());
+    const Drill drill{"aimval-arena", "", "", "", "vandal", "arena.json"};
+    DrillSession session(source, drill, 1, "jett");
+    _wputenv_s(L"AIMVAL_RECORD_DIR", previous.c_str());
+    for (int i = 0; i < 128 * 60 && !session.result().complete; ++i)
+        session.advance(tick_seconds, nullptr);
+    REQUIRE(session.result().complete);
+    CHECK(session.save_run().empty());
+    fs::remove(dir);
+    fs::create_directory(dir);
+    const auto file = session.save_run();
+    REQUIRE_FALSE(file.empty());
+    CHECK(session.save_run() == file);
+    const fs::path path(std::u8string(file.begin(), file.end()));
+    CHECK(av::read_json(path).at("inputs").size() == session.round().tick());
+    fs::remove(path);
+    CHECK(fs::is_empty(dir));
+    fs::remove(dir);
+}
+
+TEST_CASE("Watch keeps seek and HUD state local to one recording")
+{
+    WatchControls watch;
+    watch.apply({{"paused", true}, {"speed", 2.0}, {"seek", 5.0}});
+    watch.apply({{"speed", 3.0}});
+    CHECK(watch.pending_seek == 5.0);
+    watch.kills = {64};
+    const std::array<std::size_t, 2> current{64, 128};
+    const auto hud = watch.hud(128, 256, current);
+    CHECK(hud.paused);
+    CHECK(hud.speed == 2.0f);
+    CHECK(hud.seconds == 1.0f);
+    CHECK(hud.duration == 2.0f);
+    REQUIRE(hud.kills.size() == 2);
+    CHECK(hud.kills.back() == 1.0f);
+    watch = {};
+    CHECK_FALSE(watch.paused);
+    CHECK_FALSE(watch.pending_seek.has_value());
+    CHECK(watch.speed == 1.0);
+    CHECK(watch.kills.empty());
 }
