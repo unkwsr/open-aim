@@ -1,0 +1,29 @@
+{
+ "version": 1,
+ "material": {
+  "event": "inspect",
+  "duration": 7.49999984175585,
+  "layers": 6,
+  "fireDecay": 4
+ },
+ "flash": {
+  "life": [
+   0.12,
+   0.12
+  ],
+  "span": [
+   116,
+   116,
+   79,
+   79
+  ],
+  "textures": [
+   "fm-grain.png",
+   "fm-grain.png",
+   "fm-grain.png",
+   "fm-grain.png",
+   "fm-grain.png",
+   "fm-grain.png"
+  ]
+ }
+}
