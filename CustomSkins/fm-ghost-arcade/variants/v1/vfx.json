@@ -1,0 +1,3746 @@
+{
+ "skin": "fm-ghost-arcade",
+ "idleBones": [],
+ "bloom": {
+  "threshold": 1,
+  "strength": 0.4,
+  "smoothness": 0.1,
+  "size": 0.4
+ },
+ "levels": {
+  "base": [],
+  "vfx": [
+   "fire-down-left",
+   "fire-down-left-2",
+   "fire-down",
+   "fire-down-2",
+   "fire-right",
+   "fire-right-2",
+   "fire-left",
+   "fire-left-2",
+   "fire-glow",
+   "fire-particles",
+   "fire-particles-2",
+   "fire-particles-3",
+   "fire-particles-4",
+   "fire-particles-5",
+   "fire-particles-6",
+   "fire-particles-7",
+   "fire-particles-8",
+   "fire-particles-9",
+   "fire-particles-10",
+   "fire-particles-11",
+   "fire-particles-12",
+   "fire-particles-13",
+   "fire-particles-14",
+   "fire-particles-15",
+   "fire-particles-16",
+   "fire-particles-17",
+   "fire-particles-18",
+   "fire-particles-19",
+   "fire-particles-20",
+   "fire-particles-21",
+   "fire-particles-22",
+   "fire-particles-23",
+   "fire-particles-24",
+   "fire-particles-25",
+   "fire-particles-26",
+   "fire-particles-27",
+   "fire-particles-28",
+   "fire-particles-29",
+   "fire-particles-30",
+   "fire-particles-31",
+   "fire-particles-32",
+   "fire-particles-33",
+   "fire-particles-34",
+   "fire-particles-35",
+   "fire-particles-36",
+   "fire-particles-37",
+   "fire-particles-38",
+   "fire-glow-2",
+   "fire-lightrays",
+   "fire-lightrays-2",
+   "fire-up",
+   "fire-up-2",
+   "fire-up-left",
+   "fire-up-left-2",
+   "fire-up-right",
+   "fire-up-right-2"
+  ],
+  "finisher": []
+ },
+ "effects": {
+  "fire-down-left": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    6,
+    9
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     2
+    ],
+    [
+     0,
+     0,
+     1,
+     6.578
+    ],
+    [
+     1,
+     0,
+     0,
+     58.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arrows-blurred-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.06,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.02,
+     0.06
+    ]
+   }
+  },
+  "fire-down-left-2": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    6,
+    9
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     3
+    ],
+    [
+     0,
+     0,
+     1,
+     5.578
+    ],
+    [
+     1,
+     0,
+     0,
+     58.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arrows-blurred-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.08,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.04
+    ],
+    "out": [
+     0.04,
+     0.08
+    ]
+   },
+   "delay": 0.02
+  },
+  "fire-down": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    6,
+    9
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     1.5
+    ],
+    [
+     0,
+     0,
+     1,
+     6.078
+    ],
+    [
+     1,
+     0,
+     0,
+     58.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arrows-blurred-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.06,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.02,
+     0.06
+    ]
+   }
+  },
+  "fire-down-2": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    6,
+    9
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     1.5
+    ],
+    [
+     0,
+     0,
+     1,
+     4.078
+    ],
+    [
+     1,
+     0,
+     0,
+     58.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arrows-blurred-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.08,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.04
+    ],
+    "out": [
+     0.04,
+     0.08
+    ]
+   },
+   "delay": 0.02
+  },
+  "fire-right": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    6,
+    9
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -0.5
+    ],
+    [
+     0,
+     0,
+     1,
+     7.078
+    ],
+    [
+     1,
+     0,
+     0,
+     58.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arrows-blurred-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.06,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.02,
+     0.06
+    ]
+   }
+  },
+  "fire-right-2": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    6,
+    9
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -2.5
+    ],
+    [
+     0,
+     0,
+     1,
+     7.078
+    ],
+    [
+     1,
+     0,
+     0,
+     58.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arrows-blurred-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.08,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.04
+    ],
+    "out": [
+     0.04,
+     0.08
+    ]
+   },
+   "delay": 0.02
+  },
+  "fire-left": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    6,
+    9
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     0.75
+    ],
+    [
+     0,
+     0,
+     1,
+     8.078
+    ],
+    [
+     1,
+     0,
+     0,
+     54.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arrows-blurred-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.06,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.02,
+     0.06
+    ]
+   }
+  },
+  "fire-left-2": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    6,
+    9
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     2.75
+    ],
+    [
+     0,
+     0,
+     1,
+     8.078
+    ],
+    [
+     1,
+     0,
+     0,
+     54.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arrows-blurred-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.08,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.04
+    ],
+    "out": [
+     0.04,
+     0.08
+    ]
+   },
+   "delay": 0.02
+  },
+  "fire-glow": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    15,
+    15
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -0.25
+    ],
+    [
+     0,
+     0,
+     1,
+     7.078
+    ],
+    [
+     1,
+     0,
+     0,
+     61.10505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.1,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-ring-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073137,
+     0.711308,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0
+    ],
+    "out": [
+     0.009375,
+     0.098438
+    ]
+   },
+   "scaleCurve": [
+    [
+     0,
+     0.5
+    ],
+    [
+     0.15,
+     0.575
+    ],
+    [
+     0.35,
+     0.675
+    ],
+    [
+     0.6,
+     0.8
+    ],
+    [
+     1,
+     1
+    ]
+   ]
+  },
+  "fire-particles": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    2.273054,
+    9.228566
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -1.451165
+    ],
+    [
+     0,
+     0,
+     1,
+     6.890562
+    ],
+    [
+     1,
+     0,
+     0,
+     61.31372276269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.2,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.247302,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0
+    ],
+    "out": [
+     0.023185,
+     0.243439
+    ]
+   },
+   "scaleCurve": [
+    [
+     0,
+     1
+    ],
+    [
+     0.15,
+     0.85
+    ],
+    [
+     0.35,
+     0.65
+    ],
+    [
+     0.6,
+     0.4
+    ],
+    [
+     1,
+     0
+    ]
+   ]
+  },
+  "fire-particles-2": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    3.374022,
+    7.672969
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     1.943834
+    ],
+    [
+     0,
+     0,
+     1,
+     6.3776470000000005
+    ],
+    [
+     1,
+     0,
+     0,
+     57.73047376269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.175,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.064352,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.021451,
+     0.064352
+    ]
+   }
+  },
+  "fire-particles-3": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    2.410015,
+    5.480692
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     3.166138
+    ],
+    [
+     0,
+     0,
+     1,
+     5.987443000000001
+    ],
+    [
+     1,
+     0,
+     0,
+     55.85031176269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.125,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.085803,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.042901
+    ],
+    "out": [
+     0.042901,
+     0.085803
+    ]
+   },
+   "delay": 0.021451
+  },
+  "fire-particles-4": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    1.446009,
+    3.288415
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     4.388441
+    ],
+    [
+     0,
+     0,
+     1,
+     5.597239
+    ],
+    [
+     1,
+     0,
+     0,
+     53.970149762695314
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.075,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.085803,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.042901
+    ],
+    "out": [
+     0.042901,
+     0.085803
+    ]
+   },
+   "delay": 0.064352
+  },
+  "fire-particles-5": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    0.482003,
+    1.096138
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     5.610744
+    ],
+    [
+     0,
+     0,
+     1,
+     5.207035
+    ],
+    [
+     1,
+     0,
+     0,
+     52.089987762695316
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.025,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.085803,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.042901
+    ],
+    "out": [
+     0.042901,
+     0.085803
+    ]
+   },
+   "delay": 0.107254
+  },
+  "fire-particles-6": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    2.908627,
+    7.906334
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     0.827253
+    ],
+    [
+     0,
+     0,
+     1,
+     8.79383
+    ],
+    [
+     1,
+     0,
+     0,
+     62.398812762695314
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.175,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.100603,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.033534,
+     0.100603
+    ]
+   }
+  },
+  "fire-particles-7": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    2.077591,
+    5.647381
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     1.506123
+    ],
+    [
+     0,
+     0,
+     1,
+     9.875123
+    ],
+    [
+     1,
+     0,
+     0,
+     63.214120762695316
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.125,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.134137,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.067069
+    ],
+    "out": [
+     0.067069,
+     0.134137
+    ]
+   },
+   "delay": 0.033534
+  },
+  "fire-particles-8": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    1.246554,
+    3.388429
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     2.184994
+    ],
+    [
+     0,
+     0,
+     1,
+     10.956417
+    ],
+    [
+     1,
+     0,
+     0,
+     64.02942876269532
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.075,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.134137,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.067069
+    ],
+    "out": [
+     0.067069,
+     0.134137
+    ]
+   },
+   "delay": 0.100603
+  },
+  "fire-particles-9": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    0.415518,
+    1.129476
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     2.863864
+    ],
+    [
+     0,
+     0,
+     1,
+     12.03771
+    ],
+    [
+     1,
+     0,
+     0,
+     64.8447367626953
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.025,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.134137,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.067069
+    ],
+    "out": [
+     0.067069,
+     0.134137
+    ]
+   },
+   "delay": 0.167672
+  },
+  "fire-particles-10": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    2.069817,
+    6.989923
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     1.238553
+    ],
+    [
+     0,
+     0,
+     1,
+     8.322529
+    ],
+    [
+     1,
+     0,
+     0,
+     57.954738762695314
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.175,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.105717,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.035239,
+     0.105717
+    ]
+   }
+  },
+  "fire-particles-11": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    1.478441,
+    4.992802
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     2.298671
+    ],
+    [
+     0,
+     0,
+     1,
+     9.208858
+    ],
+    [
+     1,
+     0,
+     0,
+     55.71114476269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.125,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.140956,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.070478
+    ],
+    "out": [
+     0.070478,
+     0.140956
+    ]
+   },
+   "delay": 0.035239
+  },
+  "fire-particles-12": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    0.887064,
+    2.995681
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     3.358789
+    ],
+    [
+     0,
+     0,
+     1,
+     10.095186
+    ],
+    [
+     1,
+     0,
+     0,
+     53.467551762695315
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.075,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.140956,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.070478
+    ],
+    "out": [
+     0.070478,
+     0.140956
+    ]
+   },
+   "delay": 0.105717
+  },
+  "fire-particles-13": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    0.295688,
+    0.99856
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     4.418907
+    ],
+    [
+     0,
+     0,
+     1,
+     10.981515
+    ],
+    [
+     1,
+     0,
+     0,
+     51.22395776269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.025,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.140956,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.070478
+    ],
+    "out": [
+     0.070478,
+     0.140956
+    ]
+   },
+   "delay": 0.176195
+  },
+  "fire-particles-14": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    2.312054,
+    8.425867
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -1.944598
+    ],
+    [
+     0,
+     0,
+     1,
+     5.885497
+    ],
+    [
+     1,
+     0,
+     0,
+     61.06503876269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.2,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.10943,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0
+    ],
+    "out": [
+     0.010259,
+     0.107721
+    ]
+   },
+   "scaleCurve": [
+    [
+     0,
+     1
+    ],
+    [
+     0.15,
+     0.85
+    ],
+    [
+     0.35,
+     0.65
+    ],
+    [
+     0.6,
+     0.4
+    ],
+    [
+     1,
+     0
+    ]
+   ]
+  },
+  "fire-particles-15": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    4.150227,
+    6.852414
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -0.664569
+    ],
+    [
+     0,
+     0,
+     1,
+     8.195529
+    ],
+    [
+     1,
+     0,
+     0,
+     65.1901917626953
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.175,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.102702,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.034234,
+     0.102702
+    ]
+   }
+  },
+  "fire-particles-16": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    2.964448,
+    4.894582
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -0.988219
+    ],
+    [
+     0,
+     0,
+     1,
+     9.067972000000001
+    ],
+    [
+     1,
+     0,
+     0,
+     68.3794087626953
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.125,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.136936,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.068468
+    ],
+    "out": [
+     0.068468,
+     0.136936
+    ]
+   },
+   "delay": 0.034234
+  },
+  "fire-particles-17": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    1.778669,
+    2.936749
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -1.311869
+    ],
+    [
+     0,
+     0,
+     1,
+     9.940414
+    ],
+    [
+     1,
+     0,
+     0,
+     71.56862676269532
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.075,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.136936,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.068468
+    ],
+    "out": [
+     0.068468,
+     0.136936
+    ]
+   },
+   "delay": 0.102702
+  },
+  "fire-particles-18": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    0.59289,
+    0.978916
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -1.635518
+    ],
+    [
+     0,
+     0,
+     1,
+     10.812856
+    ],
+    [
+     1,
+     0,
+     0,
+     74.75784376269532
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.025,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.136936,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.068468
+    ],
+    "out": [
+     0.068468,
+     0.136936
+    ]
+   },
+   "delay": 0.17117
+  },
+  "fire-particles-19": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    3.851233,
+    7.245943
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -0.124962
+    ],
+    [
+     0,
+     0,
+     1,
+     8.668528
+    ],
+    [
+     1,
+     0,
+     0,
+     64.04581476269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.175,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.060281,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.020094,
+     0.060281
+    ]
+   }
+  },
+  "fire-particles-20": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    2.750881,
+    5.175674
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -0.091749
+    ],
+    [
+     0,
+     0,
+     1,
+     9.091012
+    ],
+    [
+     1,
+     0,
+     0,
+     64.82695476269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.125,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.080374,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.040187
+    ],
+    "out": [
+     0.040187,
+     0.080374
+    ]
+   },
+   "delay": 0.020094
+  },
+  "fire-particles-21": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    1.650528,
+    3.105404
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -0.058536
+    ],
+    [
+     0,
+     0,
+     1,
+     9.513497000000001
+    ],
+    [
+     1,
+     0,
+     0,
+     65.60809576269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.075,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.080374,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.040187
+    ],
+    "out": [
+     0.040187,
+     0.080374
+    ]
+   },
+   "delay": 0.060281
+  },
+  "fire-particles-22": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    0.550176,
+    1.035135
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -0.025323
+    ],
+    [
+     0,
+     0,
+     1,
+     9.935981
+    ],
+    [
+     1,
+     0,
+     0,
+     66.38923576269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.025,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.080374,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.040187
+    ],
+    "out": [
+     0.040187,
+     0.080374
+    ]
+   },
+   "delay": 0.100468
+  },
+  "fire-particles-23": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    3.868859,
+    6.487995
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -4.095354
+    ],
+    [
+     0,
+     0,
+     1,
+     6.832808
+    ],
+    [
+     1,
+     0,
+     0,
+     59.93450576269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.175,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.081323,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.027108,
+     0.081323
+    ]
+   }
+  },
+  "fire-particles-24": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    2.76347,
+    4.634282
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -6.788071
+    ],
+    [
+     0,
+     0,
+     1,
+     6.661112
+    ],
+    [
+     1,
+     0,
+     0,
+     59.114824762695314
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.125,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.10843,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.054215
+    ],
+    "out": [
+     0.054215,
+     0.10843
+    ]
+   },
+   "delay": 0.027108
+  },
+  "fire-particles-25": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    1.658082,
+    2.780569
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -9.480787
+    ],
+    [
+     0,
+     0,
+     1,
+     6.489416
+    ],
+    [
+     1,
+     0,
+     0,
+     58.29514376269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.075,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.10843,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.054215
+    ],
+    "out": [
+     0.054215,
+     0.10843
+    ]
+   },
+   "delay": 0.081323
+  },
+  "fire-particles-26": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    0.552694,
+    0.926856
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -12.173504
+    ],
+    [
+     0,
+     0,
+     1,
+     6.3177200000000004
+    ],
+    [
+     1,
+     0,
+     0,
+     57.47546376269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.025,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.10843,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.054215
+    ],
+    "out": [
+     0.054215,
+     0.10843
+    ]
+   },
+   "delay": 0.135538
+  },
+  "fire-particles-27": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    2.871094,
+    9.469132
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -0.915433
+    ],
+    [
+     0,
+     0,
+     1,
+     8.018559
+    ],
+    [
+     1,
+     0,
+     0,
+     61.13123376269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.2,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.111627,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0
+    ],
+    "out": [
+     0.010465,
+     0.109883
+    ]
+   },
+   "scaleCurve": [
+    [
+     0,
+     1
+    ],
+    [
+     0.15,
+     0.85
+    ],
+    [
+     0.35,
+     0.65
+    ],
+    [
+     0.6,
+     0.4
+    ],
+    [
+     1,
+     0
+    ]
+   ]
+  },
+  "fire-particles-28": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    4.028513,
+    7.326243
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     0.452284
+    ],
+    [
+     0,
+     0,
+     1,
+     8.251354000000001
+    ],
+    [
+     1,
+     0,
+     0,
+     62.01115476269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.175,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.097844,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.032615,
+     0.097844
+    ]
+   }
+  },
+  "fire-particles-29": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    2.877509,
+    5.233031
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     0.843436
+    ],
+    [
+     0,
+     0,
+     1,
+     8.904879000000001
+    ],
+    [
+     1,
+     0,
+     0,
+     62.51582476269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.125,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.130458,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.065229
+    ],
+    "out": [
+     0.065229,
+     0.130458
+    ]
+   },
+   "delay": 0.032615
+  },
+  "fire-particles-30": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    1.726505,
+    3.139818
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     1.234588
+    ],
+    [
+     0,
+     0,
+     1,
+     9.558403
+    ],
+    [
+     1,
+     0,
+     0,
+     63.02049576269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.075,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.130458,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.065229
+    ],
+    "out": [
+     0.065229,
+     0.130458
+    ]
+   },
+   "delay": 0.097844
+  },
+  "fire-particles-31": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    0.575502,
+    1.046606
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     1.62574
+    ],
+    [
+     0,
+     0,
+     1,
+     10.211928
+    ],
+    [
+     1,
+     0,
+     0,
+     63.52516576269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.025,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.130458,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.065229
+    ],
+    "out": [
+     0.065229,
+     0.130458
+    ]
+   },
+   "delay": 0.163073
+  },
+  "fire-particles-32": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    3.68896,
+    7.421311
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     0.115045
+    ],
+    [
+     0,
+     0,
+     1,
+     10.242293
+    ],
+    [
+     1,
+     0,
+     0,
+     61.693317762695315
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.166667,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.056686,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.018895,
+     0.056686
+    ]
+   }
+  },
+  "fire-particles-33": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    2.213376,
+    4.452787
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     0.277734
+    ],
+    [
+     0,
+     0,
+     1,
+     11.652528
+    ],
+    [
+     1,
+     0,
+     0,
+     61.95548876269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.1,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075582,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.037791
+    ],
+    "out": [
+     0.037791,
+     0.075582
+    ]
+   },
+   "delay": 0.018895
+  },
+  "fire-particles-34": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    0.737792,
+    1.484262
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     0.440424
+    ],
+    [
+     0,
+     0,
+     1,
+     13.062762
+    ],
+    [
+     1,
+     0,
+     0,
+     62.21765976269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.033333,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075582,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.037791
+    ],
+    "out": [
+     0.037791,
+     0.075582
+    ]
+   },
+   "delay": 0.056686
+  },
+  "fire-particles-35": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    4.004622,
+    6.928452
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     2.856151
+    ],
+    [
+     0,
+     0,
+     1,
+     7.341939
+    ],
+    [
+     1,
+     0,
+     0,
+     60.491397762695314
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.175,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.074716,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.024905,
+     0.074716
+    ]
+   }
+  },
+  "fire-particles-36": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    2.860444,
+    4.948894
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     4.773446
+    ],
+    [
+     0,
+     0,
+     1,
+     7.504857
+    ],
+    [
+     1,
+     0,
+     0,
+     60.11261176269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.125,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.099622,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.049811
+    ],
+    "out": [
+     0.049811,
+     0.099622
+    ]
+   },
+   "delay": 0.024905
+  },
+  "fire-particles-37": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    1.716267,
+    2.969336
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     6.690741
+    ],
+    [
+     0,
+     0,
+     1,
+     7.667775000000001
+    ],
+    [
+     1,
+     0,
+     0,
+     59.733826762695315
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.075,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.099622,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.049811
+    ],
+    "out": [
+     0.049811,
+     0.099622
+    ]
+   },
+   "delay": 0.074716
+  },
+  "fire-particles-38": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    0.572089,
+    0.989779
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     8.608035
+    ],
+    [
+     0,
+     0,
+     1,
+     7.830693
+    ],
+    [
+     1,
+     0,
+     0,
+     59.35504076269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.025,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-flare-horizontal-long2-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     5.073123,
+     0.71131,
+     8
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.099622,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.049811
+    ],
+    "out": [
+     0.049811,
+     0.099622
+    ]
+   },
+   "delay": 0.124527
+  },
+  "fire-glow-2": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    30,
+    30
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -0.25
+    ],
+    [
+     0,
+     0,
+     1,
+     7.078
+    ],
+    [
+     1,
+     0,
+     0,
+     61.10505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 1,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-floor-mask-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": {
+     "rgb": [
+      2,
+      2,
+      2
+     ],
+     "lut": "fm-ghost-arcade-vfx-lut-arcadecylinderv1-2-tex-l3.png",
+     "rampFloor": false
+    }
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.05,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0
+    ],
+    "out": [
+     0.005469,
+     0.045313
+    ]
+   },
+   "scaleCurve": [
+    [
+     0,
+     0.5
+    ],
+    [
+     0.15,
+     0.575
+    ],
+    [
+     0.35,
+     0.675
+    ],
+    [
+     0.6,
+     0.8
+    ],
+    [
+     1,
+     1
+    ]
+   ]
+  },
+  "fire-lightrays": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-v01-muzzle-rays",
+   "matrix": [
+    [
+     -1.5625,
+     0,
+     0,
+     -0.25
+    ],
+    [
+     0,
+     0,
+     -1.5625,
+     7.078
+    ],
+    [
+     0,
+     -1.5625,
+     0,
+     61.10505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 2.25,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arc-lightshaft-blur-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "additive": true,
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.0375,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.0125,
+     0.0375
+    ]
+   }
+  },
+  "fire-lightrays-2": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-v01-muzzle-rays",
+   "matrix": [
+    [
+     -2.1875,
+     0,
+     0,
+     -0.25
+    ],
+    [
+     0,
+     0,
+     -2.1875,
+     7.078
+    ],
+    [
+     0,
+     -2.1875,
+     0,
+     61.10505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.75,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arc-lightshaft-blur-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "additive": true,
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.05,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.025
+    ],
+    "out": [
+     0.025,
+     0.05
+    ]
+   },
+   "delay": 0.0125
+  },
+  "fire-up": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    6,
+    9
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -0.25
+    ],
+    [
+     0,
+     0,
+     1,
+     9.078
+    ],
+    [
+     1,
+     0,
+     0,
+     54.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arrows-blurred-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.06,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.02,
+     0.06
+    ]
+   }
+  },
+  "fire-up-2": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    6,
+    9
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -0.25
+    ],
+    [
+     0,
+     0,
+     1,
+     11.078
+    ],
+    [
+     1,
+     0,
+     0,
+     54.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arrows-blurred-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.08,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.04
+    ],
+    "out": [
+     0.04,
+     0.08
+    ]
+   },
+   "delay": 0.02
+  },
+  "fire-up-left": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    6,
+    9
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     0.35
+    ],
+    [
+     0,
+     0,
+     1,
+     8.578
+    ],
+    [
+     1,
+     0,
+     0,
+     54.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arrows-blurred-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.06,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.02,
+     0.06
+    ]
+   }
+  },
+  "fire-up-left-2": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    6,
+    9
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     1.55
+    ],
+    [
+     0,
+     0,
+     1,
+     9.578
+    ],
+    [
+     1,
+     0,
+     0,
+     54.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arrows-blurred-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.08,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.04
+    ],
+    "out": [
+     0.04,
+     0.08
+    ]
+   },
+   "delay": 0.02
+  },
+  "fire-up-right": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    6,
+    9
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -0.75
+    ],
+    [
+     0,
+     0,
+     1,
+     8.478
+    ],
+    [
+     1,
+     0,
+     0,
+     54.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arrows-blurred-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.06,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.02,
+     0.06
+    ]
+   }
+  },
+  "fire-up-right-2": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    6,
+    9
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     -1.75
+    ],
+    [
+     0,
+     0,
+     1,
+     9.278
+    ],
+    [
+     1,
+     0,
+     0,
+     54.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-arrows-blurred-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     3,
+     1,
+     7.5
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.08,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.04
+    ],
+    "out": [
+     0.04,
+     0.08
+    ]
+   },
+   "delay": 0.02
+  }
+ }
+}
