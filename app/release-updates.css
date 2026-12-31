@@ -21,7 +21,8 @@
 .aim-update-panel [data-version] { color: #d6d9df; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .aim-update-panel button, .aim-update-toast button {
   height: 34px;
-  padding: 0 14px;
+  /* Bahnschrift caps sit about 1.5px above the middle of the line box; 3px on top recenters them */
+  padding: 3px 14px 0;
   color: #f4f5f7;
   cursor: pointer;
   background: #1e232d;
@@ -39,7 +40,7 @@
 .aim-update-panel [data-close]:hover { color: #fff; background: transparent; border-color: #ff4655; }
 .aim-update-panel button:focus-visible, .aim-update-toast button:focus-visible { outline: 2px solid #ff6b77; outline-offset: 2px; }
 .aim-update-panel button:disabled { opacity: 0.45; cursor: wait; }
-.aim-update-panel .aim-update-primary, .aim-update-toast button:first-of-type { background: #ff4655; border-left: none; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); padding: 0 20px; font-style: italic; }
+.aim-update-panel .aim-update-primary, .aim-update-toast button:first-of-type { background: #ff4655; border-left: none; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); padding: 3px 20px 0; font-style: italic; }
 .aim-update-panel .aim-update-primary:hover, .aim-update-toast button:first-of-type:hover { background: #ff6b77; }
 .aim-update-panel label { display: block; margin-top: 14px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #9aa1ae; }
 .aim-update-folder { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
