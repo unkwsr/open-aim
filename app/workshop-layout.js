@@ -12,7 +12,6 @@
   document.documentElement.classList.add("es-wl");
 
   const T = (s) => (window.__aimLang && typeof window.__aimLang.t === "function" ? window.__aimLang.t(s) : s);
-  const russian = window.__aimLang?.code === "ru";
   // i18n-count-v1 (17 Dec 2026): look up the whole "25 bots" line; every pack has "{} bots" / "{} min", few have the bare word
   const countText = (n, label) => T(`${n} ${label}`);
   const sourceText = node => window.__aimLang?.sourceText?.(node) ?? node?.textContent ?? "";
@@ -345,7 +344,9 @@
       by.append(el("b", "", name), goldCheck());
       head.append(el("h3", "", T("Coach picks")), by);
       if (list.length > 7) {
-        const all = el("button", "es-wl-coach-more", russian ? T(`See all (${list.length})`) : `${T("See all")} (${list.length})`);
+        const seeAllRaw = `See all (${list.length})`;
+        const seeAllTranslated = T(seeAllRaw);
+        const all = el("button", "es-wl-coach-more", seeAllTranslated !== seeAllRaw ? seeAllTranslated : `${T("See all")} (${list.length})`);
         all.type = "button";
         all.onclick = () => { const input = document.querySelector(".pw-head .es-code-box input"); if (input) { input.value = name; input.dispatchEvent(new Event("input", { bubbles: true })); } };
         head.append(all);

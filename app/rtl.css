@@ -1,0 +1,264 @@
+/* Selective RTL UI layout, Chromium/HarfBuzz cursive shaping, and strict LTR gameplay/numeric islands.
+   Applies ONLY to Lobby, Settings, Workshop, Playlists, Notes, Post-Match Results, Leaderboards, and History.
+   In-round HUD, 3D overlays, Canvas charts, sliders, keybinds, and numbers remain strictly LTR. */
+
+/* ==========================================================================
+   1. Font Stack for Arabic & Cursive RTL in Chromium / Electron (Windows)
+   ========================================================================== */
+html[dir="rtl"]:not(#es) {
+  --es-head: "Bahnschrift", "Segoe UI", "Tahoma", sans-serif;
+  --local-font: var(--es-head);
+  --h-font: var(--es-head);
+  --hx-head: var(--es-head);
+}
+
+/* ==========================================================================
+   2. Chromium / HarfBuzz Cursive Shaping (Connected Letters Protection)
+   ========================================================================== */
+html[data-aim-cursive="true"]:not(#es) body,
+html[data-aim-cursive="true"]:not(#es) body :not(code):not(pre):not(kbd):not(.grip) {
+  letter-spacing: 0 !important;
+  word-spacing: normal !important;
+  font-variant-ligatures: common-ligatures contextual !important;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1, "rlig" 1 !important;
+  font-kerning: normal !important;
+  font-style: normal !important;
+  font-stretch: normal !important;
+}
+
+html[data-aim-cursive="true"]:not(#es) body :is(
+  h1, h2, h3, h4,
+  .hall-tab, .es-bar-btn, .aim-loading-name,
+  .es-ml-banner b, .es-ml-banner small, .es-ml-band .nm, .es-ml-foot h1,
+  .es-ml-guns button span, .es-ml-step b, .es-ml-flag b,
+  #es-pl-card h2, #es-pl-card .sc,
+  .hx-latest-name h2, .hx-cal header b, .hx-tday b, .hx-chip, .hx-btn,
+  .aim-update-panel h2, .aim-update-notes h3
+) {
+  line-height: 1.35 !important;
+}
+
+/* ==========================================================================
+   3. Modals, Settings, Import & Release Notes (ui.css, valorant-import.css, release-updates.css)
+   ========================================================================== */
+html[dir="rtl"]:not(#es) body :is(
+  .al-pause-card, .al-pause-card *,
+  .es-account-menu button,
+  .es-lb-feature, .es-lb-line, .es-lb-row, .es-lbc,
+  .es-lba-row .es-who, .es-lba-row .es-who span, .es-buddy-goal
+) {
+  text-align: start;
+}
+
+html[dir="rtl"]:not(#es) body .valorant-import :is(ol, ul) {
+  padding-left: 0 !important;
+  padding-right: 20px !important;
+}
+
+html[dir="rtl"]:not(#es) body .aim-update-notes ul {
+  padding-left: 0 !important;
+  padding-right: 18px !important;
+}
+
+html[dir="rtl"]:not(#es) body .valorant-import details {
+  border-left: 0;
+  border-right: 3px solid #343b4a;
+}
+html[dir="rtl"]:not(#es) body .valorant-import details[open] {
+  border-right-color: #ff4655;
+}
+
+html[dir="rtl"]:not(#es) body :is(
+  .aim-update-panel button,
+  .aim-update-toast button
+) {
+  border-left: 0;
+  border-right: 3px solid transparent;
+}
+html[dir="rtl"]:not(#es) body :is(
+  .aim-update-panel button:hover,
+  .aim-update-toast button:hover,
+  .aim-update-notes,
+  .es-buddy-goal
+) {
+  border-left-color: transparent;
+  border-right-color: #ff4655;
+}
+html[dir="rtl"]:not(#es) body .aim-update-toast {
+  right: auto;
+  left: 24px;
+  border-left: 0;
+  border-right: 4px solid #ff4655;
+}
+
+html[dir="rtl"]:not(#es) body .rov-card:has(.rov-btn.is-primary) {
+  border-left: 0 !important;
+  border-right: 4px solid var(--es-red) !important;
+}
+
+/* ==========================================================================
+   4. Lobby Shell, Top Navigation & Match Lobby (theme-esports.css, match-lobby.css)
+   ========================================================================== */
+html[dir="rtl"]:not(#es) body :is(.es-review-sort, .pw-head > .es-workshop-toolbar > .es-refresh, .es-lbp-demo) {
+  margin-left: 0 !important;
+  margin-inline-start: auto !important;
+}
+
+html[dir="rtl"]:not(#es) body :is(.es-review-confirm span, .aim-loading-key, .es-board-tabs) {
+  margin-right: 0 !important;
+  margin-inline-end: auto !important;
+}
+
+html[dir="rtl"]:not(#es) body .aim-loading-key kbd {
+  margin-right: 0 !important;
+  margin-inline-end: 4px !important;
+}
+
+html[dir="rtl"]:not(#es) body :is(.es-tools-menu, .es-ml-menu) {
+  right: auto;
+  left: 0;
+}
+
+html[dir="rtl"]:not(#es) body .es-ml-side {
+  border-right: 0;
+  border-left: 1px solid #1c2027;
+}
+
+html[dir="rtl"]:not(#es) body .es-ml-banner .who {
+  left: 12px;
+  right: var(--pad);
+}
+
+html[dir="rtl"]:not(#es) body .es-ml-banner .ch {
+  right: auto;
+  left: 20px;
+}
+
+html[dir="rtl"]:not(#es) body .es-ml-row.on::before,
+html[dir="rtl"]:not(#es) body .es-ml-band.on::after,
+html[dir="rtl"]:not(#es) body .es-ml-band:focus-visible::after {
+  left: auto;
+  right: 0;
+}
+
+html[dir="rtl"]:not(#es) body .hall-root .es-ml :is(.es-ml-gunbtn, .es-ml-step > div) {
+  text-align: start;
+}
+
+html[dir="rtl"]:not(#es) body .es-ml-guns {
+  right: auto;
+  left: clamp(24px, 2.4vw, 46px);
+}
+
+html[dir="rtl"]:not(#es) body .es-ml-guns button em {
+  left: auto;
+  right: 12px;
+}
+
+html[dir="rtl"]:not(#es) body .es-ml-stats .pan {
+  right: auto;
+  left: 0;
+  border-left: 0;
+  border-right: 3px solid var(--es-red);
+}
+
+html[dir="rtl"]:not(#es) body .es-ml-stats h2 {
+  padding-right: 0;
+  padding-left: 60px;
+}
+
+html[dir="rtl"]:not(#es) body .hall-root .es-ml .es-ml-stats .x {
+  right: auto;
+  left: 28px;
+}
+
+/* ==========================================================================
+   5. Playlists, Community Workshop & Post-Match History Board
+   ========================================================================== */
+html[dir="rtl"]:not(#es) body .es-ml :is(.es-pl-menu button, .es-pl-at, .es-plx .row .col) {
+  text-align: start !important;
+}
+
+html[dir="rtl"]:not(#es) body #es-pl-card .hide {
+  right: auto;
+  left: 10px;
+}
+
+html[dir="rtl"]:not(#es) body #es-pl-card kbd {
+  margin-right: 0;
+  margin-inline-end: 6px;
+}
+
+html.es-wl[dir="rtl"]:not(#es) body .es-wl-board {
+  border-left: 0;
+  border-right: 1px solid #232833;
+}
+
+html.es-wl[dir="rtl"]:not(#es) body :is(.es-wl-coach-more, .es-wl-coach-head h3 + .es-wl-coach-by + .es-wl-coach-add) {
+  margin-left: 0;
+  margin-inline-start: auto;
+}
+
+html.es-wl[dir="rtl"]:not(#es) body :is(.es-wl-check, .es-wl-coach-by b) {
+  margin-left: 0;
+  margin-inline-start: 5px;
+}
+
+html.es-wl[dir="rtl"]:not(#es) body .pw .pw-card .es-wl-map {
+  left: auto;
+  right: 9px;
+}
+
+html.es-wl[dir="rtl"]:not(#es) body .pw .pw-card .pw-card-badge {
+  right: auto !important;
+  left: 9px !important;
+}
+
+html[dir="rtl"]:not(#es) body :is(.hx-cal header .hx-kicker, .hx-tday em) {
+  margin-left: 0;
+  margin-inline-start: auto;
+}
+
+html[dir="rtl"]:not(#es) body .hx-vsbest-bar {
+  transform: skewX(20deg);
+}
+
+html[dir="rtl"]:not(#es) body .hx-trow::before {
+  left: auto;
+  right: 60px;
+}
+
+html[dir="rtl"]:not(#es) body .hx-task .hx-tname {
+  padding-right: 0;
+  padding-left: 34px;
+}
+
+/* ==========================================================================
+   6. Strict LTR Pinning: In-Round Gameplay HUD, Canvases, Sliders, Timelines, Keybinds & Numbers
+   ========================================================================== */
+html[dir="rtl"]:not(#es) body :is(
+  .al-hud,
+  .al-hud-top,
+  .al-ammo,
+  .al-center-crosshair,
+  .al-ads-sight,
+  .al-bot-order,
+  .al-guide-trigger,
+  .al-jett,
+  .es-mhud,
+  .es-shotgraph,
+  .es-frame-meter,
+  canvas,
+  input[type="range"],
+  .el-slider,
+  kbd,
+  code,
+  pre,
+  .pw-head .es-code-box input,
+  output,
+  time,
+  .aim-loading-time
+) {
+  direction: ltr !important;
+  unicode-bidi: isolate;
+}

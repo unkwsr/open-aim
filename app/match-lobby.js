@@ -83,8 +83,8 @@
   // ---- Data: read from the game's own cards ----
   let groups = [], byKey = new Map(), root = null, signature = "", menu = "", full = false;
 
-  const russian = window.__aimLang?.code === "ru";
-  const text = el => (russian ? window.__aimLang.sourceText(el) : el?.textContent || "").trim();
+  const localized = Boolean(window.__aimLang?.code && window.__aimLang.code !== "en" && typeof window.__aimLang.sourceText === "function");
+  const text = el => (localized ? window.__aimLang.sourceText(el) : el?.textContent || "").trim();
   const plays = (s) => { const m = /([\d.]+)\s*([KM]?)/i.exec(s.replace(/,/g, "")); return m ? Number(m[1]) * ({ K: 1e3, M: 1e6 }[m[2].toUpperCase()] || 1) : 0; };
   let runsRaw = null, lastRun = new Map();
   function readRuns() {
@@ -113,7 +113,7 @@
       const mapId = (/aim-maps\/([a-z0-9]+)\.cover/.exec(src || "") || [])[1] || "range";
       const v = back ? old : {
         code, full, src, mapId,
-        authored: russian && !window.__aimLang.isStockDrill(code, name),
+        authored: localized && typeof window.__aimLang.isStockDrill === "function" && !window.__aimLang.isStockDrill(code, name),
         pos: img ? img.style.objectPosition : "",
         map: DL.has(code) ? MINE : /^aimrush/.test(mapId) || /^Aim Rush\b/i.test(full) ? "Aim Rush" : mapId === "fastreflex" ? "Aim Reflex" : DUELS.has(code) || /^(ISO|RAZE)\b/.test(full) ? "Agent duels" : mapId === "range" ? MINE : text(card.querySelector(".al-wk-card-map")), // my-drills-cover-v1: no map = made in the Creator on the empty arena
         type: text(card.querySelector(".al-wk-type")),
@@ -167,7 +167,7 @@
     const names = new Map();
     for (const g of out) { const k = `${g.v.map}|${g.name.toLowerCase()}`; names.set(k, (names.get(k) || 0) + 1); }
     for (const g of out) if (names.get(`${g.v.map}|${g.name.toLowerCase()}`) > 1) { const full = g.v.full.replace(/^[^—]{2,24} — /, ""); if (full.length > g.name.length) g.name = full; }
-    if (russian) for (const g of out) {
+    if (localized) for (const g of out) {
       if (g.v.authored) { g.name = g.v.full; continue; }
       const translated = T(g.v.full), prefix = T(g.v.map) + " — ";
       if (translated !== g.v.full) g.name = translated.startsWith(prefix) ? translated.slice(prefix.length) : translated;
@@ -183,7 +183,7 @@
     const q = S.q.trim().toLowerCase();
     let list = groups.filter((g) => (!S.map || g.v.map === S.map) && (skipType || !S.type || g.v.type === S.type)
       && (S.only !== "fav" || g.fav) && (S.only !== "new" || !g.played)
-      && (!q || `${g.name} ${g.v.full} ${g.v.map} ${g.v.type}${russian ? ` ${T(g.v.map)} ${T(g.v.type)}` : ""}`.toLowerCase().includes(q)));
+      && (!q || `${g.name} ${g.v.full} ${g.v.map} ${g.v.type}${localized ? ` ${T(g.v.map)} ${T(g.v.type)}` : ""}`.toLowerCase().includes(q)));
     const by = { pop: (a, b) => b.plays - a.plays, az: (a, b) => a.name.localeCompare(b.name) }[S.sort];
     if (by) return list.slice().sort(by);
     const now = Date.now(), recent = (g) => (g.last && now - g.last < RECENT ? g.last : 0);
