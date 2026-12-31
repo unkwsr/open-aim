@@ -56,6 +56,13 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     request.resolve(ok);
   }
   let engine = null; // { child, server, sock, hello: Promise, pending }
+  // gpu-card-v1: the card the rounds are drawn with and whether NVIDIA Reflex works on it. The engine says so in "hello". Until
+  // then only a PC without any NVIDIA card is certain; null = not known yet.
+  let gpu = null;
+  Promise.resolve().then(() => app.getGPUInfo("basic")).then((info) => {
+    const ids = (info?.gpuDevice ?? []).map((d) => d.vendorId);
+    if (!gpu && ids.some((id) => id === 0x1002 || id === 0x8086) && !ids.includes(0x10de)) { gpu = { name: "", vendor: ids[0], reflex: false }; toPage({ type: "gpu", gpu }); }
+  }).catch(() => {});
   // handback-race-v1: the delayed focus re-check below must not fire once a new round has
   // started, or it pulls focus off the playing game window and the round pauses ("focus").
   let handbackTimer = null;
@@ -123,7 +130,10 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
       skinPaused = false;
       settleSkin(false);
     }
-    if (m.type === "hello") engine.helloDone();
+    if (m.type === "hello") {
+      if (m.gpu && typeof m.gpu.name === "string") gpu = { name: m.gpu.name.trim().slice(0, 80), vendor: m.gpu.vendor, reflex: m.gpu.reflex === true }; // gpu-card-v1
+      engine.helloDone();
+    }
     if (m.type === "result" || (m.type === "error" && m.for === "load")) inRound = false;
     if (m.type === "result") {
       if (m.runFile) keepRun(m.runFile);
@@ -343,7 +353,7 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     return { ok: true };
   }
 
-  ipcMain.handle("aim:native:state", () => ({ available: available(), running: !!engine }));
+  ipcMain.handle("aim:native:state", () => ({ available: available(), running: !!engine, gpu }));
   ipcMain.handle("aim:native:warm", async () => {
     if (!available()) return { ok: false };
     try { await ensure(); return { ok: true }; } catch (err) { return { ok: false, msg: err.message }; }

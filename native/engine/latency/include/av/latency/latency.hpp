@@ -63,7 +63,7 @@ private:
     unsigned cap_fps_{};
     unsigned spin_us_{};
     unsigned sleep_errors_{};
-    std::uint64_t frame_start_ns_{};
+    std::uint64_t next_frame_ns_{};
     std::atomic<int> mode_status_{};
     std::atomic<unsigned> marker_errors_{};
     std::atomic<int> last_marker_error_{};

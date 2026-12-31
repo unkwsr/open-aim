@@ -27,6 +27,7 @@ public:
               bool silent_movement = false, bool ability_weapon = false,
               bool suppress_land = false, bool tourdeforce_initial_equip = false);
     void preload(std::string_view weapon, std::string skin);
+    void preload_round(std::span<const std::string> bot_weapons); // first-sound-v1: steps, hits, the bots' guns
     void set_volume(float master, float effects);
     void set_feedback_sounds(bool hit_sound, bool kill_sound);
     void set_kill_volume(float kill) noexcept { bank_.set_kill_volume(kill); }

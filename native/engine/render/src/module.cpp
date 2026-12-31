@@ -73,6 +73,12 @@ D3D11Renderer::D3D11Renderer(HWND window, bool stretched, SIZE fixed_size)
     require(device_.As(&dxgi_device), "Query IDXGIDevice");
     ComPtr<IDXGIAdapter> adapter;
     require(dxgi_device->GetAdapter(&adapter), "GetAdapter");
+    if (DXGI_ADAPTER_DESC card{}; SUCCEEDED(adapter->GetDesc(&card))) { // gpu-card-v1
+        char name[4 * std::size(card.Description)]{};
+        WideCharToMultiByte(CP_UTF8, 0, card.Description, -1, name, static_cast<int>(sizeof name) - 1, nullptr, nullptr);
+        card_name_ = name;
+        card_vendor_ = card.VendorId;
+    }
     ComPtr<IDXGIFactory2> factory;
     require(adapter->GetParent(IID_PPV_ARGS(&factory)), "GetFactory");
 

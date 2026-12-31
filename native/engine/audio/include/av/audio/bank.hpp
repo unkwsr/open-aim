@@ -11,6 +11,7 @@
 #include <chrono>
 #include <map>
 #include <random>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -99,6 +100,7 @@ public:
     // Registry skins whose declared sounds were found when the bank was built.
     [[nodiscard]] const std::vector<LocalSkin>& local_skins() const noexcept { return local_skins_; }
     void preload(Mixer& mixer, std::string_view weapon, std::string_view skin);
+    void preload_round(Mixer& mixer, std::span<const std::string> bot_weapons); // first-sound-v1
     bool play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view skin = {},
               unsigned stage = 1, std::optional<glm::vec3> position = {}, SpatialMix mix = {},
               bool preload = false, bool stock_actions = false, StockCueContext stock = {}, bool* used_stock = nullptr,

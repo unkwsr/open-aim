@@ -85,9 +85,36 @@
     resolution.before(row);
   }
 
+  // gpu-card-v1 (30 Dec 2026): under NVIDIA Reflex stands which card the rounds run on. Where Reflex cannot work (AMD, Intel, old
+  // NVIDIA cards) its choices are hidden and the engine keeps it off. The saved choice is not changed: it counts again on a card that has Reflex.
+  let gpu = null;
+  const css = document.createElement("style");
+  css.textContent = '.hall-field[data-reflex="none"] .hall-choice-options,.hall-field[data-reflex="none"] .hall-field-text>small:not(.aim-gpu-note){display:none!important}.aim-gpu-note{display:block}.aim-gpu-note:empty{display:none}';
+  document.head.append(css);
+  const noteReflex = (row) => {
+    const text = row.querySelector(".hall-field-text");
+    if (!gpu || !text) return;
+    const lines = [gpu.reflex ? "" : gpu.vendor === 0x10de ? "This card or its driver has no Reflex, so it stays off" : "Works on NVIDIA cards only, so it stays off here",
+      gpu.name ? "Graphics card found: " + gpu.name : ""];
+    let notes = [...text.querySelectorAll(":scope > .aim-gpu-note")];
+    if (!notes.length) notes = lines.map(() => {
+      const note = document.createElement("small");
+      note.className = "aim-gpu-note";
+      for (const a of scopeOf(row)) note.setAttribute(a, "");
+      text.append(note);
+      return note;
+    });
+    lines.forEach((line, i) => { if (notes[i].dataset.line !== line) { notes[i].dataset.line = line; notes[i].textContent = line; } });
+    if (gpu.reflex) row.removeAttribute("data-reflex"); else row.dataset.reflex = "none";
+  };
+  const askGpu = () => window.__aimDesktop?.native?.state?.().then((s) => { if (s?.gpu) { gpu = s.gpu; sync(); } }).catch(() => {});
+  askGpu();
+  try { window.__aimDesktop?.native?.onEvent?.((m) => { if (m?.type === "hello" || m?.type === "gpu") askGpu(); }); } catch {}
+
   function sync() {
     for (const anchor of document.querySelectorAll('[data-setting="nvidiaReflex"]')) {
       if (!anchor.parentElement?.querySelector(":scope > h3.aim-native-video")) build(anchor);
+      noteReflex(anchor);
     }
     for (const res of document.querySelectorAll('.hall-field[data-setting="resolution"]')) placeTop(res);
     for (const row of document.querySelectorAll(".hall-field.aim-native-video")) {

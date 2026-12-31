@@ -57,7 +57,7 @@ void Latency::configure(ReflexMode mode, unsigned cap_fps, unsigned spin_us,
     cap_fps_ = cap_fps;
     spin_us_ = spin_us;
     driver_sleep_failed_ = false;
-    frame_start_ns_ = 0;
+    next_frame_ns_ = 0;
     if (initialized_) {
         NV_SET_SLEEP_MODE_PARAMS params{};
         params.version = NV_SET_SLEEP_MODE_PARAMS_VER;
@@ -94,10 +94,15 @@ void Latency::sleep()
     }
 
     if (cap_fps_ && effective_mode() == ReflexMode::off) {
-        const auto target = frame_start_ns_ + 1'000'000'000ULL / cap_fps_;
+        // limiter-grid-v1: the frames are due at even times. Counting from the start of the last frame added every late wake-up
+        // to all later frames (240 gave 222 in a window without the busy wait). A whole frame behind: start again.
+        const auto interval = 1'000'000'000ULL / cap_fps_;
         const auto now = monotonic_ns();
+        if (!next_frame_ns_ || now > next_frame_ns_ + interval) next_frame_ns_ = now;
+        const auto target = next_frame_ns_;
+        next_frame_ns_ += interval;
         const auto spin_ns = static_cast<std::uint64_t>(spin_us_) * 1000;
-        if (frame_start_ns_ && target > now) {
+        if (target > now) {
             if (timer_ && target - now > spin_ns) {
                 LARGE_INTEGER due{};
                 due.QuadPart = -static_cast<LONGLONG>((target - now - spin_ns + 99) / 100);
@@ -111,7 +116,6 @@ void Latency::sleep()
             }
         }
     }
-    frame_start_ns_ = monotonic_ns();
 }
 
 void Latency::mark(std::uint64_t frame, LatencyMarker marker) noexcept

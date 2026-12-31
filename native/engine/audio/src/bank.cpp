@@ -907,6 +907,34 @@ void Bank::preload(Mixer& mixer, std::string_view weapon, std::string_view skin)
     random_ = random;
 }
 
+// first-sound-v1 (30 Dec 2026): what every round plays (steps, hits, knife on walls) and the bots' guns. Their first sound was read from the
+// disk in the middle of the round and stopped the game for 5 to 28 ms, once per file.
+void Bank::preload_round(Mixer& mixer, std::span<const std::string> bot_weapons)
+{
+    std::vector<std::string> files(footsteps.begin(), footsteps.end());
+    files.insert(files.end(), {std::string(landing), std::string(grid_hit)});
+    for (unsigned i = 0; i < 4; ++i) files.push_back(hit_path(false, i));
+    for (unsigned i = 0; i < 3; ++i) files.push_back(hit_path(true, i));
+    for (unsigned i = 1; i <= 8; ++i) files.push_back("aim-audio/hit-feedback/knife" + std::to_string(i) + ".wav");
+    for (const auto& clip : extra_clips_)
+        if (!clip.path.empty()) files.push_back(clip.path);
+    for (const auto& file : files) {
+        const auto [entry, inserted] = resolved_.try_emplace(file);
+        if (inserted) entry->second = resolve(file);
+        if (entry->second) (void)mixer.preload(*entry->second);
+    }
+    const auto rotation = rotation_;
+    const auto random = random_;
+    for (const auto& weapon : bot_weapons)
+        for (const auto cue : {Cue::enemy, Cue::equip, Cue::reload})
+            for (unsigned i = 0; i < 5; ++i) {
+                rotation_ = i;
+                (void)play(mixer, cue, weapon, {}, 1, glm::vec3{}, {}, true);
+            }
+    rotation_ = rotation;
+    random_ = random;
+}
+
 std::string Bank::melee_pack(std::string_view skin)
 {
     // port: app/fan-audio.js:19-30 @91eb5be

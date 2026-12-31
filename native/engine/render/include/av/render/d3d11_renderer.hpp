@@ -10,6 +10,7 @@
 #include <dxgi1_5.h>
 #include <wrl/client.h>
 #include <atomic>
+#include <string>
 
 namespace av {
 
@@ -21,6 +22,9 @@ public:
     D3D11Renderer& operator=(const D3D11Renderer&) = delete;
 
     [[nodiscard]] ID3D11Device* device() const noexcept { return device_.Get(); }
+    // gpu-card-v1: the graphics card this engine draws with (laptops have two).
+    [[nodiscard]] const std::string& card_name() const noexcept { return card_name_; }
+    [[nodiscard]] unsigned card_vendor() const noexcept { return card_vendor_; }
     [[nodiscard]] ID3D11DeviceContext* context() const noexcept { return context_.Get(); }
     [[nodiscard]] ID3D11RenderTargetView* target() const noexcept { return target_.Get(); }
     [[nodiscard]] UINT width() const noexcept { return width_; }
@@ -71,6 +75,8 @@ private:
     UINT flags_{};
     HANDLE frame_ready_{};
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
+    std::string card_name_;
+    unsigned card_vendor_{};
     Microsoft::WRL::ComPtr<ID3D11DeviceContext1> context_;
     Microsoft::WRL::ComPtr<IDXGISwapChain2> swapchain_;
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> target_;

@@ -518,6 +518,8 @@ IngameHud::IngameHud(ID3D11Device* device, const std::filesystem::path& root)
         ImGui::SetCurrentContext(previous);
         throw std::runtime_error("Cannot initialize HUD ImGui backend");
     }
+    // first-frame-v1 (30 Dec 2026): the picture of all letters is drawn here. The first HUD frame of the first round did it and stood still for 0.2 s.
+    ImGui_ImplDX11_CreateDeviceObjects();
     ImGui::SetCurrentContext(previous);
 
     load_sprites();

@@ -2745,7 +2745,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
             }
             }
     };
-    if (host) host->send("hello", {{"protocol", 1}});
+    if (host) {
+        latency.configure(av::ReflexMode::on, 0, 0); // only asks the driver; the loop sets the player's choice before the first frame
+        host->send("hello", {{"protocol", 1}, {"gpu", {{"name", renderer.card_name()}, {"vendor", renderer.card_vendor()}, {"reflex", latency.available()}}}}); // gpu-card-v1
+    }
     // menu-gun-preload-v1: the first round after launch spent ~5 s reading the equipped gun packs
     // (Vandal 1.7 s + other slots 3.7 s, native-round.log). Read the equipped Vandal and Classic
     // in the background while the player is still in the menus; the round load takes them from
@@ -3117,6 +3120,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                     }
                                 }
                             }
+                        }
+                        { // first-sound-v1
+                            std::vector<std::string> bot_guns{"vandal"};
+                            for (const auto& actor : drill->drill_file().doc.actors)
+                                if (const auto gun = actor.body.weapon.value_or("vandal"); std::ranges::find(bot_guns, gun) == bot_guns.end()) bot_guns.push_back(gun);
+                            audio->preload_round(bot_guns);
                         }
                         host_timings["audioMs"] = std::chrono::duration<double, std::milli>(
                             std::chrono::steady_clock::now() - audio_stage).count();

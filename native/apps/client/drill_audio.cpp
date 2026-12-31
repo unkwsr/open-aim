@@ -141,6 +141,11 @@ void DrillAudio::preload(std::string_view weapon, std::string skin)
     skins_.insert_or_assign(std::string(weapon), std::move(skin));
 }
 
+void DrillAudio::preload_round(std::span<const std::string> bot_weapons)
+{
+    bank_.preload_round(mixer, bot_weapons);
+}
+
 void DrillAudio::set_volume(float master, float effects)
 {
     if (master == master_volume_ && effects == effects_volume_) return;
