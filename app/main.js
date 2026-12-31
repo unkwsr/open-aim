@@ -1681,6 +1681,10 @@ const keepBoard = (code, board) => {
   if (board && typeof board === "object") scoreBoards.set(code, { account: savedWorkshopSession()?.user?.id || null, board });
   return board;
 };
+// aimval-boards-v1: AIMVAL's scores are added on the way to the page. keepBoard holds the service's own answer, so
+// "is this my best" and the run upload never see them. A test service (AIM_WORKSHOP_API) stays on its own.
+const aimvalBoards = WORKSHOP_API_BASE === WORKSHOP_API_ONLINE ? require("./aimval-boards.js").createAimvalBoards() : null;
+const withAimval = (code, board, limit) => aimvalBoards?.merge(code, board, limit) ?? board;
 // workshop-download-v1: download (on) or remove (off) a published drill; list = codes downloaded on this computer.
 ipcMain.handle("aim:workshop:downloads", () => [...downloads().keys()]);
 function saveDownload(code, item, scene) {
@@ -1755,7 +1759,7 @@ ipcMain.handle("aim:workshop:scores", async (_event, code, options) => {
   // board-recent-v1: one rolling board (the service's last-14-days window); limit 5..100.
   const limit = Math.max(5, Math.min(100, Number(options?.limit) || 5));
   const board = await workshopRequest("/v1/workshop/" + code + "/scores" + (limit === 5 ? "" : "?limit=" + limit), { authorized: !!savedWorkshopSession()?.token });
-  return keepBoard(code, board);
+  return withAimval(code, keepBoard(code, board), limit);
 });
 // unrank-fix-v1 (16 Dec 2026): which drills are ranked, from the whole catalog (the page's card list holds only the
 // newest 100, so the moderator menu offered "Add to Ranked" on older ranked drills and they could not be taken off).
@@ -1772,7 +1776,8 @@ ipcMain.handle("aim:workshop:boards", async () => {
   }));
   let index = null;
   try { index = await workshopRequest("/v1/boards", { authorized: !!savedWorkshopSession()?.token }); } catch {}
-  return { drills, boards: index?.boards || {}, mine: index?.mine || {}, days: index?.days || 14, online: !!index };
+  const { boards, mine } = await (aimvalBoards?.mergeIndex(index?.boards || {}, index?.mine || {}) ?? { boards: index?.boards || {}, mine: index?.mine || {} });
+  return { drills, boards, mine, days: index?.days || 14, online: !!index };
 });
 ipcMain.handle("aim:workshop:submitScore", async (_event, code, round, played) => {
   if (!/^[a-f0-9]{16}$/i.test(String(code || "")) || !round || typeof round !== "object") throw new Error("Invalid round.");
@@ -1802,14 +1807,14 @@ ipcMain.handle("aim:workshop:submitScore", async (_event, code, round, played) =
   if (me && known.account && known.account === savedWorkshopSession()?.user?.id &&
       score !== null && typeof me.score === "number" &&
       !(score > me.score || (score === me.score && seconds !== null && seconds < me.seconds))) {
-    return { ...known.board, ok: true, best: false, kept: true }; // not a new best: nothing sent
+    return withAimval(code, { ...known.board, ok: true, best: false, kept: true }); // not a new best: nothing sent
   }
   const posted = await workshopRequest("/v1/workshop/" + code + "/scores", { method: "POST", authorized: true, body });
   // run-replay-v1: in the top 10 of a ranked board with no watchable run yet: send this round's recording.
   if (played?.engine === "native" && posted?.me && posted.me.rank <= 10 && !posted.me.run && communityItems.get(code)?.ranked !== false) {
     try { if (await uploadRun(code, posted.me.score)) posted.me.run = true; } catch (error) { console.warn("[runs] upload failed:", error.message); }
   }
-  return keepBoard(code, posted);
+  return withAimval(code, keepBoard(code, posted));
 });
 async function uploadRun(code, boardScore) {
   const file = nativeRoundApi?.lastRun(code);

@@ -4234,6 +4234,9 @@ section.pw.es-lb-on > :not(.es-lb-switch):not(.es-lb) { display: none !important
 .es-lba-row.is-sup.is-me { background: linear-gradient(90deg, color-mix(in srgb, var(--pk1) 18%, transparent), rgba(255,70,85,.12) 45%); box-shadow: inset 3px 0 var(--pk1, #ff8a3d); }
 .es-lb-pod.is-sup .es-lb-ava { box-shadow: 0 0 0 2px var(--pk1, #ff8a3d); }
 .es-lb-pod.is-sup b { max-width: 100%; }
+.es-ax { display: flex; gap: .3em; min-width: 0; }
+.es-ax > span { flex: none; }
+.es-ax > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the picker on the Leaderboards home, shown only to a supporter */
 .es-lbp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 0; padding: 12px 14px; background: #11141b; box-shadow: inset 0 0 0 1px var(--es-line-2, #232833); }
 .es-lbp-label { margin-right: 4px; font: 800 12px var(--es-head); letter-spacing: .1em; text-transform: uppercase; }
