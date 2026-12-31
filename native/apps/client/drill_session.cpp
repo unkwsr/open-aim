@@ -1345,7 +1345,10 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
     bot_deaths_.clear();
     tick_budget_ += elapsed;
     // Borrow at most one fixed tick so a fresh click can use this frame's eye and aim.
-    const bool urgent = (click_ || alternate_) && tick_budget_ >= 0;
+    // scope-jump-v1: not for a right click that only zooms. The picture went back by the borrowed tick a moment later, so the zoom
+    // began twice; without it the zoom is over at the same time.
+    const bool zooms = !click_ && !round_.weapon().levels.empty() && !kit_blocks_ads() && !round_.ability_state().highGear;
+    const bool urgent = (click_ || (alternate_ && !zooms)) && tick_budget_ >= 0;
     while (!result().complete && (tick_budget_ >= tick_seconds || urgent)) {
         // port: app/site/local/weapon-loadout.mjs (select) @f74986c
         // port: app/site/next/js/CnrSARj_.js (switch request at the tick boundary) @f74986c
@@ -1437,17 +1440,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
         // aim-ads-abilities port (OkAdunfX.js __aimKitBlock): no ADS during Jett's dash or Updraft,
         // while Neon's High Gear has the gun away or she slides, during Reyna's Dismiss, or while
         // Raze's launcher / satchel throw has the hands. Hold ADS comes back when the block ends.
-        const auto& kit = round_.abilities();
-        const auto& kit_state = round_.ability_state();
-        const double kit_now = static_cast<double>(round_.weapon_state().tick) * av::sim::tick_seconds;
-        const auto kit_at = [](std::int64_t t) { return static_cast<double>(t) * av::sim::tick_seconds; };
-        const bool kit_block = kit.tailwindDashing || kit.updraftActive || kit.holstered || kit.sliding
-            || kit.reynaHandsBusy || kit.cypherHandsBusy
-            || (kit_state.agent == av::sim::AgentId::raze
-                && (kit.razeLauncher
-                    || (kit_state.rzThrowAt >= 0 && kit_now - kit_at(kit_state.rzThrowAt) < .7)
-                    || (kit_state.rzAwayAt >= 0 && kit_at(kit_state.rzAwayAt) > kit_now)));
-        if (kit_block) {
+        if (kit_blocks_ads()) {
             input.zoom = 0;
             if (ads_held_) intent_.zoom = std::max(1, intent_.zoom.value_or(1));
             else intent_.zoom.reset();
@@ -1766,6 +1759,21 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                                   round_.cloudburst_rules(),
                                   static_cast<std::int64_t>(round_.tick()), fx_time(),
                                   round_.hold_dot(), round_.bots(), cc_rockets, cc_booms, satchels);
+}
+
+// Hands that hold an ability or are not free: a right click is theirs, not the gun's zoom.
+bool DrillSession::kit_blocks_ads() const
+{
+    const auto& kit = round_.abilities();
+    const auto& kit_state = round_.ability_state();
+    const double kit_now = static_cast<double>(round_.weapon_state().tick) * av::sim::tick_seconds;
+    const auto kit_at = [](std::int64_t t) { return static_cast<double>(t) * av::sim::tick_seconds; };
+    return kit.tailwindDashing || kit.updraftActive || kit.holstered || kit.sliding
+        || kit.reynaHandsBusy || kit.cypherHandsBusy
+        || (kit_state.agent == av::sim::AgentId::raze
+            && (kit.razeLauncher
+                || (kit_state.rzThrowAt >= 0 && kit_now - kit_at(kit_state.rzThrowAt) < .7)
+                || (kit_state.rzAwayAt >= 0 && kit_at(kit_state.rzAwayAt) > kit_now)));
 }
 
 double DrillSession::alpha() const

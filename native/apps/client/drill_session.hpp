@@ -454,6 +454,7 @@ public:
     [[nodiscard]] av::MapCamera camera(double fov, double alpha) const;
     [[nodiscard]] av::ViewmodelInput weapon_view() const;
     [[nodiscard]] av::ViewmodelInput weapon_view(double alpha) const;
+    [[nodiscard]] bool kit_blocks_ads() const;
     [[nodiscard]] bool tourdeforce_initial_equip() const {
         return tour_presentation_.initial(round_.weapon().id, round_.equip_count());
     }

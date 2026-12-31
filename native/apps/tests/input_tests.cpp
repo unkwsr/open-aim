@@ -115,6 +115,28 @@ TEST_CASE("Buffered raw input preserves 64-bit counts and timestamped edges")
     run(input);
 }
 
+TEST_CASE("Letting go of a key counts even when its press was never seen") // stuck-key-v1
+{
+    // Running into the finder and out again with W held: the mouse was free in between, so the reader starts anew without W.
+    av::RawInput input(nullptr);
+    const auto send = [&](bool up) {
+        RAWINPUT record{};
+        record.header = {RIM_TYPEKEYBOARD, sizeof(RAWINPUT)};
+        record.data.keyboard.VKey = 'W';
+        record.data.keyboard.Flags = static_cast<USHORT>(up ? RI_KEY_BREAK : 0);
+        input.begin_sample();
+        input.consume(std::as_bytes(std::span{&record, 1}), 1, 1);
+        return input.sample().edges;
+    };
+    const auto released = send(true);
+    REQUIRE(released.size() == 1);
+    CHECK(released[0].key == 'W');
+    CHECK_FALSE(released[0].down);
+    CHECK(send(false).size() == 1);
+    CHECK(send(false).empty()); // Windows repeating a held key is still no new press
+    CHECK(send(true).size() == 1);
+}
+
 TEST_CASE("Keys are read by position, whatever the keyboard layout")
 {
     // physical-keys-v1: what Windows reports on an AZERTY keyboard (scan code, key code) -> the position code binds use.

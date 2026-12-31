@@ -270,7 +270,9 @@ void RawInput::begin_sample()
 
 void RawInput::edge(unsigned key, bool down, std::int64_t qpc)
 {
-    if (key >= 255 || held_[key] == down) {
+    // stuck-key-v1: a release always counts. A key held since before the mouse was free (finder, F) is unknown here, and without
+    // its release the round went on running.
+    if (key >= 255 || (down && held_[key])) {
         return;
     }
     held_[key] = down;
