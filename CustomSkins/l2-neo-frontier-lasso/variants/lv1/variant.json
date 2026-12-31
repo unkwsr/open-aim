@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "name": "Level 1",
+  "swatch": "#84522e",
+  "files": {
+    "audio/attack1.wav": {
+      "bytes": 303404,
+      "sha256": "f0d457c25b84de4a6899593a0721b9fe4affcfbcddbc6973b4ae359a9ee28055"
+    },
+    "audio/attack2.wav": {
+      "bytes": 303404,
+      "sha256": "f043832e2bc220a71c66843c77ee5f906c3e744e766069b456b451b8fcf31c9a"
+    },
+    "audio/attack3.wav": {
+      "bytes": 303404,
+      "sha256": "1c6a3729d54fa7943abcd9cf482fdee937cfe67d9620c1f000ae0740cb0d1404"
+    },
+    "audio/attack4.wav": {
+      "bytes": 303404,
+      "sha256": "c394ba037ee451b27eabbdbc0a6b04e900dbc404e806a06d85fcfa63cef79533"
+    },
+    "audio/attack5.wav": {
+      "bytes": 303404,
+      "sha256": "f7cac8991591a0c100cf0ee1ef5d728c03fb9fad6da39202d105c624fc3d4ec0"
+    },
+    "audio/attack6.wav": {
+      "bytes": 303404,
+      "sha256": "5612da18d6daeba89f91da3d714666b9db140f111a93594d857e9a0313a9e593"
+    },
+    "audio/equip.wav": {
+      "bytes": 265004,
+      "sha256": "0520e7e7dc46fe71db9db5bf910a5b89410992e35dcf9a5fa34b5cc8388abf8e"
+    },
+    "audio/heavy.wav": {
+      "bytes": 357164,
+      "sha256": "da8c15331e11c06163eb0f84e359d67ca2ad631602b63e4483bc59f9c0fe5617"
+    },
+    "audio/inspect.wav": {
+      "bytes": 1336044,
+      "sha256": "3fe60ec03b66edf444298e5fb7af8d002099f562614dc0500ec034b11cd89133"
+    },
+    "effects/attack1.bin": {
+      "bytes": 318592,
+      "sha256": "10be2cfa767c2165c6b7d1611a570034c04315c7ba6b7ef38cec45890c7c6cf1"
+    },
+    "effects/attack1.hlsl": {
+      "bytes": 836,
+      "sha256": "ff3cbdac3dd769d97f14a60d634578dcbd1778f1c1bd0ed489d76476b131c151"
+    },
+    "effects/attack1.json": {
+      "bytes": 201,
+      "sha256": "16e9072eb59966b09f93e1886325fe45904c19e7be9512d9f24378cf96795607"
+    },
+    "effects/attack2.bin": {
+      "bytes": 318592,
+      "sha256": "389fc8660a8dd46bbd6aa4ef2b36037b77e29fac353864cccea4f46678421d87"
+    },
+    "effects/attack2.hlsl": {
+      "bytes": 836,
+      "sha256": "ff3cbdac3dd769d97f14a60d634578dcbd1778f1c1bd0ed489d76476b131c151"
+    },
+    "effects/attack2.json": {
+      "bytes": 201,
+      "sha256": "c33818893061ffee603657bdbea85f29e276a70c2eba8ac947de0346027b3d42"
+    },
+    "effects/attack3.bin": {
+      "bytes": 318592,
+      "sha256": "201276db0e00e6468efdda61fc005ee3deca288ce6a1828946e702abe0f1a633"
+    },
+    "effects/attack3.hlsl": {
+      "bytes": 836,
+      "sha256": "ff3cbdac3dd769d97f14a60d634578dcbd1778f1c1bd0ed489d76476b131c151"
+    },
+    "effects/attack3.json": {
+      "bytes": 201,
+      "sha256": "f59d7211c9a901d763ec43aabe43f7e11c41b33c6b23f88051bd273428d1cf8d"
+    },
+    "effects/attack4.bin": {
+      "bytes": 318592,
+      "sha256": "e6c75a7b5ea9763e104b696b7eeccfb9a0ed896bc045375290b4412fec002a35"
+    },
+    "effects/attack4.hlsl": {
+      "bytes": 836,
+      "sha256": "ff3cbdac3dd769d97f14a60d634578dcbd1778f1c1bd0ed489d76476b131c151"
+    },
+    "effects/attack4.json": {
+      "bytes": 201,
+      "sha256": "debba0775dbb20b21a1bfec5c4f874e8191c1eb551b90a22888a705bd808850b"
+    },
+    "effects/attack5.bin": {
+      "bytes": 318592,
+      "sha256": "6034bc534b15825d18a17720421714fbf2374c64b96f9dbac53688586d816669"
+    },
+    "effects/attack5.hlsl": {
+      "bytes": 836,
+      "sha256": "ff3cbdac3dd769d97f14a60d634578dcbd1778f1c1bd0ed489d76476b131c151"
+    },
+    "effects/attack5.json": {
+      "bytes": 201,
+      "sha256": "b5e61b5e9751ad25b7efbf153f451ce3a87a85023c64e8a050a6d51f2669d5f2"
+    },
+    "effects/attack6.bin": {
+      "bytes": 287488,
+      "sha256": "2efaeef5f902bb241a532c7410001584d554d57266f12f7f1a9acc8eefb293b0"
+    },
+    "effects/attack6.hlsl": {
+      "bytes": 836,
+      "sha256": "ff3cbdac3dd769d97f14a60d634578dcbd1778f1c1bd0ed489d76476b131c151"
+    },
+    "effects/attack6.json": {
+      "bytes": 201,
+      "sha256": "11dc0f60999be9c2bace53a86b21db80936654052b47fff1729af5b3197f8292"
+    },
+    "effects/equip.bin": {
+      "bytes": 318592,
+      "sha256": "5ab433da79c08a5f659bd31a417d8e39e865e8a27bfd3d99aaa3ca7626493b2b"
+    },
+    "effects/equip.hlsl": {
+      "bytes": 837,
+      "sha256": "c8a8ed7bb04db7bdbecdcd2ebd78359725e6e74fa78d5dbb48253af555ed1acf"
+    },
+    "effects/equip.json": {
+      "bytes": 200,
+      "sha256": "dff44f043b154d170a967dba858d46c83eba445bce8f4a7de69a2341ab0208ae"
+    },
+    "effects/heavy.bin": {
+      "bytes": 349312,
+      "sha256": "2655e3ec5d0d489f12b87242af85457b476efb8199d3fff1f26e08e93eac5001"
+    },
+    "effects/heavy.hlsl": {
+      "bytes": 836,
+      "sha256": "ff3cbdac3dd769d97f14a60d634578dcbd1778f1c1bd0ed489d76476b131c151"
+    },
+    "effects/heavy.json": {
+      "bytes": 199,
+      "sha256": "acc0f94dbdabcfb7061636cefd2e2aeee7a024769874b7f274ad9d63bb2d186c"
+    },
+    "effects/inspect.bin": {
+      "bytes": 449664,
+      "sha256": "48b6ecf7671d5d2c5631fc89eaef9befadd4253b34c3c26f48f6c9cab6d9f1cd"
+    },
+    "effects/inspect.hlsl": {
+      "bytes": 839,
+      "sha256": "8e6a4dd6e9cbe21e01d0f37490612f5e31efa10d37040146e19668e5470f2719"
+    },
+    "effects/inspect.json": {
+      "bytes": 203,
+      "sha256": "84a874026cebb1599e1a1f18cde826aeb17b714a60a66000a66a024c6436e094"
+    },
+    "effects/meshes.json": {
+      "bytes": 168,
+      "sha256": "57ee0e30352426dbabe5af9682cc22a6b35f355886c568d3d27666f438cbd233"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 59545,
+      "sha256": "672cff332d8cd06226ec8accf19605afd1de1aa88e10ad703742683b69ab1b2c"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 15515615,
+      "sha256": "fd50ff2875193ffa59b0ca5cf809aa5249cc37ad69e4bbbc07f011d355c904bf"
+    }
+  }
+}

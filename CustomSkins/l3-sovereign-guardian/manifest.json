@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "id": "l3-sovereign-guardian",
+  "name": "Sovereign Guardian",
+  "weapon": "guardian",
+  "swatch": "#74cdfb",
+  "files": {
+    "audio/equip.wav": {
+      "bytes": 220844,
+      "sha256": "d9790a103b0d767daf780c72c88b8ea4cff27023b74b5ca75d852ca636d06807"
+    },
+    "audio/fire.wav": {
+      "bytes": 278444,
+      "sha256": "d6bedd4fcad697d91062846cc8191d29419f5f40eda17fa8ca95ebc7abe4fbb2"
+    },
+    "audio/inspect.wav": {
+      "bytes": 798764,
+      "sha256": "33ef6093f731e6d866a72ff72764effd74803c9d2fccfbe7861e10a7131b3242"
+    },
+    "audio/reload.wav": {
+      "bytes": 591404,
+      "sha256": "fabe1b8b594b7ebcffc5def2d7e3791ce064843a52657837044879f3ed4369f7"
+    },
+    "effects/draw.bin": {
+      "bytes": 54312,
+      "sha256": "d74ccb88824109ed847d32799a2fdc4dd3488cd8e9e47c927e439ba27ad16cc7"
+    },
+    "effects/draw.hlsl": {
+      "bytes": 665,
+      "sha256": "5bd6843ee32155d9f08377546488e8ea58c7b966b6e6874d06ba308c4ee1ea39"
+    },
+    "effects/draw.json": {
+      "bytes": 188,
+      "sha256": "f7d1899fa739da87616ed8482e81a1d5ea7adeaef5e16ed50910982535d747ed"
+    },
+    "effects/flash.bin": {
+      "bytes": 522368,
+      "sha256": "12a72de45ab9e2e1b14461850dd1249024dfd7860911064af7fdb4008824159e"
+    },
+    "effects/flash.hlsl": {
+      "bytes": 575,
+      "sha256": "a11e034523a8f3794ecbd080090f3f6cd7a638f5554b5310b3d1400a774d523f"
+    },
+    "effects/flash.json": {
+      "bytes": 191,
+      "sha256": "d7dbfb464195ff96871b2458ca506fb9f2650f2793855e52c80b61769703537a"
+    },
+    "effects/gem.bin": {
+      "bytes": 21424,
+      "sha256": "a3e50cb085f6b2b10dc857f340242187b99ec446f49dcef7d1f398f866c07661"
+    },
+    "effects/gem.hlsl": {
+      "bytes": 664,
+      "sha256": "685f4320bf0f8275c142cc5e33cdfdc5fcd202881f40558305c5f1648a3a69ce"
+    },
+    "effects/gem.json": {
+      "bytes": 186,
+      "sha256": "b80830427ff3bc0c2c8b70624ce91e991e3998042b2a13f3e559ff48ba6ba87d"
+    },
+    "effects/meshes.json": {
+      "bytes": 87,
+      "sha256": "7b325f927fef45a32574ce0e148132ff4598024df8c073d335f185784e679e7c"
+    },
+    "effects/refill.bin": {
+      "bytes": 54312,
+      "sha256": "d74ccb88824109ed847d32799a2fdc4dd3488cd8e9e47c927e439ba27ad16cc7"
+    },
+    "effects/refill.hlsl": {
+      "bytes": 667,
+      "sha256": "f4be5752c6c25691564f00d5487482f88c829adbef04638bf051d7c5845171ac"
+    },
+    "effects/refill.json": {
+      "bytes": 189,
+      "sha256": "1256f0932fa8ac4fc9847aa3c252d93c79470849219913f8a039c2c219e41e1d"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 128584,
+      "sha256": "a759705ca21a2c3e21c369f8921768d0719a49d3b031b9f7329ac5a65a50d95a"
+    },
+    "viewmodel/l3-sovereign-guardian.pack": {
+      "bytes": 11436410,
+      "sha256": "0c7cc30f77f7a8e9def6f241c57bb1a7ee0e7d251ca65e83e6861c797b58663d"
+    }
+  }
+}

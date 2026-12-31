@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "name": "Gold",
+  "swatch": "#e9ad49",
+  "files": {
+    "effects/attack1.tint.json": {
+      "bytes": 53,
+      "sha256": "e0653b0a72b4e9cddf440b80cfcc93d7d953ff950ea6e62c560f2609f0e42d26"
+    },
+    "effects/attack2.tint.json": {
+      "bytes": 53,
+      "sha256": "e0653b0a72b4e9cddf440b80cfcc93d7d953ff950ea6e62c560f2609f0e42d26"
+    },
+    "effects/attack3.tint.json": {
+      "bytes": 53,
+      "sha256": "e0653b0a72b4e9cddf440b80cfcc93d7d953ff950ea6e62c560f2609f0e42d26"
+    },
+    "effects/attack4.tint.json": {
+      "bytes": 53,
+      "sha256": "e0653b0a72b4e9cddf440b80cfcc93d7d953ff950ea6e62c560f2609f0e42d26"
+    },
+    "effects/attack5.tint.json": {
+      "bytes": 53,
+      "sha256": "e0653b0a72b4e9cddf440b80cfcc93d7d953ff950ea6e62c560f2609f0e42d26"
+    },
+    "effects/attack6.tint.json": {
+      "bytes": 53,
+      "sha256": "e0653b0a72b4e9cddf440b80cfcc93d7d953ff950ea6e62c560f2609f0e42d26"
+    },
+    "effects/equip.tint.json": {
+      "bytes": 53,
+      "sha256": "e0653b0a72b4e9cddf440b80cfcc93d7d953ff950ea6e62c560f2609f0e42d26"
+    },
+    "effects/heavy.tint.json": {
+      "bytes": 53,
+      "sha256": "e0653b0a72b4e9cddf440b80cfcc93d7d953ff950ea6e62c560f2609f0e42d26"
+    },
+    "effects/inspect.tint.json": {
+      "bytes": 53,
+      "sha256": "e0653b0a72b4e9cddf440b80cfcc93d7d953ff950ea6e62c560f2609f0e42d26"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 56642,
+      "sha256": "712e7008ab283bf648a80878c4b1b751f6f3d7346af78c924f38be4d4b662d0e"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 5123152,
+      "sha256": "dd10a5e13b3b4a82fcee65bfd8c94ee3d6cd94df1a08016ce09006d3625f3be8"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "event": "fire",
+  "bone": "Muzzle",
+  "duration": 0.105,
+  "delay": 0,
+  "clip": 0,
+  "fade": 0.01,
+  "blend": "add",
+  "color": [
+    0.19,
+    0.62,
+    1,
+    1
+  ]
+}

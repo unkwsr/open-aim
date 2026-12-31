@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "name": "Purple gems",
+  "swatch": "#9457f6",
+  "files": {
+    "effects/draw.tint.json": {
+      "bytes": 54,
+      "sha256": "503d566618fb27ae1cba7cf31c7dcbea66a1fe8d73c258d3d13040ec77841478"
+    },
+    "effects/flash.bin": {
+      "bytes": 522368,
+      "sha256": "64afde49ed10ce1496e6551ca2902ecb38b89a9ef02b4b726d20c3270d637c4a"
+    },
+    "effects/flash.tint.json": {
+      "bytes": 54,
+      "sha256": "503d566618fb27ae1cba7cf31c7dcbea66a1fe8d73c258d3d13040ec77841478"
+    },
+    "effects/gem.tint.json": {
+      "bytes": 54,
+      "sha256": "503d566618fb27ae1cba7cf31c7dcbea66a1fe8d73c258d3d13040ec77841478"
+    },
+    "effects/refill.tint.json": {
+      "bytes": 54,
+      "sha256": "503d566618fb27ae1cba7cf31c7dcbea66a1fe8d73c258d3d13040ec77841478"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 165098,
+      "sha256": "c1ccf368ada5ce83bdabd8621de0d6d4ad8d220cefe9d56fda646d3d67cb44e8"
+    }
+  }
+}
