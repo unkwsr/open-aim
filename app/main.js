@@ -1036,7 +1036,11 @@ async function handle(req, res) {
     let body = fs.readFileSync(file);
     // The Studio follows the interface language too (studio-lang-v1): same pack and translator as the game pages.
     if (path.extname(file).toLowerCase() === ".html") {
-      body = Buffer.from(body.toString("utf-8").replace(/<head[^>]*>/i, (m) => m + LANG_HEAD), "utf-8");
+      let html = body.toString("utf-8").replace(/<head[^>]*>/i, (m) => m + LANG_HEAD);
+      // studio-no-black-v1 (31 Dec 2026): the loading screen is in the page itself. From dom-ready it only came after all of
+      // the Studio's code had loaded, and until then the screen was black.
+      if (path.basename(file) === "index.html") html = html.replace(/<body[^>]*>/i, (m) => `${m}<script>${noCloseTag(STARTUP_SCREEN_RUN, "script")}</script>`);
+      body = Buffer.from(html, "utf-8");
     }
     res.writeHead(200, { "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream", "Content-Length": body.length, "Cache-Control": "no-cache" });
     res.end(req.method === "HEAD" ? undefined : body);

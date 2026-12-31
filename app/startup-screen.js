@@ -5,10 +5,10 @@
 //
 // Look: a small target in the middle closes in around a red V (lock-on), with the
 // current step underneath. Behind it:
-//  - normal start: one of three backgrounds, picked at random (never the same twice in a row):
+//  - normal start: one of two backgrounds (never the same twice in a row):
 //    H map cycle (map covers fade one into the next, an agent on each side),
-//    I strips (every map as a slanted strip with an agent, one lit at a time),
-//    J agent wall (every agent's face as a tilted wall, a map band across the middle);
+//    (no-strips-v1: the slanted map strips are gone for good, the user does not want them),
+//    J agent wall (every agent's face as a straight wall, a map band across the middle);
 //  - coming back with the Studio's Lobby button: the Studio home's wall art, with STUDIO above the step.
 // Pictures are the game's own: /aim-maps/<map>.cover.webp, /images/agent-art/, /studio/icons/agents/.
 (() => {
@@ -35,10 +35,10 @@ body:has(.al-wkload,.tl-wait) .es-startup.su-launch{display:none}
 /* lock-on centre */
 .es-startup .su-lock{position:absolute;left:50%;top:50%;z-index:5;width:220px;height:220px;transform:translate(-50%,-50%)}
 .es-startup .su-lock svg{width:100%;height:100%;overflow:visible}
-.es-startup .su-ring{transform-origin:110px 110px;animation:su-close 2.2s cubic-bezier(.6,0,.3,1) infinite}
-.es-startup .su-ring.b{animation-delay:.18s}.es-startup .su-ring.c{animation-delay:.36s}
-.es-startup .su-brk{transform-origin:110px 110px;animation:su-snap 2.2s cubic-bezier(.6,0,.3,1) infinite}
-.es-startup .su-v{position:absolute;left:50%;top:50%;width:62px;transform:translate(-50%,-52%);animation:su-pop 2.2s cubic-bezier(.6,0,.3,1) infinite}
+.es-startup .su-ring{transform-origin:110px 110px;animation:su-close 2.2s cubic-bezier(.6,0,.3,1) var(--su-at,0s) infinite}
+.es-startup .su-ring.b{animation-delay:calc(var(--su-at,0s) + .18s)}.es-startup .su-ring.c{animation-delay:calc(var(--su-at,0s) + .36s)}
+.es-startup .su-brk{transform-origin:110px 110px;animation:su-snap 2.2s cubic-bezier(.6,0,.3,1) var(--su-at,0s) infinite}
+.es-startup .su-v{position:absolute;left:50%;top:50%;width:62px;transform:translate(-50%,-52%);animation:su-pop 2.2s cubic-bezier(.6,0,.3,1) var(--su-at,0s) infinite}
 .es-startup .su-v svg{display:block;width:100%;height:auto}
 @keyframes su-close{0%{transform:scale(2.4);opacity:0}35%{opacity:1}70%,100%{transform:scale(1);opacity:.9}}
 @keyframes su-snap{0%,45%{transform:scale(1.5);opacity:.2}70%,100%{transform:scale(1);opacity:1}}
@@ -60,22 +60,11 @@ body:has(.al-wkload,.tl-wait) .es-startup.su-launch{display:none}
 .es-startup .h-agent.on{opacity:.9}
 .es-startup .h-agent.left{left:-4%;right:auto;background-position:left bottom;-webkit-mask-image:linear-gradient(270deg,transparent 0%,#000 35%)}
 .es-startup .h-name{position:absolute;left:56px;bottom:46px;z-index:5;font:italic 800 clamp(40px,5vw,84px)/1 var(--es-head,"Bahnschrift",sans-serif);font-stretch:condensed;letter-spacing:-.02em;color:#ffffff1c;text-transform:uppercase}
-/* I: strips */
-.es-startup .i-strips{position:absolute;inset:0 -6%;display:flex;gap:6px;transform:skewX(-12deg)}
-.es-startup .i-strip{position:relative;flex:1;overflow:hidden;background:#0c0f14}
-.es-startup .i-strip .m{position:absolute;inset:0 -40%;transform:skewX(12deg);background:center/cover no-repeat;filter:saturate(.5) brightness(.38);transition:filter .4s}
-.es-startup .i-strip .a{position:absolute;left:-40%;right:-40%;bottom:-4%;height:86%;transform:skewX(12deg);background:center bottom/auto 100% no-repeat;filter:brightness(.55) saturate(.7);transition:filter .4s}
-.es-startup .i-strip.hi .m{filter:saturate(.9) brightness(.6)}
-.es-startup .i-strip.hi .a{filter:none}
-.es-startup .i-strip.hi:after{content:"";position:absolute;inset:0;border:2px solid var(--es-red,#ff4655)}
-.es-startup .i-strip b{position:absolute;left:0;right:0;top:9%;transform:skewX(12deg);text-align:center;font:italic 800 clamp(13px,1.3vw,22px)/1 var(--es-head,"Bahnschrift",sans-serif);color:#ffffff66;letter-spacing:.03em}
-.es-startup .i-strip.hi b{color:#fff}
-.es-startup.su-i .su-vig{background:radial-gradient(ellipse at center,#07090d30 0%,#07090d99 55%,#07090df0 100%)}
 /* J: agent wall */
-.es-startup .j-faces{position:absolute;inset:-40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;transform:rotate(-8deg) scale(1.15);opacity:.32;filter:grayscale(.75)}
+.es-startup .j-faces{position:absolute;inset:-40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;align-content:center;opacity:.32;filter:grayscale(.75)}
 .es-startup .j-faces img{width:100%;aspect-ratio:1;object-fit:cover;background:#10131a}
-.es-startup .j-band{position:absolute;left:0;right:0;top:50%;z-index:2;height:260px;overflow:hidden;transform:translateY(-50%) skewY(-4deg);border-top:2px solid var(--es-red,#ff4655);border-bottom:1px solid #ffffff1a}
-.es-startup .j-band div{position:absolute;inset:-30px 0;transform:skewY(4deg);background:center/cover no-repeat;filter:saturate(.6) brightness(.45)}
+.es-startup .j-band{position:absolute;left:0;right:0;top:50%;z-index:2;height:260px;overflow:hidden;transform:translateY(-50%);border-top:2px solid var(--es-red,#ff4655);border-bottom:2px solid var(--es-red,#ff4655)}
+.es-startup .j-band div{position:absolute;inset:0;background:center/cover no-repeat;filter:saturate(.6) brightness(.45)}
 .es-startup.su-j .su-vig{background:radial-gradient(ellipse at center,#07090d40 0%,#07090db0 60%,#07090d 100%)}
 @media(prefers-reduced-motion:reduce){.es-startup .su-ring,.es-startup .su-brk,.es-startup .su-v,.es-startup .h-map{animation:none}}`;
   document.head.append(style);
@@ -124,6 +113,8 @@ body:has(.al-wkload,.tl-wait) .es-startup.su-launch{display:none}
   // the Creator page then starts on the same screen and lifts it once your drills are on screen.
   // Returns a promise that settles once the cover has been drawn (two frames plus a short gap: its first paint over
   // the busy lobby took 220-300 ms in tests), so the page can be left only after that.
+  // studio-no-black-v1: the rings follow the clock, so they run on over the jump to the next page instead of starting again.
+  const inStep = (el) => el.style.setProperty("--su-at", `-${2200 + Date.now() % 2200}ms`);
   const drawn = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120))));
   window.__aimLoadingCover = () => {
     if (document.querySelector(".es-startup.su-cover")) return drawn();
@@ -132,6 +123,7 @@ body:has(.al-wkload,.tl-wait) .es-startup.su-launch{display:none}
     cover.setAttribute("role", "status");
     cover.innerHTML = STUDIO_WALL + LOCK("CREATOR");
     cover.querySelector(".su-lock-step").textContent = "Opening the Creator · 1/4";
+    inStep(cover);
     document.body.append(cover);
     // If the page is still here after a while (the jump didn't happen), take it away again.
     setTimeout(() => { cover.classList.add("is-done"); setTimeout(() => cover.remove(), 320); }, 9000);
@@ -165,11 +157,11 @@ body:has(.al-wkload,.tl-wait) .es-startup.su-launch{display:none}
     root.classList.add("su-studio");
     root.innerHTML = STUDIO_WALL + LOCK("CREATOR");
   } else {
-    // Pick H, I or J, never the one shown last time.
+    // Pick H or J, never the one shown last time.
     const KEY = "es-startup-look";
     let last = "";
     try { last = localStorage.getItem(KEY) || ""; } catch {}
-    const look = shuffled(["h", "i", "j"].filter((x) => x !== last))[0];
+    const look = shuffled(["h", "j"].filter((x) => x !== last))[0];
     try { localStorage.setItem(KEY, look); } catch {}
     root.classList.add("su-" + look);
     const maps = shuffled(MAPS), agents = shuffled(AGENTS);
@@ -187,19 +179,14 @@ body:has(.al-wkload,.tl-wait) .es-startup.su-launch{display:none}
         });
         k++;
       });
-    } else if (look === "i") {
-      root.innerHTML = '<div class="i-strips">' +
-        maps.map(([m, name], i) => `<div class="i-strip"><div class="m" style="background-image:url(${cover(m)})"></div><div class="a" style="background-image:url(${art(agents[i % agents.length])})"></div><b>${name.toUpperCase()}</b></div>`).join("") +
-        '</div><div class="su-grid"></div><div class="su-vig"></div>' + CORNER + LOCK("");
-      let k = 0;
-      every(900, () => { root.querySelectorAll(".i-strip").forEach((el, i) => el.classList.toggle("hi", i === k % maps.length)); k++; });
     } else {
-      root.innerHTML = '<div class="j-faces">' + Array.from({ length: 140 }, (_, i) => `<img src="${face(agents[i % agents.length])}" alt="">`).join("") +
+      root.innerHTML = '<div class="j-faces">' + Array.from({ length: 400 }, (_, i) => `<img src="${face(agents[i % agents.length])}" alt="">`).join("") +
         '</div><div class="j-band"><div></div></div><div class="su-vig"></div>' + CORNER + LOCK("");
       let k = 0;
       every(1400, () => { root.querySelector(".j-band div").style.backgroundImage = `url(${cover(maps[k % maps.length][0])})`; k++; });
     }
   }
+  inStep(root);
   document.body.append(root);
   performance.mark("aim-startup-screen");
 

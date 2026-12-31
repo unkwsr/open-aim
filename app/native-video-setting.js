@@ -50,7 +50,10 @@
     row.dataset.setting = "native-" + r.id;
     row.innerHTML = '<span class="hall-field-text"><b></b><small></small></span><div class="hall-choice-options" role="radiogroup"></div>';
     row.querySelector("b").textContent = r.label;
-    row.querySelector("small").textContent = r.whole ? r.hint : r.hint + ". Native rounds only";
+    // A hint of several sentences is translated here: the language file has it as one line.
+    const strings = window.__aimLangPack?.strings ?? {}, whole = r.hint.includes(". ") && strings[r.hint];
+    const stop = /^(ja|zh)/.test(window.__aimLangPack?.code ?? "") ? "\u3002" : ". ";
+    row.querySelector("small").textContent = r.whole ? r.hint : whole ? whole + stop + (strings["Native rounds only"] ?? "Native rounds only") : r.hint + ". Native rounds only";
     row.lastElementChild.setAttribute("aria-label", r.label);
     for (const [v, label] of r.options) {
       const b = document.createElement("button");
