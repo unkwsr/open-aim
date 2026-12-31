@@ -1,0 +1,4616 @@
+{
+ "skin": "fm-ghost-arcade",
+ "idleBones": [],
+ "bloom": {
+  "threshold": 1,
+  "strength": 0.4,
+  "smoothness": 0.1,
+  "size": 0.4
+ },
+ "levels": {
+  "base": [],
+  "vfx": [
+   "fire-random",
+   "fire-random-2",
+   "fire-random-3",
+   "fire-random-4",
+   "fire-random-5",
+   "fire-random-6",
+   "fire-random-7",
+   "fire-random-8",
+   "fire-random-9",
+   "fire-random-10",
+   "fire-random-11",
+   "fire-random-12",
+   "fire-random-13",
+   "fire-random-14",
+   "fire-random-15",
+   "fire-random-16",
+   "fire-random-17",
+   "fire-random-18",
+   "fire-random-19",
+   "fire-random-20",
+   "fire-random-21",
+   "fire-random-22",
+   "fire-random-23",
+   "fire-random-24",
+   "fire-random-25",
+   "fire-random-26",
+   "fire-random-27",
+   "fire-random-28",
+   "fire-random-29",
+   "fire-random-30",
+   "fire-random-31",
+   "fire-random-32",
+   "fire-random-33",
+   "fire-random-34",
+   "fire-random-35",
+   "fire-random-36",
+   "fire-emitter",
+   "fire-random-37",
+   "fire-random-38",
+   "fire-random-39",
+   "fire-random-40",
+   "fire-random-41",
+   "fire-random-42",
+   "fire-random-43",
+   "fire-random-44",
+   "fire-random-45",
+   "fire-random-46",
+   "fire-random-47",
+   "fire-random-48",
+   "fire-random-49",
+   "fire-random-50",
+   "fire-random-51",
+   "fire-random-52",
+   "fire-random-53",
+   "fire-random-54",
+   "fire-random-55",
+   "fire-random-56",
+   "fire-random-57",
+   "fire-random-58",
+   "fire-random-59",
+   "fire-random-60",
+   "fire-random-61",
+   "fire-random-62",
+   "fire-random-63",
+   "fire-random-64",
+   "fire-random-65",
+   "fire-random-66",
+   "fire-random-67",
+   "fire-random-68",
+   "fire-random-69",
+   "fire-random-70",
+   "fire-random-71",
+   "fire-random-72"
+  ],
+  "finisher": []
+ },
+ "effects": {
+  "fire-random": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-2": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-3": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-4": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-5": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-6": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-7": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-8": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-9": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-10": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-11": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-12": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-13": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-14": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-15": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-16": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-17": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-18": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-19": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-20": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-21": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-22": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-23": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-24": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-25": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-26": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-27": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-28": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-29": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-30": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-31": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-32": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-33": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-34": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-35": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-36": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-emitter": {
+   "bone": "Root",
+   "type": "sprite",
+   "extent": [
+    25,
+    25
+   ],
+   "matrix": [
+    [
+     0,
+     1,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     1,
+     7.078
+    ],
+    [
+     1,
+     0,
+     0,
+     61.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.0001,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-radial-grad-01-tx-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     1,
+     1,
+     1
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0
+    ],
+    "out": [
+     0.009375,
+     0.098438
+    ]
+   },
+   "scaleCurve": [
+    [
+     0,
+     0
+    ],
+    [
+     0.15,
+     0.225
+    ],
+    [
+     0.35,
+     0.525
+    ],
+    [
+     0.6,
+     0.9
+    ],
+    [
+     1,
+     1.5
+    ]
+   ]
+  },
+  "fire-random-37": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-38": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-39": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-40": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-41": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-42": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-43": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-44": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-45": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-46": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-47": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-48": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-49": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-50": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-51": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-52": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-53": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-54": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-55": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-56": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-57": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-58": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-59": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-60": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-61": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-62": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-63": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-64": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-65": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-66": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-67": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-68": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-69": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  },
+  "fire-random-70": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.116667,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.116667,
+     7.078
+    ],
+    [
+     0.466667,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.424262,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.075,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.004
+    ],
+    "out": [
+     0.025,
+     0.075
+    ]
+   }
+  },
+  "fire-random-71": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.15,
+     7.078
+    ],
+    [
+     0.6,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.272787,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.025
+  },
+  "fire-random-72": {
+   "bone": "Root",
+   "type": "mesh",
+   "mesh": "arcade-voxel-sm",
+   "cull": "back",
+   "matrix": [
+    [
+     0,
+     0.183333,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0.183333,
+     7.078
+    ],
+    [
+     0.733333,
+     0,
+     0,
+     62.60505676269531
+    ],
+    [
+     0,
+     0,
+     0,
+     1
+    ]
+   ],
+   "alpha": 0.040437,
+   "layers": [
+    {
+     "texture": "fm-ghost-arcade-vfx-voxel-tex-orm.png",
+     "srgb": true
+    }
+   ],
+   "color": {
+    "standard": [
+     2,
+     2,
+     2
+    ]
+   },
+   "on": [
+    "fire"
+   ],
+   "lifetime": 0.1,
+   "fadeWithLife": false,
+   "fade": {
+    "in": [
+     0,
+     0.05
+    ],
+    "out": [
+     0.05,
+     0.1
+    ]
+   },
+   "delay": 0.075
+  }
+ }
+}
