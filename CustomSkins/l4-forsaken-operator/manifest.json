@@ -1,0 +1,87 @@
+{
+ "id": "l4-forsaken-operator",
+ "version": 1,
+ "weapon": "operator",
+ "name": "Forsaken Operator",
+ "swatch": "#4a5f61",
+ "level": 4,
+ "modelLevel": 4,
+ "files": {
+  "audio/equip.wav": {
+   "bytes": 460844,
+   "sha256": "e8f289dd3428af0c4c1cd89d147a3142a1599af10645d86fb35a054cfe51d75b"
+  },
+  "audio/fire.wav": {
+   "bytes": 576044,
+   "sha256": "1d6511a466d70b653ce77801c12a3540424f46fe5f4a40091e2e9476fa488e0d"
+  },
+  "audio/inspect.wav": {
+   "bytes": 844844,
+   "sha256": "eb0c026cf010bed8f078be76f8edb3138f7b091392f2e86b440e14488c92af73"
+  },
+  "audio/kill1.wav": {
+   "bytes": 524972,
+   "sha256": "86c9ec99b23ee0b1d6bae1d6dffa9a907c38626ffd666dfd178b1320b2f9da74"
+  },
+  "audio/kill2.wav": {
+   "bytes": 545100,
+   "sha256": "6cd13e0c9655420e70655a32068a179f0ff1fbcc2809b894a6e3c9ec2f0d8adb"
+  },
+  "audio/kill3.wav": {
+   "bytes": 569316,
+   "sha256": "e628779a033af5a230c6a1131cd29c25b0ba505f1d330b0679616a644bd364ba"
+  },
+  "audio/kill4.wav": {
+   "bytes": 579796,
+   "sha256": "1d061512d231bbb8575460a625c10134de8afb71f453a50d5bbb757c44c8ad92"
+  },
+  "audio/kill5.wav": {
+   "bytes": 1125500,
+   "sha256": "112913dad775c057c3812011f837627b8682506f68dc2eac8097bcd8ec0a3983"
+  },
+  "audio/reload.wav": {
+   "bytes": 864044,
+   "sha256": "e6ebfa92e42c794a9c69b18bb01a2633e181c10446226695c8cabdddabdbd7b2"
+  },
+  "effects/controller.json": {
+   "bytes": 271,
+   "sha256": "cc12cbcb0695b07baea0279aafca8a61efe2644f65838ee56289dfa0fd3b7b60"
+  },
+  "effects/flash.hlsl": {
+   "bytes": 2433,
+   "sha256": "738c34678b0095bf4ab722ccb5a80a379fef7308c23d92407d93fefb150fd772"
+  },
+  "effects/surface.hlsl": {
+   "bytes": 6660,
+   "sha256": "11680ade03493116fddc8124b9dffa75eb34ded0b1997a4253c39c4afcf955c8"
+  },
+  "effects/vertex.hlsl": {
+   "bytes": 714,
+   "sha256": "f1921248b7f8eefcd04bd39a93394292f67ed018105911571ad8ec0e46851dad"
+  },
+  "ui/thumbnail.png": {
+   "bytes": 212741,
+   "sha256": "1a34fe2def9fd88fa19add6cf1210090cd1653322bb7e91aab95260dc8fc284a"
+  },
+  "viewmodel/flash-color.png": {
+   "bytes": 229239,
+   "sha256": "d1ec7d804057fe1603f031224282e739bb0a9bae5be7814c8215f81497510754"
+  },
+  "viewmodel/flash-mask.png": {
+   "bytes": 252720,
+   "sha256": "ff8bc522a71ef4223729c663303e2e98842e6ff2fd850ea0782bf7f03307afd9"
+  },
+  "viewmodel/flash-star.png": {
+   "bytes": 25873,
+   "sha256": "86a60facb2693e0645f5c59f32ae4a93c9d76bce7df2079e952d6da96165c6e6"
+  },
+  "viewmodel/flash-starmask.png": {
+   "bytes": 46910,
+   "sha256": "356146e74be79835fa91557e837f1f8d92d3d4b99f86c19a84622cbcbd7db06d"
+  },
+  "viewmodel/l4-forsaken-operator.pack": {
+   "bytes": 14128460,
+   "sha256": "57483d023a77db91629a55bc27ea8d46cbfb84d5785c5c14edb3879a1c6fe756"
+  }
+ }
+}

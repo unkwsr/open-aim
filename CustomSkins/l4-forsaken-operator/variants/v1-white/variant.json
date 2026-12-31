@@ -1,0 +1,71 @@
+{
+ "version": 1,
+ "name": "White",
+ "swatch": "#e9dfc8",
+ "files": {
+  "audio/equip.wav": {
+   "bytes": 499244,
+   "sha256": "c3ff93b100292fef393a55cf962d5173fb26bedbc209a1500e125dd065b26ba3"
+  },
+  "audio/fire.wav": {
+   "bytes": 576044,
+   "sha256": "70d53b3fa0db56dde8be906d8eaa530d449c77026593e4f6b7599b674db8e60a"
+  },
+  "audio/inspect.wav": {
+   "bytes": 1036844,
+   "sha256": "55058ffb5ec4c4170b166654742c6a5ef498428914f835e5b5530266f3c7e633"
+  },
+  "audio/kill1.wav": {
+   "bytes": 586056,
+   "sha256": "43675a6f078d7078af5f67d6800facfdf3bbb28743d5952f95a6060d165d3b31"
+  },
+  "audio/kill2.wav": {
+   "bytes": 591124,
+   "sha256": "866a851ff3f286aa748156d8d858437b0b4cbbb2944f0032c131d87ffee33e42"
+  },
+  "audio/kill3.wav": {
+   "bytes": 591124,
+   "sha256": "59c4015bbb858126801b97d5047ab03ab742a5273295a9b10227375c1a4c6eae"
+  },
+  "audio/kill4.wav": {
+   "bytes": 591120,
+   "sha256": "d81f63b9f56258808b83fd7770867bd566f46e1a6b85171a0e3e0e5db04333e5"
+  },
+  "audio/kill5.wav": {
+   "bytes": 1181276,
+   "sha256": "0e33baf47604fa48ffa005f8d190935f652b0b2c45a79f8f0c04b21170e99bd6"
+  },
+  "audio/reload.wav": {
+   "bytes": 960044,
+   "sha256": "c914a087d9ca38a47f2b2d6a01aa2274e8785dc493f5d4fc1901c0a8ae2299a1"
+  },
+  "effects/flash.hlsl": {
+   "bytes": 2428,
+   "sha256": "f7bbdd1b72443cbd152d4aef5c77be38a7678b9a5fb439ba0803058d9a613e5c"
+  },
+  "effects/surface.hlsl": {
+   "bytes": 6660,
+   "sha256": "4b6b2f342d6f1904883392b8ab81a606614c3b2aca44ac6888ce5dc39b359cf7"
+  },
+  "ui/thumbnail.png": {
+   "bytes": 240650,
+   "sha256": "7157c4cb4fb70b80d00c7bd62c2c933cde5150306dd12bf611d0df1c73c215aa"
+  },
+  "viewmodel/flash-color.png": {
+   "bytes": 249151,
+   "sha256": "5e74c9e0142bb31b04b5a65444b694a059b3ad33f822aea164203a9d3f2092e4"
+  },
+  "viewmodel/flash-mask.png": {
+   "bytes": 279212,
+   "sha256": "abc68ec9d9aae5e4e6eecb3e798d71ec99e83397d908dc60b5c043429896036c"
+  },
+  "viewmodel/flash-star.png": {
+   "bytes": 41503,
+   "sha256": "d5b563e68fcf6ef32e7880691383ab92907f2d210fa8ab1cc3e647a08de08824"
+  },
+  "viewmodel/override.pack": {
+   "bytes": 6887860,
+   "sha256": "53601529e645f588b90e79f4ed45974749f3f15b9ecd16a0e5ba963bcfd2ac5f"
+  }
+ }
+}
