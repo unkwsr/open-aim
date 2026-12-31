@@ -59,6 +59,7 @@
   const PICKS = "es-ml-picks"; // { sel, map, type, sort, only, ver: { group: code }, at: { map: drill picked there last } }
   const S = Object.assign({ sel: "", map: "", type: "", sort: "rec", only: "", ver: {}, at: {}, q: "" }, store.get(PICKS, {}), { q: "" });
   const save = () => store.set(PICKS, { sel: S.sel, map: S.map, type: S.type, sort: S.sort, only: S.only, ver: S.ver, at: S.at });
+  let moreMaps = false; // the chip strip expands in place; "+ more" never opens the picker
 
   const BIG = new Set(["ascent", "bonsai", "duality", "jam", "juliett", "pitt", "plummet", "port", "rook", "triad"]);
   const AGENT = { ascent: "astra", bonsai: "jett", triad: "sage", plummet: "sova", jam: "viper", infinity: "omen", rook: "chamber", duality: "raze",
@@ -81,19 +82,30 @@
   window.addEventListener("aim-downloads-changed", loadDL);
 
   // ---- Data: read from the game's own cards ----
-  let groups = [], byKey = new Map(), root = null, signature = "", menu = "", full = false;
-
+  let groups = [], byKey = new Map(), root = null, signature = "", menu = "", full = false, gridOff = store.get("es-ml-grid", true) === false;
+  // drill-library-shell-v1: the cold-boot intro lives in startup-screen.js (window.__aimBoot); the tty mark replays it.
   const russian = window.__aimLang?.code === "ru";
   const text = el => (russian ? window.__aimLang.sourceText(el) : el?.textContent || "").trim();
   const plays = (s) => { const m = /([\d.]+)\s*([KM]?)/i.exec(s.replace(/,/g, "")); return m ? Number(m[1]) * ({ K: 1e3, M: 1e6 }[m[2].toUpperCase()] || 1) : 0; };
-  let runsRaw = null, lastRun = new Map();
+  let runsRaw = null, lastRun = new Map(), runStats = new Map();
   function readRuns() {
     const raw = localStorage.getItem("al-workshop-runs-v1") || "[]";
     if (raw === runsRaw) return;
     runsRaw = raw;
     lastRun = new Map();
-    try { for (const r of JSON.parse(raw)) if (r && r.shareCode && !r.deletedAt) lastRun.set(r.shareCode, Math.max(lastRun.get(r.shareCode) || 0, r.createdAt || 0)); } catch {}
+    runStats = new Map();
+    try {
+      for (const r of JSON.parse(raw)) {
+        if (!r || !r.shareCode || r.deletedAt) continue;
+        lastRun.set(r.shareCode, Math.max(lastRun.get(r.shareCode) || 0, r.createdAt || 0));
+        const a = runStats.get(r.shareCode) || { accSum: 0, accN: 0, best: null };
+        if (typeof r.accuracy === "number" && Number.isFinite(r.accuracy)) { a.accSum += r.accuracy; a.accN++; }
+        if (typeof r.score === "number" && Number.isFinite(r.score) && (a.best === null || r.score > a.best)) a.best = r.score;
+        runStats.set(r.shareCode, a);
+      }
+    } catch {}
   }
+  const statsOf = (g) => { readRuns(); const a = runStats.get(g.code) || {}; return { best: a.best, acc: a.accN ? a.accSum / a.accN : null, n: a.accN || 0 }; };
   const cardOf = (code) => document.querySelector(`.al-wk-card[data-share-code="${CSS.escape(code)}"]`);
 
   function read(view) {
@@ -292,6 +304,9 @@
     box.querySelector("p").textContent = id === "create" ? "Make your own drill" : id === "playlists" ? (n === 1 ? "1 playlist" : `${n} playlists`) : n === 1 ? "1 drill" : `${n} drills`;
   }
 
+  // drill-library-shell-v1 was a terminal prompt mirroring the real map / type / search / sort state. Removed with the
+  // terminal chrome (dashboard-first-v1): the library now shows plain TUI headers.
+
   function paintFilters() {
     const maps = new Map(), ids = new Map();
     for (const g of groups) { maps.set(g.v.map, (maps.get(g.v.map) || 0) + 1); if (!ids.has(g.v.map)) ids.set(g.v.map, mapKey(g.v)); }
@@ -307,7 +322,7 @@
     const key = `${S.map}|${id}|${n}`;
     if (banner.dataset.key !== key) {
       banner.dataset.key = key;
-      const wrap = el("span", "w"), who = el("span", "who"), txt = el("span");
+      const wrap = el("span", "w"), who = el("span", "who"), txt = el("span", "es-ml-bannertxt");
       const word = S.map === PL ? "playlist" : "drill";
       txt.append(el("b", "", S.map || "All maps"), el("small", "", n === 1 ? `1 ${word}` : `${n} ${word}s`));
       who.append(mapIcon(id), txt);
@@ -317,6 +332,21 @@
     const tab = (label, val) => { const b = btn(S.type === val ? "on" : "", label, "type", val); b.setAttribute("aria-pressed", String(S.type === val)); return b; };
     if (S.map === PL) root.querySelector(".es-ml-tabs").replaceChildren(...[...types].map(([k, l]) => tab(l, k)));
     else root.querySelector(".es-ml-tabs").replaceChildren(tab("All", ""), ...[...types.keys()].map((t) => tab(t, t)));
+    // entry-scene-v1: a compact map chip strip (the same real maps the picker lists)
+    const chipBox = root.querySelector(".es-ml-mapchips");
+    if (chipBox) {
+      const all = [...maps.keys()].sort((a, b) => (ORDER.indexOf(ids.get(a)) + 1 || 99) - (ORDER.indexOf(ids.get(b)) + 1 || 99));
+      const picks = moreMaps ? all : all.slice(0, 9);
+      const chips = picks.map((m) => {
+        const c = btn(`es-ml-mchip${S.map === m ? " on" : ""}`, undefined, "map", m);
+        c.setAttribute("aria-pressed", String(S.map === m));
+        c.textContent = m;
+        return c;
+      });
+      if (all.length > 9) chips.push(btn("es-ml-mchip is-more", moreMaps ? "less" : "+ more", "more"));
+      chipBox.replaceChildren(...chips);
+      chipBox.classList.toggle("is-moreopen", moreMaps);
+    }
 
     const only = ONLY.find(([k]) => k === S.only), sort = SORTS.find(([k]) => k === S.sort) || SORTS[0];
     const search = root.querySelector(".es-ml-search input"), word = S.map === PL ? "Search playlists" : "Search drills";
@@ -334,20 +364,25 @@
     if (open && !was) scene(S.map, id, n);
     root.classList.toggle("is-fan", open);
     fan.inert = !open;
-    root.querySelector(".es-ml-side").inert = root.querySelector(".es-ml-stage").inert = open;
+    for (const part of [".es-ml-side", ".es-ml-center", ".es-ml-right"]) { const box = root.querySelector(part); if (box) box.inert = open; }
     if (!open) return;
     const rows = [...maps].map(([m, c]) => ({ m, n: c, id: ids.get(m) })).sort((a, b) => (ORDER.indexOf(a.id) + 1 || 99) - (ORDER.indexOf(b.id) + 1 || 99));
     rows.unshift({ m: "", n: groups.length, id: "all" });
-    const head = btn("es-ml-fanhead", undefined, "menu", "map");
-    head.append(el("span", "", "Pick a map"));
-    fan.replaceChildren(head, ...rows.map((r) => {
+    const head = el("div", "es-ml-fanhead");
+    head.innerHTML = '<span class="es-ml-pickkicker">MAP LIBRARY</span><h2>Pick a map</h2><p>Browse drills map by map</p>';
+    const close = btn("es-ml-pickclose", "✕", "menu", "map");
+    close.setAttribute("aria-label", "Close map picker");
+    head.append(close);
+    const list = el("div", "es-ml-picklist");
+    for (const r of rows) {
       const b = btn(`es-ml-band${S.map === r.m ? " on" : ""}`, undefined, "map", r.m);
       b.setAttribute("aria-pressed", String(S.map === r.m));
       b.addEventListener("pointerenter", () => scene(r.m, r.id, r.n));
       b.addEventListener("focus", () => scene(r.m, r.id, r.n));
       b.append(mapPic(r.id), mapIcon(r.id), el("span", "nm", r.m || "All maps"), el("span", "n", String(r.n)));
-      return b;
-    }));
+      list.append(b);
+    }
+    fan.replaceChildren(head, list);
     // playlist-v1: Playlists strip above Create (playlist.js owns the page).
     if (window.__aimPlaylist) {
       const pl = btn(`es-ml-band is-playlists${S.map === PL ? " on" : ""}`, undefined, "map", PL);
@@ -356,21 +391,84 @@
       pl.addEventListener("pointerenter", showPl);
       pl.addEventListener("focus", showPl);
       pl.append(mapPic("playlists"), mapIcon("playlists"), el("span", "nm", "Playlists"), el("span", "n", String(PLX()?.count() || 0)));
-      fan.append(pl);
+      list.append(pl);
     }
     // lobby-create-v1: the Creator is the last strip (it left the Tools menu).
     const make = btn("es-ml-band is-create", undefined, "create");
     const show = () => scene("Create", "create", 0);
     make.addEventListener("pointerenter", show);
     make.addEventListener("focus", show);
-    make.append(mapIcon("create"), el("span", "nm", "Create"));
-    fan.append(make);
+    make.append(mapIcon("create"), el("span", "nm", "Create"), el("span", "n", "↗"));
+    list.append(make);
+  }
+
+  // lobby-concept-v1: PLAY header badge counts the drills (or playlists) the list shows right now.
+  function tally(n, playlists) {
+    const badge = root?.querySelector(".es-ml-drillcount"), sub = root?.querySelector(".es-ml-playsub");
+    if (badge) badge.textContent = playlists ? `${n} ${n === 1 ? "playlist" : "playlists"}` : `${n} ACTIVE SCENARIOS // ${(S.map || "ALL MAPS").toUpperCase()}`;
+    if (sub) sub.textContent = playlists ? `${n} saved ${n === 1 ? "playlist" : "playlists"} // LIBRARY` : `${n} ACTIVE SCENARIOS // ${(S.map || "ALL MAPS").toUpperCase()}`;
+  }
+  // lobby-concept-v1: one gold-star group, used in the PLAY cards and the blueprint header.
+  // The real level is 1 (Easy) / 2 (Medium) / 3 (Hard); 0 means the drill has no rating.
+  function stars(level, cls) {
+    const lv = Math.max(0, Math.min(3, level || 0));
+    const five = !!cls && cls.includes("is-five");
+    const total = five ? 5 : 3, filled = five ? [0, 3, 4, 5][lv] : lv;
+    const box = el("span", `es-ml-stars${cls ? " " + cls : ""}`);
+    box.setAttribute("role", "img");
+    box.setAttribute("aria-label", `Difficulty: ${["", "Easy", "Medium", "Hard"][lv]}`);
+    for (let i = 1; i <= total; i++) box.append(el("i", i <= filled ? "on" : "", "★"));
+    return box;
+  }
+
+  const emptyCard = (name, spec) => {
+    const box = el("div", "es-ml-cfgempty");
+    box.append(el("b", "", name), el("small", "", spec));
+    return box;
+  };
+  function medalOf(g) {
+    const st = rank.cards?.get(g.code), id = st?.rank && st.rank !== "off" ? st.rank : "";
+    const m = el("span", "es-ml-medal");
+    if (id) { const img = el("img"); img.src = `/studio/icons/ranks/${id}.png`; img.alt = ""; img.draggable = false; m.append(img); m.title = st.rank; }
+    else { m.textContent = "◆"; m.classList.add("is-plain"); }
+    return m;
+  }
+  function durationOf(g) {
+    const p = plans.get(g.code);
+    return p && !(p instanceof Promise) && p.seconds ? sayLen(p.seconds) : "—";
+  }
+  function statCell(label, value) {
+    const c = el("div", "es-ml-rowstat");
+    c.append(el("small", "", label), el("b", "", value));
+    return c;
+  }
+
+  let warmPlans = new Set(), warming = false;
+  async function warmDurations(list) {
+    for (const g of list.slice(0, 18)) if (!plans.has(g.code) && !warmPlans.has(g.code)) warmPlans.add(g.code);
+    if (warming || !warmPlans.size) return;
+    warming = true;
+    const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 400 }) : setTimeout(r, 40)));
+    while (root && warmPlans.size) {
+      const code = warmPlans.values().next().value;
+      warmPlans.delete(code);
+      const have = planOf(code) || plans.get(code);
+      if (have instanceof Promise) await have.catch(() => {});
+      await idle();
+      if (!root) break;
+      const g = groups.find((x) => x.code === code);
+      if (!g) continue;
+      const row = root.querySelector(`.es-ml-row[data-val="${CSS.escape(g.key)}"] .es-ml-rowtime`);
+      if (row) row.textContent = durationOf(g);
+    }
+    warming = false;
   }
 
   function paintList() {
     if (S.map === PL) { // playlist-v3
-      const frag = document.createDocumentFragment(), on = PLX().selected();
-      for (const r of PLX().rows(S.type, S.q)) {
+      const frag = document.createDocumentFragment(), on = PLX().selected(), rows = PLX().rows(S.type, S.q);
+      tally(rows.length, true);
+      for (const r of rows) {
         const b = btn(`es-ml-row${r.id === on ? " on" : ""}`, undefined, "plpick", r.id), who = el("div"), sub = el("p");
         for (const t of r.sub) sub.append(el("span", "", t));
         who.append(el("h3", "", r.name), sub);
@@ -383,35 +481,41 @@
       return;
     }
     const list = shown(), box = root.querySelector(".es-ml-list");
+    tally(list.length, false);
     if (!list.some((g) => g.key === S.sel) && list.length) S.sel = list[0].key;
     const frag = document.createDocumentFragment();
+    let idx = 0;
     for (const g of list) {
-      const b = btn(`es-ml-row${g.key === S.sel ? " on" : ""}`, undefined, "pick", g.key);
-      const who = el("div");
-      const sub = el("p");
-      if (!S.map) sub.append(el("span", "", g.v.map));
-      sub.append(el("span", "", g.v.type));
-      who.append(groupName("h3", g), sub);
-      b.append(who);
-      if (g.v.best) b.append(el("b", "", g.v.best));
-      else if (rank.cards?.get(g.code)?.isNew) b.append(el("em", "es-ml-new", "NEW"));
+      const b = btn(`es-ml-row${g.key === S.sel ? " on" : ""} has-idx`, undefined, "pick", g.key);
+      const main = el("div", "es-ml-rowmain"), top = el("div", "es-ml-rowtop");
+      top.append(groupName("h3", g), stars(g.v.level, "is-five"), el("span", "es-ml-rowtime", durationOf(g)));
+      const tags = el("div", "es-ml-tags");
+      for (const t of [g.v.type, g.v.diff || (g.v.level === 3 ? "Hard" : g.v.level === 1 ? "Easy" : ""), S.map ? "" : g.v.map,
+        rank.cards?.get(g.code)?.isNew ? "NEW" : ""].filter(Boolean).slice(0, 3)) tags.append(el("span", "", t));
+      main.append(top, tags);
+      const st = statsOf(g), stats = el("div", "es-ml-rowstats");
+      stats.append(statCell("High score", st.best != null ? Math.round(st.best).toLocaleString("en-US") : g.v.best || "—"),
+        statCell("Accuracy", st.acc != null ? `${st.acc.toFixed(1)}%` : "—"));
+      b.append(el("span", "es-ml-idx", String(++idx).padStart(2, "0")), main, stats, medalOf(g));
       frag.append(b);
     }
     if (!list.length) frag.append(el("p", "es-ml-none", groups.length ? "No drills match." : ""));
     box.replaceChildren(frag);
+    warmDurations(list);
   }
 
   // ---- Rank / bots: owned by enemy-rank-cards.js and aim-rush-bots-ui.js ----
   const rank = { get cards() { return window.__aimEnemyRank?.cards; }, get ranks() { return window.__aimEnemyRank?.ranks; } };
 
-  // The right end of the bottom row: version, bots, mirror, enemy rank, Start.
+  // lobby-concept-v1: the real controls are split into the config cards (rank / bots / tweaks) and the launch dock.
   function controls(g) {
-    const box = el("div", "es-ml-act");
+    const rankSlot = root.querySelector(".es-ml-rank"), rush = root.querySelector(".es-ml-bots");
+    rankSlot.replaceChildren(); rush.replaceChildren();
     const bots = window.__aimRushPicks?.get(g.code), state = rank.cards?.get(g.code), ranks = rank.ranks;
     if (g.explore) {
       const row = el("div", "es-ml-vers");
       for (const x of g.vers) row.append(btn(x.code === g.code ? "on" : "", x.label, "ver", x.code));
-      box.append(row);
+      rush.append(row);
     }
     const stepper = (label, value, act, lo, hi, canLess, canMore, icon) => {
       const row = el("div", "es-ml-step");
@@ -428,26 +532,19 @@
       const row = stepper("Bots", String(bots.bots), "bots", -1, 1, bots.bots > 1, bots.bots < 5);
       row.classList.add("is-short");
       row.firstChild.setAttribute("aria-label", "Fewer bots"); row.lastChild.setAttribute("aria-label", "More bots");
-      const sw = btn("es-ml-flag", undefined, "mirror");
-      sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", String(bots.mirror)); sw.setAttribute("aria-label", "Mirror");
-      sw.title = "Bots copy your moves, aim and shots. The rank does nothing then.";
-      sw.append(el("b", "", bots.mirror ? "On" : "Off"), el("small", "", "Mirror"));
-      box.append(row, sw);
+      rush.append(row);
     }
     if (state && state.eligible && ranks) {
       const at = Math.max(0, ranks.findIndex((x) => x.id === state.rank)), r = ranks[at];
       let icon = null;
       if (r.id !== "off") { icon = el("img"); icon.src = `/studio/icons/ranks/${r.id}.png`; icon.alt = ""; icon.draggable = false; }
       const row = stepper("Enemy rank", r.id === "off" ? "Off" : r.name, "rank", ranks[Math.max(0, at - 1)].id, ranks[Math.min(ranks.length - 1, at + 1)].id, at > 0, at < ranks.length - 1, icon);
-      row.classList.add("es-ml-rank"); row.firstChild.setAttribute("aria-label", "Lower enemy rank"); row.lastChild.setAttribute("aria-label", "Higher enemy rank");
+      row.classList.add("es-ml-rankstep"); row.firstChild.setAttribute("aria-label", "Lower enemy rank"); row.lastChild.setAttribute("aria-label", "Higher enemy rank");
       if (bots && bots.mirror) row.classList.add("is-dim");
       row.title = bots && bots.mirror ? "Copies your aim, shots and moves"
         : r.reaction ? `Reacts ${((r.reaction[0] + r.reaction[1]) / 2).toFixed(2)} s · ${r.heads ? "goes for your head" : "aims at your body"}` : "Bots don't shoot back";
-      box.append(row);
-    }
-    box.prepend(el("div", "es-ml-gun"), el("div", "es-ml-tweaks")); // drill-tweaks-v1: filled by paintTweaks once the plan is here
-    box.append(btn("es-ml-go", "Start training", "start"));
-    return box;
+      rankSlot.append(row);
+    } else rankSlot.append(emptyCard("Off", "Bots don't shoot back"));
   }
 
   // start-weapon-v1: the gun and pistol this drill starts with. Same save as the in-round buy menu (al-workshop-loadout-v1,
@@ -486,7 +583,7 @@
     if (!slot) return;
     try { gunRaw = localStorage.getItem(GUNS_KEY) ?? ""; } catch {}
     root.querySelector(".es-ml-guns")?.remove();
-    if (!p || !p.weapon || p.weapon === "melee") { slot.replaceChildren(); return; }
+    if (!p || !p.weapon || p.weapon === "melee") { slot.replaceChildren(emptyCard("No weapon", "This drill has no start weapon")); return; }
     const now = startGuns(g, p), b = btn("es-ml-gunbtn", undefined, "menu", "gun"), pic = el("i", "gi"), txt = el("span"), rest = now.first === now.side ? now.main : now.side;
     pic.style.backgroundImage = gunPic(now.first);
     txt.append(el("b", "", gunName(now.first)), el("small", "", p.buy && rest ? `+ ${gunName(rest)}` : "Weapon"));
@@ -515,7 +612,7 @@
     reset.disabled = now.main === now.own.main && now.side === now.own.side;
     foot.append(reset);
     pan.append(foot);
-    root.querySelector(".es-ml-foot").append(pan);
+    root.querySelector(".es-ml-zconfig").append(pan);
   }
 
   // drill-tweaks-v1: round length and headshots only, per drill. main.js saves them (/api/local/drill-tweaks,
@@ -555,11 +652,20 @@
     } catch (err) { console.warn("match lobby: drill settings not saved", err); tweaks.set(code, before); if (sel()?.code === code) paintStage(); }
   }
   const sayLen = (n) => (n >= 120 && n % 60 === 0 ? `${n / 60} min` : `${n} sec`);
+  // entry-scene-v1: settings are spread over the config strip's DURATION / MODE / BOTS / PROFILE columns.
   function paintTweaks(g, p) {
-    const slot = root.querySelector(".es-ml-tweaks");
-    if (!slot) return;
+    const dur = root.querySelector(".es-ml-duration"), mode = root.querySelector(".es-ml-mode"),
+      extra = root.querySelector(".es-ml-extra"), botsSlot = root.querySelector(".es-ml-bots"),
+      exLabel = root.querySelector(".es-ml-extralabel"), exEm = root.querySelector(".es-ml-extraem");
+    if (!dur || !mode || !extra || !botsSlot) return;
+    dur.replaceChildren(); mode.replaceChildren(); extra.replaceChildren();
     const t = tweakOf(g.code);
-    if (!p || !t) { slot.replaceChildren(); return; }
+    if (exLabel) exLabel.textContent = "Tracking";
+    if (exEm) exEm.textContent = "Profile";
+    if (!p || !t) {
+      dur.append(emptyCard("—", "No round limit")); mode.append(emptyCard("—", "Scenario")); extra.append(emptyCard("—", "No profile"));
+      return;
+    }
     const out = [];
     if (p.seconds) {
       const list = [...new Set([...LENGTHS, p.seconds])].sort((a, b) => a - b), now = t.seconds || p.seconds, at = list.indexOf(now);
@@ -573,17 +679,18 @@
       row.classList.add("is-short");
       if (now !== p.seconds) row.classList.add("is-changed"); // red value = not the drill's own length
       row.title = `Drill default: ${sayLen(p.seconds)}`;
-      out.push(row);
-    }
+      dur.append(row);
+    } else dur.append(emptyCard("Unlimited", "No round timer"));
     if (/^Aim (Rush|Reflex)$/.test(g.v.map)) { // headshots-only-scope-v1: Aim Rush and Aim Reflex only
       const sw = btn("es-ml-flag", undefined, "heads");
       sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", String(!!t.heads)); sw.setAttribute("aria-label", "Headshots only");
       sw.title = "Only headshots hurt the bots. Body and leg hits do nothing.";
       sw.append(el("b", "", t.heads ? "On" : "Off"), el("small", "", "Headshots only"));
-      out.push(sw);
-    }
+      mode.append(sw);
+    } else mode.append(emptyCard(g.v.type || "Aim", "Scenario mode"));
     if (trackCodes.has(g.code)) { // tracking-settings-v1
       const kind = trackCodes.get(g.code), ring = kind === "ring";
+      let botsRow = null;
       for (const [k, label, list, def, tips0] of TRACK_ROWS) {
         if (kind === "air" ? k !== "trSpeed" && k !== "trBots" : k === "trBots") continue;
         const tips = kind === "air" && k === "trSpeed" ? { slow: "Hops at 7-9 m/s", normal: "Hops at 9-12 m/s", fast: "Hops at 11-14 m/s" } : tips0;
@@ -596,13 +703,32 @@
         mid.append(txt); row.append(less, mid, more);
         if (now !== def) row.classList.add("is-changed");
         row.title = k === "trDist" ? (ring ? { near: "4 m circle", normal: "6 m circle", far: "9 m circle" } : { near: "5 m away", normal: "8 m away", far: "12 m away" })[now] : tips[now];
-        out.push(row);
+        if (k === "trBots") botsRow = row;
+        else out.push(row);
       }
-      root.querySelector(".es-ml-gun")?.replaceChildren(); // no gun in these drills
+      botsSlot.replaceChildren(...(botsRow ? [botsRow] : [emptyCard(p.count ? String(p.count) : "—", "Bots")]));
+      extra.append(...(out.length ? out : [emptyCard("Classic", "Tracking")]));
+      root.querySelector(".es-ml-gun")?.replaceChildren(emptyCard("No weapon", "Tracking drill")); // no gun in these drills
       root.querySelector(".es-ml-guns")?.remove();
-      root.querySelector(".es-ml-rank")?.remove(); // the bot doesn't shoot
+      root.querySelector(".es-ml-rank")?.replaceChildren(emptyCard("Off", "Bots don't shoot")); // the bot doesn't shoot (keep the card slot)
+      return;
     }
-    slot.replaceChildren(...out);
+    const picks = window.__aimRushPicks?.get(g.code);
+    if (picks) {
+      if (exLabel) exLabel.textContent = "Mirror";
+      if (exEm) exEm.textContent = "Bots";
+      const sw = btn("es-ml-flag", undefined, "mirror");
+      sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", String(picks.mirror)); sw.setAttribute("aria-label", "Mirror");
+      sw.title = "Bots copy your moves, aim and shots. The rank does nothing then.";
+      sw.append(el("b", "", picks.mirror ? "On" : "Off"), el("small", "", "Mirror"));
+      extra.append(sw);
+    } else {
+      if (exLabel) exLabel.textContent = "Profile";
+      if (exEm) exEm.textContent = "—";
+      extra.append(emptyCard("Fixed", "No extra settings"));
+    }
+    // Bots column: controls() already drew the real stepper / version row; otherwise show the drill's fixed count.
+    if (!botsSlot.firstElementChild) botsSlot.append(p.count ? emptyCard(String(p.count), p.people ? (p.count === 1 ? "Bot" : "Bots") : (p.count === 1 ? "Target" : "Targets")) : emptyCard("—", "Targets"));
   }
 
   // Sentences that point at the old card ("Pick the rank ... on the card.", "Same spots as the Hard version.") don't fit here.
@@ -640,7 +766,9 @@
     const box = root.querySelector(".es-ml-plan"), g = sel();
     if (!g) { box.replaceChildren(); return; }
     const p = planOf(g.code);
-    paintFacts(g, p);
+    paintIntel(g, p);
+    paintGuns(g, p);
+    paintTweaks(g, p);
     if (plans.get(g.code) instanceof Promise) return; // keep the last map until this one is here
     if (!p) { box.replaceChildren(); return; }
     const svg = drawPlan(p, box.clientWidth, box.clientHeight, full);
@@ -661,11 +789,11 @@
     if (!(x1 >= x0)) return null;
     const pad = (mm ? 8 : 3) * (whole ? 0 : per);
     x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
-    const w = Math.max(x1 - x0, (y1 - y0) * asp, (mm ? 44 : 20) * per), h = w / asp, u = w / pw, L = (x0 + x1) / 2 - w / 2, Tp = (y0 + y1) / 2 - h / 2;
-    const svg = shape("svg", { viewBox: [L, Tp, w, h].map((n) => n.toFixed(1)).join(" "), role: "img", "aria-label": "Where you start and where the bots are" });
+    const viewW = Math.max(x1 - x0, (y1 - y0) * asp, (mm ? 44 : 20) * per) * 1.08, h = viewW / asp, u = viewW / pw, L = (x0 + x1) / 2 - viewW / 2, Tp = (y0 + y1) / 2 - h / 2;
+    const svg = shape("svg", { viewBox: [L, Tp, viewW, h].map((n) => n.toFixed(1)).join(" "), role: "img", "aria-label": "Where you start and where the bots are" });
     if (mm) svg.append(shape("image", { href: mm.src, x: 0, y: 0, width: mm.w, height: mm.h, filter: "url(#es-ml-flat)" }));
     // arena-plan-v1: arenas without a minimap, in the minimaps' colours: floor, thick wall lines, thin crate lines.
-    const FLOOR = "#1f222a", WALL = "#545963", THIN = "#4e535f", VOID = "#0b0d11", thick = (u * 4.5).toFixed(2), thin = (u * 1.8).toFixed(2);
+    const FLOOR = "#211d33", WALL = "#6f63a0", THIN = "#574d80", VOID = "#0c0a13", thick = (u * 4.5).toFixed(2), thin = (u * 1.8).toFixed(2);
     if (p.floor && p.floor.length > 2) svg.append(shape("polygon", { points: p.floor.map((q) => `${X(q[0])},${Y(q[1])}`).join(" "), fill: FLOOR, stroke: WALL, "stroke-width": thick, "stroke-linejoin": "round" }));
     (p.holes || []).forEach((r, i) => svg.append(shape("rect", { x: X(r[0]), y: Y(r[1]), width: (r[2] - r[0]) * per, height: (r[3] - r[1]) * per, fill: i % 2 ? FLOOR : VOID, stroke: WALL, "stroke-width": thick })));
     for (const b of p.boxes) {
@@ -674,8 +802,8 @@
         "stroke-width": solid ? thick : line ? thin : thin, transform: `rotate(${((-b[4] * 180) / Math.PI).toFixed(1)} ${X(b[0])} ${Y(b[1])})` }));
     }
     const many = p.spots > p.count, at = (q) => `${X(q[0]).toFixed(1)},${Y(q[1]).toFixed(1)}`;
-    for (const b of p.bots) if (b.length > 1) svg.append(shape("polyline", { points: b.map(at).join(" "), fill: "none", stroke: "#ff4655", "stroke-opacity": many ? 0.32 : 0.55, "stroke-width": (u * 1.6).toFixed(2), "stroke-linejoin": "round" }));
-    for (const b of p.bots) svg.append(shape("circle", { cx: X(b[0][0]).toFixed(1), cy: Y(b[0][1]).toFixed(1), r: (u * (whole ? 4 : 5.5)).toFixed(2), fill: "#ff4655" }));
+    for (const b of p.bots) if (b.length > 1) svg.append(shape("polyline", { points: b.map(at).join(" "), fill: "none", stroke: "#a78bfa", "stroke-opacity": many ? 0.35 : 0.6, "stroke-width": (u * 1.6).toFixed(2), "stroke-linejoin": "round", "stroke-dasharray": (u * 3).toFixed(2) + " " + (u * 2.4).toFixed(2) }));
+    for (const b of p.bots) svg.append(shape("circle", { cx: X(b[0][0]).toFixed(1), cy: Y(b[0][1]).toFixed(1), r: (u * (whole ? 4 : 5.5)).toFixed(2), fill: "#c4b5fd" }));
     for (const q of p.starts) svg.append(shape("path", { d: "M0-11 8.5 8.5 0 4.2-8.5 8.5Z", fill: "#fff", transform: `translate(${at(q).replace(",", " ")}) rotate(${((-q[2] * 180) / Math.PI).toFixed(1)}) scale(${(whole ? u * 0.8 : u).toFixed(3)})` }));
     return svg;
   }
@@ -700,32 +828,60 @@
     return b;
   }
 
-  function paintFacts(g, p) {
-    const line = root.querySelector(".es-ml-facts");
-    if (!line) return;
-    const parts = [];
-    const bots = window.__aimRushPicks?.get(g.code);
+  // entry-scene-v1: one compact vertical row per real fact from the drill plan / settings.
+  const ROWIC = {
+    Targets: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/>',
+    Aggro: '<path d="M12 3l9 9-9 9-9-9z"/><circle cx="12" cy="12" r="2"/>',
+    AtOnce: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+    Movement: '<path d="M4 12h14M13 6l6 6-6 6"/>',
+    Hitbox: '<circle cx="12" cy="12" r="7"/><path d="M12 5v14M5 12h14"/>',
+    Limit: '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',
+  };
+  function paintIntel(g, p) {
+    const grid = root.querySelector(".es-ml-intelgrid"), extra = root.querySelector(".es-ml-intelextra");
+    const tools = root.querySelector(".es-ml-bptools"), bctl = root.querySelector(".es-ml-bpctl");
+    if (!tools || !bctl || !grid || !extra) return;
+    if (!g) { grid.replaceChildren(); extra.replaceChildren(); extra.hidden = true; tools.replaceChildren(); bctl.replaceChildren(); return; }
+    const bots = window.__aimRushPicks?.get(g.code), t = tweakOf(g.code), track = trackCodes.get(g.code);
+    const cells = [];
     if (p && p.spots) {
-      const n = bots ? bots.bots : p.count, word = p.people ? ["1 bot", "bots"] : ["1 target", "targets"];
-      parts.push(n === 1 ? word[0] : `${n} ${word[1]}`);
-      if (p.spots > p.count && !bots) parts.push(`${p.spots} spots`);
+      const n = bots ? bots.bots : p.count, word = p.people ? ["bot", "bots"] : ["target", "targets"];
+      cells.push(["Targets", "Targets", n === 1 ? `1 ${word[0]}` : `${n} ${word[1]}`]);
+      const state = rank.cards?.get(g.code), ranks = rank.ranks;
+      if (state?.eligible && ranks && !track) {
+        const r = ranks[Math.max(0, ranks.findIndex((x) => x.id === state.rank))];
+        const agg = bots && bots.mirror ? "Copies you" : r.id === "off" ? "Passive" : r.reaction ? `${r.name} · ${((r.reaction[0] + r.reaction[1]) / 2).toFixed(2)}s` : r.name;
+        cells.push(["Aggro", "Aggro", agg]);
+      } else if (track) cells.push(["Aggro", "Aggro", "Passive"]);
+      if (p.spots > p.count && !bots) cells.push(["AtOnce", "At once", String(p.count)]);
+      if (track) {
+        const m = TRACK_ROWS[2][2].find((x) => x[0] === (t?.trMove || "stopgo"));
+        cells.push(["Movement", "Movement", m ? m[1] : "Stop-go"]);
+      } else cells.push(["Movement", "Movement", p.moving ? "Moving" : "Static"]);
     }
-    // drill-tweaks-v1: the round length has its own stepper now (paintTweaks)
-    paintGuns(g, p); // the gun has its own button (start-weapon-v1)
-    paintTweaks(g, p);
-    const out = parts.map((t) => el("span", "", t));
-    if (g.v.best) { const b = el("span", "best"); b.append(el("span", "", "Best"), el("b", "", g.v.best)); out.push(b); }
+    if (/^Aim (Rush|Reflex)$/.test(g.v.map)) cells.push(["Hitbox", "Hitbox", t?.heads ? "Headshots only" : "Body + head"]);
+    if (p && (p.seconds || t?.seconds)) cells.push(["Limit", "Time limit", sayLen(t?.seconds || p.seconds)]);
+    grid.replaceChildren(...cells.slice(0, 6).map(([key, k, v]) => {
+      const c = el("div", "es-ml-icell"), ic = el("i", "es-ml-ii");
+      ic.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ROWIC[key] || ROWIC.Targets}</svg>`;
+      c.append(ic, el("span", "es-ml-ik", k), el("b", "es-ml-iv", v));
+      return c;
+    }));
+    const more = [];
+    if (g.v.best) { const b = el("span", "best"); b.append(el("span", "", "Best"), el("b", "", g.v.best)); more.push(b); }
     const played = window.__aimHours?.get().codes?.[g.code]; // hours-played-v1
-    if (played >= 60) { const b = el("span", "best"); b.append(el("span", "", "Played"), el("b", "", window.__aimHours.say(played))); out.push(b); }
-    const tools = el("span", "es-ml-tools");
-    if (p && p.map && p.bots.length) tools.append(full ? tool("whole", "in", "Zoom in") : tool("whole", "out", "Whole map"));
-    tools.append(tool("fav", "fav", g.fav ? "Favorited" : "Favorite", g.fav), tool("stats", "stats", "Stats"));
-    if (window.__aimPlaylist) tools.append(tool("addpl", "pl", "Add to playlist"));
-    if (rank.cards?.get(g.code)?.renamable) tools.append(tool("rename", "rename", "Rename"));
-    out.push(tools);
-    const had = line.contains(document.activeElement) && document.activeElement.dataset.act;
-    line.replaceChildren(...out);
-    if (had) line.querySelector(`[data-act="${had}"]`)?.focus({ preventScroll: true });
+    if (played >= 60) { const b = el("span", "best"); b.append(el("span", "", "Played"), el("b", "", window.__aimHours.say(played))); more.push(b); }
+    extra.replaceChildren(...more);
+    extra.hidden = !more.length;
+    // whole-map toggle lives at the blueprint's bottom right; the rest sit in the header
+    const whole = p && p.map && p.bots.length ? full ? tool("whole", "in", "Zoom in") : tool("whole", "out", "Whole map") : null;
+    bctl.replaceChildren(...(whole ? [whole] : []));
+    const items = [tool("fav", "fav", g.fav ? "Favorited" : "Favorite", g.fav), tool("stats", "stats", "Stats")];
+    if (window.__aimPlaylist) items.push(tool("addpl", "pl", "Add to playlist"));
+    if (rank.cards?.get(g.code)?.renamable) items.push(tool("rename", "rename", "Rename"));
+    const had = tools.contains(document.activeElement) && document.activeElement.dataset.act;
+    tools.replaceChildren(...items);
+    if (had) tools.querySelector(`[data-act="${had}"]`)?.focus({ preventScroll: true });
   }
 
   function groupName(tag, g) {
@@ -734,24 +890,74 @@
     return title;
   }
 
+  // lobby-concept-v1: the warmup-playlist strip and the two launch buttons in the dock.
+  function launch(g) {
+    const box = el("div", "es-ml-launch"), col = el("div", "es-ml-plcol"), head = el("div", "es-ml-plhead");
+    const name = btn("es-ml-plname", "Playlist", "pls");
+    let lists = [], selId = "";
+    try { lists = JSON.parse(localStorage.getItem("es-playlists-v1") || "[]"); selId = JSON.parse(localStorage.getItem("es-playlist-sel-v1") || '""'); } catch {}
+    if (!Array.isArray(lists)) lists = [];
+    const p = lists.find((x) => x.id === selId) || lists[0], items = p && Array.isArray(p.items) ? p.items : [];
+    if (p) name.textContent = p.name;
+    head.append(name);
+    if (p) head.append(el("span", "es-ml-plcount", `(${items.length})`), el("span", "es-ml-pldash", "—"));
+    const chips = el("div", "es-ml-plchips");
+    if (p && items.length) {
+      for (const it of items.slice(0, 4)) {
+        const d = groups.find((x) => x.vers.some((v) => v.code === it.code)) || window.__aimLobby?.drills().find((x) => x.code === it.code || x.codes.includes(it.code));
+        const chip = btn("es-ml-plchip", undefined, "pls");
+        chip.append(el("span", "", d?.name || "Missing drill"), el("small", "", `${it.rounds || 1}×`));
+        chip.title = d ? `${d.name} · ${it.rounds || 1} rounds` : it.code;
+        chips.append(chip);
+      }
+      if (items.length > 4) chips.append(el("span", "es-ml-plmore", `+${items.length - 4}`));
+    } else chips.append(btn("es-ml-plchip is-empty", "+ New playlist", "pls"));
+    // entry-scene-v1: queued-rounds progress track (the playlist's real items; nothing is done until launch)
+    const rounds = items.reduce((n, it) => n + Math.max(1, Number(it.rounds) || 1), 0);
+    const prog = el("div", "es-ml-plprog"), stat = el("span", "es-ml-plstat", items.length ? `Ready · 0 / ${rounds} ${rounds === 1 ? "round" : "rounds"}` : "No rounds queued");
+    const track = el("div", "es-ml-pltrack");
+    if (items.length) items.slice(0, 24).forEach((it, i) => { const seg = el("i", i === 0 ? "is-next" : ""); seg.title = `Queued item ${i + 1}${it.rounds > 1 ? ` · ${it.rounds} rounds` : ""}`; track.append(seg); });
+    else track.append(el("i", "is-empty"));
+    prog.append(stat, track);
+    col.append(head, chips, prog);
+    const acts = el("div", "es-ml-launchacts");
+    acts.append(btn("es-ml-queue", "+ Queue to Playlist", "addpl"));
+    const go = btn("es-ml-go", undefined, "start"), copy = el("span", "es-ml-gocopy");
+    copy.append(el("b", "", "Start training"), el("small", "", "(Enter)"));
+    const play = el("span", "es-ml-playic"); play.setAttribute("aria-hidden", "true");
+    go.append(play, copy);
+    acts.append(go);
+    box.append(col, acts);
+    return box;
+  }
+
   function paintStage() {
-    if (S.map === PL) { PLX().stage(root.querySelector(".es-ml-plan"), root.querySelector(".es-ml-foot")); return; } // playlist-v3
-    const foot = root.querySelector(".es-ml-foot"), g = sel();
-    if (!g) { foot.replaceChildren(); root.querySelector(".es-ml-plan").replaceChildren(); return; }
-    const who = el("div", "es-ml-who"), title = groupName("h1", g);
+    if (S.map === PL) { PLX().stage(root.querySelector(".es-ml-plan"), root.querySelector(".es-ml-foot")); paintBoards(null); return; } // playlist-v3
+    const head = root.querySelector(".es-ml-bphead"), foot = root.querySelector(".es-ml-foot"), g = sel();
+    if (!g) { head.replaceChildren(); foot.replaceChildren(); root.querySelector(".es-ml-plan").replaceChildren(); paintIntel(null); paintBoards(null); return; }
+    // blueprint header: title + stars + scenario details line + briefing badge
+    const row = el("div", "es-ml-bptitlerow"), title = groupName("h1", g);
     title.title = desc(g.v);
-    who.append(title);
-    // description-v1 (3 Dec 2026): My scenarios (downloaded workshop drills, Creator drills) show their creator's description
-    // under the name, one line; the whole text on hover.
-    if (g.v.map === MINE && desc(g.v)) {
-      const d = el("p", "es-ml-desc", desc(g.v));
-      d.title = desc(g.v);
-      if (g.v.authored) d.setAttribute("data-aim-no-translate", "");
-      who.append(d);
+    row.append(title, stars(g.v.level, "is-bp"));
+    const sub = el("div", "es-ml-bpsub", `SCENARIO DETAILS // ${(g.v.map || "RANGE").toUpperCase()} // ${(g.v.type || "DRILL").toUpperCase()}`);
+    if (g.v.map === MINE && desc(g.v)) sub.textContent += ` // ${desc(g.v)}`;
+    sub.title = desc(g.v) || sub.textContent;
+    const badge = el("span", "es-ml-bpbadge", `BRIEFING // ${(g.v.type || "SCENARIO").toUpperCase()}`);
+    head.replaceChildren(row, sub, badge, el("div", "es-ml-bptools es-ml-tools"));
+    // entry-scene-v1: the FPP scenario preview window shows this drill's real map art
+    const pip = root.querySelector(".es-ml-pip");
+    if (pip) {
+      const art = g.v.src || mapArt(mapKey(g.v)) || "", img = pip.querySelector("img");
+      pip.classList.toggle("is-empty", !art);
+      if (art) { const src = pick(art); if (img.getAttribute("src") !== src) img.src = src; img.hidden = false; }
+      else { img.removeAttribute("src"); img.hidden = true; }
+      pip.querySelector("b").textContent = g.v.type === "Tracking" ? "TRK" : "FPP";
+      pip.title = `${g.v.map || "Scenario"} ${g.v.type || ""} preview`.trim();
     }
-    who.append(el("div", "es-ml-facts"));
-    foot.replaceChildren(who, controls(g));
+    controls(g); // fills the BOT RANK / BOTS slots; WEAPON / settings are filled by paintPlan
+    foot.replaceChildren(launch(g));
     paintPlan();
+    paintBoards(g);
   }
 
   function paint(keep = true) {
@@ -789,13 +995,127 @@
     if (list.length > 1) svg.append(shape("polyline", { points: vals.map((n, i) => `${X(i).toFixed(1)},${Y(n).toFixed(1)}`).join(" "), fill: "none", stroke: "#eceef1", "stroke-width": 2, "stroke-linejoin": "round" }));
     list.forEach((r, i) => {
       const n = vals[i], best = n === bestAll, x = X(i), y = Y(n), g = shape("g", { class: "pt" });
-      g.append(shape("circle", { cx: x, cy: y, r: 13, fill: "transparent" }), shape("circle", { cx: x, cy: y, r: list.length > 12 ? 4 : 5, fill: best ? "#ff4655" : "#0c0f14", stroke: best ? "#ff4655" : "#eceef1", "stroke-width": 2 }),
+      g.append(shape("circle", { cx: x, cy: y, r: 13, fill: "transparent" }), shape("circle", { cx: x, cy: y, r: list.length > 12 ? 4 : 5, fill: best ? "#c4b5fd" : "#1c1928", stroke: best ? "#c4b5fd" : "#eceef1", "stroke-width": 2 }),
         label(Math.min(R - 22, Math.max(L + 22, x)), y < top + 60 ? y + 27 : y - 15, say(n), "middle", "tip"));
       svg.append(g);
     });
     if (list.length > 1) svg.append(label(0, H - 8, "Oldest", "start"), label(W, H - 8, "Latest", "end"));
     return svg;
   }
+  // ---- right column: a real global/local board and the performance lab (lobby-board-v1) ----
+  let boardCode = "", boardData = null, boardState = "idle";
+  let lbTab = store.get("es-ml-lbtab", "global") === "local" ? "local" : "global";
+  const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+  const fmtNum = (v) => isNum(v) ? Math.round(v).toLocaleString("en-US") : "—";
+  const boardNote = (txt) => el("div", "es-ml-lbnote", txt);
+
+  function boardRow(r, timed) {
+    const row = el("div", `es-ml-lbrow${r.mine ? " you" : ""}${r.rank === 1 ? " is-first" : ""}`);
+    const rk = el("span", "es-ml-lbrk", r.rank === 1 ? "♛" : String(r.rank ?? "—"));
+    const who = el("span", "es-ml-lbplayer"), nm = el("span", "es-ml-lbname", r.mine ? "You" : r.name || "Player");
+    who.append(nm);
+    if (r.mine) who.append(el("span", "es-ml-you", "YOU"));
+    row.append(rk, who, el("span", "es-ml-lbsc", timed && isNum(r.seconds) ? `${r.seconds.toFixed(2)}s` : fmtNum(r.score)),
+      el("span", "es-ml-lbac", isNum(r.accuracy) ? `${r.accuracy.toFixed(1)}%` : "—"));
+    row.title = `${nm.textContent} · rank #${r.rank ?? "—"}${isNum(r.seconds) ? ` · ${r.seconds.toFixed(2)} s` : ""}`;
+    return row;
+  }
+  function fetchBoard(code) {
+    const api = window.__aimDesktop?.workshop;
+    if (!api?.scores) { boardState = "offline"; paintBoards(sel()); return; }
+    boardState = "loading";
+    api.scores(code, { limit: 12 }).then((data) => {
+      if (boardCode !== code) return;
+      boardData = data && typeof data === "object" ? data : null;
+      boardState = boardData?.failed ? "error" : boardData?.top?.length ? "ready" : "empty";
+      paintBoards(sel());
+    }).catch(() => { if (boardCode !== code) return; boardData = null; boardState = "error"; paintBoards(sel()); });
+  }
+  function renderBoard(lb, g) {
+    if (lbTab === "local") {
+      const { runs, timed } = runsOf(g);
+      const list = runs.slice().sort((a, b) => timed ? a.seconds - b.seconds : (b.score || 0) - (a.score || 0)).slice(0, 5);
+      if (!list.length) { lb.replaceChildren(boardNote("No local runs yet — play a round on this drill to start your board.")); return; }
+      lb.replaceChildren(...list.map((r, i) => boardRow({ rank: i + 1, mine: true, name: "You", score: r.score, seconds: r.seconds, accuracy: r.accuracy }, timed)));
+      return;
+    }
+    if (boardCode !== g.code) { boardCode = g.code; boardData = null; fetchBoard(g.code); }
+    if (boardState === "loading" || boardState === "idle") {
+      lb.replaceChildren(...Array.from({ length: 5 }, () => el("div", "es-ml-lbrow is-skeleton")));
+      return;
+    }
+    if (boardState === "offline") { lb.replaceChildren(boardNote("The global board needs the desktop app. Open openVaim from the app to see it.")); return; }
+    if (boardState === "error") { lb.replaceChildren(boardNote("Leaderboard unavailable right now. Check your connection and try again.")); return; }
+    const top = (boardData?.top || []).slice(0, 5);
+    if (!top.length) { lb.replaceChildren(boardNote("No scores yet — be the first to set a record on this drill.")); return; }
+    if (boardData.me && !top.some((r) => r.mine)) { if (top.length >= 5) top.pop(); top.push(boardData.me); }
+    lb.replaceChildren(...top.map((r) => boardRow(r, false)));
+  }
+  function labEmpty() {
+    const box = el("div", "es-ml-labempty");
+    box.append(el("span", "es-ml-labcross", "⊕"), el("span", "", "Play a round on this drill to unlock your performance lab."));
+    return box;
+  }
+  function metric(title, readout, svg) {
+    const box = el("div", "es-ml-sub"), head = el("div", "es-ml-smhead"), viz = el("div", "es-ml-smviz");
+    head.append(el("span", "es-ml-smtitle", title), el("span", "es-ml-smread", readout));
+    viz.append(svg);
+    box.append(head, viz);
+    return box;
+  }
+  function paintLab(lab, g) {
+    const { runs } = runsOf(g);
+    if (!runs.length) { lab.replaceChildren(labEmpty()); return; }
+    const avg = (k) => { const v = runs.map((r) => Number(r[k])).filter(isNum); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const acc = avg("accuracy"), rt = avg("avgKillTime"), fs = avg("firstShotHitRate");
+    const hsRuns = runs.filter((r) => isNum(r.headshots) && isNum(r.humanoidHits) && r.humanoidHits > 0);
+    const hs = hsRuns.length ? hsRuns.reduce((n, r) => n + r.headshots, 0) / hsRuns.reduce((n, r) => n + r.humanoidHits, 0) * 100 : null;
+    // 1. hit rate gauge
+    const g1 = shape("svg", { viewBox: "0 0 110 76", "aria-hidden": "true" }), pct = Math.max(0, Math.min(100, acc || 0));
+    g1.append(shape("circle", { cx: 55, cy: 38, r: 27, fill: "none", stroke: "rgba(255,255,255,.1)", "stroke-width": 7 }),
+      shape("circle", { cx: 55, cy: 38, r: 27, fill: "none", stroke: "#a78bfa", "stroke-width": 7, "stroke-linecap": "round", "stroke-dasharray": `${(pct * 169.6 / 100).toFixed(1)} 169.6`, transform: "rotate(-90 55 38)" }));
+    const gv = shape("text", { x: 55, y: 42, "text-anchor": "middle", fill: "#f4f4f8", "font-size": "13", "font-weight": "700" }); gv.textContent = `${Math.round(pct)}%`; g1.append(gv);
+    // 2. reaction-time bars from the last runs
+    const rtVals = runs.slice(-8).map((r) => isNum(r.avgKillTime) ? r.avgKillTime : 0), mx = Math.max(1, ...rtVals);
+    const g2 = shape("svg", { viewBox: "0 0 112 64", "aria-hidden": "true" });
+    rtVals.forEach((v, i) => g2.append(shape("rect", { x: 5 + i * 13, y: 58 - (v / mx) * 50, width: 8, height: Math.max(2, (v / mx) * 50), rx: 2, fill: i === rtVals.length - 1 ? "#c4b5fd" : "#7c5bc4" })));
+    // 3. shot dispersion: one dot per run, angle by order and radius by that run's accuracy
+    const g3 = shape("svg", { viewBox: "0 0 110 76", "aria-hidden": "true" });
+    g3.append(shape("circle", { cx: 55, cy: 38, r: 30, fill: "none", stroke: "rgba(255,255,255,.1)" }), shape("circle", { cx: 55, cy: 38, r: 18, fill: "none", stroke: "rgba(255,255,255,.08)" }),
+      shape("circle", { cx: 55, cy: 38, r: 8, fill: "rgba(167,139,250,.14)", stroke: "rgba(167,139,250,.5)" }));
+    runs.slice(-12).forEach((r, i) => {
+      const a = i * 137.5 * Math.PI / 180, rad = 4 + (1 - Math.min(1, (r.accuracy || 0) / 100)) * 24;
+      const dot = shape("circle", { cx: (55 + Math.cos(a) * rad).toFixed(1), cy: (38 + Math.sin(a) * rad).toFixed(1), r: 2, fill: "#c4b5fd" });
+      const tip = shape("title"); tip.textContent = `Run ${i + 1} · accuracy ${isNum(r.accuracy) ? r.accuracy.toFixed(1) + "%" : "—"}`; dot.append(tip); g3.append(dot);
+    });
+    // 4. consistency waveform from the accuracy values
+    const accs = runs.slice(-10).map((r) => isNum(r.accuracy) ? r.accuracy : 0), lo = Math.min(...accs), hi = Math.max(...accs), span = hi - lo || 1;
+    const g4 = shape("svg", { viewBox: "0 0 116 64", "aria-hidden": "true" });
+    g4.append(shape("polyline", { points: accs.map((v, i) => `${(4 + i * (108 / Math.max(1, accs.length - 1))).toFixed(1)},${(56 - ((v - lo) / span) * 46).toFixed(1)}`).join(" "), fill: "none", stroke: "#a78bfa", "stroke-width": 2, "stroke-linejoin": "round" }));
+    const mean = accs.reduce((a, b) => a + b, 0) / accs.length, sd = Math.sqrt(accs.reduce((a, b) => a + (b - mean) ** 2, 0) / accs.length);
+    lab.replaceChildren(
+      metric("Hit rate", isNum(acc) ? `${acc.toFixed(1)}%` : "—", g1),
+      metric("Reaction time", isNum(rt) ? `${Math.round(rt)}ms` : "—", g2),
+      metric("Shot dispersion", isNum(hs) ? `${Math.round(hs)}% HS` : isNum(fs) ? `${Math.round(fs)}% first` : "—", g3),
+      metric("Consistency", `${Math.max(0, 100 - sd).toFixed(1)}%`, g4)
+    );
+  }
+  function paintBoards(g) {
+    const lb = root?.querySelector(".es-ml-lbbody"), lab = root?.querySelector(".es-ml-labbod");
+    if (!lb || !lab) return;
+    for (const b of root.querySelectorAll(".es-ml-seg button")) {
+      const on = b.dataset.val === lbTab;
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
+    }
+    const title = root.querySelector(".es-ml-lb .es-ml-phead h2");
+    if (title) title.textContent = lbTab === "local" ? "Local Leaderboard" : "Global Leaderboard";
+    const full = root.querySelector(".es-ml-lbfoot button");
+    if (full) full.disabled = !g;
+    if (!g) { lb.replaceChildren(boardNote("Pick a drill to see its board.")); lab.replaceChildren(labEmpty()); return; }
+    renderBoard(lb, g);
+    paintLab(lab, g);
+  }
+
   function stats(g) {
     document.querySelector(".es-ml-stats")?.remove();
     const { runs, timed } = runsOf(g), from = document.activeElement;
@@ -817,7 +1137,7 @@
   }
 
   function rename(g) {
-    const h1 = root.querySelector(".es-ml-foot h1");
+    const h1 = root.querySelector(".es-ml-bphead h1, .es-ml-foot h1");
     if (!h1) return;
     const input = el("input", "es-ml-name");
     input.value = g.v.full;
@@ -849,14 +1169,38 @@
 
   function act(b) {
     const { act: a, val } = b.dataset, g = sel();
+    if (a === "intro") { // the tty mark replays the drill-library boot intro
+      if (window.__aimBoot?.isActive()) return;
+      if (menu) { menu = ""; paintFilters(); }
+      window.__aimBoot?.play();
+      return;
+    }
     const had = menu;
     if (a !== "menu") menu = "";
     if (a === "create") return location.assign("/studio/");
+    // entry-scene-v1: the three tactical stage buttons (Focus cycles the real type filter, Grid toggles the blueprint grid, Reset clears filters)
+    if (a === "grid") { gridOff = !gridOff; root.classList.toggle("is-nogrid", gridOff); store.set("es-ml-grid", !gridOff); return; }
+    if (a === "reset") {
+      S.map = S.type = S.only = S.q = S.sort = S.sel = ""; full = false; gridOff = false;
+      root.classList.remove("is-nogrid", "is-gun");
+      const inp = root.querySelector(".es-ml-search input"); if (inp) { inp.value = ""; inp.blur(); }
+      save(); paint(false); return;
+    }
+    if (a === "focusmodes") {
+      if (S.map === PL) return;
+      const types = [...new Set(groups.filter((x) => !S.map || x.v.map === S.map).map((x) => x.v.type).filter(Boolean))];
+      const list = ["", ...types], at = list.indexOf(S.type);
+      S.type = list[(at + 1) % list.length] || "";
+      S.sel = ""; save(); paint(false); return;
+    }
     // playlist-v3: rows, New, and every button playlist.js puts in the stage (data-act="pl", data-val = what).
     if (a === "plpick") { PLX()?.select(val); root.querySelectorAll(".es-ml-row").forEach((r) => r.classList.toggle("on", r.dataset.val === val)); paintStage(); return; }
     if (a === "plnew") { PLX()?.create(); paint(); return; }
     if (a === "pl") { PLX()?.act(val, b); return; }
     if (a === "start" && S.map === PL) { PLX()?.play(); return; }
+    if (a === "pls") { window.__aimLobby.showPlaylists(); return; } // launch dock: open the Playlists map
+    if (a === "lbtab") { lbTab = val === "local" ? "local" : "global"; store.set("es-ml-lbtab", lbTab); paintBoards(sel()); return; }
+    if (a === "fullboard") { if (g) window.__aimOpenLeaderboard?.(g.code); return; }
     if (a === "gun") {
       const p = planOf(g.code);
       menu = "gun";
@@ -864,6 +1208,7 @@
       return;
     }
     if (had === "gun" && a !== "menu") root.classList.remove("is-gun");
+    if (a === "more") { moreMaps = !moreMaps; paintFilters(); return; }
     if (a === "menu") { menu = had === val ? "" : val; paintFilters(); if (menu === "map") root.querySelector(".es-ml-band.on")?.focus({ preventScroll: true }); return; }
     if (a === "pick") { S.sel = val; S.at[S.map] = val; full = false; save(); if (had) paintFilters(); root.querySelectorAll(".es-ml-row").forEach((r) => r.classList.toggle("on", r.dataset.val === val)); paintStage(); return; }
     // Picking a map: the picker slides away and the list shows that map (no leftover search or filter), with the drill
@@ -898,11 +1243,49 @@
 
   function mount(view) {
     root = el("div", "es-ml");
-    root.innerHTML = `<svg class="es-ml-defs" width="0" height="0" aria-hidden="true"><filter id="es-ml-flat" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="discrete" tableValues=".12 .12 .12 .12 .125 .125 .14 .26 .33 .33"/><feFuncG type="discrete" tableValues=".135 .135 .135 .135 .14 .14 .155 .28 .35 .35"/><feFuncB type="discrete" tableValues=".165 .165 .165 .165 .17 .17 .19 .32 .39 .39"/></feComponentTransfer></filter></svg>
-<div class="es-ml-side"><button type="button" class="es-ml-banner" data-act="menu" data-val="map"></button><div class="es-ml-tabs"></div><div class="es-ml-list"></div>
-<div class="es-ml-under"><label class="es-ml-search"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="6" cy="6" r="4.4"/><path d="m9.4 9.4 4 4"/></svg><input type="text" placeholder="Search drills" aria-label="Search drills" spellcheck="false"></label><div class="es-ml-sort"></div></div></div>
-<section class="es-ml-stage"><div class="es-ml-plan"></div><div class="es-ml-foot"></div></section>
-<div class="es-ml-scene" aria-hidden="true"><i></i><img alt="" draggable="false" hidden><div><h2></h2><p></p></div></div><div class="es-ml-fanedge"></div><div class="es-ml-fan" inert></div>`;
+    root.innerHTML = `<svg class="es-ml-defs" width="0" height="0" aria-hidden="true"><filter id="es-ml-flat" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="discrete" tableValues=".13 .13 .13 .13 .14 .14 .17 .30 .48 .48"/><feFuncG type="discrete" tableValues=".11 .11 .11 .11 .12 .12 .15 .26 .42 .42"/><feFuncB type="discrete" tableValues=".19 .19 .19 .19 .20 .20 .25 .40 .68 .68"/></feComponentTransfer></filter></svg>
+<i class="es-ml-frame" aria-hidden="true"><b class="t"></b><b class="r"></b><b class="b"></b><b class="l"></b></i>
+<aside class="es-ml-side"><div class="es-ml-sidehead"><div class="es-ml-playhead"><h1 class="es-ml-playtitle">PLAY</h1><span class="es-ml-playsub"></span></div><span class="es-ml-drillcount"></span></div><button type="button" class="es-ml-banner" data-act="menu" data-val="map"></button><div class="es-ml-under"><label class="es-ml-search"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="6" cy="6" r="4.4"/><path d="m9.4 9.4 4 4"/></svg><input type="text" placeholder="Search drills" aria-label="Search drills" spellcheck="false"></label><div class="es-ml-sort"></div></div><div class="es-ml-tabs"></div><div class="es-ml-mapchips"></div><div class="es-ml-list"></div><button type="button" class="es-ml-newdrill" data-act="create"><span class="es-ml-newleft"><span class="plus">+</span><span>New drill</span></span></button></aside>
+<main class="es-ml-center">
+  <section class="es-ml-stage">
+    <div class="es-ml-blueprint-bg"></div><i class="es-ml-corner tl"></i><i class="es-ml-corner tr"></i><i class="es-ml-corner bl"></i><i class="es-ml-corner br"></i>
+    <div class="es-ml-bphead"><div class="es-ml-bptitlerow"></div><div class="es-ml-bpsub"></div><span class="es-ml-bpbadge"></span><div class="es-ml-bptools es-ml-tools"></div></div>
+    <div class="es-ml-plan"></div>
+    <div class="es-ml-pip" aria-hidden="true"><div class="es-ml-piphead"><span>SCENARIO PREVIEW</span><b>FPP</b></div><div class="es-ml-pipview"><img alt="" draggable="false"><i class="es-ml-pipring"></i><i class="es-ml-pipdot"></i><span class="es-ml-piptag">REC</span></div></div>
+    <div class="es-ml-intel"><div class="es-ml-intelhead">Scenario Intel // Bot Parameters</div><div class="es-ml-intelgrid"></div><div class="es-ml-intelextra" hidden></div><div class="es-ml-intelacts"><button type="button" data-act="focusmodes" title="Cycle the scenario type filter">Focus</button><button type="button" data-act="grid" title="Toggle the blueprint grid">Grid</button><button type="button" data-act="reset" title="Clear every filter and go back to All maps">Reset</button></div></div>
+    <div class="es-ml-bpctl"></div>
+  </section>
+  <section class="es-ml-zconfig">
+    <section class="es-ml-cfg is-weapon"><div class="es-ml-cfgtop"><span>Weapon</span><em>Change</em></div><div class="es-ml-gun es-ml-cfgbody"></div></section>
+    <section class="es-ml-cfg is-rank"><div class="es-ml-cfgtop"><span>Bot rank</span><em>Cycle</em></div><div class="es-ml-rank es-ml-cfgbody"></div></section>
+    <section class="es-ml-cfg is-duration"><div class="es-ml-cfgtop"><span>Duration</span><em>Round</em></div><div class="es-ml-duration es-ml-cfgbody"></div></section>
+    <section class="es-ml-cfg is-bots"><div class="es-ml-cfgtop"><span>Bots</span><em>Count</em></div><div class="es-ml-bots es-ml-cfgbody"></div></section>
+    <section class="es-ml-cfg is-mode"><div class="es-ml-cfgtop"><span>Mode</span><em>Hitbox</em></div><div class="es-ml-mode es-ml-cfgbody"></div></section>
+    <section class="es-ml-cfg is-extra"><div class="es-ml-cfgtop"><span class="es-ml-extralabel">Tracking</span><em class="es-ml-extraem">Profile</em></div><div class="es-ml-extra es-ml-cfgbody"></div></section>
+  </section>
+  <section class="es-ml-foot"></section>
+</main>
+<aside class="es-ml-right"><section class="es-ml-panel es-ml-lb"><div class="es-ml-phead"><h2>Global Leaderboard</h2><div class="es-ml-seg"><button type="button" data-act="lbtab" data-val="global">Global</button><button type="button" data-act="lbtab" data-val="local">Local</button></div></div><div class="es-ml-lbcols"><span>Rank</span><span>Player</span><span>Score</span><span>Acc</span></div><div class="es-ml-lbbody"></div><div class="es-ml-lbfoot"><button type="button" data-act="fullboard">Open full board →</button></div></section><section class="es-ml-panel es-ml-lab"><div class="es-ml-phead"><h2>Performance Lab</h2><span class="es-ml-pill">This drill</span></div><div class="es-ml-labbod"></div></section></aside>
+<div class="es-ml-scene" aria-hidden="true"><i></i><img alt="" draggable="false" hidden><div><span class="es-ml-scenekick">MAP SELECT // PREVIEW</span><h2></h2><p></p><span class="es-ml-scenehint">Hover a map to preview · click to browse its drills</span></div></div><div class="es-ml-fanedge"></div><div class="es-ml-fan" inert></div>`;
+    // tui-tabbar-v1: an rmpc-style tab strip, each tab clicking the app's real page button.
+    const sectionNames = ["training", "workshop", "community", "history", "collection", "settings"];
+    const tabbar = el("nav", "es-ml-tabbar");
+    tabbar.setAttribute("aria-label", "Main sections");
+    sectionNames.forEach((name, i) => {
+      const b = el("button", `es-ml-maintab${i === 0 ? " is-on" : ""}`, name);
+      b.type = "button";
+      if (i === 0) b.setAttribute("aria-current", "page");
+      const real = document.querySelectorAll(".hall-tabs .hall-tab")[i];
+      b.title = (real?.textContent.trim() || name) + " — open this page";
+      // Resolve the real nav button when clicked: some tabs are mounted later than the lobby.
+      b.onclick = () => document.querySelectorAll(".hall-tabs .hall-tab")[i]?.click();
+      tabbar.append(b);
+    });
+    const led = el("span", "es-ml-barmeta");
+    led.innerHTML = '<i aria-hidden="true"></i><span>local</span>';
+    tabbar.append(led);
+    root.prepend(tabbar);
+    root.classList.toggle("is-nogrid", gridOff);
     root.querySelector(".es-ml-banner").addEventListener("pointerenter", () => {
       const g = S.map && groups.find((x) => x.v.map === S.map);
       warm(g ? mapKey(g.v) : "all");
@@ -924,7 +1307,7 @@
   }
 
   // Keys: / search, up / down pick, Enter start. Only while the lobby page is in front.
-  const free = () => root?.isConnected && !document.documentElement.classList.contains("aim-trainer-open") && root.checkVisibility?.() && !document.pointerLockElement && !document.body.classList.contains("al-training-active")
+  const free = () => !window.__aimBoot?.isActive() && root?.isConnected && !document.documentElement.classList.contains("aim-trainer-open") && root.checkVisibility?.() && !document.pointerLockElement && !document.body.classList.contains("al-training-active")
     && !document.querySelector(".al-wkr, .es-workshop-scrim, .hall-dialog, [role=dialog], [aria-modal=true]");
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey || !free()) return;
@@ -983,13 +1366,12 @@
     if (root.querySelector(".es-ml-name")) return; // renaming
     signature = sig;
     read(view);
-    if (!booted && !store.get(PICKS, null)) menu = "map";
-    // lobby-launch-maps-v1 (30 Nov 2026, user): each time the game starts, the lobby opens on the map picker with
-    // All maps, not on the map picked last time. sessionStorage lives until the game closes, so coming back from a
-    // round keeps the map you were on.
-    // creator-back-picker-v1: the Creator's Lobby button opens the lobby on the map picker.
-    if (!booted) try { if (sessionStorage.getItem("es-ml-picker")) { sessionStorage.removeItem("es-ml-picker"); menu = "map"; } } catch {}
-    if (!booted) { let first = false; try { first = !sessionStorage.getItem("es-ml-launched"); sessionStorage.setItem("es-ml-launched", "1"); } catch {} if (first) { S.map = S.type = S.only = ""; menu = "map"; save(); } }
+    window.__aimBoot?.setCounts(groups.length, new Set(groups.map((g) => g.v.map)).size);
+    // dashboard-first-v1 (19 Dec 2026, user): the lobby opens straight on the dashboard. The map picker is only
+    // opened on purpose (the MAP LIBRARY banner, the map cards, `+ more` stays inline). Creator's Lobby button and
+    // the end of a run no longer force it open either.
+    if (!booted) try { sessionStorage.removeItem("es-ml-picker"); } catch {}
+    if (!booted) { let first = false; try { first = !sessionStorage.getItem("es-ml-launched"); sessionStorage.setItem("es-ml-launched", "1"); } catch {} if (first) { S.map = S.type = S.only = ""; save(); } }
     if (!booted || !byKey.has(S.sel)) { booted = true; if (!byKey.has(S.sel)) S.sel = shown()[0]?.key || groups[0]?.key || ""; }
     paint();
     root.querySelector(".es-ml-row.on")?.scrollIntoView({ block: "nearest" });

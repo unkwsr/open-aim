@@ -507,6 +507,7 @@
   // drawn by buddy-collection.js (window.__aimBuddyPanel) into this same page.
   const tabRow = (activeId) => `<div class="es-col-tabs" role="tablist">${WEAPONS.map((x) => `<button type="button" role="tab" aria-selected="${x.id === activeId}" class="${x.id === activeId ? "is-on" : ""}" data-weapon="${x.id}">${x.label}</button>`).join("")}${window.__aimBuddyPanel ? `<button type="button" role="tab" aria-selected="${activeId === "buddies"}" class="es-col-buddies-tab${activeId === "buddies" ? " is-on" : ""}" data-weapon="buddies">Buddies</button>` : ""}</div>`;
   const backButton = () => (pauseDialog ? '<button type="button" class="es-round-back">Back to pause <kbd>Esc</kbd></button>' : "");
+  const weaponNav = (activeId) => `<nav class="es-col-weapons" role="tablist" aria-label="Weapon">${WEAPONS.map((x) => `<button type="button" role="tab" aria-selected="${x.id === activeId}" class="${x.id === activeId ? "is-on" : ""}" data-weapon="${x.id}"><span>${x.label}</span><i>${x.skins.length}</i></button>`).join("")}${window.__aimBuddyPanel ? `<button type="button" role="tab" aria-selected="false" class="es-col-buddies-tab" data-weapon="buddies"><span>Buddies</span><i>rank</i></button>` : ""}</nav>`;
 
   function render() {
     if (!page) return;
@@ -527,9 +528,9 @@
     const fam = cur.family ? w.skins.filter((s) => s.family === cur.family) : [];
     const isOn = cur.id === on;
     page.innerHTML = `
-      ${pauseDialog ? '<button type="button" class="es-round-back">Back to pause <kbd>Esc</kbd></button>' : ""}<div class="es-col-head"><span class="es-col-kicker">Collection</span><h1>${w.label}</h1>
-        <p>${w.skins.length} skin${w.skins.length === 1 ? "" : "s"} · ${pauseDialog ? "Equip now without restarting your round" : "applied the next time you start a round"}</p></div>
-      ${libraryStatus()}
+      ${backButton()}<aside class="es-col-side"><div class="es-col-head"><span class="es-col-kicker">Collection</span><h1>${w.label}</h1>
+        <p>${w.skins.length} skin${w.skins.length === 1 ? "" : "s"} · ${pauseDialog ? "equip without restarting" : "applied next round"}</p></div>
+      ${weaponNav(w.id)}<div class="es-col-lib">${libraryStatus()}</div></aside>
       <div class="es-col-stage"><img class="es-col-hero"${cur.offer || folderImages.has(w.id + "--" + cur.id) ? ' style="width:76%;height:69%;object-fit:contain"' : ""} alt="" ${imageAttrs(w,cur)} decoding="async"></div>
       <div class="es-col-info">
         <b>${cur.name}</b>
@@ -537,7 +538,7 @@
         ${skinButtons(cur,isOn)}
       </div>
       <div class="es-col-strip">
-        ${tabRow(w.id)}
+        <div class="es-col-tray-head"><span>// skins / ${w.label}</span><b>${w.skins.length} total</b></div>
         <div class="es-col-rail"><button type="button" class="es-col-arrow is-prev" aria-label="Previous skins">&#8249;</button><div class="es-col-row" data-weapon="${w.id}">${tiles(w).map((group) => {
           const show = group.find((s) => s.id === cur.id) || group.find((s) => s.id === on) || remembered(group) || group[0];
           const sel = group.some((s) => s.id === cur.id), eq = group.some((s) => s.id === on);
