@@ -1243,9 +1243,12 @@ void DrillSession::apply_input(const av::InputSample& sample, const PlayerSettin
         crouch_toggled_ = false;
         intent_.movement.crouch = crouch_last_pressed_;
     }
-    ads_toggle_mode_ = player.ads_toggle;
-    if (player.ads_toggle) {
+    const bool is_sniper = !definition.levels.empty() && definition.levels[0].scoped;
+    const bool use_toggle = is_sniper ? player.sniper_uses_toggle() : player.ads_toggle;
+    ads_toggle_mode_ = use_toggle;
+    if (use_toggle) {
         ads_held_ = false;
+        zoom2_held_ = false;
         if (ads_down && !definition.levels.empty()) {
             const int levels = static_cast<int>(definition.levels.size());
             const int current = intent_.zoom.value_or(gun.zoomLevel);

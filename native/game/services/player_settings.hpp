@@ -112,7 +112,14 @@ struct PlayerSettings {
     // from "enabling" in the patch notes; see docs/INPUT_LATENCY.md.
     bool raw_input_buffer{true}; // raw-input-buffer-default-v1: on by default (user, 17 Dec 2026)
     bool ads_toggle{true};
+    // Optional sniper-specific ADS mode (Operator, Marshal, Outlaw, Tour de Force).
+    // When unset, snipers inherit ads_toggle for backwards compatibility.
+    std::optional<bool> sniper_ads_toggle;
     bool scope_zoom_key_only{false};
+    [[nodiscard]] bool sniper_uses_toggle() const noexcept
+    {
+        return sniper_ads_toggle.value_or(ads_toggle);
+    }
     bool crouch_toggle{false};
     // skip-death-anim-v1: no death camera / own body death clip; results right away.
     bool skip_death_cam{false};

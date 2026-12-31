@@ -215,6 +215,9 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
     read_range(doc, "network_buffering", value.network_buffering, 0, 2);
     read(doc, "threaded", value.threaded);
     read(doc, "ads_toggle", value.ads_toggle);
+    if (const auto it = doc.find("sniper_ads_toggle"); it != doc.end() && it->is_boolean()) {
+        value.sniper_ads_toggle = it->get<bool>();
+    }
     read(doc, "scope_zoom_key_only", value.scope_zoom_key_only);
     read(doc, "crouch_toggle", value.crouch_toggle);
     read(doc, "skip_death_cam", value.skip_death_cam); // skip-death-anim-v1
@@ -428,6 +431,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"viewmodel", {{"kayo_arms", value.kayo_arms}}},
         {"video", std::move(video_json)},
         {"threaded", value.threaded}, {"ads_toggle", value.ads_toggle},
+        {"sniper_ads_toggle", value.sniper_ads_toggle ? json(*value.sniper_ads_toggle) : json(nullptr)},
         {"scope_zoom_key_only", value.scope_zoom_key_only},
         {"crouch_toggle", value.crouch_toggle},
         {"skip_death_cam", value.skip_death_cam},

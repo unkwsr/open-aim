@@ -669,6 +669,15 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
     flag("aim-map-textures-v1", "flat", settings.flat_map_textures);
     flag("aim-map-lamps-v1", "few", settings.few_map_lamps);
     flag("aim-scope-zoom2-v1", "key", settings.scope_zoom_key_only);
+    settings.sniper_ads_toggle.reset();
+    if (const auto* v = text(storage, "aim-sniper-ads-mode-v1")) {
+        if (*v == "hold" || *v == "toggle") {
+            settings.sniper_ads_toggle = *v != "hold";
+            ok("aim-sniper-ads-mode-v1");
+        } else {
+            bad("aim-sniper-ads-mode-v1");
+        }
+    }
     // skip-death-anim-v1: Settings > General "Skip death animation" (skip-death-setting.js).
     settings.skip_death_cam = false;
     flag("aim-skip-death-v1", "on", settings.skip_death_cam);
