@@ -5,33 +5,13 @@
 
 #include "av/sim/drill_round.hpp"
 #include "drill_hunter.hpp"
+#include "drill_personality.hpp"
+#include "drill_random.hpp"
 
 #include <cmath>
 #include <optional>
 
 namespace av::sim::drill_detail {
-
-// port: app/site/next/js/BiMsX6Xn.js (beautified 46813-46835) @f74986c
-struct Random {
-    std::uint32_t seed = 0;
-    std::uint32_t state = seed;
-
-    double next()
-    {
-        state += 1831565813u;
-        auto value = (state ^ (state >> 15)) * (state | 1u);
-        value ^= value + (value ^ (value >> 7)) * (value | 61u);
-        return static_cast<double>(value ^ (value >> 14)) / 4294967296.0;
-    }
-
-    [[nodiscard]] Random fork(std::uint32_t salt) const
-    {
-        return {(seed ^ salt) * 2654435761u ^ (salt << 16)};
-    }
-
-    double range(SceneRange range) { return range.min + next() * (range.max - range.min); }
-    std::size_t index(std::size_t count) { return static_cast<std::size_t>(next() * count); }
-};
 
 // port: app/site/next/js/CnrSARj_.js (beautified 12030-12311, openVaim 1.5.0)
 struct MoveDodgeState {
@@ -381,6 +361,8 @@ struct Bot {
     HunterBotState hunter;
     HunterH2State hunter2;
     IsoDuelBotState isoDuel; // iso-duel-bot-native-v1
+    Personality personality; // varied-bots-v1: this life's habits
+    StyleState style;
     std::int64_t cypherHoldTick = -1; // cypher-trap-stun-v1: tethered/zapped this tick -> no moving
     bool cypherDazed = false;          // zapped: no shooting either
     double reactScale = 1; // iso-duel-bot-v2: replay.reactScale on the shooter's reaction
@@ -496,6 +478,7 @@ struct Frame {
     bool faceAlways = false;
     double playerPitch = 0.0;
     const DrillBodies* bodies = nullptr;
+    bool variedBots = false; // varied-bots-v1: rules.variedBots
 };
 
 void initialize(Bot& bot, const Frame& frame);

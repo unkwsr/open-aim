@@ -19,6 +19,7 @@ add_executable(aimval_tests
     sim_studio_tests.cpp
     sim_drill_tests.cpp
     sim_drill_move_dodge_tests.cpp
+    sim_varied_bots_tests.cpp
     sim_drill_trace.cpp
     sim_replay_tests.cpp
     ../client/loadout_rules.cpp

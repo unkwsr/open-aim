@@ -2,6 +2,7 @@
 
 #include "av/sim/scene_doc.hpp"
 
+#include <array>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -57,6 +58,7 @@ struct HunterSharedState {
     std::map<std::uint32_t, HunterBotPos> positions;
     std::unordered_map<std::string, HunterH2Mem> h2Mem;
     std::int64_t playerShotTick = -1;
+    std::array<int, 2> recentStyles{-1, -1}; // varied-bots-v1: BotStyle of the last two bots
 };
 
 struct HunterBotState {
@@ -105,6 +107,9 @@ struct HunterBotState {
     bool hasJt = false;
     std::int64_t jn = 0;
     double cr = 0.0;
+    bool hasCover = false; // varied-bots-v1: the last place out of your sight
+    double coverX = 0.0;
+    double coverZ = 0.0;
 };
 
 // iso-duel-bot-native-v1 (port: app/site/local/iso-duel-bot.mjs): Kill Contract duel bot (replay live 3).

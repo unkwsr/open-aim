@@ -21,7 +21,8 @@ function fakeNative() {
     connect(socket); socket.emit('data', '{"type":"hello"}\n'); return child;
   };
   const deps = { electron: { app }, fs: { existsSync: () => true, appendFileSync() {}, writeFileSync() {} }, path,
-    net: { createServer }, child_process: { spawn }, './custom-skins.js': { current: () => ({ env: {} }) } };
+    net: { createServer }, child_process: { spawn }, './varied-bots.js': require('../app/varied-bots.js'),
+    './custom-skins.js': { current: () => ({ env: {} }) } };
   const module = { exports: {} };
   vm.runInNewContext(source, { module, __dirname: '', require: key => deps[key],
     setTimeout: (fn, delay) => {const id=++nextTimer; timers.set(id,{fn,delay}); return id;}, clearTimeout: id => timers.delete(id),
