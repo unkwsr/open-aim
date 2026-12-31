@@ -65,6 +65,16 @@ target_link_libraries(av_player_settings PUBLIC av_core)
 target_link_libraries(av_player_settings PRIVATE unofficial::sqlite3::sqlite3 bcrypt av_platform)
 target_link_libraries(aimval PRIVATE imgui::imgui av_player_settings comctl32 comdlg32)
 
+set(AIMVAL_WV2_SDK "${PROJECT_SOURCE_DIR}/.tools/webview2/build/native")
+
+# web-host-v1: the menus inside this program (web_host.hpp), used with --web-app.
+if(EXISTS "${AIMVAL_WV2_SDK}/include/WebView2.h")
+    target_sources(aimval PRIVATE web_host.cpp)
+    target_include_directories(aimval PRIVATE "${AIMVAL_WV2_SDK}/include")
+    target_link_libraries(aimval PRIVATE "${AIMVAL_WV2_SDK}/x64/WebView2LoaderStatic.lib" version ole32 shell32 urlmon wintrust crypt32)
+    target_compile_definitions(aimval PRIVATE AIMVAL_WEB_HOST)
+endif()
+
 add_custom_target(aimval_data
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/data"
         "$<TARGET_FILE_DIR:aimval>/data"

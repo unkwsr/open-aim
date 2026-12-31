@@ -532,6 +532,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
         if (IsIconic(self)) ShowWindow(self, SW_RESTORE);
         host_shown_at = host_focus_asked_at = GetTickCount64();
         RECT client{};
+        if (options.web_offscreen && GetClientRect(host_owner, &client)) { // tests: beside every screen, no focus
+            POINT origin{0, 0};
+            ClientToScreen(host_owner, &origin);
+            SetWindowPos(self, HWND_TOP, origin.x, origin.y, client.right, client.bottom, SWP_SHOWWINDOW | SWP_NOACTIVATE);
+            if (options.on_round_visible) options.on_round_visible(true);
+            return;
+        }
         if (display == 2 && owned && GetClientRect(host_owner, &client) && client.right > 0 && client.bottom > 0) {
             POINT origin{0, 0};
             ClientToScreen(host_owner, &origin);
@@ -559,6 +566,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         SetForegroundWindow(self);
         SetFocus(self);
         if (attach) AttachThreadInput(me, front, FALSE);
+        if (options.on_round_visible) options.on_round_visible(true); // web-host-v1: the menu view stops drawing
         // Carried out by the drawing thread at its next frame (the round may draw on a worker thread).
         renderer.request_exclusive(display == 0);
         if (capture_mirror) capture_mirror->set_active(true);
@@ -566,6 +574,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // give_focus: hand the foreground to the host (Escape, round end). Not after a focus loss:
     // the player went somewhere else on purpose.
     const auto host_hide = [&](bool give_focus = true) {
+        if (options.on_round_visible) options.on_round_visible(false);
         if (capture_mirror) capture_mirror->set_active(false); // before the menu window comes back
         // handback-focus-v1: a hidden window must not keep the mouse (capture or clip), or the
         // host page gets no clicks after the round.
@@ -575,7 +584,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         // hide. Hiding first let Windows activate the taskbar in between, and it stayed on top.
         // display-mode-v1: leave exclusive fullscreen before the menu comes back.
         renderer.request_exclusive(false);
-        if (give_focus && host_owner && IsWindow(host_owner)) SetForegroundWindow(host_owner);
+        if (give_focus && !options.web_offscreen && host_owner && IsWindow(host_owner)) SetForegroundWindow(host_owner);
         ShowWindow(window.handle(), SW_HIDE);
     };
     av::asset_trace::Ticket controls_trace, agent_trace;
@@ -2009,6 +2018,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             } else if (drill) {
                 if (auto file = drill->save_run(); !file.empty()) body["runFile"] = file;
             }
+            if (options.on_round_visible) options.on_round_visible(false); // the results page paints under the last frame
             host->send("result", std::move(body));
             if (audio) {
                 audio->stop_ambience();
@@ -2188,7 +2198,17 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     } catch (...) {
                     }
                 }
-                host_hide(std::string_view(host_pause_reason) != "focus"); // "nofocus" hands it back
+                if (options.on_round_visible && std::string_view(host_pause_reason) != "focus") {
+                    // pause-no-black-v1: the last frame stays up until the pause menu has painted under it
+                    // ("handback"), as after a result. Electron's window could not be painted that way.
+                    options.on_round_visible(false);
+                    if (GetCapture() == window.handle()) ReleaseCapture();
+                    ClipCursor(nullptr);
+                    handback_pending = true;
+                    handback_since = av::monotonic_ns();
+                } else {
+                    host_hide(std::string_view(host_pause_reason) != "focus"); // "nofocus" hands it back
+                }
             }
             cancel_skin_preparation();
             host_phase = HostPhase::paused;
@@ -3460,7 +3480,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     host_focus_lost = true;
                     host_pause_reason = "nofocus";
                     host_pause_detail = {{"minimized", IsIconic(window.handle()) != 0}};
-                } else if (now_ms - host_focus_asked_at > 400) {
+                } else if (!options.web_offscreen && now_ms - host_focus_asked_at > 400) {
                     host_focus_asked_at = now_ms;
                     const HWND self = window.handle();
                     if (IsIconic(self)) ShowWindow(self, SW_RESTORE);

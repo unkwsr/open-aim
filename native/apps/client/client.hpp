@@ -69,6 +69,12 @@ struct Options {
     std::uintptr_t owner_hwnd{};
     // The host's AppUserModelID, so any window of ours groups with the host's taskbar entry.
     std::optional<std::wstring> app_id;
+    // web-host-v1: this program shows the menus itself (web_host.hpp); host_pipe and owner_hwnd come from there.
+    std::optional<std::filesystem::path> web_app; // folder with aim-core.js
+    std::filesystem::path web_node;
+    std::wstring web_core_args;
+    bool web_offscreen{};
+    std::function<void(bool)> on_round_visible; // the round window covers the menu / gives way to it
 };
 
 struct Settings {

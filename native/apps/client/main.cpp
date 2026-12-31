@@ -1,3 +1,6 @@
+#ifdef AIMVAL_WEB_HOST
+#include "web_host.hpp"
+#endif
 #include "client.hpp"
 #include "av/core/asset_trace.hpp"
 #include "av/render/scene_target.hpp"
@@ -250,6 +253,16 @@ Options parse(int argc, wchar_t** argv)
         } else if (flag == L"--host-pipe") {
             result.host_pipe = std::wstring(arg());
             if (result.host_pipe->empty()) throw std::runtime_error("--host-pipe needs a name");
+        } else if (flag == L"--web-app") {
+            result.web_app = std::filesystem::absolute(std::wstring(arg()));
+            result.host_pipe = L"web"; // host mode; the real pipe name comes from aim-core
+            result.app_id = L"local.aimtrainer.offline";
+        } else if (flag == L"--web-node") {
+            result.web_node = std::wstring(arg());
+        } else if (flag == L"--web-core-args") {
+            result.web_core_args = std::wstring(arg());
+        } else if (flag == L"--web-offscreen") {
+            result.web_offscreen = true;
         } else if (flag == L"--app-id") {
             result.app_id = std::wstring(arg());
             if (result.app_id->empty() || result.app_id->size() > 128) {
@@ -523,6 +536,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     }
     std::filesystem::path root;
     std::filesystem::path logs; // where aimval.log and client-error.txt go
+#ifdef AIMVAL_WEB_HOST
+    std::unique_ptr<aimval::WebHost> web; // outside the try: an engine error must not take the menus down
+#endif
     try {
         root = av::executable_folder();
         av::custom_skins::mount();
@@ -549,11 +565,40 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             // Must happen before any window exists.
             (void)SetCurrentProcessExplicitAppUserModelID(options.app_id->c_str());
         }
+        // one-window-setup-v1: aimval-engine.exe of an install started by itself opens the game like openVaim.exe.
+        if (const auto app = root.parent_path() / "app"; options.needs_host && std::filesystem::exists(app / "aim-core.js")) {
+            std::wstring flag = L"--web-app", folder = app.wstring();
+            wchar_t* own[]{argv.get()[0], flag.data(), folder.data(), nullptr};
+            options = aimval::parse(3, own);
+        }
         if (options.needs_host) {
             MessageBoxW(nullptr, L"AimVal plays rounds for AimTrainer. Start AimTrainer and pick "
                         L"Native in Video settings.", L"AimVal", MB_OK | MB_ICONINFORMATION);
             return 0;
         }
+#ifdef AIMVAL_WEB_HOST
+        if (options.web_app) {
+            auto node = options.web_node;
+            if (node.empty()) { // an install carries its own next to the exe; from source, the one on PATH
+                node = root / "node.exe";
+                wchar_t found[MAX_PATH]{};
+                if (!std::filesystem::exists(node) && SearchPathW(nullptr, L"node.exe", nullptr, MAX_PATH, found, nullptr)) node = found;
+            }
+            web = std::make_unique<aimval::WebHost>(aimval::WebHostOptions{*options.web_app, node, root / "aim-core.log",
+                                                                           options.web_core_args, options.web_offscreen});
+            const auto start = web->wait_engine();
+            if (!start) {
+                web->finish();
+                return 0;
+            }
+            for (const auto& [name, value] : start->env) _wputenv_s(name.c_str(), value.c_str());
+            options.host_pipe = start->pipe;
+            options.owner_hwnd = reinterpret_cast<std::uintptr_t>(web->window());
+            options.on_round_visible = [&web](bool visible) { web->round_visible(visible); };
+        }
+#else
+        if (options.web_app) throw std::runtime_error("This build has no WebView2 support");
+#endif
         const auto data = root / "data";
         auto settings = aimval::read_settings(data);
         settings.kayo_arms_override = options.kayo_arms;
@@ -623,6 +668,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             if (options.map_video.anisotropy != 1) options.player->anisotropic_filtering = options.map_video.anisotropy;
         }
         const auto report = aimval::run(options, settings, binds);
+#ifdef AIMVAL_WEB_HOST
+        if (web) {
+            web->finish();
+            return 0;
+        }
+#endif
         if (options.smoke || options.latency_report || options.play_test) {
             std::ofstream output(options.output.value_or(root / "smoke-report.json"));
             output << report.dump(2) << '\n';
@@ -650,6 +701,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         if (!root.empty()) {
             std::ofstream((logs.empty() ? root : logs) / "client-error.txt") << error.what() << '\n';
         }
+#ifdef AIMVAL_WEB_HOST
+        if (web) {
+            web->engine_failed(error.what());
+            web->finish();
+            return 1;
+        }
+#endif
         return 1;
     }
 }
