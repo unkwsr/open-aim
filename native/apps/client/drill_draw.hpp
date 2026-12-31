@@ -31,7 +31,7 @@ public:
     DrillDraw(ID3D11Device*, const std::filesystem::path& root);
     [[nodiscard]] bool has_agents() const { return agents_.available(); }
     [[nodiscard]] av::agents::Renderer& agents() { return agents_; }
-    // iso-arena-native-v1: the depth buffer draw() used when it was given none (Studio drills).
+    // iso-arena-native-v1: the depth buffer draw_opaque() used when it was given none (Studio drills).
     [[nodiscard]] ID3D11DepthStencilView* depth_view() const { return arena_depth_.Get(); }
     void reset(std::string_view map)
     {
@@ -51,26 +51,29 @@ public:
     {
         blood_anchors_.assign(poses.begin(), poses.end());
     }
-    void draw(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
+    void draw_opaque(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
               unsigned width, unsigned height, const av::MapCamera&,
               const av::MapEnvironment&, std::span<const av::sim::Triangle>,
               std::span<const av::sim::HitShape>, double seconds,
-              std::span<const av::agents::Instance>,
-              std::span<const DrillTracer>, std::span<const DrillDecal>,
-              std::span<const av::sim::DrillFlashThrow>,
-              const av::sim::FlashRules&, const av::sim::DrillBlind&,
-              std::span<const DrillHitBurst>, unsigned anisotropy = 1, bool ssao = true,
-              std::span<const DrillBloodImpact> blood_impacts = {},
-              std::uint64_t effects_epoch = 0,
-              std::span<const HeadWallLine> head_wall_lines = {}, double player_floor = 0,
-              std::span<const CloudburstVisual> clouds = {},
+              std::span<const av::agents::Instance>, unsigned anisotropy = 1, bool ssao = true,
               bool target_pulse = true, std::optional<av::sim::Vec3> ball_color = std::nullopt,
               std::span<const std::optional<BlockSurface>> block_colors = {},
               // bot-render-pose-v1: clock for agent animation (render time). Negative = `seconds`.
               double agent_seconds = -1,
               std::span<const CrateOccluder> crate_occluders = {},
-              const StudioLight* studio_light = nullptr, double flash_seconds = -1,
+              const StudioLight* studio_light = nullptr,
               std::span<const std::optional<av::sim::Vec3>> shape_colors = {},
+              av::MapGpuProfiler* profiler = nullptr);
+    // Run after map transparency, using the same depth as draw_opaque.
+    void draw_effects(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
+              unsigned width, unsigned height, const av::MapCamera&, double seconds,
+              std::span<const DrillTracer>, std::span<const DrillDecal>,
+              std::span<const av::sim::DrillFlashThrow>,
+              const av::sim::FlashRules&, std::span<const DrillHitBurst>,
+              std::span<const DrillBloodImpact> blood_impacts = {},
+              std::uint64_t effects_epoch = 0,
+              std::span<const HeadWallLine> head_wall_lines = {}, double player_floor = 0,
+              std::span<const CloudburstVisual> clouds = {}, double flash_seconds = -1,
               av::MapGpuProfiler* profiler = nullptr);
     // Blind whiteout. Drawn after the gun and crosshair so the flash covers them.
     // `now` is the round clock, `age` the time since the pop, `seconds` the blind length.
@@ -95,6 +98,7 @@ public:
     [[nodiscard]] std::size_t blood_live_count() const;
 
 private:
+    void vertex(const av::sim::Vec3& p, const av::sim::Vec3& color, float alpha = 1.f);
     void draw_geometry(ID3D11DeviceContext*, ID3D11RenderTargetView*, ID3D11DepthStencilView*,
                        unsigned width, unsigned height, const av::MapCamera&, bool effects,
                        bool ssao = false);

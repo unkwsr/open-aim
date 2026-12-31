@@ -849,25 +849,27 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const auto draw_shapes = [&](ID3D11RenderTargetView* target,
                                      ID3D11DepthStencilView* depth, unsigned w, unsigned h) {
             scene_size = {w, h};
-            static const av::sim::FlashRules empty_flash;
-            drill_draw->draw(renderer.context(), target, depth, w, h, frame.map_camera,
+            drill_draw->draw_opaque(renderer.context(), target, depth, w, h, frame.map_camera,
                              map_environment, drill ? std::span<const av::sim::Triangle>(drill->blocks())
                                                     : std::span<const av::sim::Triangle>{}, frame.shapes,
-                             frame.fx_seconds, frame.agents, frame.tracers, frame.decals,
-                             frame.flash_throws,
-                             frame.flash_rules ? *frame.flash_rules : empty_flash, frame.blind,
-                             frame.bursts, video.anisotropy, video.ssao,
-                             frame.blood_impacts, frame.effects_epoch,
-                             frame.head_wall_lines ? std::span<const HeadWallLine>{*frame.head_wall_lines}
-                                                   : std::span<const HeadWallLine>{},
-                             frame.player_floor, {}, draw_settings.target_pulse,
-                             parse_hex_rgb(draw_settings.ball_color), // settings-forward-v1
+                             frame.fx_seconds, frame.agents, video.anisotropy, video.ssao,
+                             draw_settings.target_pulse, parse_hex_rgb(draw_settings.ball_color),
                              drill ? drill->block_colors()
                                    : std::span<const std::optional<BlockSurface>>{},
                              frame.agent_seconds,
                              drill ? drill->crate_occluders() : std::span<const CrateOccluder>{},
-                             drill && !map ? drill->studio_light() : nullptr, frame.drill_seconds,
-                             frame.shape_colors, profiler);
+                             drill && !map ? drill->studio_light() : nullptr, frame.shape_colors, profiler);
+        };
+        const auto draw_effects = [&](ID3D11RenderTargetView* target,
+                                      ID3D11DepthStencilView* depth, unsigned w, unsigned h) {
+            static const av::sim::FlashRules empty_flash;
+            drill_draw->draw_effects(renderer.context(), target, depth ? depth : drill_draw->depth_view(),
+                             w, h, frame.map_camera, frame.fx_seconds, frame.tracers, frame.decals,
+                             frame.flash_throws, frame.flash_rules ? *frame.flash_rules : empty_flash,
+                             frame.bursts, frame.blood_impacts, frame.effects_epoch,
+                             frame.head_wall_lines ? std::span<const HeadWallLine>{*frame.head_wall_lines}
+                                                   : std::span<const HeadWallLine>{},
+                             frame.player_floor, {}, frame.drill_seconds, profiler);
             av::MapProfilePassScope world_vfx_pass(profiler, renderer.context(), av::MapPass::world_vfx);
             if (iso_arena_on) {
                 std::vector<IsoArenaCover> covers;
@@ -1102,7 +1104,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             map_stats = map->draw(renderer.context(), scene.target(), layout.scene_width,
                                    layout.scene_height, frame.map_camera, map_environment,
                                    video, options.pvs && video.map_culling, -1,
-                                   drill_draw ? av::MapOpaquePass(draw_shapes) : av::MapOpaquePass{}, profiler);
+                                   drill_draw ? av::MapScenePass(draw_shapes) : av::MapScenePass{}, profiler,
+                                   drill_draw ? av::MapScenePass(draw_effects) : av::MapScenePass{});
         } else if (drill_draw) {
             renderer.clear(background);
             const auto* studio = drill ? drill->studio_light() : nullptr;
@@ -1121,6 +1124,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                                  layout.scene_height, frame.map_camera);
             }
             draw_shapes(scene.target(), nullptr, layout.scene_width, layout.scene_height);
+            draw_effects(scene.target(), nullptr, layout.scene_width, layout.scene_height);
         } else {
             renderer.clear(background);
             renderer.context()->ClearRenderTargetView(scene.target(), background);

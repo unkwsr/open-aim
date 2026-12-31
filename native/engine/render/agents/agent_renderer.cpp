@@ -9,6 +9,7 @@
 #include "av/core/reload_timing.hpp"
 #include "av/core/stock_guns.hpp"
 #include "av/render/scene_target.hpp"
+#include "av/render/shader_cache.hpp"
 #include "agent_data.hpp"
 #include "agent_motion.hpp"
 #include "planted_turn.hpp"
@@ -36,6 +37,7 @@
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <type_traits>
 #include <unordered_map>
 
 namespace av::agents {
@@ -688,16 +690,31 @@ void require(HRESULT status, const char* action)
     }
 }
 
-ComPtr<ID3DBlob> compile(const char* entry, const char* profile)
+// Create every fixed agent shader during renderer setup, including both shadow resolves.
+// A cached blob must pass device creation before it can replace a fresh compile.
+template<class Shader>
+ComPtr<ID3DBlob> create_shader(ID3D11Device* gpu, const char* entry, ComPtr<Shader>& dest)
 {
+    constexpr bool vertex = std::is_same_v<Shader, ID3D11VertexShader>;
+    const auto create = [&](ID3DBlob* blob) {
+        if constexpr (vertex) {
+            return gpu->CreateVertexShader(blob->GetBufferPointer(), blob->GetBufferSize(),
+                                            nullptr, dest.ReleaseAndGetAddressOf());
+        } else {
+            return gpu->CreatePixelShader(blob->GetBufferPointer(), blob->GetBufferSize(),
+                                           nullptr, dest.ReleaseAndGetAddressOf());
+        }
+    };
     ComPtr<ID3DBlob> code, diagnostics;
-    const auto status = D3DCompile(shader, sizeof(shader) - 1, "Agent shader", nullptr, nullptr,
-                                  entry, profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0,
-                                  &code, &diagnostics);
+    HRESULT creation{};
+    const auto status = render::shader_cache::compile_checked(
+        {shader, "Agent shader", entry, vertex ? "vs_5_0" : "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3},
+        &code, &diagnostics, true, create, creation);
     if (FAILED(status) && diagnostics) {
         throw std::runtime_error(static_cast<const char*>(diagnostics->GetBufferPointer()));
     }
-    require(status, "Compile agent shader");
+    require(status, entry);
+    require(creation, entry);
     return code;
 }
 
@@ -968,17 +985,10 @@ struct PlayerShadow {
 
     explicit PlayerShadow(ID3D11Device* gpu)
     {
-        const auto vertex = compile("vs_shadow", "vs_5_0");
-        require(gpu->CreateVertexShader(vertex->GetBufferPointer(), vertex->GetBufferSize(), nullptr,
-                                        &fullscreen), "Create shadow resolve VS");
-        const auto pixel = [&](const char* entry, ComPtr<ID3D11PixelShader>& dest) {
-            const auto code = compile(entry, "ps_5_0");
-            require(gpu->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(),
-                                            nullptr, dest.GetAddressOf()), entry);
-        };
-        pixel("ps_caster", cutout);
-        pixel("ps_shadow", resolve);
-        pixel("ps_shadow_ms", resolve_ms);
+        create_shader(gpu, "vs_shadow", fullscreen);
+        create_shader(gpu, "ps_caster", cutout);
+        create_shader(gpu, "ps_shadow", resolve);
+        create_shader(gpu, "ps_shadow_ms", resolve_ms);
         constants = buffer(gpu, sizeof(Constants), D3D11_BIND_CONSTANT_BUFFER);
         constexpr auto size = self_body::shadow_size;
         const D3D11_TEXTURE2D_DESC desc{size, size, 1, 1, DXGI_FORMAT_R32_TYPELESS, {1, 0},
@@ -1045,12 +1055,12 @@ struct Renderer::Data {
     std::optional<cosmetic::Presentations> skins;
     std::unique_ptr<Rig> motion;
     std::optional<Model> jett_blade;
-    std::optional<PlayerShadow> shadow;
     map_detail::Lighting light = default_lighting();
     std::optional<KayoTintTable> tints;
     std::optional<KayoFaceConfig> face_config;
     bool yellow_outline_hdr{};
     Rig rig;
+    PlayerShadow shadow;
     std::optional<Locomotion> locomotion; // bot-locomotion-v1
     MotionMatcher motion_matcher;
     ComPtr<ID3D11Device> device;
@@ -1118,7 +1128,7 @@ unsigned animation_key(const Instance& bot)
 }
 
 Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
-    : folder(std::move(pack_folder)), rig(folder / "rig.pack"), device(gpu)
+    : folder(std::move(pack_folder)), rig(folder / "rig.pack"), shadow(gpu), device(gpu)
 {
     for (const auto& entry : fs::directory_iterator(folder)) {
         if (entry.is_regular_file() && entry.path().extension() == ".pack") {
@@ -1130,27 +1140,13 @@ Renderer::Data::Data(ID3D11Device* gpu, fs::path pack_folder)
             }
         }
     }
-    const auto vertex = compile("vs", "vs_5_0");
-    const auto pixel = compile("ps", "ps_5_0");
-    const auto face_pixel = compile("ps_face", "ps_5_0");
-    const auto xray_pixel = compile("ps_xray", "ps_5_0");
-    const auto ghost_pixel = compile("ps_ghost", "ps_5_0");
-    const auto glow_vertex = compile("vs_glow", "vs_5_0");
-    const auto glow_pixel = compile("ps_glow", "ps_5_0");
-    require(gpu->CreateVertexShader(glow_vertex->GetBufferPointer(), glow_vertex->GetBufferSize(),
-                                   nullptr, &glow_vs), "Create agent glow vertex shader");
-    require(gpu->CreatePixelShader(glow_pixel->GetBufferPointer(), glow_pixel->GetBufferSize(),
-                                  nullptr, &glow_ps), "Create agent glow pixel shader");
-    require(gpu->CreateVertexShader(vertex->GetBufferPointer(), vertex->GetBufferSize(),
-                                   nullptr, &vs), "Create agent vertex shader");
-    require(gpu->CreatePixelShader(pixel->GetBufferPointer(), pixel->GetBufferSize(),
-                                  nullptr, &ps), "Create agent pixel shader");
-    require(gpu->CreatePixelShader(face_pixel->GetBufferPointer(), face_pixel->GetBufferSize(),
-                                  nullptr, &face_ps), "Create agent face pixel shader");
-    require(gpu->CreatePixelShader(xray_pixel->GetBufferPointer(), xray_pixel->GetBufferSize(),
-                                  nullptr, &xray_ps), "Create agent xray pixel shader");
-    require(gpu->CreatePixelShader(ghost_pixel->GetBufferPointer(), ghost_pixel->GetBufferSize(),
-                                  nullptr, &ghost_ps), "Create agent ghost pixel shader");
+    const auto vertex = create_shader(gpu, "vs", vs);
+    create_shader(gpu, "ps", ps);
+    create_shader(gpu, "ps_face", face_ps);
+    create_shader(gpu, "ps_xray", xray_ps);
+    create_shader(gpu, "ps_ghost", ghost_ps);
+    create_shader(gpu, "vs_glow", glow_vs);
+    create_shader(gpu, "ps_glow", glow_ps);
     const D3D11_INPUT_ELEMENT_DESC elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, position)},
         {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, normal)},
@@ -2179,8 +2175,7 @@ void Renderer::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target
             }
         };
         if (bot.local_player && depth) {
-            if (!d.shadow) d.shadow.emplace(d.device.Get());
-            auto& shadow = *d.shadow;
+            auto& shadow = d.shadow;
             if (shadow.bind_receiver(d.device.Get(), depth)) {
                 const auto& sun = light.sun.direction;
                 const auto axis = XMVector3Normalize(XMVectorSet(sun[0], std::max(.35f, sun[1]), sun[2], 0));

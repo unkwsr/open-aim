@@ -7,6 +7,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 
 namespace av::map_detail {
 namespace {
@@ -73,7 +74,11 @@ Pvs::Pvs(const nlohmann::json& metadata)
     }
     const auto bytes = (metadata.at("batches").size() + 7) / 8;
     for (const auto& [key, bits] : metadata.at("cells").items()) {
-        cells_.emplace(parse_cell(key), decode(bits.get_ref<const std::string&>(), bytes));
+        // An undecodable eye cell must act like a missing cell. Its neighbours alone
+        // cannot establish what is visible from this position.
+        const auto cell = parse_cell(key);
+        auto mask = decode(bits.get_ref<const std::string&>(), bytes);
+        if (!mask.empty()) cells_.emplace(cell, std::move(mask));
     }
 }
 

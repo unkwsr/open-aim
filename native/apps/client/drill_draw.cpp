@@ -1009,22 +1009,22 @@ void DrillDraw::resolve_tracers(std::span<DrillTracer> tracers, const av::MapCam
     });
 }
 
-void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+void DrillDraw::vertex(const Vec3& p, const Vec3& color, float alpha)
+{
+    mesh_.push_back({{float(p.x), float(p.y), float(p.z)},
+                     {float(color.x), float(color.y), float(color.z), alpha}});
+}
+
+void DrillDraw::draw_opaque(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                      ID3D11DepthStencilView* depth, unsigned width, unsigned height,
                      const av::MapCamera& camera, const av::MapEnvironment& environment,
                      std::span<const Triangle> blocks, std::span<const HitShape> shapes,
                      double seconds, std::span<const av::agents::Instance> agents,
-                     std::span<const DrillTracer> tracers, std::span<const DrillDecal> decals,
-                     std::span<const DrillFlashThrow> flash_throws, const FlashRules& flashRules,
-                     const DrillBlind& blind, std::span<const DrillHitBurst> bursts, unsigned anisotropy,
-                     bool ssao,
-                     std::span<const DrillBloodImpact> blood_impacts,
-                     std::uint64_t effects_epoch, std::span<const HeadWallLine> head_wall_lines,
-                     double player_floor, std::span<const CloudburstVisual> clouds,
+                     unsigned anisotropy, bool ssao,
                      bool target_pulse, std::optional<av::sim::Vec3> ball_color,
                      std::span<const std::optional<BlockSurface>> block_colors,
                      double agent_seconds, std::span<const CrateOccluder> crate_occluders,
-                     const StudioLight* studio_light, double flash_seconds,
+                     const StudioLight* studio_light,
                      std::span<const std::optional<av::sim::Vec3>> shape_colors,
                      av::MapGpuProfiler* profiler)
 {
@@ -1041,13 +1041,6 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
             const D3D11_BOX range{0, 0, 0, crate_count_ * UINT(sizeof(CrateOccluder)), 1, 1};
             immediate->UpdateSubresource(crate_boxes_.Get(), 0, &range, crate_uploaded_.data(), 0, 0);
         }
-    }
-    update_blood_emitters(seconds, camera, blood_impacts, effects_epoch);
-    std::span<const DrillHitBurst> active_bursts = bursts;
-    if (!fallback_bursts_.empty()) {
-        merged_bursts_.assign(bursts.begin(), bursts.end());
-        merged_bursts_.insert(merged_bursts_.end(), fallback_bursts_.begin(), fallback_bursts_.end());
-        active_bursts = merged_bursts_;
     }
     const bool mapped = depth != nullptr;
     if (!depth) {
@@ -1071,10 +1064,6 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
     }
 
     mesh_.clear();
-    const auto vertex = [&](const Vec3& p, const Vec3& color, float alpha = 1.f) {
-        mesh_.push_back({{float(p.x), float(p.y), float(p.z)},
-                         {float(color.x), float(color.y), float(color.z), alpha}});
-    };
     for (std::size_t i = 0; i < blocks.size(); ++i) {
         const auto& block = blocks[i];
         const auto normal = glm::normalize(glm::cross(block[1] - block[0], block[2] - block[0]));
@@ -1154,7 +1143,26 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         agents_.draw(context, target, depth, width, height, camera, environment, mapped,
                      agent_seconds >= 0 ? agent_seconds : seconds, agents, anisotropy);
     }
+}
+
+void DrillDraw::draw_effects(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                     ID3D11DepthStencilView* depth, unsigned width, unsigned height,
+                     const av::MapCamera& camera, double seconds,
+                     std::span<const DrillTracer> tracers, std::span<const DrillDecal> decals,
+                     std::span<const DrillFlashThrow> flash_throws, const FlashRules& flashRules,
+                     std::span<const DrillHitBurst> bursts, std::span<const DrillBloodImpact> blood_impacts,
+                     std::uint64_t effects_epoch, std::span<const HeadWallLine> head_wall_lines,
+                     double player_floor, std::span<const CloudburstVisual> clouds, double flash_seconds,
+                     av::MapGpuProfiler* profiler)
+{
     av::MapProfilePassScope effects_pass(profiler, context, av::MapPass::drill_vfx);
+    update_blood_emitters(seconds, camera, blood_impacts, effects_epoch);
+    std::span<const DrillHitBurst> active_bursts = bursts;
+    if (!fallback_bursts_.empty()) {
+        merged_bursts_.assign(bursts.begin(), bursts.end());
+        merged_bursts_.insert(merged_bursts_.end(), fallback_bursts_.begin(), fallback_bursts_.end());
+        active_bursts = merged_bursts_;
+    }
     draw_clouds(context, target, depth, width, height, camera, clouds);
 
     mesh_.clear();
@@ -1510,7 +1518,6 @@ void DrillDraw::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* targe
         billboard(burst.point, .09 + age * .3, Vec3{1, .88, .66}, opacity,
                   Vec3{1, .3, .12}, opacity * .5f);
     }
-    (void)blind;
     if (!beam_mesh_.empty()) {
         beam_begin_ = mesh_.size();
         mesh_.insert(mesh_.end(), beam_mesh_.begin(), beam_mesh_.end());

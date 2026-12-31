@@ -2,6 +2,7 @@
 #include "../client/drill_draw.hpp"
 #include "../client/ingame_hud.hpp"
 #include "../client/map_session.hpp"
+#include "map_fixture.hpp"
 #include "../client/watch_controls.hpp"
 
 #include "av/audio/bank.hpp"
@@ -114,12 +115,19 @@ TEST_CASE("Playfix drill loading falls back to the base pack for absent or inval
 
 TEST_CASE("Switch map loads the new map with the same drill config and fails cleanly on bad map")
 {
-    const auto ascent_pack = map_pack(source, L"ascent");
-    const auto duality_pack = map_pack(source, L"duality");
-    if (!fs::is_regular_file(ascent_pack) || !fs::is_regular_file(duality_pack)) {
-        MESSAGE("Map packs required for Switch map test");
-        return;
-    }
+    // Keep this test runnable with no imported maps or with only one of them.
+    const auto resolve_map = [](const wchar_t* id) {
+        try {
+            return map_pack(source, id);
+        } catch (const std::runtime_error&) {
+            const auto path = fs::path(AV_TEST_SCRATCH) / "switch-map" / (std::wstring(id) + L".pack");
+            fs::create_directories(path.parent_path());
+            av::assets::write_pack(path, map_test::map_fixture(path.stem().string()));
+            return path;
+        }
+    };
+    const auto ascent_pack = resolve_map(L"ascent");
+    const auto duality_pack = resolve_map(L"duality");
     Microsoft::WRL::ComPtr<ID3D11Device> device;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
     REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
@@ -131,7 +139,7 @@ TEST_CASE("Switch map loads the new map with the same drill config and fails cle
 
     // Switch to duality while preserving the drill config (id, name, type, weapon, file).
     const std::string target_map = "duality";
-    auto next_map = std::make_unique<av::StaticMap>(device.Get(), map_pack(source, L"duality"),
+    auto next_map = std::make_unique<av::StaticMap>(device.Get(), duality_pack,
                                                     map_sky(source, L"duality"));
     const auto pose = map_poses(source / "data", L"duality", 103.0).front();
     Drill switched = base_config;
@@ -439,9 +447,10 @@ TEST_CASE("Playfix offscreen arena renders the fresh shot and keeps the dark imp
                             double seconds, const char* filename) {
         constexpr float sky[]{.07f, .10f, .13f, 1};
         context->ClearRenderTargetView(target.Get(), sky);
-        draw.draw(context.Get(), target.Get(), nullptr, width, height, camera, {},
-                  session.blocks(), {}, seconds, {}, tracers, decals, {},
-                  av::sim::FlashRules{}, av::sim::DrillBlind{}, {});
+        draw.draw_opaque(context.Get(), target.Get(), nullptr, width, height, camera, {},
+                         session.blocks(), {}, seconds, {});
+        draw.draw_effects(context.Get(), target.Get(), draw.depth_view(), width, height, camera,
+                          seconds, tracers, decals, {}, av::sim::FlashRules{}, {});
         context->CopyResource(staging.Get(), texture.Get());
         D3D11_MAPPED_SUBRESOURCE mapped{};
         REQUIRE(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
@@ -732,10 +741,11 @@ TEST_CASE("Playfix barrel tracer start matches viewmodel muzzle screen projectio
                           tracer_world_start(camera, vm_in.fov_horizontal, *muzzle,
                                              tracers.front().end)) < 1e-6);
 
-        draw.draw(context.Get(), rtv.Get(), nullptr, width, height, camera, {},
-                  session.blocks(), {}, session.result().time, {}, tracers,
-                  session.shot_effects().decals(), {}, av::sim::FlashRules{},
-                  av::sim::DrillBlind{}, {});
+        draw.draw_opaque(context.Get(), rtv.Get(), nullptr, width, height, camera, {},
+                         session.blocks(), {}, session.result().time, {});
+        draw.draw_effects(context.Get(), rtv.Get(), draw.depth_view(), width, height, camera,
+                          session.result().time, tracers, session.shot_effects().decals(),
+                          {}, av::sim::FlashRules{}, {});
         vm.draw(context.Get(), rtv.Get(), width, height, vm_in);
 
         if (const auto* path = _wgetenv(L"AIMVAL_PLAYFIX_CAPTURE"); path && *path) {
@@ -1806,48 +1816,6 @@ TEST_CASE("RouteSession builds wall lines across budgets while the upstream HUD 
     session.advance_angle_aids(player, true);
     CHECK(session.head_wall_lines() == nullptr);
     CHECK(session.route_session()->head_lines() == lines);
-}
-
-TEST_CASE("Switch map loads the new map with the same drill config and fails cleanly on bad map")
-{
-    const auto ascent_pack = map_pack(source, L"ascent");
-    const auto duality_pack = map_pack(source, L"duality");
-    if (!fs::is_regular_file(ascent_pack) || !fs::is_regular_file(duality_pack)) {
-        MESSAGE("Map packs required for Switch map test");
-        return;
-    }
-    Microsoft::WRL::ComPtr<ID3D11Device> device;
-    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
-    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
-        D3D11_SDK_VERSION, &device, nullptr, &context)));
-    auto current_map = std::make_unique<av::StaticMap>(device.Get(), ascent_pack,
-                                                       map_sky(source, L"ascent"));
-    std::string loaded_map = "ascent";
-    const Drill base_config{"aimval-arena", "Arena targets", "ascent", "aim", "vandal", "arena.json"};
-
-    // Switch to duality while preserving the drill config (id, name, type, weapon, file).
-    const std::string target_map = "duality";
-    auto next_map = std::make_unique<av::StaticMap>(device.Get(), map_pack(source, L"duality"),
-                                                    map_sky(source, L"duality"));
-    const auto pose = map_poses(source / "data", L"duality", 103.0).front();
-    Drill switched = base_config;
-    switched.map = target_map;
-    CHECK(switched.id == base_config.id);
-    CHECK(switched.name == base_config.name);
-    CHECK(switched.type == base_config.type);
-    CHECK(switched.weapon == base_config.weapon);
-    CHECK(switched.file == base_config.file);
-    CHECK(switched.map == "duality");
-    CHECK(pose.camera.eye.size() == 3);
-    current_map = std::move(next_map);
-    loaded_map = target_map;
-    CHECK(loaded_map == "duality");
-    CHECK(static_cast<bool>(current_map));
-
-    // Failed load keeps the current map intact.
-    CHECK_THROWS((void)map_pack(source, L"nonexistent-map"));
-    CHECK(loaded_map == "duality");
-    CHECK(static_cast<bool>(current_map));
 }
 
 // preaim-native-v1: crosshair height vs a wall 10 m ahead (port of OkAdunfX.js Vc/Zf).

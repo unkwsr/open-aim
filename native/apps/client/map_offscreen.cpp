@@ -429,8 +429,9 @@ std::vector<MapPose> pvs_probes(const std::filesystem::path& path,
 }
 
 json verify_pvs(const Offscreen& output, av::StaticMap& map, const std::vector<MapPose>& poses,
-                const av::MapVideo& video)
+                const av::MapVideo& settings)
 {
+    const auto video = av::pvs_validation_video(settings);
     auto result = json::array();
     for (const auto& pose : poses) {
         const auto draw = [&](bool pvs) {
@@ -449,7 +450,7 @@ json verify_pvs(const Offscreen& output, av::StaticMap& map, const std::vector<M
         }
         if (changed_pixels) {
             // Name the hidden batches whose forced drawing alone changes the picture.
-            for (const auto index : map.pvs_hidden_batches(pose.camera.eye)) {
+            for (const auto index : map.pvs_hidden_batches(output.context.Get(), pose.camera.eye, video)) {
                 (void)map.draw(output.context.Get(), output.target.Get(), default_width, default_height,
                                pose.camera, pose.environment, video, true,
                                static_cast<int>(index));
@@ -460,6 +461,7 @@ json verify_pvs(const Offscreen& output, av::StaticMap& map, const std::vector<M
             }
         }
         result.push_back({{"eye", pose.camera.eye}, {"yaw", pose.camera.yaw},
+                          {"pitch", pose.camera.pitch}, {"vfx_seconds", video.vfx_seconds},
                           {"counts", draw_counts(stats)}, {"changed_pixels", changed_pixels},
                           {"culled_but_visible", std::move(culprits)}});
     }

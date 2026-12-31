@@ -14,7 +14,7 @@ enum class MapPass : unsigned {
     ssao_depth = 0,
     ssao_ao,
     map_draw,
-    // Client passes after the map, timed when the frame loop owns the profiler frame.
+    // Client passes are timed when the frame loop owns the profiler frame.
     viewmodel,
     finish,
     ui,
@@ -30,6 +30,7 @@ enum class MapPass : unsigned {
     hud_copy,
     hud_overlay,
     capture,
+    map_transparent,
     count,
 };
 
