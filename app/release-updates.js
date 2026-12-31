@@ -276,9 +276,9 @@ function launchDetached(file, args, options) {
 }
 
 // The game's own exe runs the helper as plain Node; it must outlive the game, so it is detached.
-function launchPatchHelper(helper, planFile) {
+function launchPatchHelper(helper, planFile, gamePid = process.pid) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [helper, planFile, String(process.pid)], {
+    const child = spawn(process.execPath, [helper, planFile, String(gamePid)], {
       // cwd outside the staging folder, or Windows will not let the helper delete it afterwards
       detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true, cwd: path.dirname(path.dirname(helper)),
       env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
@@ -294,7 +294,7 @@ function launchPatchHelper(helper, planFile) {
 }
 
 function register(getWindow) {
-  const { app, ipcMain, dialog, shell, session } = require("electron");
+  const { app, ipcMain, dialog, shell, session, engineHost, webStorage, runtime } = require("electron"); // last three: not in Electron
   // Test launchers start Electron with a script, where app.getVersion() is Electron's own version;
   // the game's version is the one in package.json (an installed build reports the same).
   // update-preview-v1: test launchers only (never the installed app): AIM_UPDATE_PREVIEW_VERSION=1.3.0 pretends this
@@ -311,10 +311,12 @@ function register(getWindow) {
     : globalThis.fetch;
   const updater = createUpdater({ currentVersion: gameVersion, userData: app.getPath("userData"), fetchImpl,
     installDirectory: path.dirname(process.env.PORTABLE_EXECUTABLE_FILE || app.getPath("exe")),
-    electronVersion: process.versions.electron,
+    electronVersion: process.versions.electron || runtime,
+    // Without Electron the engine started this program and closes after it.
+    launchPatch: (helper, planFile) => launchPatchHelper(helper, planFile, engineHost ? process.ppid : process.pid),
     supported: app.isPackaged && process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_FILE,
     notify(state) { const win = getWindow(); if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send("aim:updates:state", state); },
-    async beforeInstall() { session.defaultSession.flushStorageData(); await session.defaultSession.cookies.flushStore(); },
+    async beforeInstall() { if (webStorage) { await webStorage.flush(); return; } session.defaultSession.flushStorageData(); await session.defaultSession.cookies.flushStore(); },
     quit: () => app.quit(),
   });
   function handle(name, callback) {

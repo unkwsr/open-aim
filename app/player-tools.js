@@ -58,7 +58,7 @@
 
   // ---------- backups ----------
   const backupsApi = () => window.__aimDesktop && window.__aimDesktop.backups;
-  const BACKUP_REASON_LABELS = { launch: "Automatic (app start)", manual: "Saved by you", export: "Exported", imported: "Imported", "before restore": "Before a restore" };
+  const BACKUP_REASON_LABELS = { launch: "Automatic (app start)", manual: "Saved by you", export: "Exported", imported: "Imported", "before restore": "Before a restore", "before move": "Before the settings move" };
 
   function formatBackupTime(ms) {
     const date = new Date(ms);

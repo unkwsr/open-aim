@@ -13,6 +13,7 @@ const { STAGING, hasPendingPatch, recoverInterruptedPatch } = require("./patch-a
 
 const { releaseSource } = require("./update-release-source.cjs");
 const MAX_FILES = 200000;
+const MAIN_FILES = ["app.asar", "app/aim-core.js"];
 const MERGE_GAP = 1024 * 1024;      // fetch neighbouring files in one request if the gap is small
 const MAX_RANGE = 64 * 1024 * 1024; // ...but keep one request's body in memory below this
 
@@ -62,7 +63,8 @@ function parseManifest(data, expectedVersion) {
         !Number.isSafeInteger(f.length) || f.length < 0 || typeof f.gz !== "boolean") throw new FallbackError("Invalid update manifest entry.");
     seen.add(f.path.toLowerCase());
   }
-  if (!seen.has("app.asar")) throw new FallbackError("Update manifest has no app.asar.");
+  // one-window-setup-v1: app.asar with Electron, resources/app/ without it (the "electron" value keeps them apart).
+  if (!MAIN_FILES.some(f => seen.has(f))) throw new FallbackError("Update manifest has no app.asar.");
   return data;
 }
 
@@ -274,7 +276,7 @@ function cleanStaging(installDir, now = Date.now()) {
 async function preparePatch({ manifest, installDir, electronVersion, userData, fetchImpl, signal, repository, onStage = () => {} }) {
   if (manifest.electron !== electronVersion) throw new FallbackError("This update changes the Electron runtime.");
   const resources = path.join(installDir, "resources");
-  if (!fs.existsSync(path.join(resources, "app.asar"))) throw new FallbackError("No resources/app.asar in the install folder.");
+  if (!MAIN_FILES.some(f => fs.existsSync(path.join(resources, f)))) throw new FallbackError("No resources/app.asar in the install folder.");
   const staging = path.join(installDir, STAGING);
   if (hasPendingPatch(installDir)) throw new FallbackError("A previous update still has recovery files.");
   // update-resume-v1: files staged for this same version by an earlier try are kept (checked again before use).

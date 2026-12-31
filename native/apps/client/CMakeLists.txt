@@ -11,6 +11,11 @@ target_compile_definitions(aimval PRIVATE AIMVAL_HOST_SETTINGS_CROSSHAIR_LINKED)
 # Round-only mode inside the host game: its name and icon instead of AimVal's (Task Manager).
 set(AIMVAL_BRAND_NAME "" CACHE STRING "Host game name for the exe description (empty = AimVal)")
 set(AIMVAL_BRAND_ICON "" CACHE FILEPATH "Host game .ico used with AIMVAL_BRAND_NAME")
+# openvaim-icon-v1 (31 Dec 2026): openVaim's name and icon unless another brand is given.
+if(NOT AIMVAL_BRAND_NAME)
+    set(AIMVAL_BRAND_NAME "openVaim")
+    set(AIMVAL_BRAND_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../common/openvaim.ico")
+endif()
 set(AIMVAL_BRAND_VERSION "1.0.0" CACHE STRING "Host game version (x.y.z) for the exe properties")
 if(AIMVAL_BRAND_NAME)
     if(NOT AIMVAL_BRAND_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")

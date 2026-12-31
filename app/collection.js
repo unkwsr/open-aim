@@ -175,6 +175,7 @@
   const store = window.__aimDesktop?.skins;
   let offers = [], managed = [], checking = false, transfer = null, warning = "", retry = false;
   let batch = null, freeSpace; // download-all-v1
+  let again = false; // the running engine does not know the new skins yet
   let observer;
   const photos = new Map();
   const familyId = s => s.family?.startsWith("custom:") ? s.family.slice(7) : s.id;
@@ -292,6 +293,7 @@
       if (action === "delete") managed = managed.filter(item=>item.id !== id);
       if (state.weapon === w.id && (state.preview === id || state.preview?.startsWith(id+"--"))) state.preview = id;
       refresh = true;
+      if (result.restart) again = true;
     } catch (error) {
       warning = error.message || "Skin change failed. Try again.";
     } finally {
@@ -333,6 +335,7 @@
         misses = 0;
         setInstalled(result.list);
         offers = offers.filter(o => o.id !== s.id);
+        if (result.restart) again = true;
         continue;
       }
       failed.push(s.id);
@@ -347,7 +350,7 @@
   function libraryStatus() {
     if (!store || pauseDialog) return "";
     const bytes = managed.reduce((sum,x)=>sum+(x.bytes || 0),0);
-    const summary = [];
+    const summary = again ? ["Restart openVaim to play with the new skins"] : [];
     if (offers.length) summary.push(offers.length + " available to download");
     if (managed.length) summary.push(managed.length + " downloaded" +
       (managed.every(s=>s.bytes) ? " (" + size(bytes) + ")" : ""));

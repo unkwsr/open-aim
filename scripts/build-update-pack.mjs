@@ -22,6 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import zlib from "node:zlib";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { contentFiles, isContentPath } from "./content-roots.mjs";
 
@@ -39,10 +40,14 @@ const contentOnly = "content-only" in args;
 const contentManifest = args["content-manifest"] ? JSON.parse(fs.readFileSync(args["content-manifest"], "utf8")) : null;
 if (contentOnly && contentManifest) throw new Error("Use --content-only or --content-manifest, not both.");
 const PART_LIMIT = 1900 * 1024 * 1024; // GitHub release assets must stay under 2 GiB
-const electron = JSON.parse(fs.readFileSync(path.join(appDir, "node_modules", "electron", "package.json"), "utf8")).version;
+// one-window-setup-v1: a build without Electron (scripts/build-one-window.mjs) has resources/app/ instead of app.asar.
+const oneWindow = fs.existsSync(path.join(resources, "app", "aim-core.js"));
+const electron = oneWindow ? createRequire(import.meta.url)(path.join(appDir, "electron-host.js")).runtime : JSON.parse(fs.readFileSync(path.join(appDir, "node_modules", "electron", "package.json"), "utf8")).version;
 
 // The packaged package.json inside app.asar must say the same version, or the game would offer the update forever.
-const asarVersion = contentOnly ? version : readAsarPackageVersion(path.join(resources, "app.asar"));
+const asarVersion = contentOnly ? version
+  : oneWindow ? JSON.parse(fs.readFileSync(path.join(resources, "app", "package.json"), "utf8")).version
+  : readAsarPackageVersion(path.join(resources, "app.asar"));
 if (asarVersion !== version) throw new Error(`app.asar says ${asarVersion}, not ${version}. Rebuild with the right package.json version.`);
 
 async function loadPrevious() {

@@ -12,7 +12,7 @@ const mac = process.platform === "darwin" ? require("./mac-engine") : null; // m
 // and .upstream are junctions into native/.
 // installed-layout-v1 (17 Dec 2026): an installed game carries the engine in resources/native (exe, DLLs,
 // data/, assets-local/); the web files it reads are resources/site + resources/base (AIMVAL_UPSTREAM).
-const PACKAGED = require("electron").app.isPackaged;
+const { app: { isPackaged: PACKAGED }, engineHost } = require("electron"); // engineHost: web-host-v1, not in Electron
 const NATIVE_ROOT = PACKAGED ? path.join(process.resourcesPath, "native") : path.resolve(__dirname, process.env.AIM_NATIVE_ROOT || "../../native-push");
 const EXE = process.env.AIM_NATIVE_EXE || path.join(NATIVE_ROOT, PACKAGED ? "aimval-engine.exe" : "build/release/apps/client/aimval-engine.exe");
 const UPSTREAM = (PACKAGED ? process.resourcesPath : path.resolve(__dirname, "..")).replace(/\\/g, "/");
@@ -193,27 +193,28 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
       });
       sock.on("close", () => {
         log("pipe closed");
-        if (engine === e) { e.sock = null; skinPaused = false; settleSkin(false); }
+        if (engine === e) { e.sock = null; skinPaused = false; settleSkin(false); if (engineHost) stop("The game engine stopped"); }
       });
     });
     e.server.listen("\\\\.\\pipe\\" + pipeName, () => {
       if (engine !== e) return;
+      const env = {
+        ...require("./custom-skins.js").current().env,
+        AIMVAL_PACK_ROOT: path.join(NATIVE_ROOT, "assets-local/content"),
+        AIMVAL_UPSTREAM: UPSTREAM,
+        AIMVAL_ASSETS: path.join(NATIVE_ROOT, "assets-local"),
+        AIMVAL_RECORD_DIR: RUN_DIR,
+        AIMVAL_LOG_DIR: LOG_DIR,
+        APPDATA: process.env.APPDATA || app.getPath("appData"),
+      };
+      if (engineHost) { log(`engine: this program's own, pipe ${pipeName}`); engineHost.start(pipeName, env); return; }
       const hwnd = win.getNativeWindowHandle().readBigUInt64LE(0).toString();
       const args = ["--host-pipe", pipeName, "--owner-hwnd", hwnd, "--app-id", appId];
       log(`spawn ${args.join(" ")}`);
       try {
         e.child = (mac ? mac.spawnEngine : spawn)(EXE, args, {
           windowsHide: false,
-          env: {
-            ...process.env,
-            ...require("./custom-skins.js").current().env,
-            AIMVAL_PACK_ROOT: path.join(NATIVE_ROOT, "assets-local/content"),
-            AIMVAL_UPSTREAM: UPSTREAM,
-            AIMVAL_ASSETS: path.join(NATIVE_ROOT, "assets-local"),
-            AIMVAL_RECORD_DIR: RUN_DIR,
-            AIMVAL_LOG_DIR: LOG_DIR,
-            APPDATA: process.env.APPDATA || app.getPath("appData"),
-          },
+          env: { ...process.env, ...env },
         });
       } catch (err) { stop(`spawn failed: ${err.message}`); return; }
       e.child.on("error", (err) => stopThis(`engine error: ${err.message}`));
@@ -245,6 +246,7 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     skinPaused = false;
     settleSkin(false);
     inRound = false;
+    if (engineHost) hostEnded = reason;
     log(reason);
     e.helloFail(new Error(reason));
     try { e.server.close(); } catch {}
@@ -252,8 +254,10 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     toPage({ type: "closed", msg: reason });
   }
 
-  const ensure = () => (engine ? engine.hello : start());
-  const available = () => (mac ? mac.available() : process.platform === "win32" && fs.existsSync(EXE));
+  // web-host-v1: the engine that shows the menus starts once; when it is gone, only a restart of the game brings it back.
+  let hostEnded = "";
+  const ensure = () => (engine ? engine.hello : hostEnded ? Promise.reject(new Error(`${hostEnded}. Restart openVaim to play.`)) : start());
+  const available = () => mac ? mac.available() : process.platform === "win32" && (!!engineHost || fs.existsSync(EXE));
 
   // native-engine-v1: the page's own engine slot (site/local/native-game-bridge.mjs) sends the scene doc the web
   // round would play (rank, shuffle and tweaks already applied) plus the round's brief (code, type, map).
@@ -353,6 +357,10 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     return { ok: true };
   }
 
+  if (engineHost) {
+    engineHost.onFail = (msg) => stop(`The game engine stopped: ${msg}`);
+    start().catch(() => {}); // its setup takes a while: begin now
+  }
   ipcMain.handle("aim:native:state", () => ({ available: available(), running: !!engine, gpu }));
   ipcMain.handle("aim:native:warm", async () => {
     if (!available()) return { ok: false };
@@ -411,8 +419,11 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     inRound: () => inRound,
     // The child mounts its immutable catalog on spawn. Retire only an idle child.
     // The next warm/load starts it with the new list, even after multiple edits.
+    // The engine that also shows the menus (WebView2) cannot be retired, so the player has to restart the game: true.
     skinsChanged() {
+      if (engine && engineHost) return true;
       if (engine && !inRound) stop("Collection changed");
+      return false;
     },
     runDir: RUN_DIR,
     lastRun: (code) => { const r = lastRuns.get(code); return r && Date.now() - r.at < 15 * 60000 ? r.file : null; },

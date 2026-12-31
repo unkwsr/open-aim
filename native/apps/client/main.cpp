@@ -592,6 +592,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                 return 0;
             }
             for (const auto& [name, value] : start->env) _wputenv_s(name.c_str(), value.c_str());
+            av::custom_skins::mount(); // here the folder skin list only arrives with "engine"
             options.host_pipe = start->pipe;
             options.owner_hwnd = reinterpret_cast<std::uintptr_t>(web->window());
             options.on_round_visible = [&web](bool visible) { web->round_visible(visible); };

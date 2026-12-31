@@ -42,6 +42,33 @@ async function fetchManifest(version, fetchImpl, signal) {
   return patch.parseManifest(JSON.parse(Buffer.from(await response.arrayBuffer()).toString("utf8")), version);
 }
 
+// keep-content-v1 (22 Dec 2026): a full setup used to delete the ~14 GB of game files with the old version, and the
+// player downloaded them all again. installer-one-window.nsh now puts them back and leaves this mark. They come from
+// another version, so once, every file is compared with this version's manifest, not only by size.
+const KEPT_MARK = "game-files-kept.txt";
+async function checkKept({ version, resources, list, fetchImpl, signal, onProgress = () => {} }) {
+  const wanted = new Map((await fetchManifest(version, fetchImpl, signal)).files.map(f => [f.path, f.sha256]));
+  const missing = missingFiles(resources, list), gone = new Set(missing.map(m => m.path));
+  const check = list.filter(([rel]) => !gone.has(rel)), total = check.reduce((n, [, size]) => n + size, 0);
+  let next = 0, done = 0, told = 0;
+  await Promise.all([0, 1, 2].map(async () => {
+    while (next < check.length) {
+      signal?.throwIfAborted();
+      const [rel, size] = check[next++], hash = crypto.createHash("sha256");
+      for await (const chunk of fs.createReadStream(path.join(resources, ...rel.split("/")), { highWaterMark: 1 << 20, signal })) {
+        hash.update(chunk);
+        done += chunk.length;
+        if (Date.now() - told > 200) { told = Date.now(); onProgress({ done, total }); }
+      }
+      if (hash.digest("hex") !== wanted.get(rel)) missing.push({ path: rel, size });
+    }
+  }));
+  // Outdated files go now and the mark with them, so a lost connection after this never repeats the check.
+  for (const { path: rel } of missing) fs.rmSync(path.join(resources, ...rel.split("/")), { force: true });
+  fs.rmSync(path.join(resources, KEPT_MARK), { force: true });
+  return missing;
+}
+
 // Download every missing file. onProgress({ done, total, file }) in bytes of the download.
 // parallel-download-v1: each range comes in pieces over several connections (patch-update.js downloadRanges).
 async function download({ version, resources, missing, fetchImpl = globalThis.fetch, signal, onProgress = () => {} }) {
@@ -125,7 +152,8 @@ let sT=0,sB=0,speed=0,since=0,lastP=0;
 function busy(text){$("bar").classList.remove("paused");$("bar").classList.add("busy");$("n").textContent=text;$("pc").textContent="";$("z").textContent="";$("s").textContent="";}
 function clearNote(){$("e").hidden=true;$("r").hidden=true;$("a").hidden=true;}
 window.gameFiles.onState(s=>{
- if(s.status==="checking"){clearNote();busy("Checking installed files…");}
+ if(s.status==="checking"){clearNote();busy("Checking installed files…");
+  if(s.total){$("pc").textContent=Math.floor(s.done/s.total*100)+"%";$("s").textContent="Only once after an update";}}
  else if(s.status==="connecting"){clearNote();busy("Connecting to the download server…");}
  else if(s.status==="downloading"){
   clearNote();const t=Date.now();if(!since)since=t;
@@ -189,7 +217,8 @@ function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath
   // Leftovers of a download cut off mid-write.
   for (const root of CONTENT_ROOTS) removeParts(path.join(resources, ...root.split("/")));
   let missing = missingFiles(resources, list);
-  if (!missing.length) return Promise.resolve(none);
+  const kept = path.join(resources, KEPT_MARK);
+  if (!missing.length && !fs.existsSync(kept)) return Promise.resolve(none);
   return new Promise((resolve) => {
     let finished = false, controller = null;
     const version = app.getVersion();
@@ -203,6 +232,11 @@ function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath
       send({ status: "checking" });
       missing = missingFiles(resources, list);
       try {
+        if (fs.existsSync(kept)) {
+          canWrite(resources);
+          missing = await checkKept({ version, resources, list, fetchImpl, signal: controller.signal,
+            onProgress: (p) => send({ status: "checking", ...p }) });
+        }
         if (missing.length) canWrite(resources);
         if (missing.length) send({ status: "connecting" });
         if (missing.length) await download({ version, resources, missing, fetchImpl, signal: controller.signal,
@@ -223,8 +257,9 @@ function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath
     const onAdmin = (event) => {
       if (event.sender !== win.webContents || controller) return;
       const quote = (s) => "'" + String(s).replace(/'/g, "''") + "'";
-      const args = process.argv.slice(1).filter(a => a && !a.startsWith("--inspect"));
-      const ps = `Start-Process -FilePath ${quote(process.execPath)} -Verb RunAs` +
+      const args = process.versions.electron ? process.argv.slice(1).filter(a => a && !a.startsWith("--inspect"))
+        : process.argv.filter(a => /^--port=\d+$/.test(a)); // one-window-setup-v1: openVaim.exe, not node.exe
+      const ps = `Start-Process -FilePath ${quote(app.getPath("exe"))} -Verb RunAs` +
         (args.length ? ` -ArgumentList @(${args.map(a => quote('"' + a + '"')).join(",")})` : "");
       app.releaseSingleInstanceLock();
       require("node:child_process").execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps],
@@ -270,4 +305,4 @@ function removeParts(dir) {
   }
 }
 
-module.exports = { CONTENT_ROOTS, ensure, download, missingFiles, readList, page, explain };
+module.exports = { CONTENT_ROOTS, KEPT_MARK, checkKept, ensure, download, missingFiles, readList, page, explain };

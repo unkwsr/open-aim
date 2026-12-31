@@ -301,6 +301,9 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
           if (disposed || web || state !== "paused") return;
           phase("paused");
           if (m.reason === "agent") openAgentPicker();
+          // pause-no-black-v1: the engine that shows the menus itself (web-host-v1) keeps its last frame up until the
+          // pause menu has painted. An engine under Electron has already hidden and ignores this.
+          requestAnimationFrame(() => requestAnimationFrame(() => { if (state === "paused") api.handback?.(); }));
         });
       }
     }

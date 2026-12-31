@@ -65,6 +65,7 @@ test('Native page bridge prepares exact selection and uses current paused weapon
   let notify;const sent=[],storage=new Map();
   globalThis.localStorage={get length(){return storage.size},key:i=>[...storage.keys()][i],getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v))};
   globalThis.document={documentElement:{dataset:{}},createElement:()=>({style:{},remove(){},removeAttribute(){}})};
+  globalThis.requestAnimationFrame=f=>setTimeout(f,0);
   const api={onEvent(f){notify=f;return ()=>{}},async load(d,b,s){queueMicrotask(()=>notify({type:'ready'}));return {ok:true}},start(){},resume(s){sent.push(['resume',s])},quit(){},async prepareSkin(w,s){sent.push(['prepare',w,s]);return true}};
   globalThis.window={__aimDesktop:{native:api}};
   const {engine,dispose}=createNativeGame({appendChild(){}},{},{},{},()=>{throw Error('unexpected web route')});
