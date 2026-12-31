@@ -105,8 +105,8 @@ TEST_CASE("Creator play and export pack a collision-backed Hunter grid")
     const auto root = fs::path(AV_TEST_SCRATCH) / "creator-hunter";
     const auto folder = root / "aim-maps";
     const auto collision = folder / "pitt.collision.json";
-    const av::FileLayers layers({root});
     fs::create_directories(folder);
+    const av::FileLayers layers({root});
     fs::remove(collision);
 
     auto drill = new_drill("pitt");

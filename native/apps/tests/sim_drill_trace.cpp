@@ -71,6 +71,12 @@ DrillFile fixture(std::string_view name)
         auto& behavior = std::get<RespawnBehavior>(actor.behaviors.front().data);
         behavior.mode = "reSpawner";
         behavior.delay = {0.4, 0.9};
+    } else {
+        // The tape used 91eb5be's easy shooter. Later releases changed this actor to hard.
+        auto& shooter = std::get<ShooterBehavior>(actor.behaviors.at(0).data);
+        shooter.difficulty = "easy";
+        shooter.reaction = {0.6, 0.75};
+        shooter.aimErrorDeg = 5.5;
     }
     return file;
 }
