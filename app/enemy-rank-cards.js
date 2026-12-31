@@ -73,8 +73,12 @@
     const n = parseInt(hex.slice(1), 16);
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},.55)`;
   };
-  const sub = (r) => (!r.reaction ? "Bots don't shoot back"
-    : `Reacts ${((r.reaction[0] + r.reaction[1]) / 2).toFixed(2)} s · ${r.heads ? "goes for your head" : "aims at your body"}`);
+  function describe(r) {
+    if (!r.reaction) return "Bots don't shoot back";
+    // The rank preset, not a measured response time or a per-drill override.
+    const [min, max] = r.reaction.map(seconds => Math.round(seconds * 1000));
+    return `Rank reaction ${min}–${max} ms · aims at ${r.heads ? "head" : "body"}`;
+  }
   const rankById = (id) => ranks && ranks.find((r) => r.id === id);
   const sourceText = node => window.__aimLang?.sourceText?.(node) ?? node?.textContent ?? "";
 
@@ -289,7 +293,7 @@
       name.textContent = r.name;
       const line = document.createElement("div");
       line.className = "es-rank-sub";
-      line.textContent = sub(r);
+      line.textContent = describe(r);
       hero.append(row, pips, name, line);
       hero.title = `Enemy rank: ${r.name}${state.made === r.id ? " (as the drill was made)" : ""}`;
       card.append(hero);
@@ -424,7 +428,7 @@
   }
 
   window.__aimEnemyRank = {
-    get ranks() { return ranks; }, cards, set: setRank,
+    get ranks() { return ranks; }, cards, set: setRank, describe,
     // Returns an error text, or "" when saved.
     async rename(code, name) {
       try {

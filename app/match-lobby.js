@@ -442,7 +442,7 @@
       row.classList.add("es-ml-rank"); row.firstChild.setAttribute("aria-label", "Lower enemy rank"); row.lastChild.setAttribute("aria-label", "Higher enemy rank");
       if (bots && bots.mirror) row.classList.add("is-dim");
       row.title = bots && bots.mirror ? "Copies your aim, shots and moves"
-        : r.reaction ? `Reacts ${((r.reaction[0] + r.reaction[1]) / 2).toFixed(2)} s · ${r.heads ? "goes for your head" : "aims at your body"}` : "Bots don't shoot back";
+        : window.__aimEnemyRank.describe(r);
       box.append(row);
     }
     box.prepend(el("div", "es-ml-gun"), el("div", "es-ml-tweaks")); // drill-tweaks-v1: filled by paintTweaks once the plan is here
