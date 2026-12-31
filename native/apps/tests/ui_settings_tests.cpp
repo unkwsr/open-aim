@@ -158,7 +158,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     settings.enemy_highlight = 2;
     settings.favorites = {"drill-one"};
     settings.crosshair["centerDot"] = true;
-    settings.binds = {{"jump", {70, 0}}, {"adsZoom2", {0, 86}}};
+    settings.binds = {{"jump", {70, 0, 32, 255, 256}}, {"adsZoom2", {0, 86, 70}}};
     save_player_settings(path, settings);
     PlayerSettings defaults;
     defaults.binds = {{"jump", {32}}, {"adsZoom2", {0, 0}}, {"exit", {27}}};
@@ -192,6 +192,7 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK(loaded.favorites == settings.favorites);
     CHECK(loaded.crosshair == settings.crosshair);
     CHECK(loaded.binds.at("jump") == settings.binds.at("jump"));
+    CHECK(loaded.binds.at("adsZoom2") == settings.binds.at("adsZoom2"));
     CHECK(loaded.binds.at("exit") == defaults.binds.at("exit"));
     std::ofstream(path) << R"({"sensitivity":"bad","cap":-1,"enemy_highlight":5,"duelColor":9,"movementRuleset":"bogus","binds":{"jump":[-1]}})";
     const auto damaged = load_player_settings(path, defaults);

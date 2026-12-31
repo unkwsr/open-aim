@@ -25,6 +25,8 @@ struct InputSample {
     // Mouse wheel notches this sample, positive for wheel up. Last, so {dx, dy, edges}
     // initializers stay valid.
     int wheel{};
+    // Keep both directions even when opposite notches cancel in one frame.
+    bool wheel_up{}, wheel_down{};
 };
 
 namespace detail {
@@ -83,6 +85,7 @@ public:
     // drained mouse counts are spread over the frame span with a short delay.
     void set_smooth_aim(bool enabled) noexcept { retimer_.set_enabled(enabled); }
     [[nodiscard]] bool smooth_aim() const noexcept { return retimer_.enabled(); }
+    void flush_on_fire(unsigned key);
 
 private:
     static LRESULT CALLBACK window_message(HWND window, UINT message, WPARAM state,

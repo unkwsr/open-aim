@@ -545,3 +545,43 @@ TEST_CASE("Raw smooth aim drains a low FPS frame in order and flushes once on cl
     input.finish_sample(120.);
     CHECK(input.sample().dx == 0);
 }
+
+TEST_CASE("Raw smooth aim applies pending motion once for a bound fire key or wheel notch")
+{
+    av::RawInput input(nullptr);
+    input.set_smooth_aim(true);
+    input.begin_sample();
+    input.finish_sample(100.);
+    std::array<RAWINPUT, 2> events{};
+    events[0].header = {RIM_TYPEMOUSE, sizeof(RAWINPUT)};
+    events[0].data.mouse.lLastX = 12;
+    events[0].data.mouse.lLastY = -7;
+    unsigned fire = 'F';
+    SUBCASE("keyboard") {
+        events[1].header = {RIM_TYPEKEYBOARD, sizeof(RAWINPUT)};
+        events[1].data.keyboard.VKey = 'F';
+    }
+    SUBCASE("opposite wheel notches still trigger either binding") {
+        events[0].data.mouse.usButtonFlags = RI_MOUSE_WHEEL;
+        events[0].data.mouse.usButtonData = WHEEL_DELTA;
+        events[1].header = {RIM_TYPEMOUSE, sizeof(RAWINPUT)};
+        events[1].data.mouse.usButtonFlags = RI_MOUSE_WHEEL;
+        events[1].data.mouse.usButtonData = static_cast<USHORT>(-WHEEL_DELTA);
+        SUBCASE("up") { fire = 255; }
+        SUBCASE("down") { fire = 256; }
+    }
+    input.begin_sample();
+    input.consume(std::as_bytes(std::span(events)), 2, 1);
+    input.finish_sample(101.);
+    CHECK(input.sample().wheel == 0);
+    input.flush_on_fire('G');
+    CHECK(input.sample().dx == 0);
+    input.flush_on_fire(fire);
+    input.flush_on_fire(fire);
+    CHECK(input.sample().dx == 12);
+    CHECK(input.sample().dy == -7);
+    input.begin_sample();
+    input.finish_sample(120.);
+    CHECK(input.sample().dx == 0);
+    CHECK(input.sample().dy == 0);
+}

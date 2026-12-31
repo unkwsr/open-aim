@@ -612,6 +612,13 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
         if (v) ok(key);
     }
 
+    if (const auto* v = text(storage, "aim-training-hud-v1")) {
+        if (const auto doc = object(*v)) {
+            const auto* movement = text(storage, "aim-movement-drill");
+            settings.training = training_options(*doc, movement && *movement == "1");
+            ok("aim-training-hud-v1");
+        } else bad("aim-training-hud-v1");
+    }
     if (const auto* v = text(storage, "al-keybinds-v1")) {
         if (const auto web = object(*v)) {
             bool all = true;

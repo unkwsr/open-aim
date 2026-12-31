@@ -309,6 +309,64 @@ ImU32 rgba_u32(float r, float g, float b, float a)
         static_cast<int>(std::clamp(a, 0.f, 1.f) * 255.f));
 }
 
+void draw_training(ImDrawList* dl, float width, float height, const IngameHudData& data)
+{
+    const auto& hud = data.training;
+    const auto& opt = hud.options;
+    if (!opt.enabled || opt.blocks.empty() || data.dead || data.buy_menu || width < 320 || height < 240) return;
+    auto* font = ImGui::GetFont();
+    const float s = std::min({opt.scale * std::clamp(height / 900.f, .85f, 1.4f),
+                              width / 650.f, height / 560.f});
+    const float px = 15.f * s;
+    const float row = 24.f * s;
+    const float w = 288.f * s;
+    const auto& j = hud.jumps;
+    std::array<std::pair<std::string_view, std::string>, 13> lines;
+    int count = 0;
+    const auto line = [&](std::string_view label, std::string value) {
+        lines[count++] = {label, value.empty() ? "-" : std::move(value)};
+    };
+    if (opt.show("keyboard")) line("KEYS", hud.keys);
+    if (opt.show("mouse")) line("MOUSE", hud.mouse);
+    if (opt.show("actions")) line("ACTIONS", hud.actions);
+    if (opt.show("speed")) line("SPEED", std::format("{:.2f} m/s", hud.speed));
+    if (opt.show("accuracy")) {
+        line("MOVE ERROR", std::format("{:.2f} deg", hud.move_error));
+        line("LAST SHOT", hud.last_spread < 0 ? "-" : std::format("{:.2f} deg", hud.last_spread));
+    }
+    if (opt.show("bhop")) {
+        const auto verdict = !j.accepted ? "Early" : j.last == 0 ? "Perfect" :
+            j.last <= opt.tolerance ? "Good" : "Late";
+        line("JUMP", j.attempts ? std::format("{} {:+.1f} ms", verdict, j.last * 7.8125) : "Waiting");
+        line("SUCCESS", std::format("{}/{}  |  Streak {}  Best {}", j.success, j.attempts, j.streak, j.best));
+        line("LAND / JUMP", std::format("{:.2f} / {:.2f} m/s", j.landing_speed, j.takeoff_speed));
+        if (j.attempts) line("TIMING SD", std::format("{:.1f} ms", std::sqrt(j.squared / j.attempts) * 7.8125));
+    }
+    if (opt.show("counterstrafe")) line("RECOVERY", hud.recovery_ticks < 0 ?
+        "-" : std::format("{:.1f} ms", hud.recovery_ticks * 7.8125));
+    if (opt.show("history")) line("RECENT", hud.history);
+    if (opt.show("fps")) line("FPS", std::format("{:.0f}", hud.fps));
+    if (!count) return;
+    const auto color = [&](int r, int g, int b, float alpha = 1.f) {
+        return IM_COL32(r, g, b, int(255 * alpha * opt.opacity));
+    };
+    const float h = count * row + 12 * s;
+    const float margin = 14 * s;
+    const float x = opt.position.ends_with("right") ? width - w - margin : margin;
+    const float y = opt.position.starts_with("top") ? margin : height - h - 90 * s;
+    dl->AddRectFilled({x, y}, {x+w, y+h}, color(14, 23, 36, .92f), 5*s);
+    dl->AddRectFilled({x, y}, {x+3*s, y+h}, color(255, 81, 96));
+    for (int i = 0; i < count; ++i) {
+        const auto& [label, value] = lines[i];
+        const float top = y + 6*s + i*row;
+        if (i) dl->AddLine({x+12*s, top}, {x+w-10*s, top}, color(103,125,148,.22f));
+        dl->AddText(font, px*.82f, {x+12*s, top+5*s}, color(165,188,212), label.data(), label.data()+label.size());
+        const float size = std::min(px, px * (w-110*s) /
+            std::max(1.f, font->CalcTextSizeA(px, FLT_MAX, 0, value.c_str()).x));
+        dl->AddText(font, size, {x+102*s, top+(row-size)*.5f}, color(233, 245, 255), value.c_str());
+    }
+}
+
 void draw_centered_text(ImDrawList* dl, ImFont* font, float size, ImVec2 center,
                         ImU32 color, const char* text)
 {
@@ -1384,6 +1442,7 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
         }
     }
 
+    draw_training(dl, static_cast<float>(width), static_cast<float>(height), data);
     if (data.buy_menu) draw_buy_menu(dl, static_cast<float>(width), static_cast<float>(height), *data.buy_menu);
     ImGui::Render();
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
@@ -2183,6 +2242,7 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
         }
     }
 
+    draw_training(dl, W, H, data);
     if (data.buy_menu) draw_buy_menu(dl, W, H, *data.buy_menu);
     ImGui::Render();
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());

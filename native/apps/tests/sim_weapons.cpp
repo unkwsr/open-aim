@@ -291,6 +291,40 @@ TEST_CASE("Bulldog does not resume a cancelled burst on the next ADS")
     CHECK(state.magazine == gun.magazineSize);
 }
 
+TEST_CASE("Phantom stationary taps match the reference spread and HUD after recovery")
+{
+    const auto& phantom = rules().weapon("phantom");
+    auto gun = equip_weapon(phantom);
+    PlayerState player;
+    ShotRandom random(1);
+    for (int tick = 1; tick <= 80; ++tick) {
+        WeaponInput input;
+        input.fire = tick == 33 || tick == 80; // traces/shot-phantom.jsonl
+        const auto shot = step_weapon(gun, phantom, input, player, {}, random);
+        if (!input.fire) continue;
+        REQUIRE(shot);
+        CHECK(shot->spreadDegrees == doctest::Approx(.2));
+        CHECK(gun.movementError == doctest::Approx(0.));
+        CHECK(gun.viewmodel_burst.spread_degrees == doctest::Approx(shot->spreadDegrees));
+    }
+    // At a fixed 20 m, compare the cone radius of six continuous shots to a tap.
+    gun = equip_weapon(phantom);
+    WeaponInput held;
+    held.fire = true;
+    int shots = 0;
+    double first_radius = 0, last_radius = 0;
+    for (int tick = 0; tick < 128 && shots < 6; ++tick) {
+        if (const auto shot = step_weapon(gun, phantom, held, player, {}, random)) {
+            last_radius = 20 * std::tan(shot->spreadDegrees * std::numbers::pi / 180.);
+            if (++shots == 1) first_radius = last_radius;
+            CHECK(gun.movementError == doctest::Approx(0.));
+        }
+    }
+    REQUIRE(shots == 6);
+    CHECK(first_radius == doctest::Approx(20 * std::tan(.2 * std::numbers::pi / 180.)));
+    CHECK(last_radius > first_radius);
+}
+
 TEST_CASE("Vandal and Phantom keep their exact fire rate")
 {
     PlayerState player;

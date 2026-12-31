@@ -259,11 +259,26 @@ void RawInput::finish_sample(double now_ms)
     }
 }
 
+// A rebound trigger must use the same mouse position as a physical click.
+void RawInput::flush_on_fire(unsigned key)
+{
+    if (!retimer_.enabled() || !key || key > 256) return;
+    const bool pressed = key == 255 ? sample_.wheel_up : key == 256 ? sample_.wheel_down :
+        std::ranges::any_of(sample_.edges, [key](const KeyEdge& edge) {
+            return edge.down && edge.key == key;
+        });
+    if (!pressed) return;
+    const auto tail = retimer_.take(0., true);
+    sample_.dx += tail.dx;
+    sample_.dy += tail.dy;
+}
+
 void RawInput::begin_sample()
 {
     sample_.dx = 0;
     sample_.dy = 0;
     sample_.wheel = 0;
+    sample_.wheel_up = sample_.wheel_down = false;
     sample_.edges.clear();
     mouse_reports_.clear();
 }
@@ -336,6 +351,8 @@ void RawInput::consume(std::span<const std::byte> bytes, unsigned count, std::in
                 if ((delta > 0) != (wheel_rest_ > 0)) wheel_rest_ = 0;
                 wheel_rest_ += delta;
                 sample_.wheel += wheel_rest_ / WHEEL_DELTA;
+                sample_.wheel_up |= wheel_rest_ >= WHEEL_DELTA;
+                sample_.wheel_down |= wheel_rest_ <= -WHEEL_DELTA;
                 wheel_rest_ %= WHEEL_DELTA;
             }
         }

@@ -43,6 +43,8 @@ struct PlayerState {
     ViewAngles view{};
     double crouchAmount = 0;
     bool grounded = true;
+    bool trainingJumpAllowed = false;
+    bool trainingJumped = false;
     std::uint64_t stationaryTicks = 0;
     double jumpStartY = 0;
     double jumpHighY = 0;

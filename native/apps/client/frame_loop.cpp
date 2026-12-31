@@ -592,6 +592,9 @@ nlohmann::json run(const Options& options, const Settings& settings,
     std::string loaded_map;
     std::optional<FreeCamera> free_camera;
     bool body_preview = false, preview_key_down = false;
+    bool review_key_down = false;
+    std::optional<std::uint64_t> review_start;
+    std::int64_t review_born = -1;
     av::MapEnvironment map_environment;
     av::MapDrawStats map_stats;
     av::SceneTarget scene;
@@ -1913,6 +1916,13 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 {"damageTaken", result.damageTaken}, {"rank", result.rank},
                 {"unranked", drill && drill->used_unranked_aids()},
                 {"killLog", std::move(kills)}, {"shootingErrors", std::move(shots)}};
+            if (drill && !drill->playback() && drill->training_hud().jumps.attempts) {
+                const auto& hud = drill->training_hud();
+                const auto& hops = hud.jumps;
+                body["training"] = {{"attempts", hops.attempts}, {"success", hops.success},
+                    {"perfect", hops.perfect}, {"best", hops.best}, {"tolerance", hud.options.tolerance},
+                    {"meanMs", hops.average * 7.8125}, {"sdMs", std::sqrt(hops.squared / hops.attempts) * 7.8125}};
+            }
             // Raw counters the web results screen reads (OkAdunfX up(): humanoid hits, enemy shots, flashes).
             body["humanoidHits"] = result.humanoidHits;
             body["enemyShotsFaced"] = result.enemyShotsFaced;
@@ -3244,6 +3254,14 @@ nlohmann::json run(const Options& options, const Settings& settings,
         input.set_smooth_aim(player_settings().smooth_aim);
         input.set_buffered(player_settings().raw_input_buffer);
         const auto& raw = input.drain(options.capture && !buy_open && !(drill && drill->playback()));
+        if (input.smooth_aim() && (raw.wheel_up || raw.wheel_down || !raw.edges.empty())) {
+            const auto& binds = player_settings().binds;
+            if (const auto fire = binds.find("fire"); fire != binds.end() && fire->is_array()) {
+                for (const auto& key : *fire)
+                    if (key.is_number_integer() && key > 0 && key <= 256)
+                        input.flush_on_fire(key.get<unsigned>());
+            }
+        }
         av::InputSample switch_sample;
         if (options.switch_test && drill && switch_stage < switch_stages.size()) {
             const auto& stage = switch_stages[switch_stage];
@@ -3631,6 +3649,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 resynced.dx = base.dx;
                 resynced.dy = base.dy;
                 resynced.wheel = base.wheel;
+                resynced.wheel_up = base.wheel_up;
+                resynced.wheel_down = base.wheel_down;
                 resynced.edges.insert(resynced.edges.begin(), base.edges.begin(), base.edges.end());
             }
         }
@@ -3943,6 +3963,8 @@ nlohmann::json run(const Options& options, const Settings& settings,
             frame.hud = p.crosshair;
             frame.damage_angle = p.damage_angle;
             frame.ingame_hud = std::move(presentation->hud);
+            if (!drill->playback() && !suppress_game_input && drill->training_hud().options.enabled)
+                frame.ingame_hud.training = drill->training_hud();
             {
                 // .al-arena-tag: "N change agent" (the N picker below, or the host's picker via
                 // agent-picker-host-v1; blocked online and in menu flows) plus the buy menu key when
@@ -4413,6 +4435,74 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 }
             }
         }
+        // Review the actual path, including bounces, without spawning another live ability.
+        const auto aid_key = [&](unsigned key) {
+            if (!drill || !window.focused() || !av::physical_key_down(key)) return false;
+            for (const auto& slots : player_settings().binds)
+                if (slots.is_array() && std::find(slots.begin(), slots.end(), key) != slots.end()) return false;
+            return true;
+        };
+        const bool review_key = aid_key(VK_F7);
+        const bool landing_key = aid_key(VK_F8);
+        const bool accuracy_key = aid_key(VK_F9);
+        if (drill && drill_draw && !drill->playback() && !frame.ingame_hud.dead &&
+            !suppress_game_input && !body_preview && !drill->round().ability_state().cyCamPossessed &&
+            drill->throw_review().ready()) {
+            const auto& trace = drill->throw_review();
+            const auto tick = static_cast<std::uint64_t>(drill->round().tick());
+            if (review_start && (review_born != trace.born() || tick < *review_start ||
+                tick - *review_start >= trace.size() + 1.5 / av::sim::tick_seconds))
+                review_start.reset();
+            if (review_key && !review_key_down) {
+                review_start = tick;
+                review_born = trace.born();
+            }
+            if (landing_key || review_start) {
+                const auto index = landing_key ? trace.size() - 1 :
+                    std::min(trace.size() - 1, static_cast<std::size_t>(tick - *review_start));
+                const auto& point = trace.sample(index);
+                bool visible = !landing_key;
+                if (landing_key && drill->camera_world()) {
+                    // Stop below ceilings. The view returns immediately on key release.
+                    const av::sim::Vec3 up{0, 1, 0};
+                    const auto hit = drill->camera_world()->raycast_solid(point, up, 3.);
+                    const double height = hit ? hit->distance - .15 : 3.;
+                    if (height > .25) {
+                        visible = true;
+                        frame.map_camera.fov_16_9 = settings.fov_16_9;
+                        frame.map_camera.roll = 0;
+                        frame.map_camera.eye = {float(point.x), float(point.y + height), float(point.z)};
+                        frame.map_camera.pitch = -1.565f;
+                        frame.hud.scope = 0;
+                        frame.viewmodel.reset();
+                        streaming_body = false;
+                    }
+                }
+                if (visible) {
+                    drill->mark_review_aid();
+                    frame.bursts.push_back({point, 0, frame.fx_seconds, true, DrillHitBurst::Kind::hold_dot, .55f});
+                    frame.ingame_hud.rope_hint = landing_key ? "Landing view | Release F8 to return" :
+                        "Throw replay | Hold F8 for landing view";
+                } else {
+                    frame.ingame_hud.rope_hint = "Landing view blocked";
+                }
+            } else if (frame.ingame_hud.rope_hint.empty() && !accuracy_key) {
+                frame.ingame_hud.rope_hint = "F7 Replay throw | Hold F8 Landing view (unranked)";
+            }
+        } else {
+            review_start.reset();
+        }
+        // Show measured values rather than estimating accuracy from key timings.
+        if (accuracy_key && drill && !suppress_game_input &&
+            !drill->playback() && !frame.ingame_hud.dead && !landing_key &&
+            !review_start && drill->weapon().id != "melee" && frame.ingame_hud.rope_hint.empty()) {
+            const auto& gun = drill->round().weapon_state();
+            const auto& last = gun.viewmodel_burst;
+            frame.ingame_hud.rope_hint = std::format("Move now {:.2f} deg", gun.movementError);
+            if (last.last_tick >= 0)
+                frame.ingame_hud.rope_hint += std::format(" | Last shot total {:.2f} deg", last.spread_degrees);
+        }
+        review_key_down = review_key;
         if (presentation) frame.fade = static_cast<float>(presentation->fade);
         if (audio && (drill || free_camera)) {
             const auto forward = av::map_forward(frame.map_camera.yaw,

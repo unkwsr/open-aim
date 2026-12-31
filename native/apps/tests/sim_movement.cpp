@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include "av/sim/movement.hpp"
+#include "av/sim/weapons.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -240,6 +241,42 @@ TEST_CASE("Custom calibration reaches the Vandal run speed on the calibrated ram
         rules.step(croucher, crouch, world, modifiers);
     }
     CHECK(ground_speed(croucher) == doctest::Approx(0.35 * vandal).epsilon(1e-12));
+}
+
+TEST_CASE("Phantom movement error clears after release and a brief counter-strafe")
+{
+    const auto movement = MovementRules::load(upstreamRules);
+    const auto weapons = WeaponRules::load(upstreamRules.parent_path() / "upstream-weapons.json", upstreamRules);
+    const auto& phantom = weapons.weapon("phantom");
+    const auto world = flat_world();
+    const MovementModifiers modifiers{movement.weapon_run_speed("phantom")};
+    for (const int reverse_ticks : {0, 3}) {
+        PlayerState player;
+        auto gun = equip_weapon(phantom);
+        ShotRandom random(1);
+        auto advance = [&](double forward) {
+            MovementInput move;
+            move.forward = forward;
+            movement.step(player, move, world, modifiers);
+            (void)step_weapon(gun, phantom, {}, player, {}, random);
+        };
+        for (int i = 0; i < 60; ++i) advance(1);
+        REQUIRE(gun.movementError > 0.);
+        int recovery = 0;
+        while (gun.movementError > .00001 && recovery < 128) {
+            advance(recovery < reverse_ticks ? -1 : 0);
+            ++recovery;
+        }
+        CAPTURE(reverse_ticks);
+        CAPTURE(recovery);
+        // Both inputs recover on the same simulation tick with the upstream rules.
+        REQUIRE(recovery == 15);
+        WeaponInput fire;
+        fire.fire = true;
+        const auto shot = step_weapon(gun, phantom, fire, player, {}, random);
+        REQUIRE(shot);
+        CHECK(shot->spreadDegrees == doctest::Approx(.2));
+    }
 }
 
 TEST_CASE("Custom calibration passive release and counter-strafe stop on the calibrated ticks")

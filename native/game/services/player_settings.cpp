@@ -369,7 +369,7 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
         for (auto& [action, keys] : value.binds.items()) {
             const auto entry = it->find(action);
             if (action != "exit" && entry != it->end() && entry->is_array() &&
-                entry->size() <= 2 && std::ranges::all_of(*entry, [](const json& key) {
+                std::ranges::all_of(*entry, [](const json& key) {
                     return key.is_number_integer() && key >= 0 && key <= 256;
                 })) {
                 keys = *entry;
