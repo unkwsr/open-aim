@@ -446,6 +446,16 @@
       box.append(row);
     }
     box.prepend(el("div", "es-ml-gun"), el("div", "es-ml-tweaks")); // drill-tweaks-v1: filled by paintTweaks once the plan is here
+    if (window.__aimAutoRestart) { // auto-restart-prestart-v1 (issue #42)
+      const on = window.__aimAutoRestart.get();
+      const ar = btn("es-ml-flag es-ml-autorestart", undefined, "autorestart");
+      ar.setAttribute("role", "switch");
+      ar.setAttribute("aria-checked", String(on));
+      ar.setAttribute("aria-label", "Auto-restart");
+      ar.title = "Automatically restart the drill when a round ends, without clicking Play again.";
+      ar.append(el("b", "", on ? "On" : "Off"), el("small", "", "Auto-restart"));
+      box.append(ar);
+    }
     box.append(btn("es-ml-go", "Start training", "start"));
     return box;
   }
@@ -531,6 +541,41 @@
     ["trMove", "Movement", [["stopgo", "Stop-go"], ["smooth", "Smooth"], ["erratic", "Erratic"]], "stopgo", { stopgo: "Runs 1-2 s, stops, turns", smooth: "Never stops", erratic: "Short runs, quick stops, lots of turns" }],
     ["trBots", "Bots", [["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"]], "1", { 1: "One bot", 2: "2 bots", 3: "3 bots", 4: "4 bots", 5: "5 bots" }], // air-tracking-v2: AIR TRACKING only
   ];
+  // bot-spots-v1 (issue #10): Fixed / Random bot spots toggle on pre-aim map drills.
+  const SPOTS_API = "/api/local/bot-spots";
+  const spotModes = new Map(); // code -> { eligible, mode, ownSpots, extraSpots, poolSpots } | Promise
+  function spotInfoOf(code) {
+    const have = spotModes.get(code);
+    if (have !== undefined) return have instanceof Promise ? null : have;
+    spotModes.set(code, (async () => {
+      let info = { eligible: false, mode: "fixed" };
+      try { info = await getJson(`${SPOTS_API}?code=${encodeURIComponent(code)}`); } catch {}
+      spotModes.set(code, info);
+      if (root && sel()?.code === code) paintStage();
+    })());
+    return null;
+  }
+  async function setSpotMode(code, mode) {
+    const before = spotInfoOf(code);
+    if (!before || !before.eligible || before.mode === mode) return;
+    spotModes.set(code, { ...before, mode });
+    plans.delete(code); // re-fetch flat map so the expanded/fixed bot spots show right away
+    if (root && sel()?.code === code) paintStage();
+    try {
+      const r = await fetch(`${SPOTS_API}?code=${encodeURIComponent(code)}&set=${encodeURIComponent(mode)}`, { headers: { "X-Aim-Local": "1" }, cache: "no-store" });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const next = await r.json();
+      spotModes.set(code, next);
+      plans.delete(code);
+      if (root && sel()?.code === code) paintStage();
+    } catch (err) {
+      console.warn("match lobby: bot spots not saved", err);
+      spotModes.set(code, before);
+      plans.delete(code);
+      if (root && sel()?.code === code) paintStage();
+    }
+  }
+
   const TWEAK_API = "/api/local/drill-tweaks";
   function tweakOf(code) {
     const have = tweaks.get(code);
@@ -580,6 +625,17 @@
       sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", String(!!t.heads)); sw.setAttribute("aria-label", "Headshots only");
       sw.title = "Only headshots hurt the bots. Body and leg hits do nothing.";
       sw.append(el("b", "", t.heads ? "On" : "Off"), el("small", "", "Headshots only"));
+      out.push(sw);
+    }
+    const spots = spotInfoOf(g.code);
+    if (spots && spots.eligible) { // bot-spots-v1 (issue #10)
+      const isRandom = spots.mode === "random";
+      const sw = btn("es-ml-flag", undefined, "spots", isRandom ? "fixed" : "random");
+      sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", String(isRandom)); sw.setAttribute("aria-label", "Bot spots");
+      sw.title = isRandom
+        ? `Random: draws ${spots.ownSpots} bots from ${spots.poolSpots} spots on this map. Click for Fixed.`
+        : `Fixed: drill's own ${spots.ownSpots} spots. Click for Random (+${spots.extraSpots} nearby spots).`;
+      sw.append(el("b", "", isRandom ? "Random" : "Fixed"), el("small", "", "Bot spots"));
       out.push(sw);
     }
     if (trackCodes.has(g.code)) { // tracking-settings-v1
@@ -891,6 +947,8 @@
     if (a === "len") { const p = planOf(g.code), n = Number(val); setTweak(g.code, { seconds: p && n === p.seconds ? 0 : n }); return paintStage(); }
     if (a === "track") { const [k, v] = String(val).split(":"); setTweak(g.code, { [k]: v }); return paintStage(); } // tracking-settings-v1
     if (a === "heads") { const t = tweakOf(g.code); if (t) setTweak(g.code, { heads: !t.heads }); return paintStage(); }
+    if (a === "spots") { setSpotMode(g.code, val === "random" ? "random" : "fixed"); return; }
+    if (a === "autorestart") { window.__aimAutoRestart?.toggle(); return paintStage(); }
     if (a === "rank") { window.__aimEnemyRank?.set(g.code, val); return paintStage(); }
     if (a === "bots") { const p = window.__aimRushPicks?.get(g.code); if (p) window.__aimRushPicks.change(g.code, { bots: p.bots + Number(val) }); return paintStage(); }
     if (a === "mirror") { const p = window.__aimRushPicks?.get(g.code); if (p) window.__aimRushPicks.change(g.code, { mirror: !p.mirror }); return paintStage(); }
@@ -1034,5 +1092,6 @@
   };
   if (window.__aimWatchPage) window.__aimWatchPage(schedule, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-pressed"] });
   else new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener("aim-auto-restart-change", () => { if (root && S.map !== PL) paintStage(); });
   schedule();
 })();

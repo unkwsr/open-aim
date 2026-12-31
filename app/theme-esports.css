@@ -3846,6 +3846,59 @@ html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-board-row.is-open b,
 html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-board-row.is-open em { color: var(--es-dim); font-weight: 600; }
 
 /* Bottom: Start training across the whole width, with the goal under it. Favorite moved up as Save. */
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-prestart {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+  padding: 12px 24px 0; border-top: 1px solid var(--es-line);
+}
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-prestart:empty { display: none; }
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-rank {
+  flex: 1 1 280px; display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; background: var(--es-raised); box-shadow: inset 2px 0 0 var(--es-rank-color, #8b909a);
+}
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-rank-ic { flex: none; width: 30px; height: 30px; display: grid; place-items: center; }
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-rank-ic img { width: 30px; height: 30px; object-fit: contain; }
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-rank-off {
+  width: 24px; height: 24px; border-radius: 50%; border: 1.5px dashed #8b909a;
+  display: grid; place-items: center; color: #b8bcc4; font: 700 12px/1 Arial, sans-serif;
+}
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-rank-meta { flex: 1; min-width: 0; }
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-rank-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-rank-label {
+  color: var(--es-soft); font: 800 11px/1 var(--es-head); letter-spacing: .12em; text-transform: uppercase;
+}
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-rank-badge {
+  color: var(--es-muted); font: 700 11px/1 var(--es-head);
+}
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-rank.is-custom .es-pw-rank-badge { color: #f5c451; }
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-rank-reset {
+  padding: 2px 6px; border: 1px solid var(--es-line-2); background: transparent; color: var(--es-soft);
+  font: 700 11px/1.2 var(--es-head); text-transform: uppercase; cursor: pointer;
+}
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-rank-reset:hover { border-color: var(--es-red); color: white; }
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-rank-hint {
+  display: block; margin-top: 3px; color: var(--es-muted); font: 600 12px/1.2 var(--es-head);
+}
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-rank-select {
+  flex: none; height: 34px; padding: 0 10px; border: 1px solid var(--es-line-2); border-radius: 0;
+  background: #10141c; color: white; font: 700 13px var(--es-head); cursor: pointer; outline: none;
+}
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-rank-select:focus { border-color: var(--es-red); }
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-autorestart {
+  flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-width: 102px; height: 50px; padding: 0 14px; border: 1px solid var(--es-line-2); border-radius: 0;
+  background: var(--es-raised); color: var(--es-soft); cursor: pointer;
+}
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-autorestart:hover { border-color: var(--es-red); color: white; }
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-autorestart small {
+  font: 800 10.5px/1 var(--es-head); letter-spacing: .12em; text-transform: uppercase; color: var(--es-muted);
+}
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-autorestart b {
+  margin-top: 4px; font: 800 14px/1 var(--es-head); text-transform: uppercase; color: white;
+}
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-autorestart.is-on {
+  border-color: var(--es-red); background: rgba(255, 70, 85, .14);
+}
+html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .es-pw-autorestart.is-on b { color: var(--es-red-2); }
 html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .pw-dr-foot { padding: 12px 24px 18px; }
 html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .pw-dr-foot > .pw-gbtn { display: none !important; }
 html[data-aim-local]:not(#es) body .pw-drawer.es-d-on .pw-dr-foot > .pw-lock { flex: 1; width: auto; height: 64px; font: 800 19px var(--es-head) !important; letter-spacing: .06em !important; text-indent: 0 !important; text-transform: uppercase; }
