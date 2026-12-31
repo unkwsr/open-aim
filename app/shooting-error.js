@@ -138,9 +138,9 @@
   // Settings > Video > Stats: a row like the game's "Performance overlay" switch.
   function addSetting() {
     const anchor = document.querySelector('[data-setting="showPerformance"]');
-    if (!anchor || anchor.parentElement.querySelector(".es-shotgraph-setting")) return;
+    if (!anchor || anchor.parentElement.querySelector(".es-shoterror-setting")) return;
     const row = document.createElement("div");
-    row.className = "hall-field es-shotgraph-setting";
+    row.className = "hall-field es-shotgraph-setting es-shoterror-setting";
     row.innerHTML = '<span class="hall-field-text"><b>Shooting error graph</b><small>One bar per shot. Yellow: spray. Blue: moving. Aim for no blue.</small></span><div class="es-shotgraph-seg" role="radiogroup"></div>';
     const buttonGroup = row.querySelector(".es-shotgraph-seg");
     for (const [value, buttonText] of [["off", "Off"], ["graph", "Graph"], ["numbers", "Graph + numbers"]]) {
