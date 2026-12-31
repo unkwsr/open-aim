@@ -1,0 +1,9 @@
+{
+ "version": 1,
+ "material": {
+  "event": "inspect",
+  "duration": 6.217391243689347,
+  "layers": 8,
+  "fireDecay": 4
+ }
+}
