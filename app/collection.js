@@ -174,10 +174,11 @@
   const stock = new Map(WEAPONS.map(w=>[w.id,w.skins.slice()]));
   const store = window.__aimDesktop?.skins;
   let offers = [], managed = [], checking = false, transfer = null, warning = "", retry = false;
+  let batch = null, freeSpace; // download-all-v1
   let observer;
   const photos = new Map();
   const familyId = s => s.family?.startsWith("custom:") ? s.family.slice(7) : s.id;
-  const size = bytes => (bytes < 1000000 ? Math.ceil(bytes / 1000) + " KB" : (bytes / 1000000).toFixed(1) + " MB");
+  const size = bytes => (bytes < 1000000 ? Math.ceil(bytes / 1000) + " KB" : bytes < 1e9 ? (bytes / 1000000).toFixed(1) + " MB" : (bytes / 1e9).toFixed(1) + " GB");
   function setInstalled(list) {
     window.__aimFolderSkins = list;
     folderImages.clear();
@@ -201,6 +202,7 @@
     try {
       const result = await store.list(refresh);
       managed = result.managed;
+      freeSpace = result.free;
       offers = result.available.map(s => ({...s,offer:true}));
       retry = result.offline || result.incomplete;
       if (retry) warning = result.offline ? "Offline. Installed skins still work." : "Some downloads are unavailable.";
@@ -243,10 +245,11 @@
   }
   function drawProgress() {
     if (!transfer || !page) return;
+    const percent = batch ? Math.floor((100*batch.done + batch.size*transfer.percent) / batch.total) : transfer.percent;
     const label = page.querySelector(".es-skin-percent");
-    if (label) label.textContent = transfer.percent + "%";
+    if (label) label.textContent = percent + "%";
     const bar = page.querySelector(".es-skin-transfer progress");
-    if (bar) bar.value = transfer.percent;
+    if (bar) bar.value = percent;
   }
   store?.onProgress(({id,done,total}) => {
     if (transfer?.id !== id) return;
@@ -299,6 +302,48 @@
       } else render();
     }
   }
+  // download-all-v1 (31 Dec 2026): every skin that is not here yet, one after the other. Closing Collection does not stop it;
+  // during a round it waits, because skins only change outside a round.
+  async function downloadAll() {
+    if (!store || checking || transfer || pauseDialog || !offers.length) return;
+    const rows = offers.slice(), total = rows.reduce((sum,s) => sum + s.bytes,0), failed = [];
+    if (freeSpace < total + 5e8) { // room for Windows too
+      warning = `Not enough disk space. Free up ${size(total + 5e8 - freeSpace)} first.`;
+      return render();
+    }
+    let got = 0, misses = 0, reason = "";
+    warning = "";
+    batch = {at:0,count:rows.length,done:0,size:0,total,stop:false,waiting:false};
+    for (const s of rows) {
+      if (batch.stop) break;
+      batch.at++;
+      batch.size = s.bytes;
+      let result;
+      do {
+        transfer = {id:s.id,action:"download",name:s.name,percent:0};
+        render();
+        try { result = await store.download(s.id); } catch (error) { result = {error:error.message}; }
+        batch.waiting = result?.error === "Finish the current round first.";
+        if (batch.waiting) { transfer.percent = 0; render(); await new Promise(r => setTimeout(r,3000)); }
+      } while (batch.waiting && !batch.stop);
+      if (batch.stop && !result?.list) break;
+      batch.done += s.bytes;
+      if (result?.list) {
+        got++;
+        misses = 0;
+        setInstalled(result.list);
+        offers = offers.filter(o => o.id !== s.id);
+        continue;
+      }
+      failed.push(s.id);
+      reason = result?.error || "Could not download this skin.";
+      if (reason === "Not enough disk space." || ++misses === 3) break; // the next ones would fail as well
+    }
+    batch = transfer = null;
+    await browse(false,true);
+    if (failed.length) warning = `${got} downloaded, ${failed.length} failed. ${reason}`;
+    render();
+  }
   function libraryStatus() {
     if (!store || pauseDialog) return "";
     const bytes = managed.reduce((sum,x)=>sum+(x.bytes || 0),0);
@@ -306,13 +351,15 @@
     if (offers.length) summary.push(offers.length + " available to download");
     if (managed.length) summary.push(managed.length + " downloaded" +
       (managed.every(s=>s.bytes) ? " (" + size(bytes) + ")" : ""));
-    const status = transfer ? (transfer.action === "download" ? "Downloading " : "Removing ") + transfer.name :
+    const status = batch ? (batch.waiting ? "Downloads go on after your round" : `Downloading ${batch.at} of ${batch.count}: ${transfer.name}`) :
+      transfer ? (transfer.action === "download" ? "Downloading " : "Removing ") + transfer.name :
       checking ? "Checking available skins..." : warning || summary.join(" · ");
     if (!status) return "";
     return `<div class="es-skin-status" role="status">
       <span class="es-skin-message">${status.replaceAll("&","&amp;").replaceAll("<","&lt;")}</span>
       ${transfer?.action === "download" ? '<div class="es-skin-transfer"><progress max="100"></progress><span class="es-skin-percent"></span><button data-library="cancel">Cancel</button></div>' :
         retry && !checking && !transfer ? '<button data-library="retry">Retry</button>' : ""}
+      ${offers.length > 1 && !checking && !transfer ? `<button class="es-skin-all" data-library="all">Download all · ${size(offers.reduce((sum,s)=>sum+s.bytes,0))}</button>` : ""}
     </div>`;
   }
   function skinButtons(cur,isOn) {

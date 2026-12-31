@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { discover } = require("../app/custom-skins.js");
+const { discover, listEnv } = require("../app/custom-skins.js");
 
 // Only the index is used for discovery. The native reader checks the payload checksum.
 function index(id) {
@@ -102,4 +102,12 @@ test("all standard gun families and melee load independently, ability weapons st
   const filtered = load();
   assert.equal(filtered.errors.length, 2);
   assert.deepEqual(filtered.list, result.list);
+});
+
+test("a long skin list goes to the engine in several values, whole rows only", () => {
+  assert.deepEqual(listEnv([]), { AIMVAL_SKIN_LIST: "" });
+  const rows = Array.from({ length: 4000 }, (_, i) => "skin-" + i + ":vandal:"), env = listEnv(rows);
+  assert.ok(Object.keys(env).length > 1);
+  assert.ok(Object.values(env).every(v => v.length <= 30000));
+  assert.deepEqual(Object.values(env).join(";").split(";"), rows);
 });

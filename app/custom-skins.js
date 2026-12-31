@@ -3,6 +3,18 @@
 "use strict";
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 const weapons = new Set("classic shorty frenzy ghost bandit sheriff stinger spectre bucky judge bulldog guardian warden phantom vandal marshal outlaw operator ares odin melee".split(" "));
+// skin-limit-v1 (31 Dec 2026): was 256 colours, which players reached. Only a guard against nonsense now.
+const MAX_SKINS = 4096;
+// The engine reads the list from environment values, and Windows allows 32767 characters in each: AIMVAL_SKIN_LIST, AIMVAL_SKIN_LIST_2, ...
+function listEnv(rows, limit = 30000) {
+  const parts = [""];
+  for (const row of rows) {
+    const last = parts[parts.length - 1];
+    if (last && last.length + 1 + row.length > limit) parts.push(row);
+    else parts[parts.length - 1] = last ? last + ";" + row : row;
+  }
+  return Object.fromEntries(parts.map((p, i) => ["AIMVAL_SKIN_LIST" + (i ? "_" + (i + 1) : ""), p]));
+}
 const validID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 function ensure(value, message) { if (!value) throw Error(message); }
 function file(dir, rel, limit = 512 * 1024 * 1024) {
@@ -261,7 +273,7 @@ function scan(root, reserved) {
       if(!d.isDirectory() && !d.isSymbolicLink()) continue;
       try {
         ensure(!d.isSymbolicLink(),"package links are unsupported");
-        ensure(skins.length<256,"catalog full");
+        ensure(skins.length<MAX_SKINS,"catalog full");
         skins.push(readSkin(root,d.name,reserved,warnings));
       } catch(e) { errors.push(d.name+": "+e.message); }
     }
@@ -275,7 +287,7 @@ function scan(root, reserved) {
     try {
       ensure(!fs.lstatSync(dir).isSymbolicLink(),"variant root must be a real folder");
       for(const d of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name, "en",{numeric:true}))) {
-        if(skins.length>=256) { warn("catalog full"); break; }
+        if(skins.length>=MAX_SKINS) { warn("catalog full"); break; }
         if(!d.isDirectory() && !d.isSymbolicLink()) continue;
         try {
           ensure(d.isDirectory() && !d.isSymbolicLink() && validID.test(d.name) &&
@@ -296,7 +308,7 @@ function scan(root, reserved) {
     ...(family ? {family,variant,...(swatch ? {swatch} : {})} : {})}));
   const thumbs=new Map(skins.map(s=>["/aim-ui/collection/"+s.weapon+"--"+s.id+".png",s.thumbnail]));
   return {list,errors,warnings,thumbnail:url=>thumbs.get(url),
-    env:{AIMVAL_SKIN_ROOT:root,AIMVAL_SKIN_LIST:skins.map(s=>[s.id,s.weapon,s.flags].join(":")).join(";")}};
+    env:{AIMVAL_SKIN_ROOT:root,...listEnv(skins.map(s=>[s.id,s.weapon,s.flags].join(":")))}};
 }
 // Keep installed skins outside resources. The patch updater manages that entire tree.
 function reservedIds(appDir, nativeDir) {
@@ -320,7 +332,7 @@ function reservedIds(appDir, nativeDir) {
 }
 function discover(appDir, home=path.resolve(appDir,".."), nativeDir=path.join(home,"native")) {
   const result=scan(path.join(home,"CustomSkins"),reservedIds(appDir, nativeDir));
-  const report={loaded:result.list,skipped:result.errors,warnings:result.warnings,features:result.env.AIMVAL_SKIN_LIST};
+  const report={loaded:result.list,skipped:result.errors,warnings:result.warnings,features:Object.entries(result.env).filter(([k])=>k!=="AIMVAL_SKIN_ROOT").map(([,v])=>v).join(";")};
   try {fs.writeFileSync(path.join(home,"skin-loader-report.json"),JSON.stringify(report,null,2)+"\n");}
   catch(e) {console.warn("Skin report:",e.message);}
   if(result.errors.length) console.warn("Skipped skin packages:",result.errors);
@@ -357,5 +369,5 @@ function current() {
   const {home, nativeDir} = locations(require("electron").app);
   return installed = discover(__dirname, home, nativeDir);
 }
-module.exports = { scan, discover, current, prepare, reservedIds, validateIdentity, validateThumbnail,
+module.exports = { MAX_SKINS, listEnv, scan, discover, current, prepare, reservedIds, validateIdentity, validateThumbnail,
   refresh, library: () => library };

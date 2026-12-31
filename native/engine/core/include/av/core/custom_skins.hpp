@@ -36,9 +36,16 @@ inline bool managed{};
 inline void mount()
 {
     const auto* root = _wgetenv(L"AIMVAL_SKIN_ROOT");
-    const auto* list = std::getenv("AIMVAL_SKIN_LIST");
+    // skin-limit-v1: a long list comes in several values (custom-skins.js, listEnv). A colour always follows its skin.
+    std::string list;
+    for (int part = 1;; ++part) {
+        const auto* more = std::getenv(part == 1 ? "AIMVAL_SKIN_LIST" : ("AIMVAL_SKIN_LIST_" + std::to_string(part)).c_str());
+        if (!more) break;
+        if (part > 1) list += ';';
+        list += more;
+    }
     managed = root && *root && std::filesystem::path(root).is_absolute();
-    if (!managed || !list) return;
+    if (!managed || list.empty()) return;
     const std::filesystem::path base(root);
     std::string_view rows(list);
     while (!rows.empty()) {

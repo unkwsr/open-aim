@@ -382,6 +382,7 @@ function registerSkinLibrary() {
       return {error:error.code === "ENOSPC" ? "Not enough disk space." :
         // skin-busy-v1: DOMException timeouts carry a numeric code, so they used to read as "busy".
         error.name === "TimeoutError" ? "The download took too long. Check your connection and try again." :
+        /HTTP (429|503)\)/.test(error.message) ? "GitHub is limiting downloads right now. Try again in a few minutes." :
         error.message === "fetch failed" || error.message === "terminated" ? "The connection to GitHub was lost. Try again." :
         ["EPERM","EBUSY","EACCES"].includes(error.code) ? "Another program is using the skin files (often antivirus). Wait a moment and try again." :
         error.code ? "Skin files are unavailable (" + error.code + "). Try again." : error.message};

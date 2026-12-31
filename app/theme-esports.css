@@ -3451,6 +3451,7 @@ html.es-ml-on .es-col { bottom: 0; }
   color: #d8e0ec; font: 600 12px var(--es-head); cursor: pointer;
 }
 .es-skin-status button { margin-left: 10px; }
+.es-skin-status .es-skin-all { display: block; width: 100%; margin: 10px 0 0; min-height: 34px; }
 .es-skin-delete { width: 100%; margin-top: 8px; min-height: 34px; }
 .es-skin-delete:hover:not(:disabled), .es-skin-status button:hover { border-color: #ff6573; color: #ff8993; }
 .es-skin-delete.is-armed, .es-skin-delete.is-armed:hover { background: #ff4655; border-color: #ff4655; color: #fff; }

@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { scan, validateIdentity, validateThumbnail } = require("./custom-skins.js");
+const { MAX_SKINS, scan, validateIdentity, validateThumbnail } = require("./custom-skins.js");
 const { snapshot } = require("./skin-github.js");
 const { check, readTree, validID, version, validateManifests, receipt } = require("./skin-files.js");
 
@@ -161,7 +161,7 @@ async function install(ctx, row, signal, stats, request) {
     const candidate = scan(incoming, reserved);
     check(!candidate.errors.length && !candidate.warnings.length && candidate.list[0]?.id === id,
       "Skin validation failed: " + (candidate.errors[0] || candidate.warnings[0]?.reason || id));
-    if (request) check(request.count + candidate.list.length <= 256, "Collection is full. Delete another skin first.");
+    if (request) check(request.count + candidate.list.length <= MAX_SKINS, "Collection is full. Delete another skin first.");
     const prior = old?.commit ? [old.commit,...seen].slice(0,8) : [];
     const record = {owner,id,tree,bytes:row.bytes,commit:remote.commit,prior,revision:(old?.revision || 0)+1,sha256};
     fs.writeFileSync(path.join(staged,receipt),JSON.stringify(record),{flag:"wx"});
@@ -326,7 +326,10 @@ function createLibrary(options) {
   }
   function catalog(list,retry=false) {
     if (task) return Promise.reject(Error("A skin change is in progress."));
-    return browsing ||= browse(list,retry).finally(()=>{ browsing = null; });
+    return browsing ||= browse(list,retry).then(result => {
+      try { const d = fs.statfsSync(ctx.root); result.free = d.bavail * d.bsize; } catch {} // download-all-v1
+      return result;
+    }).finally(()=>{ browsing = null; });
   }
   async function preview(id) {
     const descriptor = offers.get(id);

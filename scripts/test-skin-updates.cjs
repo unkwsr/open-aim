@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { createLibrary } = require("../app/skin-updates.js");
-const { discover } = require("../app/custom-skins.js");
+const { MAX_SKINS, discover } = require("../app/custom-skins.js");
 const { parseTree } = require("../app/skin-github.js");
 const { receipt } = require("../app/skin-files.js");
 const key = "example-vandal";
@@ -341,7 +341,7 @@ test("cancel, concurrent requests, invalid offers and local additions leave no p
   await assert.rejects(f.change("download"),/Wait/);
   await assert.rejects(first,{name:"AbortError"});
   assert.ok(!fs.existsSync(path.join(f.root,".skin-updates/incoming")));
-  await assert.rejects(f.change("download",key,{count:255}),/full/);
+  await assert.rejects(f.change("download",key,{count:MAX_SKINS-1}),/full/);
   assert.ok(!fs.existsSync(f.dir));
   await assert.rejects(f.change("download",key,{progress:()=>fs.mkdirSync(f.dir,{recursive:true})}));
   assert.deepEqual(fs.readdirSync(f.dir),[]);

@@ -5,13 +5,21 @@ const { check, validID, safePath, safeDir, blobHash, header } = require("./skin-
 const oid = s => typeof s === "string" && /^[0-9a-f]{40}$/.test(s);
 const mib = 1024 * 1024;
 
-async function fetchBytes(url, limit, signal, fetchImpl, onBytes) {
+async function fetchBytes(url, limit, signal, fetchImpl, onBytes, tries = 0) {
   const response = await fetchImpl(url, {
     signal, redirect:"error", cache:"no-store", credentials:"omit",
     headers:{ "User-Agent":"openVaim-skin-sync" }
   });
   // Content-Length measures the encoded response. Tiny files can grow under gzip.
   // The stream below is decoded by fetch and always bounded by the Git file size.
+  // download-all-v1: thousands of files in a row can make GitHub ask for a pause. Wait as long as it says (at most 30 s), then try again.
+  if ([429,503].includes(response.status) && tries < 4) {
+    await response.body?.cancel();
+    const wanted = Number(response.headers.get("retry-after")) || 3 * 2 ** tries;
+    await new Promise(r => setTimeout(r, Math.min(30, wanted) * 1000));
+    signal.throwIfAborted();
+    return fetchBytes(url, limit, signal, fetchImpl, onBytes, tries + 1);
+  }
   if (response.status !== 200 || response.redirected || !response.body ||
       (!response.headers.get("content-encoding") && Number(response.headers.get("content-length")) > limit)) {
     await response.body?.cancel();
@@ -36,7 +44,7 @@ function parseTree(doc, reject = error => { throw error; }) {
     check(typeof name === "string" && oid(entry.sha), "Invalid tree entry");
     if (name.includes("/") || entry.type === "blob") continue;
     check(validID(name) && entry.type === "tree" && entry.mode === "040000" &&
-      !skins.has(name) && skins.size < 256, "Invalid CustomSkins directory");
+      !skins.has(name) && skins.size < 4096, "Invalid CustomSkins directory");
     skins.set(name,{id:name, tree:entry.sha, files:[], bytes:0});
   }
   for (const entry of doc.tree) {
@@ -80,7 +88,7 @@ async function snapshot({ repository, branch = "main", signal, fetchImpl, reject
   if (!commits.length) return {repo, branch, rows:[]};
   const commit = commits[0].sha;
   check(oid(commit), "Invalid skin commit");
-  const rows = parseTree(await json("git/trees/" + commit + ":CustomSkins?recursive=1", 8*mib), reject);
+  const rows = parseTree(await json("git/trees/" + commit + ":CustomSkins?recursive=1", 32*mib), reject);
   const prefix = "https://raw.githubusercontent.com/" + repo + "/" + commit + "/CustomSkins/";
   async function read(id, file, transfer, onBytes) {
     check(validID(id) && safePath(file.rel), "Invalid file path");
