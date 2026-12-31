@@ -968,7 +968,14 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
         const auto& state = materials[draw_materials[i]];
         const auto& box = batches[i].box;
         const float radius = XMVectorGetX(XMVector3Length(XMLoadFloat3(&box.Extents)));
-        if (state.blend || state.mask || state.overlay || radius < pvs_min_radius) {
+        // Infinity's bake also misses thin tower trim and a distant basalt edge in
+        // open views. Match only the affected draw groups, never numeric bake indices.
+        const auto& label = batches[i].label;
+        const bool missed_by_bake = id == "infinity" &&
+            (label == "Shell_8_MidTowerBaseA#5379 | Trim_M1_WoodTrimInfinityALBrightnessB_MI__A" ||
+             label == "Shell_8_MidTowerBaseA#5376 | Trim_M1_WoodTrimInfinityB_MI__A" ||
+             label == "Shell_9_VistaAtkSpawnDropBasaltA#3169 | Rock_M1_BasaltB_BlendMoss_MI__VA");
+        if (state.blend || state.mask || state.overlay || radius < pvs_min_radius || missed_by_bake) {
             batches[i].pvs_bits.clear();
         }
     }
