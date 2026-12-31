@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "id": "l2-dragon-melee",
+  "name": "Elderflame Dagger",
+  "weapon": "melee",
+  "swatch": "#715355",
+  "files": {
+    "ui/thumbnail.png": {
+      "bytes": 150512,
+      "sha256": "c6530379045e6695e63177d92e10272d3659b6783d48e6853f80da94080e70cb"
+    },
+    "viewmodel/l2-dragon-melee.pack": {
+      "bytes": 10733890,
+      "sha256": "1cd174c54192d3a1ed69bea841e3298ce5f385a25649053ebd00c7e080048505"
+    },
+    "audio/attack1.wav": {
+      "bytes": 149804,
+      "sha256": "93e5d1174f9163fbea060292f19aa93929f90ffd27ee20c011bbd3ef03496f78"
+    },
+    "audio/attack2.wav": {
+      "bytes": 149804,
+      "sha256": "7dee87b5100814cbdef76f3fb014305ef11391d339601c3f6cd5a5e24d359ce1"
+    },
+    "audio/attack3.wav": {
+      "bytes": 149804,
+      "sha256": "142761b95e6ebcd89641ee627f2fb9987181932ccd0c1dca555b29e162fbbc23"
+    },
+    "audio/equip.wav": {
+      "bytes": 280364,
+      "sha256": "9a81d3012419faa84dff20ad88f8f4fe09cb5618192bea80771ff8245d6447c0"
+    },
+    "audio/heavy.wav": {
+      "bytes": 316844,
+      "sha256": "2d91c41a056366d902f62796fdcd950907b2fc028484e7737df73a142cbb23d7"
+    },
+    "audio/inspect.wav": {
+      "bytes": 823724,
+      "sha256": "a101e2f37832f0a9ab389bf0407d647f7354711abf8490187de13f49494180b4"
+    }
+  }
+}

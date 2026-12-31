@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "name": "Dusk",
+  "swatch": "#ab9fce",
+  "files": {
+    "effects/attack1.tint.json": {
+      "bytes": 54,
+      "sha256": "7f9ac230972a1d930d5b8d21ca8565a0ca4a6004b1c95c8a38740ff47896dbcd"
+    },
+    "effects/attack2.tint.json": {
+      "bytes": 54,
+      "sha256": "7f9ac230972a1d930d5b8d21ca8565a0ca4a6004b1c95c8a38740ff47896dbcd"
+    },
+    "effects/attack3.tint.json": {
+      "bytes": 54,
+      "sha256": "7f9ac230972a1d930d5b8d21ca8565a0ca4a6004b1c95c8a38740ff47896dbcd"
+    },
+    "effects/attack4.tint.json": {
+      "bytes": 54,
+      "sha256": "7f9ac230972a1d930d5b8d21ca8565a0ca4a6004b1c95c8a38740ff47896dbcd"
+    },
+    "effects/equip.tint.json": {
+      "bytes": 54,
+      "sha256": "7f9ac230972a1d930d5b8d21ca8565a0ca4a6004b1c95c8a38740ff47896dbcd"
+    },
+    "effects/heavy.tint.json": {
+      "bytes": 54,
+      "sha256": "7f9ac230972a1d930d5b8d21ca8565a0ca4a6004b1c95c8a38740ff47896dbcd"
+    },
+    "effects/inspect.tint.json": {
+      "bytes": 54,
+      "sha256": "7f9ac230972a1d930d5b8d21ca8565a0ca4a6004b1c95c8a38740ff47896dbcd"
+    },
+    "effects/windequip.tint.json": {
+      "bytes": 54,
+      "sha256": "7f9ac230972a1d930d5b8d21ca8565a0ca4a6004b1c95c8a38740ff47896dbcd"
+    },
+    "effects/windfire.tint.json": {
+      "bytes": 54,
+      "sha256": "7f9ac230972a1d930d5b8d21ca8565a0ca4a6004b1c95c8a38740ff47896dbcd"
+    },
+    "effects/windidle.tint.json": {
+      "bytes": 54,
+      "sha256": "7f9ac230972a1d930d5b8d21ca8565a0ca4a6004b1c95c8a38740ff47896dbcd"
+    },
+    "effects/windinspect.tint.json": {
+      "bytes": 54,
+      "sha256": "7f9ac230972a1d930d5b8d21ca8565a0ca4a6004b1c95c8a38740ff47896dbcd"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 74755,
+      "sha256": "f6c7a8f72658a28551a1f82c8caf2c9e76cc6de3bf4c953688ba4f2949473fe6"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 5665802,
+      "sha256": "18a362662aa27be325557997376f27340b7a25883cd6908e2e81f4db9540bdde"
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "name": "Silver",
+  "swatch": "#9ad7e5",
+  "files": {
+    "effects/attack1.tint.json": {
+      "bytes": 54,
+      "sha256": "ebd4ac3ebe70751ec921606803fea0a1bee2573d676ca6f11995968f338979d2"
+    },
+    "effects/attack2.tint.json": {
+      "bytes": 54,
+      "sha256": "ebd4ac3ebe70751ec921606803fea0a1bee2573d676ca6f11995968f338979d2"
+    },
+    "effects/attack3.tint.json": {
+      "bytes": 54,
+      "sha256": "ebd4ac3ebe70751ec921606803fea0a1bee2573d676ca6f11995968f338979d2"
+    },
+    "effects/attack4.tint.json": {
+      "bytes": 54,
+      "sha256": "ebd4ac3ebe70751ec921606803fea0a1bee2573d676ca6f11995968f338979d2"
+    },
+    "effects/attack5.tint.json": {
+      "bytes": 54,
+      "sha256": "ebd4ac3ebe70751ec921606803fea0a1bee2573d676ca6f11995968f338979d2"
+    },
+    "effects/attack6.tint.json": {
+      "bytes": 54,
+      "sha256": "ebd4ac3ebe70751ec921606803fea0a1bee2573d676ca6f11995968f338979d2"
+    },
+    "effects/equip.tint.json": {
+      "bytes": 54,
+      "sha256": "ebd4ac3ebe70751ec921606803fea0a1bee2573d676ca6f11995968f338979d2"
+    },
+    "effects/heavy.tint.json": {
+      "bytes": 54,
+      "sha256": "ebd4ac3ebe70751ec921606803fea0a1bee2573d676ca6f11995968f338979d2"
+    },
+    "effects/inspect.tint.json": {
+      "bytes": 54,
+      "sha256": "ebd4ac3ebe70751ec921606803fea0a1bee2573d676ca6f11995968f338979d2"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 56099,
+      "sha256": "ca2d8877281390f496be8113b98598e5f76a70b1a40f10c20138ac1e7f865f67"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 1806649,
+      "sha256": "f9a143e348126069770a2483f43ba04df409ee17fbb34a394253264aa1c3f431"
+    }
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "id": "l2-neo-frontier-lasso",
+  "name": "Neo Frontier Lasso",
+  "weapon": "melee",
+  "swatch": "#38ec9a",
+  "files": {
+    "audio/attack1.wav": {
+      "bytes": 303404,
+      "sha256": "e1c8f672647ec74a4e0745af26932965508d211233eb0c990e43d41e7dd11d24"
+    },
+    "audio/attack2.wav": {
+      "bytes": 303404,
+      "sha256": "f75eea4c920518ddee18af0a7a73599bec7b165c56adaf9d11f38f7a293562fc"
+    },
+    "audio/attack3.wav": {
+      "bytes": 303404,
+      "sha256": "9c46742db70cc6aa18e96633f10662392bd48aaa9bc12f7dd4e49947b1bebb6d"
+    },
+    "audio/attack4.wav": {
+      "bytes": 303404,
+      "sha256": "189435e249532f790d1dc08b1808aa857d3585b30afe7d9f9b613c5c8a102e85"
+    },
+    "audio/attack5.wav": {
+      "bytes": 303404,
+      "sha256": "9b8a89142d5ae6e91322b215212f86725679986433d73ccc6c9b6104190f79f2"
+    },
+    "audio/attack6.wav": {
+      "bytes": 303404,
+      "sha256": "40c3448085dd0eb5ebc7ec425161390b7c2b696eed0d6eb20c86ab6d890f2f3d"
+    },
+    "audio/equip.wav": {
+      "bytes": 265004,
+      "sha256": "f02dcec12478959b43ab130eec918a4cdca5d4809eca321021f0f1d9525da607"
+    },
+    "audio/heavy.wav": {
+      "bytes": 357164,
+      "sha256": "a882c89a170fcfee68f134ccdbbfa2e2528a70b3e8267cd47d34025951c78d7d"
+    },
+    "audio/inspect.wav": {
+      "bytes": 1336044,
+      "sha256": "da3024d75263c95576a4f9ebe7ed7b26ed2b59e58d8d0795037b52381c43bd26"
+    },
+    "effects/attack1.bin": {
+      "bytes": 599424,
+      "sha256": "60b8a881de6d2d81991ba054ee67e6540fb2432b58c51cf66e9e6f2a94436dc8"
+    },
+    "effects/attack1.hlsl": {
+      "bytes": 836,
+      "sha256": "ff3cbdac3dd769d97f14a60d634578dcbd1778f1c1bd0ed489d76476b131c151"
+    },
+    "effects/attack1.json": {
+      "bytes": 199,
+      "sha256": "571d711a608274fb5b4e14bfb3010ce03fd077cf3710f0e42bb14353ccfe0032"
+    },
+    "effects/attack2.bin": {
+      "bytes": 472704,
+      "sha256": "939ad0b6db0af3abc5cec25145af3c4ee2e1fac69ce5b0ae277c6e7379b2862f"
+    },
+    "effects/attack2.hlsl": {
+      "bytes": 836,
+      "sha256": "ff3cbdac3dd769d97f14a60d634578dcbd1778f1c1bd0ed489d76476b131c151"
+    },
+    "effects/attack2.json": {
+      "bytes": 199,
+      "sha256": "81f392db2ac4a894ad2d826aa15afae8e47f81bfc2cd6f0bb6066d009e9c7bf1"
+    },
+    "effects/attack3.bin": {
+      "bytes": 318592,
+      "sha256": "201276db0e00e6468efdda61fc005ee3deca288ce6a1828946e702abe0f1a633"
+    },
+    "effects/attack3.hlsl": {
+      "bytes": 836,
+      "sha256": "ff3cbdac3dd769d97f14a60d634578dcbd1778f1c1bd0ed489d76476b131c151"
+    },
+    "effects/attack3.json": {
+      "bytes": 199,
+      "sha256": "84aa98021fa1d1ad4c96a400fe49f8a52979a7d36342ad23ac2f7e800f11df72"
+    },
+    "effects/attack4.bin": {
+      "bytes": 476544,
+      "sha256": "561250a27d9979d88548fddd1a234ea662864be883f60c4894b2ff220dbe24e9"
+    },
+    "effects/attack4.hlsl": {
+      "bytes": 836,
+      "sha256": "ff3cbdac3dd769d97f14a60d634578dcbd1778f1c1bd0ed489d76476b131c151"
+    },
+    "effects/attack4.json": {
+      "bytes": 199,
+      "sha256": "23670f9f0a6ac7c7a1a2682b47bc0cab52106b9d94cf03859fa6da8d396a565a"
+    },
+    "effects/attack5.bin": {
+      "bytes": 507264,
+      "sha256": "f6d766f19a25b35176594cd1d0761eeb53e2fe78acc1038fbba282b46f0d4e78"
+    },
+    "effects/attack5.hlsl": {
+      "bytes": 836,
+      "sha256": "ff3cbdac3dd769d97f14a60d634578dcbd1778f1c1bd0ed489d76476b131c151"
+    },
+    "effects/attack5.json": {
+      "bytes": 199,
+      "sha256": "00d96e5347356a613390ac6d478a3e6f416401f1cb0fe2d5786165ded0147f23"
+    },
+    "effects/attack6.bin": {
+      "bytes": 449664,
+      "sha256": "e53d061c8d6b3fc9f61e762e7a4f60d2febd44fa6d945c52c6de9d1fa0ed4012"
+    },
+    "effects/attack6.hlsl": {
+      "bytes": 836,
+      "sha256": "ff3cbdac3dd769d97f14a60d634578dcbd1778f1c1bd0ed489d76476b131c151"
+    },
+    "effects/attack6.json": {
+      "bytes": 199,
+      "sha256": "21134f8490bc9a5155b81972c9f69523d16834ef6dd883da66a99e7b310735ef"
+    },
+    "effects/equip.bin": {
+      "bytes": 181760,
+      "sha256": "bd380793da958b4b600d20ee0a19f5e1694de13499cd806598e441bcfd95b46b"
+    },
+    "effects/equip.hlsl": {
+      "bytes": 837,
+      "sha256": "c8a8ed7bb04db7bdbecdcd2ebd78359725e6e74fa78d5dbb48253af555ed1acf"
+    },
+    "effects/equip.json": {
+      "bytes": 198,
+      "sha256": "1cc03c035b69c68340266ac5feed4b0f44889750105d8ca792f0ae3fc3e3ac8c"
+    },
+    "effects/heavy.bin": {
+      "bytes": 349312,
+      "sha256": "2655e3ec5d0d489f12b87242af85457b476efb8199d3fff1f26e08e93eac5001"
+    },
+    "effects/heavy.hlsl": {
+      "bytes": 836,
+      "sha256": "ff3cbdac3dd769d97f14a60d634578dcbd1778f1c1bd0ed489d76476b131c151"
+    },
+    "effects/heavy.json": {
+      "bytes": 197,
+      "sha256": "3674cca07ea93eee89845715d1f15f91c025b6fe51b95563b585fe969877a986"
+    },
+    "effects/inspect.bin": {
+      "bytes": 449664,
+      "sha256": "48b6ecf7671d5d2c5631fc89eaef9befadd4253b34c3c26f48f6c9cab6d9f1cd"
+    },
+    "effects/inspect.hlsl": {
+      "bytes": 839,
+      "sha256": "8e6a4dd6e9cbe21e01d0f37490612f5e31efa10d37040146e19668e5470f2719"
+    },
+    "effects/inspect.json": {
+      "bytes": 201,
+      "sha256": "ccad101e1d3519cac30aeadb3fa5a8479b7e56a9476876f7ac5a36d8d44802ed"
+    },
+    "effects/meshes.json": {
+      "bytes": 168,
+      "sha256": "57ee0e30352426dbabe5af9682cc22a6b35f355886c568d3d27666f438cbd233"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 50295,
+      "sha256": "13acf9fea1d13f5d63ff60af306de9a2917372a413fb50c984f25d801b681e86"
+    },
+    "viewmodel/l2-neo-frontier-lasso.pack": {
+      "bytes": 4631353,
+      "sha256": "3644b3c7022ebfee81ddda2ebed40fdbdf98c633e5fd88cd12bef23b81bbbe99"
+    }
+  }
+}

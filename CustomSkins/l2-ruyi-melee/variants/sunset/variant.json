@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "name": "Sunset",
+  "swatch": "#aa5e42",
+  "files": {
+    "effects/attack1.tint.json": {
+      "bytes": 55,
+      "sha256": "0cd251128683785524c43c6172f5b050557fad17a28c4ba4b580630b01a09aca"
+    },
+    "effects/attack2.tint.json": {
+      "bytes": 55,
+      "sha256": "0cd251128683785524c43c6172f5b050557fad17a28c4ba4b580630b01a09aca"
+    },
+    "effects/attack3.tint.json": {
+      "bytes": 55,
+      "sha256": "0cd251128683785524c43c6172f5b050557fad17a28c4ba4b580630b01a09aca"
+    },
+    "effects/attack4.tint.json": {
+      "bytes": 55,
+      "sha256": "0cd251128683785524c43c6172f5b050557fad17a28c4ba4b580630b01a09aca"
+    },
+    "effects/equip.tint.json": {
+      "bytes": 55,
+      "sha256": "0cd251128683785524c43c6172f5b050557fad17a28c4ba4b580630b01a09aca"
+    },
+    "effects/heavy.tint.json": {
+      "bytes": 55,
+      "sha256": "0cd251128683785524c43c6172f5b050557fad17a28c4ba4b580630b01a09aca"
+    },
+    "effects/inspect.tint.json": {
+      "bytes": 55,
+      "sha256": "0cd251128683785524c43c6172f5b050557fad17a28c4ba4b580630b01a09aca"
+    },
+    "effects/windequip.tint.json": {
+      "bytes": 55,
+      "sha256": "0cd251128683785524c43c6172f5b050557fad17a28c4ba4b580630b01a09aca"
+    },
+    "effects/windfire.tint.json": {
+      "bytes": 55,
+      "sha256": "0cd251128683785524c43c6172f5b050557fad17a28c4ba4b580630b01a09aca"
+    },
+    "effects/windidle.tint.json": {
+      "bytes": 55,
+      "sha256": "0cd251128683785524c43c6172f5b050557fad17a28c4ba4b580630b01a09aca"
+    },
+    "effects/windinspect.tint.json": {
+      "bytes": 55,
+      "sha256": "0cd251128683785524c43c6172f5b050557fad17a28c4ba4b580630b01a09aca"
+    },
+    "ui/thumbnail.png": {
+      "bytes": 68659,
+      "sha256": "0a86326c5bc3ba0e57ab8a8b6e404e3cd66b2177ee2eef17acd571e0df256f9a"
+    },
+    "viewmodel/override.pack": {
+      "bytes": 5595367,
+      "sha256": "b13b75942b92ec3438773984e52e5730fe4aa594e35cded68af5e5d03f33a881"
+    }
+  }
+}

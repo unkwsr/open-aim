@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "bone": "Trail_equip",
+  "event": "equip",
+  "delay": 0,
+  "duration": 0.65,
+  "clip": 0,
+  "fade": 0.025,
+  "blend": "add",
+  "color": [
+    0.035,
+    1,
+    0.21,
+    1
+  ]
+}
