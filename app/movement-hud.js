@@ -321,7 +321,7 @@
 
   // Settings > Video > Stats: two native rows right beneath Shooting error graph
   function addSettings() {
-    const anchor = document.querySelector(".es-shotgraph-setting") || document.querySelector('[data-setting="showPerformance"]');
+    const anchor = document.querySelector(".es-shoterror-setting") || document.querySelector('[data-setting="showPerformance"]');
     if (!anchor) return;
     const parent = anchor.parentElement;
 
