@@ -2,7 +2,7 @@
 #include "av/render/map_profiler.hpp"
 #include "../client/live_frame_profile.hpp"
 #include "../client/host_snapshot.hpp"
-#include "av/assets/pack.hpp"
+#include "map_fixture.hpp"
 #include "av/core/file_layers.hpp"
 #include "../client/drill_draw.hpp"
 #include "../../engine/render/src/map_vfx.hpp"
@@ -43,7 +43,8 @@ TEST_CASE("Map, arena and agent shaders compile")
                                    profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
         INFO((errors ? std::string_view(static_cast<const char*>(errors->GetBufferPointer()))
                      : std::string_view{}));
-        CHECK(SUCCEEDED(hr));
+        REQUIRE(SUCCEEDED(hr));
+        return code;
     };
     for (const char* entry : {"map_vs", "screen_vs", "map_ps", "cutout_ps", "depth_cutout_ps",
                               "copy_ps", "sky_ps", "decode_ps", "ssao_ps", "map_vfx_vs",
@@ -56,49 +57,26 @@ TEST_CASE("Map, arena and agent shaders compile")
     }
     compile(arena, "screen_vs", "vs_5_0");
     compile(arena, "ssao_ps", "ps_5_0");
+    ComPtr<ID3D11Device> device;
+    REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+                                        D3D11_SDK_VERSION, &device, nullptr, nullptr)));
+    const auto vs = compile(agent, "vs_shadow", "vs_5_0");
+    ComPtr<ID3D11VertexShader> vertex;
+    CHECK(SUCCEEDED(device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(),
+                                                nullptr, &vertex)));
+    for (const char* entry : {"ps_caster", "ps_shadow", "ps_shadow_ms"}) {
+        const auto ps = compile(agent, entry, "ps_5_0");
+        ComPtr<ID3D11PixelShader> pixel;
+        CHECK(SUCCEEDED(device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(),
+                                                   nullptr, &pixel)));
+    }
 }
 
 namespace {
 namespace assets = av::assets;
 
-void fixture_blob(assets::Pack& pack, std::string_view id, std::string_view name,
-                  std::string_view data)
-{
-    const auto bytes = std::as_bytes(std::span(data));
-    pack.blobs.push_back({"aim-maps/" + std::string(id) + "." + std::string(name),
-                          {bytes.begin(), bytes.end()}});
-}
-
-assets::Pack map_fixture(std::string_view id)
-{
-    assets::Pack pack;
-    auto& material = pack.scene.materials.emplace_back();
-    material.base_color = {0.1f, 0.1f, 0.1f, 1};
-    auto& mesh = pack.scene.meshes.emplace_back();
-    mesh.name = "panel";
-    auto& primitive = mesh.primitives.emplace_back();
-    primitive.material = 0;
-    for (const auto vertex : std::array{
-            std::array{-5.0f, -5.0f, -4.0f}, std::array{5.0f, -5.0f, -4.0f},
-            std::array{5.0f, 5.0f, -4.0f}, std::array{-5.0f, 5.0f, -4.0f}}) {
-        auto& v = primitive.vertices.emplace_back();
-        v.position = vertex;
-        v.normal = {0, 0, 1};
-    }
-    primitive.indices = {0, 1, 2, 0, 2, 3};
-    auto& node = pack.scene.nodes.emplace_back();
-    node.name = "panel";
-    node.mesh = 0;
-    node.local = node.world = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-    pack.scene.roots = {0};
-    auto& image = pack.images.emplace_back();
-    image.name = "aim-maps/mask.png";
-    image.texture.mips.push_back({1, 1, {255, 255, 255, 255}});
-    fixture_blob(pack, id, "lightmaps.json", R"({"inst":{},"atlases":{}})");
-    fixture_blob(pack, id, "pvs.json", R"({"cell":1,"layer":1,"batches":[],"cells":{}})");
-    fixture_blob(pack, id, "lights.json", R"({"lights":[],"fogs":[]})");
-    return pack;
-}
+using map_test::fixture_blob;
+using map_test::map_fixture;
 }
 
 TEST_CASE("Sky background leaves map lighting inputs unchanged")
@@ -294,8 +272,8 @@ TEST_CASE("Arena SSAO darkens a junction and can be switched off again")
     const auto render = [&](bool ssao) {
         constexpr float sky[]{.07f, .10f, .13f, 1};
         context->ClearRenderTargetView(target.Get(), sky);
-        draw.draw(context.Get(), target.Get(), nullptr, width, height, camera, {}, blocks, {}, 0,
-                  {}, {}, {}, {}, {}, {}, {}, 1, ssao);
+        draw.draw_opaque(context.Get(), target.Get(), nullptr, width, height, camera, {}, blocks,
+                         {}, 0, {}, 1, ssao);
         context->OMSetRenderTargets(0, nullptr, nullptr);
         context->CopyResource(staging.Get(), texture.Get());
         D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -346,8 +324,10 @@ TEST_CASE("Cloudburst shader renders a visible zone")
     constexpr float black[]{0, 0, 0, 1};
     context->ClearRenderTargetView(target.Get(), black);
     const std::array clouds{aimval::CloudburstVisual{{0, 0, -5}, 2, 1, 0, false}};
-    draw.draw(context.Get(), target.Get(), nullptr, size, size, {}, {}, {}, {}, 0,
-              {}, {}, {}, {}, {}, {}, {}, 1, false, {}, 0, {}, 0, clouds);
+    draw.draw_opaque(context.Get(), target.Get(), nullptr, size, size, {}, {}, {}, {}, 0,
+                     {}, 1, false);
+    draw.draw_effects(context.Get(), target.Get(), draw.depth_view(), size, size, {}, 0,
+                      {}, {}, {}, {}, {}, {}, 0, {}, 0, clouds);
     context->OMSetRenderTargets(0, nullptr, nullptr);
     context->CopyResource(staging.Get(), texture.Get());
     D3D11_MAPPED_SUBRESOURCE mapped{};

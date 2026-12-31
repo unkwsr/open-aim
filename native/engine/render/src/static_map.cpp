@@ -761,6 +761,13 @@ struct StaticMap::Impl {
     bool object_cell_found{};
     const std::vector<unsigned char>* object_bits(const std::array<int, 3>& key);
     void rebuild_objects(ID3D11DeviceContext* context, const std::array<float, 3>& eye);
+    bool use_objects(ID3D11DeviceContext* context, const std::array<float, 3>& eye,
+                     const MapVideo& video)
+    {
+        if (!video.map_culling || !video.object_pvs || !object_pvs) return false;
+        rebuild_objects(context, eye);
+        return object_cell_found;
+    }
     Lighting lighting;
     // Approved arena look (training-arena-style.mjs) for the two Aim Rush maps and Fast Reflex.
     bool arena{};
@@ -961,7 +968,14 @@ StaticMap::Impl::Impl(ID3D11Device* dev, const std::filesystem::path& path,
         const auto& state = materials[draw_materials[i]];
         const auto& box = batches[i].box;
         const float radius = XMVectorGetX(XMVector3Length(XMLoadFloat3(&box.Extents)));
-        if (state.blend || state.mask || state.overlay || radius < pvs_min_radius) {
+        // Infinity's bake also misses thin tower trim and a distant basalt edge in
+        // open views. Match only the affected draw groups, never numeric bake indices.
+        const auto& label = batches[i].label;
+        const bool missed_by_bake = id == "infinity" &&
+            (label == "Shell_8_MidTowerBaseA#5379 | Trim_M1_WoodTrimInfinityALBrightnessB_MI__A" ||
+             label == "Shell_8_MidTowerBaseA#5376 | Trim_M1_WoodTrimInfinityB_MI__A" ||
+             label == "Shell_9_VistaAtkSpawnDropBasaltA#3169 | Rock_M1_BasaltB_BlendMoss_MI__VA");
+        if (state.blend || state.mask || state.overlay || radius < pvs_min_radius || missed_by_bake) {
             batches[i].pvs_bits.clear();
         }
     }
@@ -1372,12 +1386,16 @@ unsigned StaticMap::pvs_batch_names() const { return impl_->pvs_names; }
 
 unsigned StaticMap::pvs_unmatched_names() const { return impl_->pvs_missing; }
 
-std::vector<unsigned> StaticMap::pvs_hidden_batches(const std::array<float, 3>& eye) const
+std::vector<unsigned> StaticMap::pvs_hidden_batches(ID3D11DeviceContext* context,
+    const std::array<float, 3>& eye, const MapVideo& video) const
 {
     std::vector<unsigned> result;
-    const auto mask = impl_->pvs->mask(eye);
-    for (unsigned i = 0; i < impl_->batches.size(); ++i) {
-        if (!Pvs::visible(mask, impl_->batches[i].pvs_bits)) {
+    auto& m = *impl_;
+    const auto mask = video.batch_pvs ? m.pvs->mask(eye) : std::span<const unsigned char>{};
+    const bool objects = m.use_objects(context, eye, video);
+    for (unsigned i = 0; i < m.batches.size(); ++i) {
+        if (!Pvs::visible(mask, m.batches[i].pvs_bits) ||
+            (objects && m.object_culled[i] && m.compact_count[i] < m.batches[i].count)) {
             result.push_back(i);
         }
     }
@@ -1390,7 +1408,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
                             unsigned width, unsigned height, const MapCamera& camera,
                             const MapEnvironment& environment, const MapVideo& video, bool use_pvs,
                             int extra_batch, const MapOpaquePass& opaque,
-                            MapGpuProfiler* profiler)
+                            MapGpuProfiler* profiler, const MapScenePass& after_transparency)
 {
     auto& m = *impl_;
     MapDrawStats stats;
@@ -1437,7 +1455,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     const bool intermediate = w != width || h != height || (video.samples > 1 && output_samples == 1);
     const bool draw_effects = video.map_vfx && video.map_vfx_density > 0 && !m.vfx->emitters.empty();
     m.target.reset(m.device.Get(), w, h, intermediate ? video.samples : output_samples,
-                   intermediate, draw_effects || bool(opaque));
+                   intermediate, draw_effects || opaque || after_transparency);
     ID3D11RenderTargetView* render_target = m.target.rtv ? m.target.rtv.Get() : output;
     const Float4 clear = extend(environment.sky, 1);
 
@@ -1523,15 +1541,15 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     context->UpdateSubresource(m.frame.Get(), 0, nullptr, &constants, 0, 0);
 
     ID3D11Buffer* frame = m.frame.Get();
-    context->VSSetConstantBuffers(0, 1, &frame);
-    context->PSSetConstantBuffers(0, 1, &frame);
     ID3D11SamplerState* samplers[]{m.linear_clamp, m.linear_wrap};
-    context->PSSetSamplers(5, 2, samplers);
-    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    if (m.valorant_lighting) {
-        ID3D11SamplerState* detail_samplers[]{m.lightmap_sampler.Get(), m.valorant_wrap};
-        context->PSSetSamplers(5, 2, detail_samplers);
-    }
+    ID3D11SamplerState* detail_samplers[]{m.lightmap_sampler.Get(), m.valorant_wrap};
+    const auto bind_frame = [&] {
+        context->VSSetConstantBuffers(0, 1, &frame);
+        context->PSSetConstantBuffers(0, 1, &frame);
+        context->PSSetSamplers(5, 2, m.valorant_lighting ? detail_samplers : samplers);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    };
+    bind_frame();
     const auto bind_geometry = [&] {
         context->IASetInputLayout(m.layout.Get());
         ID3D11Buffer* vertices = m.vb.Get();
@@ -1544,14 +1562,14 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
 
     m.transparent.clear();
     m.visible_opaque.clear();
-    const auto mask = use_pvs ? m.pvs->mask(camera.eye) : std::span<const unsigned char>{};
+    const auto mask = use_pvs && video.batch_pvs ? m.pvs->mask(camera.eye)
+                                                  : std::span<const unsigned char>{};
     // object-pvs-native-v1: Map culling On trims hidden objects out of their batches.
-    const bool use_objects = use_pvs && video.map_culling && m.object_pvs &&
-        (m.rebuild_objects(context, camera.eye), m.object_cell_found);
+    const bool use_objects = use_pvs && m.use_objects(context, camera.eye, video);
     ID3D11Buffer* bound_ib = m.ib.Get();
     // openVaim tiny-cull-v1 (app/site/local/map-instance-visibility.mjs): skip batches under
     // 5 px on screen; show again at 6.5 px. Main camera only.
-    const bool tiny_cull = use_pvs && video.map_culling;
+    const bool tiny_cull = use_pvs && video.map_culling && video.tiny_culling;
     m.tiny_hidden.resize(m.batches.size());
     const float tiny_scale = static_cast<float>(h) * XMVectorGetY(projection.r[1]);
     const auto is_tiny = [&](unsigned i) {
@@ -1585,7 +1603,7 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
             context->OMSetDepthStencilState(m.depth[state.blend != 0].Get(), 0);
         }
         const auto& batch = m.batches[i];
-        const bool trimmed = use_objects && m.object_culled[i];
+        const bool trimmed = use_objects && m.object_culled[i] && static_cast<int>(i) != extra_batch;
         ID3D11Buffer* want = trimmed ? m.object_ib.Get() : m.ib.Get();
         if (want != bound_ib) {
             bound_ib = want;
@@ -1649,7 +1667,6 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
         }
         m.fullscreen(context, m.sky_ps.Get(), m.sky_texture.Get());
         if (m.valorant_lighting) {
-            ID3D11SamplerState* detail_samplers[]{m.lightmap_sampler.Get(), m.valorant_wrap};
             context->PSSetSamplers(5, 2, detail_samplers);
         }
     }
@@ -1669,13 +1686,29 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
     for (const auto index : m.visible_opaque) {
         draw_batch(index, false);
     }
-    std::ranges::sort(m.transparent, std::greater{});
-    for (const auto& [distance, index] : m.transparent) {
-        draw_batch(index, false);
-    }
     map_pass.close();
     if (opaque) {
         opaque(render_target, m.target.dsv.Get(), w, h);
+    }
+    if (!m.transparent.empty()) {
+        MapProfilePassScope transparency(profiler, context, MapPass::map_transparent);
+        if (opaque) {
+            // The client may have replaced every binding, including the compact index buffer.
+            context->OMSetRenderTargets(1, &render_target, m.target.dsv.Get());
+            context->PSSetShaderResources(12, 2, ao_views);
+            viewport(context, w, h);
+            bind_frame();
+            bind_geometry();
+            bound_ib = m.ib.Get();
+            previous = UINT_MAX;
+        }
+        std::ranges::sort(m.transparent, std::greater{});
+        for (const auto& [distance, index] : m.transparent) {
+            draw_batch(index, false);
+        }
+    }
+    if (after_transparency) {
+        after_transparency(render_target, m.target.dsv.Get(), w, h);
     }
     if (draw_effects) {
         MapProfilePassScope vfx_pass(profiler, context, MapPass::map_vfx);
@@ -1697,9 +1730,8 @@ MapDrawStats StaticMap::draw(ID3D11DeviceContext* context, ID3D11RenderTargetVie
                                         color_format);
         }
         viewport(context, width, height);
-        if (m.valorant_lighting) {
-            context->PSSetSamplers(5, 1, samplers);
-        }
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->PSSetSamplers(5, 1, samplers);
         m.fullscreen(context, m.copy_ps.Get(), m.target.color_view.Get());
     } else {
         context->OMSetRenderTargets(1, &output, nullptr);
@@ -1758,6 +1790,7 @@ const char* map_pass_name(MapPass pass)
     case MapPass::ssao_depth: return "ssao_depth";
     case MapPass::ssao_ao: return "ssao_ao";
     case MapPass::map_draw: return "map_draw";
+    case MapPass::map_transparent: return "map_transparent";
     case MapPass::viewmodel: return "viewmodel";
     case MapPass::finish: return "finish";
     case MapPass::ui: return "ui";

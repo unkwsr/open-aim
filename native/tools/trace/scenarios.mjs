@@ -74,6 +74,9 @@ function combat(name, upstream) {
     if (kind === "respawn") {
       actor.health = 1;
       Object.assign(actor.behaviors[0], { mode: "reSpawner", delay: [0.4, 0.9] });
+    } else {
+      // Match the easy shooter recorded at 91eb5be even with newer scene files.
+      Object.assign(actor.behaviors[0], { difficulty: "easy", reaction: [0.6, 0.75], aimErrorDeg: 5.5 });
     }
     return { doc, tape: frames(kind === "respawn" ? [[32], [1, "", [0]], [160]] : [[320]]) };
   }

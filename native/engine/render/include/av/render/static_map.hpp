@@ -48,7 +48,19 @@ struct MapVideo {
     bool map_culling{true};
     // Capture override for the effect clock. A negative value uses real time.
     float vfx_seconds{-1};
+    // Independent controls for visibility diagnostics. Normal play enables all three.
+    bool batch_pvs{true};
+    bool object_pvs{true};
+    bool tiny_culling{true};
 };
+
+// Compare the same instant, without the history-dependent screen-size approximation.
+[[nodiscard]] inline MapVideo pvs_validation_video(MapVideo video)
+{
+    if (video.vfx_seconds < 0) video.vfx_seconds = 1.f;
+    video.tiny_culling = false;
+    return video;
+}
 
 enum class SkyProjection {
     equirectangular,
@@ -92,8 +104,9 @@ struct ViewmodelLighting {
     unsigned local_count{};
 };
 
-using MapOpaquePass = std::function<void(ID3D11RenderTargetView*, ID3D11DepthStencilView*,
-                                         unsigned, unsigned)>;
+using MapScenePass = std::function<void(ID3D11RenderTargetView*, ID3D11DepthStencilView*,
+                                        unsigned, unsigned)>;
+using MapOpaquePass = MapScenePass;
 
 // Deterministic standing eye positions (floor plus 1.6 m, clear of ceilings) inside interior
 // baked PVS cells. Loads the pack on its own, so callers use it for tests and validation tools.
@@ -112,16 +125,20 @@ public:
     [[nodiscard]] unsigned pvs_batch_names() const;
     [[nodiscard]] unsigned pvs_unmatched_names() const;
 
-    // Batch diagnostics for validation tools. A hidden batch is one that PVS removes at the eye.
-    [[nodiscard]] std::vector<unsigned> pvs_hidden_batches(const std::array<float, 3>& eye) const;
+    // Include batches partially trimmed by object PVS as well as fully hidden batches.
+    [[nodiscard]] std::vector<unsigned> pvs_hidden_batches(ID3D11DeviceContext* context,
+        const std::array<float, 3>& eye, const MapVideo& video) const;
     [[nodiscard]] std::string batch_label(unsigned batch) const;
 
+    // Both client passes share the map depth. Draw solid geometry in opaque and
+    // foreground effects in after_transparency, before map particles and resolve.
     [[nodiscard]] MapDrawStats draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                                     unsigned width, unsigned height, const MapCamera& camera,
                                     const MapEnvironment& environment, const MapVideo& video,
                                     bool use_pvs = true, int extra_batch = -1,
                                     const MapOpaquePass& opaque = {},
-                                    MapGpuProfiler* profiler = nullptr);
+                                    MapGpuProfiler* profiler = nullptr,
+                                    const MapScenePass& after_transparency = {});
     [[nodiscard]] ViewmodelLighting viewmodel_lighting(const MapCamera& camera,
                                                        const MapEnvironment& environment,
                                                        const MapVideo& video) const;

@@ -243,6 +243,7 @@ nlohmann::json draw_counts(const av::MapDrawStats& counts)
 {
     return {{"drawn", counts.drawn}, {"pvs_hidden", counts.pvs_hidden},
             {"frustum_hidden", counts.frustum_hidden}, {"tiny_hidden", counts.tiny_hidden},
+            {"object_hidden", counts.object_hidden},
             {"triangles", counts.triangles}};
 }
 

@@ -333,11 +333,13 @@ struct Runner {
     DrillWorld world;
     DrillRound round;
 
-    explicit Runner(const Scenario& item)
-        : scenario(item), file(make_drill(item)), resources{},
+    explicit Runner(const Scenario& item, int version = round_rules_version)
+        : scenario(item), file(make_drill(item)),
+          resources{.weapons = WeaponRules::load(rules.parent_path() / "upstream-weapons.json",
+                                                  rules.parent_path() / "upstream.json", version)},
           world(drill_world(file.doc, resources.movement.capsule().walkableNormal)),
           round(file, rules, resources.bodies, resources.movement, resources.weapons,
-                world.collision, world.projectiles, {.agent = item.agent})
+                world.collision, world.projectiles, {.agent = item.agent, .rulesVersion = version})
     {
     }
 };
@@ -351,7 +353,7 @@ void write_all(const std::filesystem::path& directory)
         std::ofstream out(path, std::ios::binary);
         out << json{{"schema", "aimval-ability-trace-v1"}, {"scenario", scenario.name},
                     {"agent", agent_name(scenario.agent)}, {"ticks", scenario.ticks},
-                    {"seed", 8675309},
+                    {"seed", 8675309}, {"rulesVersion", round_rules_version},
                     {"source", scenario.name == "jett-dash-wall"
                         ? "AimVal self-check; dash gain from app/site/local/jett-movement-tuning.mjs:7 @91eb5be"
                         : "app/site/local/jett-kit.mjs, jett-glide.mjs, "
@@ -394,7 +396,7 @@ int replay(const std::filesystem::path& path)
         std::cerr << "Unknown ability scenario " << header.at("scenario") << '\n';
         return 2;
     }
-    Runner runner(*scenario);
+    Runner runner(*scenario, header.value("rulesVersion", 1));
     Checker checker;
     int frames = 0;
     while (std::getline(in, line)) {

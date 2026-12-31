@@ -95,7 +95,12 @@ if(NOT AIMVAL_HEADLESS)
     add_test(NAME aimval_raw_input_focus_release
         COMMAND aimval_tests --test-case=Raw*input*releases*mouse*clipping*)
     add_test(NAME aimval_shadow_rendering
-        COMMAND aimval_tests "--test-case=Map*shadow*shaders*,Map*VFX*cards*,Map*without*visual*sidecar*,Shadow*cascade*projections*,Arena*SSAO*,Agent*shadow*config*,Agent*enemy*highlight*")
+        COMMAND aimval_tests "--test-case=Map*shadow*shaders*,Map*agent*shaders*,Map*VFX*cards*,Map*without*visual*sidecar*,Shadow*cascade*projections*,Arena*SSAO*,Agent*shadow*config*,Agent*enemy*highlight*")
+    add_test(NAME aimval_map_visibility
+        COMMAND aimval_tests "--test-case=Map glass*,Map PVS validation*,Map PVS cannot*,Map PVS probes*")
+    # These groups write the same synthetic packs as the full suite.
+    set_property(TEST aimval_tests aimval_shadow_rendering aimval_map_visibility
+                 APPEND PROPERTY RESOURCE_LOCK render_fixtures)
     add_test(NAME aimval_mode_presentation COMMAND aimval_tests "--test-case=Wave*HUD*,Ingame*HUD*,H4*,D8*lethal*,Overlay*row*")
     add_test(NAME aimval_death_camera COMMAND aimval_tests --test-case=*Death*camera*)
 endif()
