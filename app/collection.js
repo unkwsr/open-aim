@@ -209,7 +209,9 @@
       retry = true;
     } finally {
       checking = false;
+      const restoreTab = page?.querySelector('[data-weapon]:focus');
       render();
+      if (restoreTab) page?.querySelector('[data-weapon][aria-selected="true"]')?.focus();
     }
   }
   function imageAttrs(w,s) {
@@ -439,6 +441,21 @@
   }
 
   window.addEventListener("keydown", e => {
+    // Pause captures keys before they reach the section. Handle both views here.
+    if (page && !busy && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
+        ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
+      const tabs = [...page.querySelectorAll('[role="tab"][data-weapon]')];
+      const index = tabs.indexOf(e.target);
+      if (index >= 0) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const step = e.key === "ArrowLeft" ? -1 : 1;
+        const next = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 :
+          (index + step + tabs.length) % tabs.length;
+        if (next !== index) selectCategory(tabs[next].dataset.weapon);
+        return;
+      }
+    }
     if (!pauseDialog) return;
     if (e.key === "Escape") {
       e.preventDefault();
@@ -505,7 +522,7 @@
 
   // buddies-in-collection-v1 (16 Dec 2026): "Buddies" is the last tab of the weapon row; its view is
   // drawn by buddy-collection.js (window.__aimBuddyPanel) into this same page.
-  const tabRow = (activeId) => `<div class="es-col-tabs" role="tablist">${WEAPONS.map((x) => `<button type="button" role="tab" aria-selected="${x.id === activeId}" class="${x.id === activeId ? "is-on" : ""}" data-weapon="${x.id}">${x.label}</button>`).join("")}${window.__aimBuddyPanel ? `<button type="button" role="tab" aria-selected="${activeId === "buddies"}" class="es-col-buddies-tab${activeId === "buddies" ? " is-on" : ""}" data-weapon="buddies">Buddies</button>` : ""}</div>`;
+  const tabRow = (activeId) => `<div class="es-col-tabs" role="tablist" aria-label="Collection">${WEAPONS.map((x) => `<button type="button" role="tab" tabindex="${x.id === activeId ? 0 : -1}" aria-selected="${x.id === activeId}" class="${x.id === activeId ? "is-on" : ""}" data-weapon="${x.id}">${x.label}</button>`).join("")}${window.__aimBuddyPanel ? `<button type="button" role="tab" tabindex="${activeId === "buddies" ? 0 : -1}" aria-selected="${activeId === "buddies"}" class="es-col-buddies-tab${activeId === "buddies" ? " is-on" : ""}" data-weapon="buddies">Buddies</button>` : ""}</div>`;
   const backButton = () => (pauseDialog ? '<button type="button" class="es-round-back">Back to pause <kbd>Esc</kbd></button>' : "");
 
   function render() {
@@ -581,11 +598,18 @@
     update();
   }
 
+  function selectCategory(weapon) {
+    state.weapon = weapon;
+    state.preview = null;
+    render();
+    page.querySelector('[data-weapon][aria-selected="true"]')?.focus();
+  }
+
   function onPageClick(e) {
     const t = e.target.closest("button");
     if (!t || !page.contains(t) || busy) return;
     if (t.classList.contains("es-round-back")) { close(); return; }
-    if (t.dataset.weapon) { state.weapon = t.dataset.weapon; state.preview = null; render(); return; }
+    if (t.dataset.weapon) return selectCategory(t.dataset.weapon);
     if (state.weapon === "buddies") { window.__aimBuddyPanel?.click(t, render); return; }
     const w = WEAPONS.find((x) => x.id === state.weapon);
     const action = t.dataset.library;

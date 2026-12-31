@@ -1342,6 +1342,19 @@ html[data-aim-local]:not(#es) body .al-trainer-shell:not(.al-session-active).es-
 .es-tool-head p { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: #9aa1ae; }
 .es-tool-x { flex: none; width: 32px; height: 32px; color: #9aa1ae; cursor: pointer; background: transparent; border: 1px solid #343b4a; font-size: 14px; }
 .es-tool-x:hover { color: #fff; border-color: #ff4655; }
+.es-compare { background: #192333; color: white; border: 1px solid #485568; width: min(560px, 80vw); padding: 20px; }
+.es-compare small { display: block; margin-top: 10px; color: #b7c8db; line-height: 1.5; }
+.es-compare select { color: white; background: #101925; padding: 6px; border: 1px solid #687f98; }
+.es-compare .es-results button { height: auto; min-height: 38px; white-space: normal; }
+.es-compare::backdrop { background: #070d18dc; }
+.es-compare canvas { width: 100%; margin-bottom: 12px; }
+.es-compare button { margin: 4px; }
+.es-compare button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.es-tool .es-duel-open { margin-top: 6px; }
+.es-tool .es-duel-open:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.es-duel-score { padding: 12px; margin-bottom: 8px; background: #101925; border-left: 3px solid #ff5260; font-weight: 700; font-variant-numeric: tabular-nums; }
+.es-duel-score + .es-duel-score { border-color: #69cbff; }
+.es-results { display: grid; margin-bottom: 12px; }
 .es-tool-body { padding: 6px 20px 20px; }
 .es-tool-body h3 { margin: 18px 0 8px; font-size: 14px; font-weight: 700; font-stretch: 75%; text-transform: uppercase; letter-spacing: 0.1em; color: #ff6b77; }
 .es-tool-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
