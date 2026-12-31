@@ -14,10 +14,10 @@
 namespace aimval {
 
 enum class HeadshotEffect { flash, blood };
-enum class ShotGraphMode { off, graph, numbers };
-inline constexpr std::array shot_graph_mode_names{"off", "graph", "numbers"};
+enum class ShotGraphMode { off, graph, numbers, text }; // numbers: text and graph
+inline constexpr std::array shot_graph_mode_names{"off", "graph", "numbers", "text"};
 // openVaim 1.5.0 Performance counter modes (app/frame-meter.js:29-32 @91eb5be).
-inline constexpr std::array performance_counter_names{"off", "on", "details"};
+inline constexpr std::array performance_counter_names{"off", "on", "details", "graph", "both"};
 
 struct AngleAidSettings {
     bool kill_order{}, height_tick{}, wall_lines{}, next_bot_xray{}, minimap_bots{};
@@ -104,7 +104,8 @@ struct PlayerSettings {
     std::string screen_scaling{"stretch"};
     unsigned resolution_width{}, resolution_height{};
     // openVaim 1.5.0 Performance counter (aim-frame-meter-v2 and
-    // aim-frame-meter-mode): 0 off, 1 on, 2 on plus details. On by default.
+    // aim-frame-meter-mode): 0 off, 1 VALORANT's text, 2 our details,
+    // 3 VALORANT's graph, 4 text and graph. On by default.
     int performance_counter{1};
     bool borderless{true};
     bool threaded{true};

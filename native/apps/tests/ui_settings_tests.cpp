@@ -566,8 +566,9 @@ TEST_CASE("Performance counter keeps upstream modes and persists")
     CHECK(av::read_json(path).at("video").at("performance_counter") == "details");
     CHECK(load_player_settings(path, {}).performance_counter == 2);
 
-    for (const auto& [saved, mode] : std::array<std::pair<const char*, int>, 3>{
-             std::pair{"off", 0}, std::pair{"on", 1}, std::pair{"details", 2}}) {
+    for (const auto& [saved, mode] : std::array<std::pair<const char*, int>, 5>{
+             std::pair{"off", 0}, std::pair{"on", 1}, std::pair{"details", 2},
+             std::pair{"graph", 3}, std::pair{"both", 4}}) {
         std::ofstream(path) << R"({"video":{"performance_counter":")" << saved << R"("}})";
         CHECK(load_player_settings(path, {}).performance_counter == mode);
     }

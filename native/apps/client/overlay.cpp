@@ -1,6 +1,8 @@
 #include "overlay.hpp"
 #include "font_sizes.hpp"
 
+#include "av/assets/pack.hpp"
+#include "av/core/file_layers.hpp"
 #include "av/latency/latency.hpp"
 #include "av/render/d3d11_renderer.hpp"
 
@@ -15,7 +17,8 @@
 
 namespace aimval {
 
-Overlay::Overlay(const av::D3D11Renderer& renderer, unsigned history_size)
+Overlay::Overlay(const av::D3D11Renderer& renderer, unsigned history_size,
+                 const std::filesystem::path& root)
     : history_(history_size)
 {
     IMGUI_CHECKVERSION();
@@ -37,15 +40,31 @@ Overlay::Overlay(const av::D3D11Renderer& renderer, unsigned history_size)
             static constexpr ImWchar ranges[]{0x0020, 0x00FF, 0x2010, 0x2027, 0};
             web_head_font_ = add_font_sizes(*io.Fonts, bahn, ranges, {9, 10, 11, 12, 13, 14, 25, 26, 28, 30});
         }
-        const auto segoe = std::filesystem::path(windows) / "Fonts/segoeui.ttf";
-        const auto segoe_sb = std::filesystem::path(windows) / "Fonts/seguisb.ttf";
-        if (std::filesystem::exists(segoe)) {
-            web_label_font_ = add_font_sizes(*io.Fonts, segoe, nullptr, {9, 10, 11, 12, 13, 14, 16, 18, 22});
-        }
-        if (std::filesystem::exists(segoe_sb)) {
-            web_value_font_ = add_font_sizes(*io.Fonts, segoe_sb, nullptr, {9, 10, 11, 12, 13, 14, 16, 18, 22});
-        }
     }
+    // val-fps-counter-v1: PlayerFacingPerfTextStyle: DINNext Regular, numbers Bold; sizes 10 and 8.
+    const auto layers = av::FileLayers::upward(root);
+    const auto add_stat_font = [&](const char* rel, std::vector<std::byte>& bytes, std::vector<ImFont*>& out) {
+        const auto file = layers.resolve(rel);
+        if (!file) return;
+        bytes = av::assets::read_asset_bytes(*file);
+        static constexpr ImWchar ranges[]{0x0020, 0x007E, 0};
+        for (const float height : {720.f, 768.f, 900.f, 960.f, 1024.f, 1080.f, 1200.f, 1440.f, 1600.f, 2160.f}) {
+            for (const float pt : {10.f, 8.f}) {
+                ImFontConfig config;
+                config.FontDataOwnedByAtlas = false;
+                config.OversampleH = config.OversampleV = 1;
+                config.PixelSnapH = false;
+#ifdef IMGUI_ENABLE_FREETYPE
+                config.FontBuilderFlags = ImGuiFreeTypeBuilderFlags_LightHinting;
+#endif
+                if (auto* baked = io.Fonts->AddFontFromMemoryTTF(bytes.data(), static_cast<int>(bytes.size()),
+                                                                 pt * 96.f / 72.f * height / 1080.f, &config, ranges))
+                    out.push_back(baked);
+            }
+        }
+    };
+    add_stat_font("ui/hud/val/DINNext_Regular.ttf", stat_regular_bytes_, stat_regular_);
+    add_stat_font("ui/hud/val/DINNext_Bold.ttf", stat_bold_bytes_, stat_bold_);
     if (!ImGui_ImplDX11_Init(renderer.device(), renderer.context())) {
         ImGui::DestroyContext();
         ImGui::SetCurrentContext(previous);
@@ -66,7 +85,7 @@ Overlay::~Overlay()
 void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency,
                    double frame_ms, std::int64_t dx, std::int64_t dy,
                    const OverlayNetworkStats& network, std::optional<float> damage_angle,
-                   int frame_meter, float minimap_bottom)
+                   int frame_meter, float minimap_bottom, const OverlayShotErrors& errors)
 {
     auto* previous = ImGui::GetCurrentContext();
     ImGui::SetCurrentContext(context_);
@@ -79,14 +98,26 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
         frame_meter_mode_ = frame_meter;
         metrics_.reset();
         metrics_clock_ms_ = 0;
+        meter_.reset();
+        meter_age_ms_ = 0;
+        tick_.restart();
     }
     minimap_bottom_ = minimap_bottom;
-    const bool count_frames = frame_meter_mode_ != 0;
-    if (count_frames && std::isfinite(frame_ms) && frame_ms > 0) {
-        metrics_clock_ms_ += frame_ms;
-        metrics_.frame(metrics_clock_ms_);
+    if (frame_meter_mode_ == 2) {
+        if (std::isfinite(frame_ms) && frame_ms > 0) {
+            metrics_clock_ms_ += frame_ms;
+            metrics_.frame(metrics_clock_ms_);
+            // Sorting five seconds of frames is not free: 4 times a second, like the web's timer.
+            meter_age_ms_ += frame_ms;
+            if (meter_age_ms_ >= 250.0) {
+                meter_age_ms_ = 0;
+                meter_ = metrics_.snapshot(metrics_clock_ms_);
+            }
+        }
+    } else if (frame_meter_mode_ != 0) {
+        tick_.frame(frame_ms);
     }
-    const auto meter = count_frames ? metrics_.snapshot(metrics_clock_ms_) : std::nullopt;
+    const auto& meter = meter_;
     history_[next_] = static_cast<float>(frame_ms);
     next_ = (next_ + 1) % static_cast<unsigned>(history_.size());
     count_ = std::min(count_ + 1, static_cast<unsigned>(history_.size()));
@@ -100,9 +131,6 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
     ImGui_ImplDX11_NewFrame();
     ImGui::NewFrame();
     const float scale = renderer.height() / 1080.f;
-    // Stat text sits 1.5x smaller than upstream's 24 px to match VALORANT's own counters.
-    const float stat = scale / 1.5f;
-    const float size = 24.f * stat;
     auto* font = fps_font_ ? fps_font_ : ImGui::GetFont();
     auto* draw = ImGui::GetForegroundDrawList();
     if (damage_angle) {
@@ -112,71 +140,169 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
         draw->PathArcTo(center, 91.f * scale, angle - half_arc, angle + half_arc, 16);
         draw->PathStroke(IM_COL32(255, 67, 70, 235), 0, 4.f * scale);
     }
-    const auto text = [&](ImVec2 at, ImU32 color, const char* value) {
-        draw->AddText(pick_font(font, size), snap_px(pick_font(font, size), size), {at.x + stat, at.y + stat}, IM_COL32(0, 0, 0, 180), value);
-        draw->AddText(pick_font(font, size), snap_px(pick_font(font, size), size), at, color, value);
+    // val-fps-counter-v1: "{Text}: <RichText.Primary>{Metric1}</>" of PlayerFacingPerfStrings.
+    // Colours of PlayerFacingPerfTextStyle, linear to sRGB: (.8125 x3) and (.239583, .856661, 1).
+    // No shadow and no outline (both alpha 0 / size 0 there).
+    constexpr ImU32 stat_grey = IM_COL32(233, 233, 233, 255);
+    constexpr ImU32 stat_blue = IM_COL32(134, 238, 255, 255);
+    constexpr ImU32 stat_back = IM_COL32(255, 255, 255, 51); // white, .201
+    struct StatFont { ImFont* face; float px; };
+    const auto stat_font = [&](const std::vector<ImFont*>& faces, float px) {
+        ImFont* best = nullptr;
+        for (auto* face : faces)
+            if (!best || std::abs(face->FontSize - px) < std::abs(best->FontSize - px)) best = face;
+        if (!best) best = pick_font(font, px);
+        return StatFont{best, std::abs(best->FontSize - px) < .05f ? best->FontSize : px};
     };
-    const auto measure = [&](const char* label, const std::string& number) {
-        const float label_width = pick_font(font, size)->CalcTextSizeA(snap_px(pick_font(font, size), size), FLT_MAX, 0, label).x;
-        const float total_width = label_width +
-            pick_font(font, size)->CalcTextSizeA(snap_px(pick_font(font, size), size), FLT_MAX, 0, number.c_str()).x;
-        return std::pair{label_width, total_width};
+    const auto width_of = [](const StatFont& f, const std::string& s) {
+        return f.face->CalcTextSizeA(f.px, FLT_MAX, 0, s.c_str()).x;
     };
-    // port: app/frame-meter.js:47 @91eb5be. The counter shows completed game
-    // renders: one second for FPS and frame time, five seconds for the 1% low
-    // and the worst frame. It reads "--" until a second of frames exists.
-    const std::string fps_text = meter
-        ? std::format("{}", static_cast<long long>(std::llround(meter->fps))) : "--";
-    const std::string rtt_text = network.rtt_ms ? std::format("{:.0f} ms", *network.rtt_ms) : "--";
-    const std::string loss_text = network.packet_loss_percent
-        ? std::format("{:.1f}%", *network.packet_loss_percent) : "--";
-    const auto fps_w = measure("Client FPS: ", fps_text);
-    const auto rtt_w = network.show_rtt ? measure("Network RTT: ", rtt_text) : std::pair{0.f, 0.f};
-    const auto loss_w = network.show_packet_loss ? measure("Packet loss: ", loss_text)
-                                                 : std::pair{0.f, 0.f};
-    const auto room_w = !network.room_code.empty()
-        ? measure("Room: ", network.room_code) : std::pair{0.f, 0.f};
-    const bool compact = frame_meter_mode_ == 1;
-    const auto row = overlay_row_layout(
-        {fps_w.second, rtt_w.second, loss_w.second},
-        network.show_rtt, network.show_packet_loss, room_w.second, io.DisplaySize.x, stat,
-        compact);
-    const auto draw_box = [&](const OverlayBox& box, float label_width,
-                              const char* label, const std::string& number) {
-        draw->AddRectFilled({box.x0, box.y0}, {box.x1, box.y1}, IM_COL32(15, 18, 18, 120));
-        const ImVec2 pos(box.x0 + 4.f * stat, box.y0 + 3.f * stat);
-        text(pos, IM_COL32(255, 255, 255, 255), label);
-        text({pos.x + label_width, pos.y}, IM_COL32(114, 242, 235, 255), number.c_str());
+    // Draws in a text line whose top is at.y, on Unreal's baseline.
+    const auto stat_text = [&](const StatFont& f, ImVec2 at, ImU32 color, const std::string& s) {
+        const float baseline = std::round(at.y + f.px * (din_line - din_descent));
+        const float ascent = std::round(f.face->Ascent * f.px / f.face->FontSize);
+        draw->AddText(f.face, f.px, {std::round(at.x), baseline - ascent}, color, s.c_str());
     };
-    const bool network_rows = network.show_rtt || network.show_packet_loss || !network.room_code.empty();
-    if (compact && !network_rows) {
-        // web-hud-v1: app/theme-esports.css .aim-frame-meter.is-compact: left 16, top 6,
-        // padding 2px 7px, bg rgba(0,0,0,.42); "FPS" 11px/1.35 Segoe UI 400 at 62% white,
-        // gap 6px, then the number 11px/1.35 Segoe UI 600 white, min-width 3ch. CSS px.
-        auto* label_font = web_label_font_ ? web_label_font_ : font;
-        auto* value_font = web_value_font_ ? web_value_font_ : font;
-        constexpr float px = 11.f, line = px * 1.35f;
-        const float label_w = pick_font(label_font, px)->CalcTextSizeA(snap_px(pick_font(label_font, px), px), FLT_MAX, 0, "FPS").x + 2 * px * .02f;
-        const float digit_w = pick_font(value_font, px)->CalcTextSizeA(snap_px(pick_font(value_font, px), px), FLT_MAX, 0, "0").x;
-        const float value_w = std::max(3.f * digit_w,
-            pick_font(value_font, px)->CalcTextSizeA(snap_px(pick_font(value_font, px), px), FLT_MAX, 0, fps_text.c_str()).x);
-        const ImVec2 at{16.f, 6.f};
-        const float w = 7.f + label_w + 6.f + value_w + 7.f, h = 2.f + line + 2.f;
-        draw->AddRectFilled(at, {at.x + w, at.y + h}, IM_COL32(0, 0, 0, 107));
-        const float ty = std::round(at.y + 2.f + (line - px) * .5f);
-        float x = at.x + 7.f;
-        for (const char ch : std::string_view("FPS")) { // letter-spacing .02em
-            const char one[2]{ch, 0};
-            draw->AddText(pick_font(label_font, px), snap_px(pick_font(label_font, px), px), {x, ty}, IM_COL32(255, 255, 255, 158), one);
-            x += pick_font(label_font, px)->CalcTextSizeA(snap_px(pick_font(label_font, px), px), FLT_MAX, 0, one).x + px * .02f;
-        }
-        draw->AddText(pick_font(value_font, px), snap_px(pick_font(value_font, px), px), {at.x + 7.f + label_w + 6.f, ty}, IM_COL32_WHITE, fps_text.c_str());
-    } else if (compact) {
-        draw_box(row.fps, fps_w.first, "Client FPS: ", fps_text);
+    const auto label_font = stat_font(stat_regular_, stat_text_px * scale);
+    const auto value_font = stat_font(stat_bold_, stat_text_px * scale);
+    const bool show_text = frame_meter_mode_ == 1 || frame_meter_mode_ == 4;
+    const bool show_graph = frame_meter_mode_ == 3 || frame_meter_mode_ == 4;
+    const std::string fps_text = tick_.size()
+        ? std::format("{}", static_cast<long long>(std::llround(tick_.value(0)))) : "--";
+    const ShotErrorGraph* shots = errors.shots;
+    const bool show_error_text = shots && errors.text;
+    const bool show_error_graph = shots && errors.graph;
+    // Degrees. The number format is in VALORANT's program: two decimals is a guess.
+    const auto degrees = [](double value) { return value < 9.995 ? std::format("{:.2f}", value) : std::format("{:.1f}", value); };
+    if (show_text || show_error_text || network.show_rtt || network.show_packet_loss || !network.room_code.empty()) {
+        const auto measure = [&](const std::string& label, const std::string& value) {
+            const float label_width = width_of(label_font, label);
+            return std::pair{label_width, label_width + width_of(value_font, value)};
+        };
+        const std::string rtt_text = network.rtt_ms ? std::format("{:.0f} ms", *network.rtt_ms) : "--";
+        const std::string loss_text = network.packet_loss_percent
+            ? std::format("{:.1f}%", *network.packet_loss_percent) : "--";
+        const auto fps_w = measure("Client FPS: ", fps_text);
+        const auto rtt_w = measure("Network RTT: ", rtt_text);
+        const auto loss_w = measure("Packet Loss: ", loss_text);
+        // CurrentTickMaximum: the whole error of the last shot.
+        const std::string error_text = show_error_text && shots->count
+            ? degrees(shot_error_total(shots->at(shots->count - 1))) : "--";
+        const auto error_w = measure("Shooting Error: ", error_text);
+        const auto room_w = !network.room_code.empty()
+            ? measure("Room: ", network.room_code) : std::pair{0.f, 0.f};
+        const auto row = overlay_row_layout(
+            {fps_w.second, rtt_w.second, loss_w.second, error_w.second},
+            network.show_rtt, network.show_packet_loss, room_w.second, io.DisplaySize.x, scale, show_text,
+            show_error_text);
+        const auto draw_box = [&](const OverlayBox& box, float label_width,
+                                  const char* label, const std::string& value) {
+            draw->AddRectFilled({std::round(box.x0), std::round(box.y0)},
+                                {std::round(box.x1), std::round(box.y1)}, stat_back);
+            const float x = box.x0 + stat_pad * scale;
+            stat_text(label_font, {x, box.y0}, stat_grey, label);
+            stat_text(value_font, {x + label_width, box.y0}, stat_blue, value);
+        };
+        if (show_text) draw_box(row.fps, fps_w.first, "Client FPS: ", fps_text);
+        if (row.rtt) draw_box(*row.rtt, rtt_w.first, "Network RTT: ", rtt_text);
+        if (row.loss) draw_box(*row.loss, loss_w.first, "Packet Loss: ", loss_text);
+        if (row.error) draw_box(*row.error, error_w.first, "Shooting Error: ", error_text);
+        if (row.room) draw_box(*row.room, room_w.first, "Room: ", network.room_code);
     }
-    if (row.rtt) draw_box(*row.rtt, rtt_w.first, "Network RTT: ", rtt_text);
-    if (row.loss) draw_box(*row.loss, loss_w.first, "Packet loss: ", loss_text);
-    if (row.room) draw_box(*row.room, room_w.first, "Room: ", network.room_code);
+    // PlayerFacingPerfGraphWrapper: title in Bold 10, axis numbers in Regular 8, white frame
+    // (BackgroundColor 1,1,1). How the parts sit comes from Riot's preview picture: the axis top
+    // and 0 as two lines in the frame's corner, the values right of it. Upright and level bars only.
+    const auto axis_font = stat_font(stat_regular_, 8.f * 96.f / 72.f * scale);
+    const float line = std::max(1.f, std::round(scale));
+    const float text_line = axis_font.px * din_line;
+    struct Frame { float x0, y0, x1, y1, right; };
+    const auto draw_frame = [&](bool left_box, const char* title, const std::string& top) {
+        const auto place = overlay_graph_layout(io.DisplaySize.x, io.DisplaySize.y, scale, left_box);
+        const Frame f{std::round(place.frame.x0), std::round(place.frame.y0),
+                      std::round(place.frame.x1), std::round(place.frame.y1), place.slot.x1};
+        stat_text(value_font, {place.slot.x0, place.slot.y0}, stat_grey, title);
+        draw->AddRectFilled({f.x0, f.y0}, {f.x1, f.y0 + line}, IM_COL32_WHITE);
+        draw->AddRectFilled({f.x0, f.y1 - line}, {f.x1, f.y1}, IM_COL32_WHITE);
+        draw->AddRectFilled({f.x0, f.y0 + line}, {f.x0 + line, f.y1 - line}, IM_COL32_WHITE);
+        draw->AddRectFilled({f.x1 - line, f.y0 + line}, {f.x1, f.y1 - line}, IM_COL32_WHITE);
+        if (!top.empty()) {
+            stat_text(axis_font, {f.x0 + 2.f * scale, f.y0}, IM_COL32_WHITE, top);
+            stat_text(axis_font, {f.x0 + 2.f * scale, f.y0 + text_line}, IM_COL32_WHITE, "0");
+        }
+        return f;
+    };
+    // EGraphMetricTextPlacement Top and Middle. Long numbers still end inside their box.
+    const auto graph_value = [&](const Frame& f, float y, ImU32 color, const std::string& value) {
+        const float x = std::min(f.x1 + 4.f * scale, f.right - width_of(axis_font, value) - 1.f);
+        stat_text(axis_font, {x, y}, color, value);
+    };
+    if (show_graph) {
+        // A stepped line with about 13.6 px per value, as in the preview picture.
+        double highest = 0;
+        const unsigned size = tick_.size();
+        const float step = 13.6f * scale;
+        const auto wide = overlay_graph_layout(io.DisplaySize.x, io.DisplaySize.y, scale).frame;
+        const unsigned shown = std::min(size, static_cast<unsigned>(std::ceil((wide.x1 - wide.x0 - 2.f * line) / step)));
+        for (unsigned i = 0; i < shown; ++i) highest = std::max(highest, tick_.value(i));
+        const double top = overlay_graph_top(highest);
+        const auto [x0, y0, x1, y1, box_right] = draw_frame(show_error_graph, "Client FPS",
+            size ? std::format("{}", static_cast<long long>(std::llround(top))) : std::string{});
+        if (size) {
+            const float in_x0 = x0 + line, in_x1 = x1 - line;
+            const auto level = [&](double value) {
+                const float t = static_cast<float>(std::clamp(value / top, 0.0, 1.0));
+                return std::round((y1 - 2.f * line) + (y0 + line - (y1 - 2.f * line)) * t);
+            };
+            float right = in_x1;
+            for (unsigned i = 0; i < shown; ++i) {
+                const float left = std::max(in_x0, std::round(in_x1 - step * static_cast<float>(i + 1)));
+                const float y = level(tick_.value(i));
+                draw->AddRectFilled({left, y}, {right, y + line}, stat_blue);
+                if (i + 1 < shown) {
+                    const float older = level(tick_.value(i + 1));
+                    if (older != y)
+                        draw->AddRectFilled({left, std::min(y, older)}, {left + line, std::max(y, older) + line}, stat_blue);
+                }
+                right = left;
+            }
+            graph_value({x0, y0, x1, y1, box_right}, (y0 + y1 - text_line) * .5f, stat_blue, fps_text);
+        }
+    }
+    if (show_error_graph) {
+        // val-shot-graph-v1: FiringandMovementShotError: DisplayType Bar, XAxisZoom 3, blue
+        // CurrentTickMinimum (movement) with its number in the middle, orange CurrentTickMaximum
+        // (.869792, .528278, .019809 linear) with its number on top; tooltip: "Movement (blue) and
+        // Firing (orange) error for each shot". Read as: blue from 0 to the movement error, orange
+        // from there to the whole error. The 1 px gap between bars is a guess.
+        constexpr ImU32 stat_orange = IM_COL32(240, 192, 38, 255);
+        const float slot = 3.f * scale;
+        const auto wide = overlay_graph_layout(io.DisplaySize.x, io.DisplaySize.y, scale).frame;
+        const auto shown = std::min(shots->count,
+            static_cast<std::size_t>((std::round(wide.x1) - std::round(wide.x0) - 2.f * line) / slot + .01f));
+        double highest = 0;
+        for (std::size_t age = 0; age < shown; ++age)
+            highest = std::max(highest, shot_error_total(shots->at(shots->count - 1 - age)));
+        const double top = overlay_shot_graph_top(highest);
+        const auto f = draw_frame(false, "Shooting Error", degrees(top));
+        const float base = f.y1 - line, area = base - (f.y0 + line);
+        for (std::size_t age = 0; age < shown; ++age) {
+            const auto& shot = shots->at(shots->count - 1 - age);
+            const float left = std::round(f.x1 - line - slot * static_cast<float>(age + 1));
+            const float right = std::round(f.x1 - line - slot * static_cast<float>(age)) - line;
+            const auto height = [&](double value) {
+                return value <= 0 ? 0.f : std::clamp(std::round(static_cast<float>(value / top) * area), 1.f, area);
+            };
+            const float whole = height(shot_error_total(shot));
+            const float moving = shot.movement > .01 ? std::min(height(shot.movement), whole) : 0.f; // .01: rounding noise
+            if (moving > 0) draw->AddRectFilled({left, base - moving}, {right, base}, stat_blue);
+            if (whole > moving) draw->AddRectFilled({left, base - whole}, {right, base - moving}, stat_orange);
+        }
+        if (shots->count) {
+            const auto& last = shots->at(shots->count - 1);
+            graph_value(f, f.y0, stat_orange, degrees(shot_error_total(last)));
+            graph_value(f, (f.y0 + f.y1 - text_line) * .5f, stat_blue, degrees(last.movement));
+        }
+    }
     if (frame_meter_mode_ == 2) {
         // web-frame-meter-v1: app/frame-meter.js paint() + app/theme-esports.css .aim-frame-meter
         // (not compact). CSS px: left max(8, minimap left) = 16, top max(64, minimap bottom + 64);

@@ -12,7 +12,7 @@
   if (window.__aimShotGraph) return;
   window.__aimShotGraph = true;
 
-  const MODE_STORAGE_KEY = "es-shot-graph"; // "off" | "graph" | "numbers"
+  const MODE_STORAGE_KEY = "es-shot-graph"; // "off" | "text" | "graph" | "numbers" (text and graph)
   const MAX_SHOTS = 30;
   const STILL_ERROR_DEG = 0.01; // degrees of movement error that still counts as standing still
   // Fixed scale steps, so a bar's height means the same thing from shot to shot.
@@ -64,7 +64,7 @@
 
   function paint() {
     if (!canvas) return;
-    const showNumbers = mode() === "numbers";
+    const showNumbers = mode() !== "graph"; // the web engine has no text row: "text" shows graph and numbers
     const canvasWidth = AXIS_WIDTH + PLOT_WIDTH + (showNumbers ? NUMBERS_WIDTH : 2);
     const pixelRatio = window.devicePixelRatio || 1;
     if (canvas.width !== Math.round(canvasWidth * pixelRatio) || canvas.height !== Math.round(CANVAS_HEIGHT * pixelRatio)) {
@@ -143,7 +143,7 @@
     row.className = "hall-field es-shotgraph-setting";
     row.innerHTML = '<span class="hall-field-text"><b>Shooting error graph</b><small>One bar per shot. Yellow: spray. Blue: moving. Aim for no blue.</small></span><div class="es-shotgraph-seg" role="radiogroup"></div>';
     const buttonGroup = row.querySelector(".es-shotgraph-seg");
-    for (const [value, buttonText] of [["off", "Off"], ["graph", "Graph"], ["numbers", "Graph + numbers"]]) {
+    for (const [value, buttonText] of [["off", "Off"], ["text", "Text"], ["graph", "Graph"], ["numbers", "Text + graph"]]) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = buttonText;

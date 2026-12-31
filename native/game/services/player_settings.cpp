@@ -340,7 +340,7 @@ PlayerSettings load_player_settings(const fs::path& path, PlayerSettings value)
             choice != performance_counter_names.end()) {
             value.performance_counter = static_cast<int>(choice - performance_counter_names.begin());
         }
-        value.performance_counter = std::clamp(value.performance_counter, 0, 2);
+        value.performance_counter = std::clamp(value.performance_counter, 0, static_cast<int>(performance_counter_names.size()) - 1);
     }
     // An old Potato save becomes the separate choices once, as upstream
     // video-settings.js:40-43 migrates aim-potato-v1.
@@ -398,7 +398,7 @@ void save_player_settings(const fs::path& path, const PlayerSettings& value)
         {"smooth_aim", value.smooth_aim},
         {"render_scale", value.render_scale},
         {"performance_counter", performance_counter_names[
-            static_cast<std::size_t>(std::clamp(value.performance_counter, 0, 2))]},
+            static_cast<std::size_t>(std::clamp(value.performance_counter, 0, static_cast<int>(performance_counter_names.size()) - 1))]},
         {"interface_mode", interface_mode_name(value.interface_mode)},
         {"graphics_preset", graphics_preset_name(effective_graphics_preset(value))}
     };

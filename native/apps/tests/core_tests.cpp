@@ -172,6 +172,28 @@ TEST_CASE("Frame metrics ignore invalid samples and empty out after a pause")
     CHECK_FALSE(metrics.snapshot(10).has_value());
 }
 
+TEST_CASE("FPS stat averages the frames of each update")
+{
+    aimval::FrameTickAverage tick;
+    for (int i = 0; i < 24; ++i) CHECK_FALSE(tick.frame(10));
+    CHECK(tick.size() == 0);
+    CHECK(tick.frame(10)); // 250 ms
+    CHECK(tick.value(0) == doctest::Approx(100));
+    for (int i = 0; i < 50; ++i) tick.frame(5);
+    CHECK(tick.size() == 2);
+    CHECK(tick.value(0) == doctest::Approx(200));
+    CHECK(tick.value(1) == doctest::Approx(100));
+    tick.frame(200);
+    tick.restart();                       // a pause: the unfinished update is dropped
+    CHECK_FALSE(tick.frame(100));
+    CHECK_FALSE(tick.frame(std::numeric_limits<double>::quiet_NaN()));
+    CHECK_FALSE(tick.frame(-5));
+    CHECK(tick.value(0) == doctest::Approx(200));
+    for (int i = 0; i < 100; ++i) tick.frame(250);
+    CHECK(tick.size() == aimval::FrameTickAverage::capacity);
+    CHECK(tick.value(aimval::FrameTickAverage::capacity - 1) == doctest::Approx(4));
+}
+
 TEST_CASE("Clock is monotonic and advances")
 {
     const auto start = av::monotonic_ns();

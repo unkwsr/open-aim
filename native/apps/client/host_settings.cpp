@@ -268,13 +268,16 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
     }
 
     // web-frame-meter-v1: app/frame-meter.js: aim-frame-meter-v2 "1"/"0" (on when unset),
-    // aim-frame-meter-mode "details" else "on". Native: 0 off, 1 compact, 2 details.
+    // aim-frame-meter-mode, a name of performance_counter_names, else "on".
     {
         const auto* on = text(storage, "aim-frame-meter-v2");
         const auto* mode = text(storage, "aim-frame-meter-mode");
         if (on || mode) {
             const bool enabled = !on || *on == "1";
-            settings.performance_counter = !enabled ? 0 : (mode && *mode == "details") ? 2 : 1;
+            const auto found = mode ? std::ranges::find(performance_counter_names, *mode) : performance_counter_names.end();
+            settings.performance_counter = !enabled ? 0
+                : found > performance_counter_names.begin() && found != performance_counter_names.end()
+                    ? static_cast<int>(found - performance_counter_names.begin()) : 1;
             ok("aim-frame-meter-v2");
         }
     }

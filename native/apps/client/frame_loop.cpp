@@ -454,7 +454,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         : options.smoke && options.play_test ? SIZE{2560, 1440} : SIZE{};
     av::D3D11Renderer renderer(window.handle(), options.stretched, fixed_size);
     auto& latency = latency_owner.emplace(renderer.device());
-    Overlay overlay(renderer, settings.trace_frames);
+    Overlay overlay(renderer, settings.trace_frames, av::executable_folder());
     std::optional<Menus> menus;
     if (options.use_menus) {
         menus.emplace(options.settings_file, *options.player, options.movement_ruleset);
@@ -1236,12 +1236,18 @@ nlohmann::json run(const Options& options, const Settings& settings,
         // S42 performance counter: player choice, shown only while a round runs.
         const int frame_meter = frame.preview_shot ? 0 : menus ? menus->settings().performance_counter : 1;
         av::MapProfilePassScope overlay_pass(profiler, renderer.context(), av::MapPass::hud_overlay);
+        const auto shot_mode = frame.ingame_hud.shot_graph_mode;
+        const OverlayShotErrors shot_errors{ // val-shot-graph-v1
+            frame.ingame_hud.active && !frame.preview_shot ? &frame.ingame_hud.shot_errors : nullptr,
+            shot_mode == ShotGraphMode::text || shot_mode == ShotGraphMode::numbers,
+            shot_mode == ShotGraphMode::graph || shot_mode == ShotGraphMode::numbers};
         overlay.draw(renderer, latency, results.last_frame_ms, frame.dx, frame.dy,
                      frame.network_stats, frame.damage_angle, frame_meter,
                      // web-frame-meter-v1: minimap bottom in CSS px (.al-minimap top 30 + size).
                      frame.ingame_hud.active && !frame.ingame_hud.blinded
                          ? 30.f + static_cast<float>(std::clamp(frame.ingame_hud.web_minimap.size, 140, 320))
-                         : 0.f);
+                         : 0.f,
+                     shot_errors);
         overlay_pass.close();
         av::MapProfilePassScope capture_pass(host || !frame.script_shots.empty() ||
             (options.death_shot && !death_captured && frame.death_age) ? profiler : nullptr,

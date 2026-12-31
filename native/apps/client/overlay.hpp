@@ -1,9 +1,12 @@
 #pragma once
 
+#include "shot_error_graph.hpp"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <vector>
@@ -120,12 +123,57 @@ private:
     std::optional<double> start_;
 };
 
+// val-fps-counter-v1: VALORANT's stats read "CurrentTickAverage" (PlayerFacingPerfText and
+// PlayerFacingPerfGraph): the average of the frames since the last update, not of a sliding second.
+// The update interval is inside VALORANT's program, not in its files: 250 ms is a guess (the web
+// counter's timer). Costs an addition per frame.
+class FrameTickAverage {
+public:
+    static constexpr double interval_ms = 250.0;
+    static constexpr unsigned capacity = 16;
+
+    // Drops the frames of an unfinished interval; the last value and the graph stay.
+    void restart() { elapsed_ = 0; frames_ = 0; }
+
+    // True when a new value is ready.
+    bool frame(double ms)
+    {
+        if (!std::isfinite(ms) || ms <= 0) return false;
+        elapsed_ += ms;
+        ++frames_;
+        if (elapsed_ < interval_ms) return false;
+        values_[next_] = frames_ * 1000.0 / elapsed_;
+        next_ = (next_ + 1) % capacity;
+        size_ = std::min(size_ + 1, capacity);
+        restart();
+        return true;
+    }
+
+    [[nodiscard]] unsigned size() const { return size_; }
+    // 0 is the newest value.
+    [[nodiscard]] double value(unsigned age) const { return values_[(next_ + capacity - 1 - age) % capacity]; }
+
+private:
+    std::array<double, capacity> values_{};
+    unsigned next_{};
+    unsigned size_{};
+    double elapsed_{};
+    unsigned frames_{};
+};
+
 struct OverlayNetworkStats {
     std::optional<double> rtt_ms;
     std::optional<double> packet_loss_percent;
     bool show_rtt = false;
     bool show_packet_loss = false;
     std::string room_code;
+};
+
+// val-shot-graph-v1: VALORANT's "Shooting Error" stat, as text and as a graph.
+struct OverlayShotErrors {
+    const ShotErrorGraph* shots{}; // null: nothing to show
+    bool text{};
+    bool graph{};
 };
 
 struct OverlayBox {
@@ -139,37 +187,83 @@ struct OverlayRowLayout {
     OverlayBox fps;
     std::optional<OverlayBox> rtt;
     std::optional<OverlayBox> loss;
+    std::optional<OverlayBox> error;
     std::optional<OverlayBox> room;
 };
 
-// Computes top-row stat boxes left-to-right and an optional right-aligned room box.
+// val-fps-counter-v1: VALORANT's text stats, in units of a 1080 px high screen.
+// FirstPersonHUD: the row sits at 0,0 (CanvasPanelSlot_0). Left of a box: the grid's slot 5
+// (PlayerFacingPerfTextGroup), "Grid Padding" 4, the widget's own padding 5 (PlayerFacingPerfText);
+// right of it "Grid Padding" 4 again. The box pads its text by 2 left and right, 0 above and below.
+inline constexpr float stat_first_x = 5.f + 4.f + 5.f;
+inline constexpr float stat_gap = 4.f + 4.f + 5.f;
+inline constexpr float stat_pad = 2.f;
+inline constexpr float stat_text_px = 10.f * 96.f / 72.f; // size 10; Unreal's fonts are 96 dpi
+// DINNext's own line: 750 above, 250 below, gap 200 of 1000. Unreal puts the gap on top.
+inline constexpr float din_line = 1.2f;
+inline constexpr float din_descent = .25f;
+
+// Text stats left to right, and our own room box at the right (VALORANT has none).
 [[nodiscard]] inline OverlayRowLayout overlay_row_layout(
-    std::array<float, 3> widths, bool show_rtt, bool show_loss,
-    float room_width, float screen_w, float scale, bool show_fps = true) noexcept
+    std::array<float, 4> widths, bool show_rtt, bool show_loss,
+    float room_width, float screen_w, float scale, bool show_fps = true, bool show_error = false) noexcept
 {
     OverlayRowLayout out;
-    const float height = 32.f * scale;
-    const float pad_x = 8.f * scale;
-    const float gap = 6.f * scale;
-    float left = 4.f * scale;
+    const float height = stat_text_px * din_line * scale;
+    float left = stat_first_x * scale;
     const auto place = [&](float text_width) {
-        const OverlayBox box{left, 0.f, left + text_width + pad_x, height};
-        left = box.x1 + gap;
+        const OverlayBox box{left, 0.f, left + text_width + 2.f * stat_pad * scale, height};
+        left = box.x1 + stat_gap * scale;
         return box;
     };
     if (show_fps) out.fps = place(widths[0]);
     if (show_rtt) out.rtt = place(widths[1]);
     if (show_loss) out.loss = place(widths[2]);
+    if (show_error) out.error = place(widths[3]);
     if (room_width > 0.f) {
-        const float right = screen_w - 4.f * scale;
-        out.room = OverlayBox{right - (room_width + pad_x), 0.f, right, height};
+        const float right = screen_w - stat_first_x * scale;
+        out.room = OverlayBox{right - room_width - 2.f * stat_pad * scale, 0.f, right, height};
     }
     return out;
 }
 
+struct OverlayGraphLayout {
+    OverlayBox slot;  // title and graph
+    OverlayBox frame; // the outlined rectangle
+};
+
+// val-fps-counter-v1: the graph. FirstPersonHUD: 315 x 420 at the right edge, 20% down
+// (PlayerFacingPerfOverlay); PlayerFacingPerfGraphGroup: 7 equal rows of 2 equal boxes, and a
+// single graph takes the right one, two fill left (Client FPS) and right (Shooting Error). The title's line (size 10) is on top. The space around the frame
+// is measured from Riot's PlayerFacingPerfGraphPreview picture; the drawing itself is in the program.
+[[nodiscard]] inline OverlayGraphLayout overlay_graph_layout(float screen_w, float screen_h, float scale,
+                                                             bool left_box = false) noexcept
+{
+    OverlayGraphLayout out;
+    const float top = screen_h * .2f;
+    const float right = left_box ? screen_w - 157.5f * scale : screen_w;
+    out.slot = {right - 157.5f * scale, top, right, top + 60.f * scale};
+    out.frame = {out.slot.x0 + 2.f * scale, top + (stat_text_px * din_line + 3.f) * scale,
+                 right - 27.f * scale, out.slot.y1 - 2.f * scale};
+    return out;
+}
+
+// ClientFPS in PlayerFacingPerfGraphGroup: MinYAxisTop 60, MaxYAxisTop 1000, YAxisMargin 10, bottom 0.
+[[nodiscard]] inline double overlay_graph_top(double highest) noexcept
+{
+    return std::clamp(highest + 10.0, 60.0, 1000.0);
+}
+
+// FiringandMovementShotError in PlayerFacingPerfGraphGroup: MinYAxisTop .2, MaxYAxisTop 20, YAxisMargin 0.
+[[nodiscard]] inline double overlay_shot_graph_top(double highest) noexcept
+{
+    return std::clamp(highest, .2, 20.0);
+}
+
 class Overlay {
 public:
-    Overlay(const av::D3D11Renderer& renderer, unsigned history_size);
+    // root: where the font search starts (ui/hud/val/DINNext_*.ttf).
+    Overlay(const av::D3D11Renderer& renderer, unsigned history_size, const std::filesystem::path& root);
     ~Overlay();
     Overlay(const Overlay&) = delete;
     Overlay& operator=(const Overlay&) = delete;
@@ -177,7 +271,7 @@ public:
     void draw(const av::D3D11Renderer& renderer, const av::Latency& latency,
               double frame_ms, std::int64_t dx, std::int64_t dy,
               const OverlayNetworkStats& network, std::optional<float> damage_angle = {},
-              int frame_meter = 1, float minimap_bottom = 0.f);
+              int frame_meter = 1, float minimap_bottom = 0.f, const OverlayShotErrors& errors = {});
 
     // meter-resume-v1: start a fresh FPS window at the next drawn frame (any thread). Without it the
     // first frame after a pause counted the whole pause as one frame and pulled the FPS down for 1 s.
@@ -188,15 +282,16 @@ private:
     ImGuiContext* context_{};
     ImFont* fps_font_{};
     FrameMetrics metrics_;
-    // openVaim 1.5.0 Performance counter modes: 0 off, 1 on, 2 on plus details
-    // (app/frame-meter.js:26-51 at 91eb5be).
+    std::optional<FrameMetricsSnapshot> meter_; // details mode, refreshed every 250 ms
+    double meter_age_ms_{};
+    FrameTickAverage tick_;
+    // Performance counter: 0 off, 1 VALORANT's text, 2 our details, 3 VALORANT's graph, 4 text and graph.
     int frame_meter_mode_{1};
     double metrics_clock_ms_{};
     float minimap_bottom_{}; // web-frame-meter-v1: CSS px bottom of the minimap, 0 = none
-    // web-hud-v1: web compact frame meter (.aim-frame-meter.is-compact) uses Segoe UI 400/600.
-    ImFont* web_label_font_{};
     ImFont* web_head_font_{}; // web-frame-meter-v1: Bahnschrift (.aim-frame-meter font-family)
-    ImFont* web_value_font_{};
+    std::vector<std::byte> stat_regular_bytes_, stat_bold_bytes_; // the atlas reads them later
+    std::vector<ImFont*> stat_regular_, stat_bold_;
     std::vector<float> history_;
     unsigned next_{};
     unsigned count_{};

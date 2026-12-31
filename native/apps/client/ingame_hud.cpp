@@ -80,71 +80,6 @@ constexpr ImU32 hud_color(COLORREF color, int alpha = 255)
     return color | static_cast<ImU32>(alpha) << 24;
 }
 
-void draw_shot_error(ImDrawList& draw, ImFont* font, const IngameHudData& data,
-                     float width, float scale)
-{
-    if (data.shot_graph_mode == ShotGraphMode::off) return;
-    // app/shooting-error.js:21-26,66-116 and app/theme-esports.css:554-563 at 91eb5be.
-    // web-shot-graph-v1: exact port of app/shooting-error.js paint() + theme-esports.css
-    // .es-shotgraph (fixed, right 16px, top 120px). CSS px 1:1 like the web (no 1080p scale);
-    // canvas fillText y is the text baseline.
-    (void)scale;
-    const auto& graph = data.shot_errors;
-    const bool numbers = data.shot_graph_mode == ShotGraphMode::numbers;
-    constexpr float axis = 30, plot_width = 30 * 3 + 1, plot_height = 34, title_h = 15;
-    const float x = std::round(width - 16.f - (axis + plot_width + (numbers ? 40.f : 2.f)));
-    constexpr float y = 120.f;
-    const auto label = [&](float dx, float baseline, float px, bool bold, ImU32 color,
-                           const std::string& text, bool right = false) {
-        auto* f = pick_font(font, px, bold);
-        const float sz = snap_px(f, px);
-        float tx = x + dx;
-        if (right) tx -= f->CalcTextSizeA(sz, FLT_MAX, 0, text.c_str()).x;
-        const ImVec2 at{std::round(tx), std::round(y + baseline - f->Ascent * sz / f->FontSize)};
-        draw.AddText(f, sz, {at.x + 1.f, at.y + 1.f}, IM_COL32(0, 0, 0, 204), text.c_str());
-        draw.AddText(f, sz, at, color, text.c_str());
-    };
-    const auto rect = [&](float rx, float ry, float rw, float rh, ImU32 color) {
-        if (rw > 0 && rh > 0) draw.AddRectFilled({x + rx, y + ry}, {x + rx + rw, y + ry + rh}, color);
-    };
-    const ImU32 firing = IM_COL32(0xff, 0xd2, 0x5a, 255), movement = IM_COL32(0x5c, 0xe1, 0xe6, 255);
-    label(0, 10, 11, true, IM_COL32_WHITE, "Shooting Error");
-    constexpr float top = title_h, bottom = top + plot_height;
-    rect(axis, top, plot_width, plot_height, IM_COL32(0, 0, 0, 89));
-    // strokeRect(left + .5, top + .5, w - 1, h - 1), 1px rgba(255,210,90,.75).
-    const ImU32 frame = IM_COL32(255, 210, 90, 191);
-    rect(axis, top, plot_width, 1, frame);
-    rect(axis, bottom - 1, plot_width, 1, frame);
-    rect(axis, top + 1, 1, plot_height - 2, frame);
-    rect(axis + plot_width - 1, top + 1, 1, plot_height - 2, frame);
-    rect(axis + 1, std::round(top + plot_height / 2), plot_width - 2, 1, IM_COL32(255, 255, 255, 31));
-    const double limit = graph.scale();
-    const int digits = limit < 1 ? 2 : 1;
-    const ImU32 axis_text = IM_COL32(0xc9, 0xce, 0xd6, 255);
-    label(axis - 3, top + 8, 9, false, axis_text, std::format("{:.{}f}\xc2\xb0", limit, digits), true);
-    label(axis - 3, top + plot_height / 2 + 3, 9, false, axis_text,
-          std::format("{:.{}f}\xc2\xb0", limit / 2, digits), true);
-    constexpr float area = plot_height - 2, base = bottom - 1;
-    const auto bar = [&](double degrees) {
-        return degrees > 0 ? std::max(1.f, std::round(float(degrees / limit) * area)) : 0.f;
-    };
-    for (std::size_t i = 0; i < graph.count; ++i) {
-        const auto& shot = graph.at(i);
-        const float left = axis + 1 + float(ShotErrorGraph::capacity - graph.count + i) * 3;
-        const float fire = bar(shot.firing);
-        const float move = shot.movement > .01 ? std::min(area - fire, bar(shot.movement)) : 0;
-        rect(left, base - fire, 2, fire, firing);
-        rect(left, base - fire - move, 2, move, movement);
-    }
-    if (numbers) {
-        const auto* shot = graph.count ? &graph.at(graph.count - 1) : nullptr;
-        label(axis + plot_width + 4, top + 12, 10, true, movement,
-              shot ? std::format("{:.2f}\xc2\xb0", shot->movement) : "-");
-        label(axis + plot_width + 4, top + 27, 10, true, firing,
-              shot ? std::format("{:.2f}\xc2\xb0", shot->firing) : "-");
-    }
-}
-
 void draw_angle_aids(ImDrawList& draw, const IngameHudData& data, ImVec2 center, float scale)
 {
     // app/angle-aids.js:13-28,41-67 at 91eb5be.
@@ -1127,7 +1062,6 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
     auto* f_big = font_big_ ? font_big_ : ImGui::GetFont();
     auto* f_med = font_med_ ? font_med_ : ImGui::GetFont();
     auto* f_small = font_small_ ? font_small_ : ImGui::GetFont();
-    draw_shot_error(*dl, f_small, data, static_cast<float>(width), scale);
     draw_angle_aids(*dl, data, {width * .5f, height * .5f}, scale);
 
     // Minimap enemy dots.
@@ -1574,7 +1508,6 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
     auto* f_med = font_med_ ? font_med_ : ImGui::GetFont();
     const WebText text{dl, font_web_ ? font_web_ : (font_big_ ? font_big_ : ImGui::GetFont())};
 
-    draw_shot_error(*dl, f_small, data, W, scale);
     draw_angle_aids(*dl, data, {cx, H * .5f}, scale);
 
     // --- Minimap ring, player face, bot dots (OkAdunfX.js v(), p(), aim-minimap-ring).

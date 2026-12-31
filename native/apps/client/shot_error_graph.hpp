@@ -9,8 +9,14 @@
 namespace aimval {
 
 // app/shooting-error.js:15-38,80-112 at 91eb5be.
+// Degrees, movement and spray together.
+[[nodiscard]] inline double shot_error_total(const av::sim::DrillResult::ErrorSample& shot)
+{
+    return shot.movement + shot.firing;
+}
+
 struct ShotErrorGraph {
-    static constexpr std::size_t capacity = 30;
+    static constexpr std::size_t capacity = 42; // 3 px a shot in VALORANT's 126.5 px frame
     using Sample = av::sim::DrillResult::ErrorSample;
     std::array<Sample, capacity> samples{};
     std::size_t count{}, next{};
@@ -25,16 +31,6 @@ struct ShotErrorGraph {
     [[nodiscard]] const Sample& at(std::size_t index) const
     {
         return samples[(next + capacity - count + index) % capacity];
-    }
-
-    [[nodiscard]] double scale() const
-    {
-        double largest = 0;
-        for (std::size_t i = 0; i < count; ++i)
-            largest = std::max(largest, at(i).movement + at(i).firing);
-        constexpr std::array steps{.25, .5, 1., 2., 3., 5., 8., 12., 20., 30., 45.};
-        const auto step = std::ranges::lower_bound(steps, largest);
-        return step != steps.end() ? *step : std::ceil(largest / 15) * 15;
     }
 };
 
