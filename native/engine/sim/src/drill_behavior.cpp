@@ -38,7 +38,8 @@ double stop_distance(double speed, double cap, const Settings& settings)
 // port: app/site/next/js/BiMsX6Xn.js (beautified 44189-44335) @f74986c
 void follow(Bot& bot, RouteState& state, std::span<const ScenePoint> route, double cap,
             bool loop, std::size_t stop, bool brakeAtStop, bool runThrough,
-            bool terrain, const Frame& frame, bool forceBrake = false)
+            bool terrain, const Frame& frame, bool forceBrake = false,
+            std::optional<double> accel = std::nullopt)
 {
     if (state.finished || route.size() < 2) {
         return;
@@ -51,6 +52,11 @@ void follow(Bot& bot, RouteState& state, std::span<const ScenePoint> route, doub
     const double base = state.speed;
     const double braking = route_speed(base, cap, 0, settings);
     double speed = route_speed(base, cap, 1, settings);
+    if (accel) { // port: BiMsX6Xn.js Zv, the scene's own acceleration, no friction
+        speed = bot.speedScale < 1 && base > cap
+            ? std::max(cap, base - settings.aboveMaxDecay * tick_seconds)
+            : base + std::copysign(std::min(std::abs(cap - base), *accel * tick_seconds), cap - base);
+    }
     if (bot.combatHold || forceBrake) {
         speed = braking;
     } else if (last && brakeAtStop && distance < stop_distance(speed, cap, settings)) {
@@ -620,7 +626,7 @@ void orbit_step(Bot& bot, const StrafeBehavior& strafe, const nlohmann::json& G,
     }
     follow(bot, bot.strafe, bot.orbitWaypoints, bot.strafeCap, false,
            bot.orbitWaypoints.size(), false, false, false, frame,
-           bot.stopGoPhase == Bot::StopGoPhase::stop);
+           bot.stopGoPhase == Bot::StopGoPhase::stop, strafe.accel);
 }
 
 void stop_go_step(Bot& bot, const StrafeBehavior& strafe, const nlohmann::json& G, const Frame& frame)
@@ -661,11 +667,13 @@ void stop_go_step(Bot& bot, const StrafeBehavior& strafe, const nlohmann::json& 
     }};
     if (bot.stopGoPhase == Bot::StopGoPhase::stop) {
         if (!bot.strafe.finished) {
-            follow(bot, bot.strafe, points, bot.strafeCap, false, points.size(), false, false, false, frame, true);
+            follow(bot, bot.strafe, points, bot.strafeCap, false, points.size(), false, false, false, frame, true,
+                   strafe.accel);
         }
         return;
     }
-    follow(bot, bot.strafe, points, bot.strafeCap, false, points.size(), true, false, false, frame);
+    follow(bot, bot.strafe, points, bot.strafeCap, false, points.size(), true, false, false, frame,
+           false, strafe.accel);
 }
 
 void strafe_step(Bot& bot, const StrafeBehavior& strafe, const Frame& frame)
@@ -713,7 +721,8 @@ void strafe_step(Bot& bot, const StrafeBehavior& strafe, const Frame& frame)
         {bot.view.home.x, bot.view.position.y, bot.view.home.z},
         {target.x, bot.view.position.y, target.z}
     }};
-    follow(bot, bot.strafe, points, bot.strafeCap, false, points.size(), true, false, false, frame);
+    follow(bot, bot.strafe, points, bot.strafeCap, false, points.size(), true, false, false, frame,
+           false, strafe.accel);
     if (bot.strafe.finished) {
         bot.strafeWaiting = true;
         const double pause = strafe.burst && strafe.burst->size() >= 7

@@ -3750,6 +3750,7 @@ struct DrillRound::State {
         fire.holdFire = scene.fireMode == "hold";
         fire.limitedAmmo = scene.limitedAmmo.value_or(false)
             || (abilityWeaponActive && abilityWeaponId == abilityRules.jett.bladestormWeapon);
+        fire.perfectAccuracy = drill.doc.rules.extras.value("perfectAccuracy", false);
         fire.movable = movable;
         fire.blocked = abilityStep.blockFire;
         fire.crouchHeld = move.crouch;
