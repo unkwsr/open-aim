@@ -31,6 +31,7 @@
 #include "host_snapshot.hpp"
 #include "watch_controls.hpp"
 #include "host_settings.hpp"
+#include "hud_text.hpp"
 #include "ingame_hud.hpp"
 #include "kill_banner.hpp"
 #include "map_offscreen.hpp"
@@ -2143,6 +2144,10 @@ nlohmann::json run(const Options& options, const Settings& settings,
     const auto host_apply_storage = [&](const nlohmann::json& storage, PlayerSettings& player,
                                         UiPreferences& prefs) {
         host_minimap = {};
+        if (storage.is_object()) { // hud-text-v1: Settings > Language ("en" has no key)
+            const auto lang = storage.find("aim-ui-lang");
+            set_hud_language(lang != storage.end() && lang->is_string() ? lang->get<std::string>() : "en");
+        }
         host_settings_report = apply_host_storage(storage, player, prefs);
         host_minimap.vision_cones = player.minimap_vision_cones; // settings-forward-v1
         host_minimap.region_names = player.minimap_region_names;
@@ -3951,12 +3956,12 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 // hud-keys-v1: the hint shows the bound key (Settings > Controls), not a fixed N.
                 if (host)
                     tag = (menus ? hud_keybind_label(menus->settings().binds, "agentPicker", "N")
-                                 : std::string("N")) + " change agent";
+                                 : std::string("N")) + " " + hud_tr("change agent");
                 if (menus && drill && !options.play_test && !options.script &&
                     !drill->result().complete && !drill->result().playerDied &&
                     menus->selected().buy_menu) {
                     if (!tag.empty()) tag += " \xc2\xb7 ";
-                    tag += hud_keybind_label(menus->settings().binds, "buyMenu", "B") + " buy menu";
+                    tag += hud_keybind_label(menus->settings().binds, "buyMenu", "B") + " " + hud_tr("buy menu");
                 }
                 frame.ingame_hud.arena_tag = std::move(tag);
             }
@@ -3984,7 +3989,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                     const auto jump = hud_keybind_label(binds, "jump", "Space");
                     frame.ingame_hud.rope_hint = !rope->attached ? "Press " + use + " to grab the rope"
                         : rope->canDetach ? "Press " + use + " to let go \xc2\xb7 " + jump + " to jump off"
-                        : jump + " to jump off";
+                        : jump + " " + hud_tr("to jump off");
                 }
             }
             {

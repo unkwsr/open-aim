@@ -10,6 +10,9 @@
   if (window.__aimLang?.ready) return;
   const PACK = window.__aimLangPack || { code: "en", strings: {} };
   const CODE = PACK.code || "en";
+  // These languages read the English source text, so stock drills are translated and
+  // the names and descriptions players wrote stay as they are.
+  const KEEPS_AUTHORS = CODE === "ru" || CODE === "es-419";
   const LIST_JOIN = { ja: "、", zh: "、" }[CODE] ?? ", ";
 
   const norm = text => text.trim().replace(/\s+/g, " ");
@@ -24,6 +27,7 @@
   // ALL-CAPS versions of the same lines.
   const EXACT = new Map();
   const LOWER = new Map();
+  const TRANSLATED = new Set(); // whole translated lines: Latin-script languages can't be told from English by their letters
   const SHAPES = new Map(); // line with its numbers as "{}" -> translation with "{}"
   const PATTERNS = [];
   const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -45,6 +49,7 @@
       PATTERNS.push([new RegExp("^" + parts.map(escape).join("(.+?)") + "$"), value, !key.startsWith("{}")]);
     } else {
       EXACT.set(key, value);
+      TRANSLATED.add(value.replace(/[.;!?]$/, ""));
       LOWER.set(key.toLowerCase(), value);
       // A known line with numbers also covers the same line with other numbers,
       // when the translation keeps the same numbers in the same order.
@@ -58,7 +63,7 @@
   PATTERNS.sort((a, b) => b[0].source.length - a[0].source.length);
 
   // Lines that are already in their own language (language names, the Language panel).
-  const PROTECT = new Set(["English", "한국어", "日本語", "中文", "Русский", "Português"]);
+  const PROTECT = new Set(["English", "한국어", "日本語", "中文", "Русский", "Português", "Español"]);
   const missing = (window.__aimMissing = new Set());
   const cache = new Map();
   const shown = new WeakMap(); // text node -> its original text and what we displayed
@@ -128,7 +133,11 @@
       // A part with CJK or Cyrillic text can already be translated even with a Latin word in it.
       if (!LETTERS.test(part) || /[぀-ヿ㐀-鿿가-힯\p{Script=Cyrillic}]/u.test(part)) { out.push(part); continue; }
       const t = lookup(part) ?? lookupBare(part);
-      if (t === null) return null;
+      if (t === null) {
+        if (!TRANSLATED.has(part.replace(/[.;!?]$/, ""))) return null;
+        out.push(part);
+        continue;
+      }
       out.push(t);
     }
     return out.join(JOIN);
@@ -171,10 +180,11 @@
   window.__aimLang = {
     ready: true,
     code: CODE,
+    keepsAuthors: KEEPS_AUTHORS,
     t: translate,
     sourceText,
     isStockDrill,
-    sceneTitleAttr: brief => CODE === "ru" && brief?.name && brief.source !== "plaza"
+    sceneTitleAttr: brief => KEEPS_AUTHORS && brief?.name && brief.source !== "plaza"
       && (brief.source !== "workshop" || !isStockDrill(brief.workshop?.shareCode, brief.name)) ? "" : null,
     protect: (...list) => { for (const s of list) if (s) PROTECT.add(norm(String(s))); },
   };
@@ -192,7 +202,7 @@
 
   const skipped = el => !el || SKIP_TAGS.has(el.tagName) || !!el.closest?.(SKIP_SELECTOR);
   function authored(el) {
-    if (CODE !== "ru") return false;
+    if (!KEEPS_AUTHORS) return false;
     if (el.closest(AUTHOR_FIELDS)) return true;
     const field = el.closest(".al-wk-body h3, .al-wk-body p");
     const card = field?.closest(".al-wk-card[data-share-code]");

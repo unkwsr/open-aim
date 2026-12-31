@@ -1,10 +1,12 @@
 // Don't flash a window on a fast startup. Closing this one skips optional skins only.
 "use strict";
 const path = require("node:path");
-function create(BrowserWindow) {
+const { startupText } = require("./startup-text");
+function create(BrowserWindow, locale) {
+  const t = startupText(locale);
   const controller = new AbortController();
   let win, ready = false, finished = false;
-  let status = "Checking for new skins", percent = 0;
+  let status = t("Checking for new skins"), percent = 0;
   function paint() {
     if (!ready || finished || win.isDestroyed()) return;
     win.setProgressBar(percent ? percent / 100 : 2);
@@ -38,14 +40,14 @@ function create(BrowserWindow) {
       div{height:4px;background:#303843}i{display:block;height:100%;background:#ff4655}
       button{float:right;border:1px solid #495361;background:#222c38;color:white;padding:6px 16px;cursor:pointer}
       button:hover{border-color:white}</style>
-      <button>Skip for now</button><strong>Skin updates</strong>
-      <p>Checking for new skins</p><div><i></i></div>`)).catch(() => {});
+      <button>${t("Skip for now")}</button><strong>${t("Skin updates")}</strong>
+      <p>${t("Checking for new skins")}</p><div><i></i></div>`)).catch(() => {});
   }, 1100);
   return {
     signal: controller.signal,
     update(id, pos, total) {
       const n = Math.floor(100 * pos / total);
-      const next = (n === 100 ? "Verifying " : "Syncing ") + id + " (" + n + "%)";
+      const next = t(n === 100 ? "Verifying {} ({}%)" : "Syncing {} ({}%)", id, n);
       if (status !== next) { status = next; percent = n; paint(); }
     },
     finish() { finished = true; clearTimeout(timer); if (win && !win.isDestroyed()) win.hide(); },

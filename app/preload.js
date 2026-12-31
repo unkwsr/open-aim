@@ -30,7 +30,7 @@ try {
   }
 } catch (error) { console.warn("New player defaults:", error); }
 
-const dialogLocale = () => document.documentElement.lang === "ru" ? "ru" : "en";
+const dialogLocale = () => ({ ru: "ru", "es-419": "es" })[document.documentElement.lang] || "en";
 contextBridge.exposeInMainWorld("__aimDesktop", {
   skins: {
     list: retry => ipcRenderer.invoke("aim:skins:list", retry),

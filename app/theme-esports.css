@@ -2793,6 +2793,11 @@ html[data-aim-local]:not(#es) body .al-buy-note { color: var(--vb-dim) !importan
 html[data-aim-local]:not(#es) body .al-buy-dfoot { color: var(--vb-dim) !important; border-top-color: var(--vb-line) !important; }
 html[data-aim-local]:not(#es) body .al-buy-dfoot.is-now { color: var(--vb-own) !important; }
 
+/* Spanish labels are longer than the damage table and the armor badges allow. */
+html[data-aim-local]:lang(es):not(#es) body .al-buy-dmg th { font-size: 8px !important; letter-spacing: -0.02em !important; }
+html[data-aim-local]:lang(es):not(#es) body .al-buy-dmg :is(th, td) { padding-inline: 1px 0 !important; }
+html[data-aim-local]:lang(es):not(#es) body .al-buy-tile.is-gear .al-buy-chips { flex-direction: column; align-items: flex-start; }
+
 /* footer: the next-run note and the key help no longer run into each other */
 html[data-aim-local]:not(#es) body .al-buy-line { background: rgba(236, 232, 225, 0.18) !important; }
 html[data-aim-local]:not(#es) body .al-buy-foot { color: var(--vb-dim) !important; font-size: 12px !important; }

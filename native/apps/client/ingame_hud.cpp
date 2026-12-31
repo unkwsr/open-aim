@@ -3,6 +3,7 @@
 #endif
 #include "ingame_hud.hpp"
 #include "font_sizes.hpp"
+#include "hud_text.hpp"
 #include "../installer_common/theme.hpp"
 
 #include "av/assets/image.hpp"
@@ -108,7 +109,7 @@ void draw_shot_error(ImDrawList& draw, ImFont* font, const IngameHudData& data,
         if (rw > 0 && rh > 0) draw.AddRectFilled({x + rx, y + ry}, {x + rx + rw, y + ry + rh}, color);
     };
     const ImU32 firing = IM_COL32(0xff, 0xd2, 0x5a, 255), movement = IM_COL32(0x5c, 0xe1, 0xe6, 255);
-    label(0, 10, 11, true, IM_COL32_WHITE, "Shooting Error");
+    label(0, 10, 11, true, IM_COL32_WHITE, hud_tr("Shooting Error"));
     constexpr float top = title_h, bottom = top + plot_height;
     rect(axis, top, plot_width, plot_height, IM_COL32(0, 0, 0, 89));
     // strokeRect(left + .5, top + .5, w - 1, h - 1), 1px rgba(255,210,90,.75).
@@ -328,7 +329,7 @@ void draw_iso_duel(ImDrawList* dl, ImFont* text_font, ImFont* med, const IngameH
     const float gap = 4.f * u;
     if (!d.label.empty()) {
         const float size = 12.f * u;
-        draw_centered_text(dl, med, size, {cx, y + size * .5f}, IM_COL32(0xcf, 0xc4, 0xff, 255), d.label.c_str());
+        draw_centered_text(dl, med, size, {cx, y + size * .5f}, IM_COL32(0xcf, 0xc4, 0xff, 255), hud_tr_upper(d.label).c_str());
         y += size + gap;
     }
     if (!d.clock.empty()) {
@@ -338,12 +339,13 @@ void draw_iso_duel(ImDrawList* dl, ImFont* text_font, ImFont* med, const IngameH
     }
     {
         const float size = 13.f * u;
-        const ImVec2 dim = pick_font(text_font, size)->CalcTextSizeA(snap_px(pick_font(text_font, size), size), FLT_MAX, 0.f, d.score.c_str());
+        const std::string score = hud_tr(d.score);
+        const ImVec2 dim = pick_font(text_font, size)->CalcTextSizeA(snap_px(pick_font(text_font, size), size), FLT_MAX, 0.f, score.c_str());
         const float padx = 10.f * u, pady = 3.f * u;
         dl->AddRectFilled({cx - dim.x * .5f - padx, y}, {cx + dim.x * .5f + padx, y + dim.y + 2 * pady},
                           IM_COL32(0x0d, 0x0b, 0x24, 0x99));
         draw_centered_text(dl, text_font, size, {cx, y + pady + dim.y * .5f}, IM_COL32(0xe6, 0xe0, 0xff, 255),
-                           d.score.c_str());
+                           score.c_str());
     }
     if (!d.banner.empty()) {
         const ImU32 color = d.banner == "win" ? IM_COL32(0xa6, 0xff, 0xcf, 255)
@@ -351,9 +353,9 @@ void draw_iso_duel(ImDrawList* dl, ImFont* text_font, ImFont* med, const IngameH
                                                : IM_COL32(0xff, 0xd7, 0x7a, 255);
         const float size = 40.f * u, sub = 14.f * u;
         const float top = H * .38f - (size + sub) * .5f;
-        draw_centered_text(dl, med, size, {cx, top + size * .5f}, color, d.title.c_str());
+        draw_centered_text(dl, med, size, {cx, top + size * .5f}, color, hud_tr_upper(d.title).c_str());
         draw_centered_text(dl, text_font, sub, {cx, top + size + sub * .5f}, IM_COL32(255, 255, 255, 217),
-                           d.sub.c_str());
+                           hud_tr(d.sub).c_str());
     }
 }
 
@@ -364,9 +366,9 @@ void draw_raze_intercept(ImDrawList* dl, ImFont* text_font, ImFont* med, const R
 {
     const float top = 104.f * H / 1080.f, title = 18.f * u, sub = 13.f * u;
     draw_centered_text(dl, med, title, {cx, top + title * .5f},
-                       d.win ? IM_COL32(0xa9, 0xff, 0xd0, 255) : IM_COL32(0xff, 0xdb, 0xb7, 255), d.title.c_str());
+                       d.win ? IM_COL32(0xa9, 0xff, 0xd0, 255) : IM_COL32(0xff, 0xdb, 0xb7, 255), hud_tr(d.title).c_str());
     draw_centered_text(dl, text_font, sub, {cx, top + title + 5.f * u + sub * .5f},
-                       IM_COL32(0xee, 0xee, 0xee, 255), d.sub.c_str());
+                       IM_COL32(0xee, 0xee, 0xee, 255), hud_tr(d.sub).c_str());
 }
 
 void draw_right_text(ImDrawList* dl, ImFont* font, float size, ImVec2 right_center,
@@ -383,6 +385,20 @@ std::string upper_ascii(std::string_view text)
     std::string out(text);
     for (char& ch : out) {
         if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - ('a' - 'A'));
+    }
+    return out;
+}
+
+// hud-text-v1: the counters under the wave ("Group 1/2   Play 1/3"), each translated on its own.
+std::string wave_sub(std::string_view sub)
+{
+    constexpr std::string_view gap = "   ";
+    std::string out;
+    for (std::size_t at = 0; at <= sub.size();) {
+        const auto next = std::min(sub.find(gap, at), sub.size());
+        if (!out.empty()) out += gap;
+        out += hud_tr(sub.substr(at, next - at));
+        at = next + gap.size();
     }
     return out;
 }
@@ -1208,11 +1224,11 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
         dl->AddRectFilled({cx - half, top}, {cx + half, top + 3.f * scale},
             done ? IM_COL32(93, 252, 176, 255) : gap ? IM_COL32(255, 255, 255, 128) : IM_COL32(255, 70, 85, 255));
         draw_centered_text(dl, f_small, 12.f * scale, {cx, top + 17.f * scale},
-                           gap ? IM_COL32(255, 255, 255, 255) : IM_COL32(152, 161, 169, 255), text.label.c_str());
+                           gap ? IM_COL32(255, 255, 255, 255) : IM_COL32(152, 161, 169, 255), hud_tr(text.label).c_str());
         draw_centered_text(dl, f_med, 26.f * scale, {cx, top + 43.f * scale},
-                           done ? IM_COL32(93, 252, 176, 255) : IM_COL32(255, 255, 255, gap ? 179 : 255), text.value.c_str());
+                           done ? IM_COL32(93, 252, 176, 255) : IM_COL32(255, 255, 255, gap ? 179 : 255), hud_tr(text.value).c_str());
         if (!text.sub.empty()) draw_centered_text(dl, f_small, 11.f * scale,
-            {cx, top + 76.f * scale}, IM_COL32(214, 217, 223, 255), text.sub.c_str());
+            {cx, top + 76.f * scale}, IM_COL32(214, 217, 223, 255), wave_sub(text.sub).c_str());
     }
 
     if (data.show_scores) {
@@ -1313,7 +1329,7 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
             if (data.reload_progress >= 0.f) {
                 draw_right_text(dl, f_small, 13.f * scale,
                                 {cx + 416.f * scale, readout_y - 30.f * scale},
-                                IM_COL32(246, 248, 250, 235), "Reloading");
+                                IM_COL32(246, 248, 250, 235), hud_tr("Reloading").c_str());
                 const float bar_l = cx + 300.f * scale, bar_r = cx + 416.f * scale;
                 const float bar_y = readout_y + 22.f * scale, bar_h = 3.f * scale;
                 dl->AddRectFilled({bar_l, bar_y}, {bar_r, bar_y + bar_h}, IM_COL32(236, 240, 244, 60));
@@ -1671,7 +1687,7 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
     // 11px/700, uppercase, .12em, rgba(255,255,255,.6), text-shadow 0 1px 6px #000).
     if (!data.arena_tag.empty()) {
         constexpr float tag_px = 11.f;
-        const std::string tag = upper_ascii(data.arena_tag);
+        const std::string tag = hud_upper(data.arena_tag);
         text.draw(tag_px, {40.f, H - 76.f - tag_px}, web_rgba(255, 255, 255, .6f), tag,
                   tag_px * .12f, true, 120);
     }
@@ -1679,11 +1695,12 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
     // --- Rope prompt (player-ropes-v1): centred under the crosshair, dark pill.
     if (!data.rope_hint.empty()) {
         constexpr float px = 13.f;
-        const float w = text.width(px, data.rope_hint);
+        const std::string hint = hud_tr(data.rope_hint);
+        const float w = text.width(px, hint);
         const ImVec2 at{std::floor((W - w) * .5f), std::floor(H * .5f + 64.f)};
         dl->AddRectFilled({at.x - 12.f, at.y - 7.f}, {at.x + w + 12.f, at.y + px + 7.f},
                           web_rgba(0, 0, 0, .55f), 4.f);
-        text.draw(px, at, web_rgba(255, 255, 255, .92f), data.rope_hint, 0.f, true, 120);
+        text.draw(px, at, web_rgba(255, 255, 255, .92f), hint, 0.f, true, 120);
     }
 
     // --- Replay bar (replay-controls-v1, esports theme): .al-hud-chip panel (rgba(9,11,15,.82), 3px
@@ -1711,19 +1728,20 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
         dl->AddRectFilled({lay.panel[0], lay.panel[1]}, {lay.panel[2], lay.panel[1] + 3.f}, red);
         // Top row: slanted REPLAY tag, WATCHING + player, speed chips.
         constexpr float tag_px = 12.f;
-        const std::string tag = rp.paused ? "REPLAY  \xc2\xb7  PAUSED" : "REPLAY";
+        const std::string tag = hud_tr_upper(rp.paused ? "REPLAY  \xc2\xb7  PAUSED" : "REPLAY");
+        const std::string watching = hud_tr_upper("WATCHING"), speed_label = hud_tr_upper("SPEED");
         const float tag_w = text.width(tag_px, tag, tag_px * .1f, true);
         const float x0 = lay.play_box[0];
         const float tag_box[4]{x0, lay.top_y - 2.f, x0 + tag_w + 26.f, lay.top_y + 20.f};
         slant(tag_box, 6.f, red, 0);
         text.draw(tag_px, {x0 + 13.f, lay.top_y + 3.f}, IM_COL32_WHITE, tag, tag_px * .1f, true);
         float nx = tag_box[2] + 14.f;
-        text.draw(label_px, {nx, lay.top_y + 5.f}, muted, "WATCHING", label_sp);
-        nx += text.width(label_px, "WATCHING", label_sp) + 8.f;
+        text.draw(label_px, {nx, lay.top_y + 5.f}, muted, watching, label_sp);
+        nx += text.width(label_px, watching, label_sp) + 8.f;
         if (!rp.name.empty()) text.draw(14.f, {nx, lay.top_y + 2.f}, IM_COL32_WHITE, rp.name, 0.f, true);
         {
-            const float lx = lay.speed_box[0][0] - text.width(label_px, "SPEED", label_sp) - 10.f;
-            text.draw(label_px, {lx, lay.top_y + 5.f}, muted, "SPEED", label_sp);
+            const float lx = lay.speed_box[0][0] - text.width(label_px, speed_label, label_sp) - 10.f;
+            text.draw(label_px, {lx, lay.top_y + 5.f}, muted, speed_label, label_sp);
         }
         for (int i = 0; i < 5; ++i) {
             const auto* b = lay.speed_box[i];
@@ -1783,7 +1801,7 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
             text.draw(12.f, {tx + text.width(15.f, now, 0.f, true) + 2.f, ly - 6.f}, muted, total);
         }
         // Key hints: uppercase, dim, spaced.
-        const std::string keys = "SPACE PAUSE   \xc2\xb7   LEFT / RIGHT 5 S   \xc2\xb7   UP / DOWN SPEED   \xc2\xb7   0-9 JUMP   \xc2\xb7   CLICK OR DRAG THE BAR   \xc2\xb7   ESC MENU";
+        const std::string keys = hud_tr_upper("SPACE PAUSE   \xc2\xb7   LEFT / RIGHT 5 S   \xc2\xb7   UP / DOWN SPEED   \xc2\xb7   0-9 JUMP   \xc2\xb7   CLICK OR DRAG THE BAR   \xc2\xb7   ESC MENU");
         const float keys_w = text.width(label_px, keys, label_sp);
         text.draw(label_px, {std::floor((W - keys_w) * .5f), lay.keys_y + 2.f}, dim, keys, label_sp);
     }
@@ -1803,6 +1821,7 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                            ? std::format("{}%", static_cast<int>(std::lround(100.0 * double(ch.hits) / double(ch.shots))))
                            : std::string("\xe2\x80\x94")}}};
         }
+        for (auto& chip : chips) chip.first = hud_tr_upper(chip.first);
         constexpr float label_px = 10.f;          // readability "enhanced" (default) = 10px
         constexpr float label_lh = label_px * 1.2f;
         constexpr float value_px = 26.f * 1.15f;  // 26px x theme 1.15em
@@ -1841,11 +1860,11 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
         dl->AddRectFilled({cx - half, top}, {cx + half, top + 3.f * scale},
             done ? IM_COL32(93, 252, 176, 255) : gap ? IM_COL32(255, 255, 255, 128) : IM_COL32(255, 70, 85, 255));
         draw_centered_text(dl, f_small, 12.f * scale, {cx, top + 17.f * scale},
-                           gap ? IM_COL32(255, 255, 255, 255) : IM_COL32(152, 161, 169, 255), wt.label.c_str());
+                           gap ? IM_COL32(255, 255, 255, 255) : IM_COL32(152, 161, 169, 255), hud_tr(wt.label).c_str());
         draw_centered_text(dl, f_med, 26.f * scale, {cx, top + 43.f * scale},
-                           done ? IM_COL32(93, 252, 176, 255) : IM_COL32(255, 255, 255, gap ? 179 : 255), wt.value.c_str());
+                           done ? IM_COL32(93, 252, 176, 255) : IM_COL32(255, 255, 255, gap ? 179 : 255), hud_tr(wt.value).c_str());
         if (!wt.sub.empty()) draw_centered_text(dl, f_small, 11.f * scale,
-            {cx, top + 76.f * scale}, IM_COL32(214, 217, 223, 255), wt.sub.c_str());
+            {cx, top + 76.f * scale}, IM_COL32(214, 217, 223, 255), wave_sub(wt.sub).c_str());
     }
 
     if (!data.dead) {
@@ -1938,7 +1957,7 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                 // .al-ammo-reload-txt: bottom 58, left 68, 12px/500, opacity .9.
                 const float t_px = 12.f * m;
                 text.draw(t_px, {left + 68.f * m, panel_bottom - 58.f * m - t_px},
-                          web_rgba(255, 255, 255, .9f), "Reloading", 0.f, false, 178);
+                          web_rgba(255, 255, 255, .9f), hud_tr("Reloading"), 0.f, false, 178);
                 // .al-ammo-bar: top 63, left 60, 136x2, white with a soft glow, scaleX(progress).
                 const float bl = left + 60.f * m, bt = panel_top + 63.f * m;
                 const float bw = 136.f * m * std::clamp(data.reload_progress, 0.f, 1.f);
@@ -2140,8 +2159,8 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                 text.draw(key_px, {kx + 7.f * u, py + 3.f * u}, IM_COL32_WHITE, ab.key, 0.f, true);
             }
             if (agent_idx == 3 && data.reyna_orbs > 0) {
-                const auto orb_txt = std::format("{} SOUL ORB{} Â· {:.1f}s",
-                    data.reyna_orbs, data.reyna_orbs == 1 ? "" : "S", data.reyna_soonest_orb);
+                const auto orb_txt = hud_tr(std::format("{} SOUL ORB{} \xc2\xb7 {:.1f}s",
+                    data.reyna_orbs, data.reyna_orbs == 1 ? "" : "S", data.reyna_soonest_orb));
                 const float ow = text.width(13.f * u, orb_txt);
                 text.draw(13.f * u, {cx - ow * .5f, top - 24.f * u},
                           IM_COL32(0xec, 0xc4, 0xff, 255), orb_txt, 0.f, true);
@@ -2157,9 +2176,9 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                 dl->AddLine({mx, H - my}, {mx, H - my - br}, cyan, bt);
                 dl->AddLine({W - mx, H - my}, {W - mx - br, H - my}, cyan, bt);
                 dl->AddLine({W - mx, H - my}, {W - mx, H - my - br}, cyan, bt);
-                const auto dart_txt = data.cypher_dart_cooldown > 0.f
+                const auto dart_txt = hud_tr(data.cypher_dart_cooldown > 0.f
                     ? std::format("SPYCAM  |  DART {:.1f}s  |  [E] EXIT", data.cypher_dart_cooldown)
-                    : std::string("SPYCAM  |  LMB DART READY  |  [E] EXIT");
+                    : std::string("SPYCAM  |  LMB DART READY  |  [E] EXIT"));
                 const float dw = text.width(14.f * u, dart_txt);
                 text.draw(14.f * u, {cx - dw * .5f, top - 28.f * u}, cyan, dart_txt, 0.f, true);
             }
@@ -2250,12 +2269,7 @@ std::string_view buy_category(std::string_view id)
     return "Rifles";
 }
 
-std::string upper(std::string_view s)
-{
-    std::string out(s);
-    for (auto& ch : out) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-    return out;
-}
+std::string upper(std::string_view s) { return hud_tr_upper(s); }
 
 // Mp: integers as they are, else two decimals at most.
 std::string buy_number(double v)
@@ -2414,7 +2428,7 @@ void IngameHud::draw_buy_menu(ImDrawList* dl, float W, float H, const BuyMenuHud
     dl->AddRectFilled({0, 0}, {W, H}, web_rgba(8, 11, 15, .8f));
 
     // .al-buy-head: 12px 600 upper case, .16em, dim, left + 2px, 18px line.
-    const auto head = [&](std::string_view title, float x, float y) {
+    const auto head = [&](std::string_view title, float x, float y) { // translated by upper()
         put(12.f, x + 2.f, y, 18.f, c_dim, upper(title), .16f, true);
     };
     for (std::size_t c = 0; c < buy_columns().size(); ++c) {
@@ -2496,10 +2510,22 @@ void IngameHud::draw_buy_menu(ImDrawList* dl, float W, float H, const BuyMenuHud
         icon(shown, x, y, inner, 54.f, .95f);
         y += 54.f + 10.f;
         // .al-buy-bar: label 11.5px dim, value 14px 600, 3px track; gap 7.
-        const auto bar = [&](std::string_view label, const std::string& value, double fill) {
+        // A translated label can be longer than its place: cut it short with a dot ("Head" column).
+        const auto fit = [&](std::string_view source, float size, float max_width) {
+            auto label = hud_tr(source);
+            if (label == source || width_of(size, label) <= max_width) return label;
+            while (label.size() > 1) {
+                while (label.size() > 1 && (static_cast<unsigned char>(label.back()) & 0xC0) == 0x80) label.pop_back();
+                label.pop_back();
+                if (!label.empty() && label.back() != ' ' && width_of(size, label + ".") <= max_width) break;
+            }
+            return label + ".";
+        };
+        const auto bar = [&](std::string_view label, std::string value, double fill) {
             const float row = 14.f * 1.3f;
-            put(11.5f, x, y, row, c_dim, label);
+            value = hud_tr(value);
             const float vw = width_of(14.f, value);
+            put(11.5f, x, y, row, c_dim, fit(label, 11.5f, inner - vw - 4.f));
             put(14.f, x + inner - vw, y, row, c_text, value, 0.f, true);
             y += row + 2.f;
             dl->AddRectFilled(P(x, y), P(x + inner, y + 3.f), web_rgba(255, 255, 255, .1f));
@@ -2509,7 +2535,7 @@ void IngameHud::draw_buy_menu(ImDrawList* dl, float W, float H, const BuyMenuHud
         };
         const auto note = [&](const std::string& s) {
             y += 6.f;
-            for (const auto& line : buy_wrap(text, 12.f * k, s, inner * k)) {
+            for (const auto& line : buy_wrap(text, 12.f * k, hud_tr(s), inner * k)) {
                 put(12.f, x, y, 18.f, c_dim, line);
                 y += 18.f;
             }
@@ -2541,7 +2567,7 @@ void IngameHud::draw_buy_menu(ImDrawList* dl, float W, float H, const BuyMenuHud
             // .al-buy-kv: Reload ... "<b>2.5</b> s".
             {
                 const float row = 12.f * 1.4f;
-                put(12.f, x, y, row, c_dim, "Reload");
+                put(12.f, x, y, row, c_dim, hud_tr("Reload"));
                 const auto value = buy_number(g.reload);
                 const float sw = width_of(12.f, " s");
                 const float vw = width_of(14.f, value);
@@ -2555,10 +2581,11 @@ void IngameHud::draw_buy_menu(ImDrawList* dl, float W, float H, const BuyMenuHud
                 const float cw = width_of(size, s);
                 put(size, col == 0 ? x : x + right[col] - cw, y, lh, color, s, 0.f, bold);
             };
-            cell(0, 11.f, 14.3f, c_dim, "Distance", false);
-            cell(1, 11.f, 14.3f, c_dim, "Head", false);
-            cell(2, 11.f, 14.3f, c_dim, "Body", false);
-            cell(3, 11.f, 14.3f, c_dim, "Legs", false);
+            const std::array<std::string_view, 4> heads{"Distance", "Head", "Body", "Legs"};
+            for (int col = 0; col < 4; ++col) {
+                const float room = inner * (col == 0 ? .34f : col == 1 ? .24f : .20f);
+                cell(col, 11.f, 14.3f, c_dim, fit(heads[static_cast<std::size_t>(col)], 11.f, room), false);
+            }
             y += 14.3f + 4.f;
             for (const auto& r : g.ranges) {
                 dl->AddLine(P(x, y), P(x + inner, y), c_line, std::max(1.f, k));
@@ -2576,7 +2603,7 @@ void IngameHud::draw_buy_menu(ImDrawList* dl, float W, float H, const BuyMenuHud
         const bool now = owned(shown);
         const std::string foot = now ? (shown_gear ? "Already equipped" : "Using this one")
                                      : (shown_gear ? "Click a slot to equip" : "Click a slot to switch");
-        const auto lines = buy_wrap(text, 12.5f * k, foot, inner * k);
+        const auto lines = buy_wrap(text, 12.5f * k, hud_tr(foot), inner * k);
         const float lh = 12.5f * 1.4f;
         float fy = y0 + h - 12.f - lh * static_cast<float>(lines.size());
         dl->AddLine(P(x, fy - 10.f), P(x + inner, fy - 10.f), web_rgba(255, 255, 255, .07f), std::max(1.f, k));
@@ -2590,19 +2617,20 @@ void IngameHud::draw_buy_menu(ImDrawList* dl, float W, float H, const BuyMenuHud
     dl->AddLine(P(20.f, 645.5f), P(buy_stage_w - 6.f, 645.5f), web_rgba(236, 232, 225, .18f), std::max(1.f, k));
     // .al-buy-foot: top 653, centered, 12px dim, 18px line; or the red notice.
     if (!menu.notice.empty()) {
-        const float tw = width_of(12.f, menu.notice);
-        put(12.f, (buy_stage_w - tw) * .5f, 653.f, 18.f, c_red, menu.notice, 0.f, true);
+        const std::string notice = hud_tr(menu.notice);
+        const float tw = width_of(12.f, notice);
+        put(12.f, (buy_stage_w - tw) * .5f, 653.f, 18.f, c_red, notice, 0.f, true);
     } else {
         struct Run {
             std::string s;
             bool key;
         };
         const std::array<Run, 5> runs{{
-            {"Clicking a gun equips it and resumes play; buying armor keeps the menu open; ", false},
+            {hud_tr("Clicking a gun equips it and resumes play; buying armor keeps the menu open;") + " ", false},
             {menu.key_label, true},
-            {" closes, ", false},
+            {" " + hud_tr("closes,") + " ", false},
             {"Esc", true},
-            {" goes back to pause", false},
+            {" " + hud_tr("goes back to pause"), false},
         }};
         const auto run_w = [&](const Run& r) {
             return r.key ? width_of(12.f, r.s) + 10.f + 2.f + 6.f : width_of(12.f, r.s);

@@ -184,7 +184,7 @@
       <h3>Convert from another game</h3>
       <div class="es-sens-grid">
         <label>Game<select data-f="game">${GAMES.filter((game) => game.id !== "valorant").map((game) => `<option value="${game.id}">${game.name}</option>`).join("")}</select></label>
-        <label>Sensitivity in that game<input type="number" min="0.001" max="100" step="0.001" data-f="other" placeholder="e.g. 1.2"></label>
+        <label>Sensitivity in that game<input type="number" min="0.001" max="100" step="0.001" data-f="other" placeholder="Example: 1.2"></label>
       </div>
       <div class="es-sens-convert"><span>VALORANT equivalent</span><b data-o="conv">–</b><button type="button" class="es-tool-primary" data-act="use-conv">Use in trainer</button></div>
       <h3>Your VALORANT sensitivity in other games</h3>

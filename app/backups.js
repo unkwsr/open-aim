@@ -149,7 +149,7 @@ function register(ipcMain, getWindow) {
   ipcMain.handle("aim:backups:open", () => { fs.mkdirSync(root(), { recursive: true }); shell.openPath(root()); });
   ipcMain.handle("aim:backups:export", async (_e, id, locale) => {
     const res = await dialog.showOpenDialog(getWindow(), {
-      title: locale === "ru" ? "Выберите папку для резервной копии" : "Choose where to save the backup",
+      title: { ru: "Выберите папку для резервной копии", es: "Elige dónde guardar la copia de seguridad" }[locale] || "Choose where to save the backup",
       properties: ["openDirectory", "createDirectory"],
     });
     if (res.canceled || !res.filePaths[0]) return null;
@@ -161,7 +161,7 @@ function register(ipcMain, getWindow) {
   });
   ipcMain.handle("aim:backups:import", async (_e, locale) => {
     const res = await dialog.showOpenDialog(getWindow(), {
-      title: locale === "ru" ? "Выберите папку с резервной копией AimTrainer" : "Choose an AimTrainer backup folder",
+      title: { ru: "Выберите папку с резервной копией AimTrainer", es: "Elige una carpeta de copia de seguridad de AimTrainer" }[locale] || "Choose an AimTrainer backup folder",
       properties: ["openDirectory"],
     });
     if (res.canceled || !res.filePaths[0]) return null;

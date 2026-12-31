@@ -1,5 +1,6 @@
 #include "overlay.hpp"
 #include "font_sizes.hpp"
+#include "hud_text.hpp"
 
 #include "av/latency/latency.hpp"
 #include "av/render/d3d11_renderer.hpp"
@@ -208,14 +209,14 @@ void Overlay::draw(const av::D3D11Renderer& renderer, const av::Latency& latency
         // Same text as frame-meter.js (U+00B7 middle dot, U+2026 ellipsis, U+2014 placeholder).
         const std::string big = meter && meter->ready
             ? std::format("{}", static_cast<long long>(std::llround(meter->fps))) : "\xE2\x80\x94";
-        const std::string timing = !meter || !meter->ready
+        const std::string timing = hud_tr(!meter || !meter->ready
             ? std::string{"Measuring\xE2\x80\xA6"}
             : meter->low_ready
                 ? std::format("{:.2f} ms \xC2\xB7 1% low {}", meter->frame_ms,
                               static_cast<long long>(std::llround(meter->one_percent_low)))
-                : std::format("{:.2f} ms \xC2\xB7 1% low measuring\xE2\x80\xA6", meter->frame_ms);
+                : std::format("{:.2f} ms \xC2\xB7 1% low measuring\xE2\x80\xA6", meter->frame_ms));
         const std::string worst = meter && meter->ready
-            ? std::format("Worst {:.2f} ms \xC2\xB7 last 5 s", meter->worst_ms) : std::string{};
+            ? hud_tr(std::format("Worst {:.2f} ms \xC2\xB7 last 5 s", meter->worst_ms)) : std::string{};
         constexpr float big_px = 25.f, big_line = big_px * 1.1f, label_px = 10.f;
         auto* big_font = pick_font(head, big_px, true);
         const float big_w = big_font->CalcTextSizeA(snap_px(big_font, big_px), FLT_MAX, 0, big.c_str()).x;

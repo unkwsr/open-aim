@@ -90,6 +90,7 @@ const UI_CSS = fs.readFileSync(path.join(__dirname, "ui.css"), "utf-8");
 // Esports broadcast look for the whole app (lobby, results, HUD, menus, studio).
 // match-lobby-v1: VALORANT Training as one screen (match-lobby.js / match-lobby.css).
 const THEME_CSS = ["theme-esports.css", "match-lobby.css", "playlist.css", "workshop-layout.css", "movement-hud.css"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join("\n");
+const { startupText } = require("./startup-text"); // windows and errors shown before the lobby opens
 const drillPlan = require("./drill-plan"); // drill-plan-v1: bot spots for the lobby's drill map
 const drill3d = require("./drill-3d"); // workshop-3d-v1: 3D card pictures in the Community Workshop
 const DRILL_3D_DIR = () => path.join(app.getPath("userData"), "drill-3d");
@@ -201,7 +202,7 @@ const BRAND_NAME_JS = fs.readFileSync(path.join(__dirname, "brand-name.js"), "ut
 // game's English lines to that language, and i18n/runtime.js swaps them in on the page. Game
 // pages load both at the top of their <head> (LANG_HEAD), before the game starts.
 const LANGUAGE_JS = fs.readFileSync(path.join(__dirname, "language.js"), "utf-8");
-const LANG_CODES = ["en", "ko", "ja", "zh", "ru", "pt-BR"];
+const LANG_CODES = ["en", "ko", "ja", "zh", "ru", "pt-BR", "es-419"];
 const LANG_PACK = "/_aim_lang/";
 const LANG_DIR = path.join(__dirname, "i18n");
 const LANG_RUNTIME = fs.readFileSync(path.join(LANG_DIR, "runtime.js"), "utf-8");
@@ -225,7 +226,7 @@ const langCssRules = () => langCss ??= [HIDE_CSS, UI_CSS, THEME_CSS, OFFLINE_CSS
 function langScript(code) {
   if (!langScripts.has(code)) {
     let stockDrills;
-    if (code === "ru") {
+    if (code === "ru" || code === "es-419") {
       // The shipped target tasks are in the original site files, not training-set.json.
       let targets = [];
       try { targets = JSON.parse(fs.readFileSync(resolve(WORKSHOP_LIST)[1], "utf-8")).data || []; } catch {}
@@ -254,8 +255,13 @@ function markSceneTitles(source) {
 // Electron's insertCSS styles aren't exposed through document.styleSheets, so translate their
 // literal pseudo-element labels before injecting the theme. Selectors and media rules stay intact.
 let russianTheme;
+// The footer line sits in a custom property, not in a content rule, so the page translator never sees it.
+const footerFor = (code) => THEME_CSS.replace(/(--aim-local-footer:\s*)"([^"\\\r\n]+)"/, (rule, prefix, label) => {
+  const strings = code === "en" ? {} : stringsFor(code);
+  return Object.hasOwn(strings, label) ? prefix + JSON.stringify(strings[label]) : rule;
+});
 function themeFor(code) {
-  if (code !== "ru") return THEME_CSS;
+  if (code !== "ru") return footerFor(code);
   const strings = stringsFor(code);
   return russianTheme ??= THEME_CSS.replace(/(\bcontent:\s*)"([^"\\\r\n]+)"/g, (rule, prefix, label) => {
     const text = label.trim();
@@ -1578,10 +1584,13 @@ const HIT_SOUND_DIR = path.join(app.getPath("userData"), "custom-sounds");
 const HIT_SOUND_META = path.join(HIT_SOUND_DIR, "hit.json");
 const HIT_SOUND_TYPES = { ".ogg": "audio/ogg", ".mp3": "audio/mpeg", ".wav": "audio/wav" };
 ipcMain.handle("aim:hitsound:pick", async (event, locale) => {
-  const ru = locale === "ru";
+  const text = {
+    ru: { title: "Выберите звук попадания", files: "Аудиофайлы" },
+    es: { title: "Elige un sonido de impacto", files: "Archivos de sonido" },
+  }[locale] || { title: "Choose a hit sound", files: "Sound files" };
   const owner = BrowserWindow.fromWebContents(event.sender) || undefined;
-  const picked = await dialog.showOpenDialog(owner, { title: ru ? "Выберите звук попадания" : "Choose a hit sound",
-    properties: ["openFile"], filters: [{ name: ru ? "Аудиофайлы" : "Sound files", extensions: ["ogg", "mp3", "wav"] }] });
+  const picked = await dialog.showOpenDialog(owner, { title: text.title,
+    properties: ["openFile"], filters: [{ name: text.files, extensions: ["ogg", "mp3", "wav"] }] });
   if (picked.canceled || !picked.filePaths[0]) return { canceled: true };
   const source = picked.filePaths[0], ext = path.extname(source).toLowerCase();
   if (!HIT_SOUND_TYPES[ext]) return { error: "Use an .ogg, .mp3 or .wav file" };
@@ -2223,7 +2232,7 @@ app.whenReady().then(async () => {
     meta = {};
   }
   if (!isDir(OUT)) {
-    dialog.showErrorBox("openVaim", `The game files are missing:\n${OUT}`);
+    dialog.showErrorBox("openVaim", startupText(app.getLocale())("The game files are missing:") + `\n${OUT}`);
     app.quit();
     return;
   }
@@ -2234,7 +2243,7 @@ app.whenReady().then(async () => {
     gameFilesWindow = await require("./game-files").ensure({ app, BrowserWindow, ipcMain,
       fetchImpl: testServer ? (url, init) => globalThis.fetch(String(url).replace("https://github.com", testServer), init) : globalThis.fetch });
   }
-  const skinProgress = require("./skin-progress.js").create(BrowserWindow);
+  const skinProgress = require("./skin-progress.js").create(BrowserWindow, app.getLocale());
   try {
     prepareLobbyScripts(await require("./custom-skins.js").prepare(app, skinProgress.update, skinProgress.signal));
   } finally {
@@ -2243,12 +2252,13 @@ app.whenReady().then(async () => {
   try {
     await startServer();
   } catch (err) {
+    const t = startupText(app.getLocale());
     const msg = err && err.code === "EADDRINUSE"
-      ? `Port ${PORT} is already in use by another program.\n\nClose it (for example a running aim_offline.py) and start AimTrainer again, or start it on another port with --port=<number> (for example --port=8001). Settings and training history are saved per port, and Discord sign-in for the Community Workshop only works on the usual port.`
+      ? t("Port {} is already in use by another program.\n\nClose it (for example a running aim_offline.py) and start AimTrainer again, or start it on another port with --port=<number> (for example --port=8001). Settings and training history are saved per port, and Discord sign-in for the Community Workshop only works on the usual port.", PORT)
       : err && err.code === "EACCES"
       // odd-pcs-v1: Hyper-V, WSL and Docker make Windows reserve port ranges that can include ours.
-      ? `Windows does not let openVaim use port ${PORT}. This usually happens when Hyper-V, WSL, Docker or a VPN has reserved it.\n\nRestart your PC and start openVaim again. If it still happens, open Command Prompt as administrator and run these two lines, then start openVaim:\nnet stop winnat\nnet start winnat`
-      : `Could not start the local game server on port ${PORT}:\n${err && err.message}`;
+      ? t("Windows does not let openVaim use port {}. This usually happens when Hyper-V, WSL, Docker or a VPN has reserved it.\n\nRestart your PC and start openVaim again. If it still happens, open Command Prompt as administrator and run these two lines, then start openVaim:\nnet stop winnat\nnet start winnat", PORT)
+      : t("Could not start the local game server on port {}:", PORT) + `\n${err && err.message}`;
     dialog.showErrorBox("openVaim", msg);
     app.quit();
     return;

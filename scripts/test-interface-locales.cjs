@@ -12,7 +12,7 @@ const fields = [
   ['Leg position', 'Distance from the camera back to your hips'],
 ];
 
-for (const code of ['en', 'ko', 'ja', 'zh', 'ru', 'pt-BR']) {
+for (const code of ['en', 'ko', 'ja', 'zh', 'ru', 'pt-BR', 'es-419']) {
   test('camera settings use the ' + code + ' catalog', () => {
     const strings = code === 'en' ? {} : JSON.parse(fs.readFileSync(path.join(dir, code + '.json'), 'utf8'));
     const window = { __aimLangPack: { code, strings }, addEventListener() {} };

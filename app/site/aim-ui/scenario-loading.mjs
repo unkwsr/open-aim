@@ -71,7 +71,9 @@ export function runScenarioLoading(prepare, workshop = null) {
     workshop?.report(text, completed);
     const done = Math.max(0, Math.min(4, completed));
     stage.textContent = text;
-    stage.dataset.step = 'Step ' + Math.min(4, done + 1) + ' of 4';
+    // Drawn by the stylesheet with attr(), where the translator cannot see it.
+    const step = 'STEP ' + Math.min(4, done + 1) + ' OF 4';
+    stage.dataset.step = window.__aimLang?.t?.(step) ?? step;
     track.setAttribute('aria-valuenow', String(completed));
     steps.forEach((step, i) => { step.className = i < done ? 'is-done' : i === done ? 'is-active' : ''; });
   };

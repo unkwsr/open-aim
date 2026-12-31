@@ -42,7 +42,7 @@ let catalog = [];
 fetch("/local-api/maps").then((r) => r.json()).then((c) => (catalog = c.maps || [])).catch(() => {});
 
 // ---------- tiny DOM helpers ----------
-const ruText = text => window.__aimLang?.code === "ru" ? window.__aimLang.t(text) : text;
+const nameText = text => window.__aimLang?.keepsAuthors ? window.__aimLang.t(text) : text;
 function h(tag, props = {}, ...kids) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -687,7 +687,7 @@ async function copyDrill(d) {
   const revision = screenRevision;
   const copy = JSON.parse(JSON.stringify(d));
   delete copy.code;
-  copy.name = `${d.name} ${ruText("(copy)")}`.slice(0, 60);
+  copy.name = `${d.name} ${nameText("(copy)")}`.slice(0, 60);
   await saveDrill(copy, { quietOk: true });
   if (revision !== screenRevision || S.screen !== 'library') return;
   toast("Copied.");
@@ -797,7 +797,7 @@ function newDrillDialog() {
   const create = () => {
     close();
     const drill = starterDrill(place, starter);
-    drill.name = ruText(drill.name);
+    drill.name = nameText(drill.name);
     openDrill(drill, true);
   };
   const scrim = h("div", { class: "scrim", onclick: (e) => e.target === scrim && close() },

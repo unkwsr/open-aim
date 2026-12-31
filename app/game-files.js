@@ -10,6 +10,7 @@ const crypto = require("node:crypto");
 const zlib = require("node:zlib");
 const asarFs = require("node:fs"); // content-list.json sits inside app.asar
 const patch = require("./patch-update");
+const { startupText } = require("./startup-text");
 
 // Folders under resources/ that the setup leaves out (the build filters and content-list.mjs use the same list).
 const CONTENT_ROOTS = ["site/aim-maps", "site/aim-viewmodel", "native/assets-local"];
@@ -81,8 +82,13 @@ async function download({ version, resources, missing, fetchImpl = globalThis.fe
 
 // game-files-window-v2 (17 Dec 2026, user: "looks like a virus"): logo + version, sizes, speed and time left,
 // plain-language notices instead of raw errors, and a line on where the files come from and that they are checked.
-function page({ version, icon }) {
-  return `<!doctype html><html><head><meta charset="utf-8"><title>openVaim</title><style>
+// Lines the page's own script shows; {} is filled in there.
+const PAGE_LINES = ["Checking installed files…", "Connecting to the download server…", "Finishing up…", "Downloading game files",
+  "Download paused", "{} of {}", "less than a minute left", "about {} min left", "about {} h left"];
+
+function page({ version, icon, t = startupText() }) {
+  const lines = JSON.stringify(Object.fromEntries(PAGE_LINES.map(line => [line, t(line, "{}", "{}")]))).replace(/</g, "\\u003c");
+  return `<!doctype html><html lang="${t.lang}"><head><meta charset="utf-8"><title>openVaim</title><style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#0f1923;color:#ece8e1;font:14px "Segoe UI Variable Text","Segoe UI",sans-serif;user-select:none;cursor:default}
 main{height:100%;display:flex;flex-direction:column;padding:22px 26px 20px}
@@ -108,35 +114,36 @@ footer{margin-top:auto;display:flex;align-items:center;gap:10px}
 button{border:0;padding:8px 18px;white-space:nowrap;flex:none;font:inherit;font-size:13px;font-weight:600;cursor:pointer;border-radius:3px;color:#fff;background:#ff4655}
 button:hover{filter:brightness(1.08)}button.alt{background:#24313d;color:#d6dbe0}button[hidden]{display:none}
 </style></head><body><main>
-<header>${icon ? `<img src="${icon}" alt="">` : ""}<b>openVaim</b><span>Version ${version}</span></header>
-<h1 id="t">Setting up openVaim</h1>
-<p>Downloading maps, agents and skins. This happens once; later updates only download what changed.</p>
-<div class="prog"><div class="top"><span id="n">Checking installed files…</span><span id="pc"></span></div>
+<header>${icon ? `<img src="${icon}" alt="">` : ""}<b>openVaim</b><span>${t("Version {}", version)}</span></header>
+<h1 id="t">${t("Setting up openVaim")}</h1>
+<p>${t("Downloading maps, agents and skins. This happens once; later updates only download what changed.")}</p>
+<div class="prog"><div class="top"><span id="n">${t("Checking installed files…")}</span><span id="pc"></span></div>
 <div class="bar busy" id="bar"><i id="b"></i></div><div class="sub"><span id="z"></span><span id="s"></span></div></div>
 <div class="note" id="e" hidden><b id="et"></b><div id="ed"></div><small id="ex"></small></div>
 <footer><div class="trust"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7d8995" stroke-width="2"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
-<span>From the official openVaim release on GitHub. Every file is checked before it is saved.</span></div>
-<button id="a" hidden>Restart as admin</button><button id="r" hidden>Try again</button><button class="alt" id="q" title="Your progress is saved">Close</button></footer>
+<span>${t("From the official openVaim release on GitHub. Every file is checked before it is saved.")}</span></div>
+<button id="a" hidden>${t("Restart as admin")}</button><button id="r" hidden>${t("Try again")}</button><button class="alt" id="q" title="${t("Your progress is saved")}">${t("Close")}</button></footer>
 </main><script>
 const $=id=>document.getElementById(id);
+const L=${lines},T=(line,...v)=>L[line].replace(/\\{\\}/g,()=>v.shift());
 const size=n=>n>=1073741824?(n/1073741824).toFixed(2)+" GB":(n/1048576).toFixed(0)+" MB";
-const left=s=>s<60?"less than a minute left":s<3600?"about "+Math.ceil(s/60)+" min left":"about "+(s/3600).toFixed(1)+" h left";
+const left=s=>s<60?T("less than a minute left"):s<3600?T("about {} min left",Math.ceil(s/60)):T("about {} h left",(s/3600).toFixed(1));
 let sT=0,sB=0,speed=0,since=0,lastP=0;
 function busy(text){$("bar").classList.remove("paused");$("bar").classList.add("busy");$("n").textContent=text;$("pc").textContent="";$("z").textContent="";$("s").textContent="";}
 function clearNote(){$("e").hidden=true;$("r").hidden=true;$("a").hidden=true;}
 window.gameFiles.onState(s=>{
- if(s.status==="checking"){clearNote();busy("Checking installed files…");}
- else if(s.status==="connecting"){clearNote();busy("Connecting to the download server…");}
+ if(s.status==="checking"){clearNote();busy(T("Checking installed files…"));}
+ else if(s.status==="connecting"){clearNote();busy(T("Connecting to the download server…"));}
  else if(s.status==="downloading"){
   clearNote();const t=Date.now();if(!since)since=t;
   if(!sT){sT=t;sB=s.done;}else if(t-sT>=1000){const v=(s.done-sB)/((t-sT)/1000);speed=speed?speed*.7+v*.3:v;sT=t;sB=s.done;}
   const p=s.total?Math.min(1,s.done/s.total):0;lastP=p;
   $("bar").classList.remove("busy","paused");$("b").style.width=(p*100).toFixed(1)+"%";$("pc").textContent=Math.floor(p*100)+"%";
-  $("n").textContent=p>=1?"Finishing up…":"Downloading game files";
-  $("z").textContent=size(s.done)+" of "+size(s.total);
+  $("n").textContent=T(p>=1?"Finishing up…":"Downloading game files");
+  $("z").textContent=T("{} of {}",size(s.done),size(s.total));
   $("s").textContent=speed>0?(speed/1048576).toFixed(1)+" MB/s"+(t-since>3000&&p<1?" · "+left((s.total-s.done)/speed):""):"";}
  else if(s.status==="error"){
-  $("bar").classList.remove("busy");$("bar").classList.add("paused");$("b").style.width=(lastP*100).toFixed(1)+"%";$("n").textContent="Download paused";$("s").textContent="";speed=0;sT=0;since=0;
+  $("bar").classList.remove("busy");$("bar").classList.add("paused");$("b").style.width=(lastP*100).toFixed(1)+"%";$("n").textContent=T("Download paused");$("s").textContent="";speed=0;sT=0;since=0;
   $("et").textContent=s.title;$("ed").textContent=s.body;$("ex").textContent=s.detail||"";$("ex").hidden=!s.detail;
   $("e").hidden=false;$("a").hidden=!s.admin;$("a").disabled=false;$("r").hidden=!!s.admin;}
 });
@@ -175,6 +182,9 @@ function explain(err, version) {
   return { title: "The download stopped", body: "Press Try again. Everything downloaded so far is kept.", detail: msg };
 }
 
+// The notice in the player's language; detail stays as it is, for bug reports.
+const translate = (t) => (notice, version) => ({ ...notice, title: t(notice.title), body: t(notice.body.replace(version, "{}"), version) });
+
 function iconData() {
   try { return "data:image/x-icon;base64," + asarFs.readFileSync(path.join(__dirname, "build", "icon.ico")).toString("base64"); }
   catch { return ""; }
@@ -193,8 +203,10 @@ function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath
   return new Promise((resolve) => {
     let finished = false, controller = null;
     const version = app.getVersion();
+    const t = startupText(app.getLocale());
+    const translated = translate(t);
     const win = new BrowserWindow({ width: 560, height: 390, useContentSize: true, resizable: false, maximizable: false,
-      fullscreenable: false, minimizable: true, title: "openVaim setup", backgroundColor: "#0f1923", autoHideMenuBar: true,
+      fullscreenable: false, minimizable: true, title: t("openVaim setup"), backgroundColor: "#0f1923", autoHideMenuBar: true,
       show: false, icon: path.join(__dirname, "build", "icon.ico"),
       webPreferences: { preload: path.join(__dirname, "game-files-preload.js"), sandbox: true, contextIsolation: true } });
     const send = (state) => { if (!win.isDestroyed()) win.webContents.send("game-files:state", state); };
@@ -213,7 +225,7 @@ function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath
         resolve({ close() { if (!win.isDestroyed()) win.close(); } });
       } catch (err) {
         if (win.isDestroyed()) return;
-        send({ status: "error", ...explain(err, version) });
+        send({ status: "error", ...translated(explain(err, version), version) });
       } finally { controller = null; }
     };
     const onRetry = (event) => { if (event.sender === win.webContents && !controller) run(); };
@@ -231,8 +243,8 @@ function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath
         { windowsHide: true }, (err) => {
           if (!err) { win.destroy(); app.quit(); return; }
           app.requestSingleInstanceLock();
-          send({ status: "error", title: "Admin restart was cancelled", admin: true,
-            body: "openVaim needs permission once to save its game files in this folder. Press Restart as admin and choose Yes." });
+          send({ status: "error", title: t("Admin restart was cancelled"), admin: true,
+            body: t("openVaim needs permission once to save its game files in this folder. Press Restart as admin and choose Yes.") });
         });
     };
     ipcMain.on("game-files:retry", onRetry);
@@ -244,7 +256,7 @@ function ensure({ app, BrowserWindow, ipcMain, resources = process.resourcesPath
     });
     win.once("ready-to-show", () => win.show());
     win.webContents.once("did-finish-load", run);
-    win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(page({ version, icon: iconData() })));
+    win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(page({ version, icon: iconData(), t })));
   });
 }
 
@@ -270,4 +282,4 @@ function removeParts(dir) {
   }
 }
 
-module.exports = { CONTENT_ROOTS, ensure, download, missingFiles, readList, page, explain };
+module.exports = { CONTENT_ROOTS, ensure, download, missingFiles, readList, page, explain, translate };
