@@ -1,4 +1,5 @@
-cbuffer Frame:register(b0){float4x4 projection,modelView,normalView;float4 tint,timing;};
+cbuffer Frame:register(b0){float4x4 projection,mir0,mir1;float4 tint,timing;};
+static const float MIR=determinant((float3x3)mir0)<0.?-1.:1.;static const float4x4 MIRF={MIR,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1},modelView=mul(MIRF,mir0),normalView=mul(MIRF,mir1);
 struct V{float3 p:POSITION;float3 n:NORMAL;float2 uv:TEXCOORD0;};
 struct P{float4 p:SV_POSITION;float2 uv:TEXCOORD0;float3 q:TEXCOORD1;};
 float3 srgb(float3 c){return lerp(c*12.92,1.055*pow(max(c,1e-5),1./2.4)-.055,step(.0031308,c));}
@@ -8,7 +9,7 @@ float fb(float2 p){return vn(p)*.55+vn(p*2.1+3.7)*.3+vn(p*4.3+9.1)*.15;}
 static const float4 params4=float4(0,0,.37,0);
 float bruit(float2 p){return fb(p*24.);}
 static float3 params;
-P vs_main(V v){P o;float4 c=mul(modelView,float4(0,0,0,1));float4 h=mul(projection,c);float ads=smoothstep(.2,.1,length(h.xy/h.w));float k=c.z/(projection[1][1]*540.);
+P vs_droite(V v){P o;float4 c=mul(modelView,float4(0,0,0,1));float4 h=mul(projection,c);float ads=smoothstep(.2,.1,length(h.xy/h.w));float k=c.z/(projection[1][1]*540.);
  c.xy+=v.uv*126.*1.8*abs(k);c.xyz*=.55;o.p=mul(projection,c);o.uv=v.uv*126.;o.q=float3(timing.x/0.1,ads,.37);return o;}
 
 float4 skinFlash(float2 q){
@@ -38,3 +39,4 @@ float4 ps_main(P i):SV_TARGET{params=i.q;float t=i.q.x;float2 q=float2(i.uv.x,-i
  if(ads<.5){float2 D=normalize(float2(-1.,.07));float x=dot(q,D),y=dot(q,float2(-D.y,D.x)),lo=104.*(.82+.18*smoothstep(0.,.35,t));
   float m=flamme(float2(y/50.+.5,1.-(x+3.)/lo));float3 F=lerp(S*1.1,C,smoothstep(.15,.75,m))+.55*smoothstep(.72,1.,m);float am=saturate(m*1.25);c=c+F*am*(1.-.5*co);al=saturate(max(al,am));}
  al*=fin*smoothstep(126.,108.,r);if(al<.004)discard;return float4(saturate(c/max(saturate(max(al/max(fin,.01),.25)),.001)),al);}
+P vs_main(V v){P o=vs_droite(v);o.p.x*=MIR;return o;}

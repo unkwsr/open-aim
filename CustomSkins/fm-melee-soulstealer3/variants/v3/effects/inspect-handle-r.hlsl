@@ -1,9 +1,10 @@
-cbuffer Frame:register(b0){float4x4 projection,modelView,normalView;float4 tint,timing;};
+cbuffer Frame:register(b0){float4x4 projection,mir0,mir1;float4 tint,timing;};
+static const float MIR=determinant((float3x3)mir0)<0.?-1.:1.;static const float4x4 MIRF={MIR,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1},modelView=mul(MIRF,mir0),normalView=mul(MIRF,mir1);
 struct InV{float3 pos:POSITION;float3 n:NORMAL;float2 uv:TEXCOORD0;};
 struct OutV{float4 pos:SV_POSITION;float2 uv:TEXCOORD0;float4 col:TEXCOORD1;float4 dyn:TEXCOORD2;float4 inf:TEXCOORD3;float3 nv:TEXCOORD4;nointerpolation int id:TEXCOORD5;float3 vp:TEXCOORD6;float hz:TEXCOORD7;};
 static const float4 ENT[35]={float4(1.65,0.6,131328.,0.),float4(2.22045e-16,-1.,-1.22465e-16,0.),float4(-1.,-2.22045e-16,-2.71926e-32,0.),float4(0.,1.22465e-16,-1.,0.),float4(0.,0.,0.,0.),float4(0.,0.,0.,3.),float4(0.,0.,0.,0.533953),float4(1.1,0.55,131840.,0.),float4(2.22045e-16,1.,0.,0.),float4(-1.,2.22045e-16,0.,0.),float4(0.,0.,1.,0.),float4(0.,0.,0.,0.),float4(0.,0.,0.,3.),float4(0.,0.,0.,0.913058),float4(2.3,0.45,131840.,0.),float4(2.22045e-16,1.,0.,0.),float4(-1.,2.22045e-16,0.,0.),float4(0.,0.,1.,0.),float4(0.,0.,0.,0.),float4(0.,0.,0.,3.),float4(0.,0.,0.,0.913058),float4(3.3,0.65,131840.,0.),float4(2.22045e-16,1.,0.,0.),float4(-1.,2.22045e-16,0.,0.),float4(0.,0.,1.,0.),float4(0.,0.,0.,0.),float4(0.,0.,0.,3.),float4(0.,0.,0.,0.913058),float4(2.8,0.5,131328.,0.),float4(2.22045e-16,-1.,-1.22465e-16,0.),float4(-1.,-2.22045e-16,-2.71926e-32,0.),float4(0.,1.22465e-16,-1.,0.),float4(0.,0.,0.,0.),float4(0.,0.,0.,3.),float4(0.,0.,0.,0.533953)};
 static const float4 CB[36]={float4(20.,20.,20.,0.0062073),float4(20.,20.,20.,0.887746),float4(20.,20.,20.,0.902587),float4(20.,20.,20.,0.902506),float4(20.,20.,20.,0.902536),float4(20.,20.,20.,0.90258),float4(20.,20.,20.,0.902544),float4(20.,20.,20.,0.838371),float4(20.,20.,20.,0.000995555),float4(1.,1.,1.,1.),float4(0.75,1.,1.,1.),float4(0.5,1.,1.,1.),float4(0.25,1.,1.,1.),float4(0.016129,1.,1.,1.),float4(0.,1.,1.,1.),float4(0.166667,1.,1.,1.),float4(0.583333,1.,1.,1.),float4(1.,1.,1.,1.),float4(1.,1.,1.,0.),float4(1.,1.,1.,0.),float4(1.,1.,1.,0.),float4(1.,1.,1.,0.),float4(1.,1.,1.,0.),float4(1.,1.,1.,0.),float4(1.,1.,1.,0.),float4(1.,1.,1.,0.),float4(1.,1.,1.,0.),float4(1.,1.,1.,1.),float4(0.583333,1.,1.,1.),float4(0.166667,1.,1.,1.),float4(0.,1.,1.,1.),float4(0.,1.,1.,1.),float4(0.,1.,1.,1.),float4(0.,1.,1.,1.),float4(0.00488947,1.,1.,1.),float4(1.,1.,1.,1.)};
-OutV vs_main(InV v){
+OutV vs_droite(InV v){
  OutV o=(OutV)0;int id=(int)(v.n.x+.5);
  float4 R7[7];[loop]for(int g7=0;g7<7;g7++)R7[g7]=ENT[id*7+g7];float4 a=R7[0],m0=R7[1],m1=R7[2],m2=R7[3],vi=R7[4],ac=R7[5],x=R7[6];
  uint em=(uint)(a.z+.5),fl=(uint)(a.w+.5);bool sprite=(fl&1)!=0;float ech=length(mul(modelView,float4(0.,0.,1.,0.)).xyz)*100.,rg=(float)(fl>>1);
@@ -59,3 +60,4 @@ float4 ps_main(OutV i):SV_TARGET{
  [branch] switch(i.id){case 0:{float n=s.x;float b=bord(float4(0.,.05,0.,.5),float4(0.,.15,0.,1.3),uv);float a=saturate(smoothstep(.062746,.9,n*b)*2.);R=float4(pow(HU(.1),1.4)*(.1+.75*n),saturate(a*b*1.1*saturate(c.a)));break;}default:break;}
  R.a*=timing.z*tint.a;if(R.a<.002)discard;
  return float4(ecran(R.rgb),R.a);}
+OutV vs_main(InV v){OutV o=vs_droite(v);o.pos.x*=MIR;return o;}

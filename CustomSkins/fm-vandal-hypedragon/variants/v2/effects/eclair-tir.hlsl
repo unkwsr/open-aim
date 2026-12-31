@@ -1,4 +1,5 @@
-cbuffer Frame:register(b0){float4x4 projection,modelView,normalView;float4 tint,timing;};
+cbuffer Frame:register(b0){float4x4 projection,mir0,mir1;float4 tint,timing;};
+static const float MIR=determinant((float3x3)mir0)<0.?-1.:1.;static const float4x4 MIRF={MIR,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1},modelView=mul(MIRF,mir0),normalView=mul(MIRF,mir1);
 struct V{float3 p:POSITION;float3 n:NORMAL;float2 uv:TEXCOORD0;};
 struct P{float4 p:SV_POSITION;float2 uv:TEXCOORD0;float3 q:TEXCOORD1;};
 float3 srgb(float3 c){return lerp(c*12.92,1.055*pow(max(c,1e-5),1./2.4)-.055,step(.0031308,c));}
@@ -8,7 +9,7 @@ float fb(float2 p){return vn(p)*.55+vn(p*2.1+3.7)*.3+vn(p*4.3+9.1)*.15;}
 static const float4 params4=float4(0,0,.37,0);
 float bruit(float2 p){return fb(p*24.);}
 static float3 params;
-P vs_main(V v){P o;float4 c=mul(modelView,float4(0,0,0,1));float4 h=mul(projection,c);float ads=smoothstep(.2,.1,length(h.xy/h.w));float k=c.z/(projection[1][1]*540.);
+P vs_droite(V v){P o;float4 c=mul(modelView,float4(0,0,0,1));float4 h=mul(projection,c);float ads=smoothstep(.2,.1,length(h.xy/h.w));float k=c.z/(projection[1][1]*540.);
  c.xy+=v.uv*190.*abs(k);c.xyz*=.55;o.p=mul(projection,c);o.uv=v.uv*190.;o.q=float3(timing.x/0.13,ads,.37);return o;}
 
 float4 skinFlash(float2 q){
@@ -45,3 +46,4 @@ float4 flamme(float2 q,float t){
  return float4(c,max(m,hal)*fin);}
 float4 ps_main(P i):SV_TARGET{params=i.q;float2 q=float2(i.uv.x,-i.uv.y);if(length(q)>190.)discard;float4 f=i.q.x>=1.||i.q.y<.5?0:skinFlash(q);if(i.q.y<.5&&i.q.x<1.){float2 D[3]={float2(-1,0),float2(-.64,.77),float2(-.87,.5)};float3 L=float3(150,62,95);float g=0;[unroll]for(int k=0;k<3;k++){float u=dot(q,D[k])/L[k],w=dot(q,float2(D[k].y,-D[k].x));if(u>0.&&u<1.)g=max(g,exp(-pow(w/(6.*(1.-u)+2.2),2.))*smoothstep(1.,.75,u));}g*=smoothstep(1.,.85,i.q.x);f.rgb=saturate(f.rgb+float3(0.86,0.18,1)*g*1.3);}
  float a=saturate(max(f.a,max(f.r,max(f.g,f.b))));float4 o=float4(a>0.?saturate(f.rgb/max(a,.001)):0,a);if(i.q.y<.5&&i.q.x<1.){float4 k=flamme(q,i.q.x);float ra=saturate(f.a>0?f.a:max(f.r,max(f.g,f.b)));float A=k.a+ra*(1-k.a);o=float4(lerp(float3(.95,.2,.95),k.rgb,k.a/max(A,.001)),A);}if(o.a<.004)discard;return o;}
+P vs_main(V v){P o=vs_droite(v);o.p.x*=MIR;return o;}

@@ -1,5 +1,6 @@
 Texture2D<float4> ATL:register(t4);uint lg1(uint r){uint4 q=(uint4)(ATL.Load(int3(r%512u,r/512u,0))*255.+.5);return q.x|(q.y<<8)|(q.z<<16)|(q.w<<24);}float lgB(uint b){uint r=0u+(b>>2);return ATL.Load(int3(r%512u,r/512u,0))[b&3u];}uint4 lgC(uint r){r+=0u;return uint4(lg1(r),lg1(r+1u),lg1(r+2u),lg1(r+3u));}
-cbuffer Frame:register(b0){float4x4 projection,modelView,normalView;float4 tint,timing;};
+cbuffer Frame:register(b0){float4x4 projection,mir0,mir1;float4 tint,timing;};
+static const float MIR=determinant((float3x3)mir0)<0.?-1.:1.;static const float4x4 MIRF={MIR,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1},modelView=mul(MIRF,mir0),normalView=mul(MIRF,mir1);
 struct V{float3 p:POSITION;float3 n:NORMAL;float2 uv:TEXCOORD0;};
 struct P{float4 p:SV_POSITION;float2 uv:TEXCOORD0;float4 k:TEXCOORD1;float nv:TEXCOORD2;float3 m:TEXCOORD3;nointerpolation int id:TEXCOORD4;};
 float3 srgb(float3 c){c=saturate(c);return lerp(c*12.92,1.055*pow(max(c,1e-5),1./2.4)-.055,step(.0031308,c));}
@@ -19,7 +20,7 @@ float3 MK(float2 u){if(any(u<0.)||any(u>1.))return 0;float2 q=u*64.-.5,a=floor(q
 static const float KDP[4]={0.596,0.157,-0.277,-0.492};float CDP(float x){x=saturate(x)*3.;int i=min((int)x,2);return lerp(KDP[i],KDP[i+1],x-i);}
 static const float KDA[16]={1.,0.942,0.883,0.828,0.696,0.474,0.303,0.26,0.223,0.181,0.137,0.096,0.058,0.028,0.007,0.};float CDA(float x){x=saturate(x)*15.;int i=min((int)x,14);return lerp(KDA[i],KDA[i+1],x-i);}
 static const float3 IA=float3(1.5,0.712,0.637),EY=float3(2.,0.938,0.938),DR=float3(3.,1.5,1.5),DQ=float3(1.,0.363,0.343),DT=float3(10.,5.,5.439),GL=float3(1.,0.312,0.322);
-P vs_main(V v){P o=(P)0;o.id=(int)(v.n.x+.5);float t=timing.x;o.uv=v.uv;o.k=float4(t,0,0,0);o.m=v.p;o.p=float4(2,2,2,1);float a0=o.id==0?0.:o.id==1?.8:o.id==2?3.4:o.id==3?3.45:o.id==4?1.:3.45,L=o.id==0?2.:o.id==1?1.:o.id==2?.6:o.id==3?.35:o.id==4?.7:o.id==5?1.:.5;float q=(t-a0)/L;if(q<0.||q>1.)return o;o.k.y=q;
+P vs_droite(V v){P o=(P)0;o.id=(int)(v.n.x+.5);float t=timing.x;o.uv=v.uv;o.k=float4(t,0,0,0);o.m=v.p;o.p=float4(2,2,2,1);float a0=o.id==0?0.:o.id==1?.8:o.id==2?3.4:o.id==3?3.45:o.id==4?1.:3.45,L=o.id==0?2.:o.id==1?1.:o.id==2?.6:o.id==3?.35:o.id==4?.7:o.id==5?1.:.5;float q=(t-a0)/L;if(q<0.||q>1.)return o;o.k.y=q;
  float3 m=v.p;float4 p;if(o.id==2)m.z*=.9;if(o.id==3){m.y-=0.;m.z-=3.;m.xy*=lerp(1.,.92,q);}
  if(o.id<4){p=mul(modelView,float4(m,1.));float3 n=normalize(mul((float3x3)modelView,oct(v.n.yz))),d=normalize(-p.xyz);o.nv=dot(n,d);if(o.id<2)p.xyz+=d*.01*(o.id==0?.10:.18);}
  else if(o.id<6){float3 C=o.id==4?float3(0.,20.+(t-1.)*120.,0.):float3(0.,80.,0.);p=mul(modelView,float4(C,1.));p.xy+=v.uv*(o.id==4?float2(30.,24.):float2(44.,34.))*.01;p.xyz+=normalize(-p.xyz)*.03;o.nv=.16*sin(3.14159*pow(q,.6));}
@@ -32,3 +33,4 @@ float4 ps_main(P i):SV_TARGET{float t=i.k.x,q=i.k.y;float2 u=i.uv;float nv=satur
  if(i.id==2||i.id==3){bool b=i.id==3;float n=NOI(u*float2(.4,.2)+t*float2(.02,-.02));float c0=CAU(u*(b?float2(2.,.3):float2(1.3,.8))+t*float2(.05,-.02)+n*.12);float pan=b?0.:CDP(q);float x=(b?u.y:u.x)-(.47+(b?0.:pan));float s=b?smoothstep(0.,.6,u.y)*smoothstep(0.,.2,1.-u.y):smoothstep(.55,.0,abs(x));
   float e=smoothstep(0.,.2,u.x)*smoothstep(0.,.2,1.-u.x)*(b?1.:smoothstep(0.,.05,u.y)*smoothstep(0.,.4,1.-u.y));float th=lerp(.15,.85,q);float a=s*e*smoothstep(th,th+.25,c0)*(b?1.-q*q:CDA(q)*.75)*smoothstep(15.,4.,abs(i.m.z+6.))*smoothstep(119.,108.,i.m.y);if(a<.01)discard;return float4(ecran(lerp(DQ,b?DT:DR,smoothstep(.3,.9,c0))),saturate(a));}
  float a=pow(saturate(1.-length(u)),i.id<6?2.2:.8)*i.nv;if(a<.004)discard;return float4(ecran(GL*(i.id<6?1.2:4.)),saturate(a));}
+P vs_main(V v){P o=vs_droite(v);o.p.x*=MIR;return o;}
