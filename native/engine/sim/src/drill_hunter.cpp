@@ -415,6 +415,17 @@ int aim_rush_lane(const Bot& bot)
     return lanes[static_cast<std::size_t>(((k % 5) + 5) % 5)];
 }
 
+// varied-bots-v1: a bot brushing a crate stands on a blocked cell, where every straight line fails.
+// It may take a short step to a free cell; the real walls still stop it.
+bool style_clear(const HunterNavGrid& grid, double ax, double az, double bx, double bz)
+{
+    if (!grid.block.empty() && grid.block[static_cast<std::size_t>(aim_rush_cell(grid, ax, az))]) {
+        return std::hypot(bx - ax, bz - az) <= 1.0
+            && !grid.block[static_cast<std::size_t>(aim_rush_cell(grid, bx, bz))];
+    }
+    return aim_rush_clear(grid, ax, az, bx, bz);
+}
+
 bool aim_rush_near(const HunterSharedState& shared, std::uint32_t self, const std::string& gridKey,
                    double x, double z, std::int64_t tick, double radius)
 {
@@ -599,17 +610,37 @@ void update_hunter_sight(Bot& bot, HunterBotState& s, glm::dvec3 pos, std::int64
     }
 }
 
+// The player's own VALORANT acceleration and braking (iso-duel-move-v1), in m/s2.
+double player_accel(double cur, double along, double want)
+{
+    if (want > 0 && along >= cur - 1e-6) return std::max(4.0, 24 - 3.2 * cur);
+    return (30 + 3 * cur) * (want > 0 && along < 0 ? 1.25 : 1);
+}
+
+double player_brake_distance(double speed)
+{
+    double dist = 0, w = speed;
+    while (w > .05) {
+        const double dv = std::min(w, (30 + 3 * w) * .005);
+        dist += (w - dv / 2) * .005;
+        w -= dv;
+    }
+    return dist;
+}
+
 void steer_and_collide(Bot& bot, const ReplayBehavior& replay, HunterNavGrid& g,
                        HunterBotState& s, double gx, double gz, double v, double speed,
                        double accel, bool arrive, bool allowCrowd, double sx, double sz,
                        double dt, double& outX, double& outZ, double& outY)
 {
     const auto p = bot.view.position;
+    const bool styled = bot.personality.active; // varied-bots-v1: moves like a player
+    if (styled && bot.style.crouchAmount > .05) v = 0; // stands up before it moves
     const double wx = gx - p.x;
     const double wz = gz - p.z;
     const double L = std::hypot(wx, wz);
     const double cur = std::hypot(s.vx, s.vz);
-    const double brake = cur * cur / (2.0 * accel) + 0.04;
+    const double brake = styled ? player_brake_distance(cur) + .03 : cur * cur / (2.0 * accel) + 0.04;
     const double want = (v <= 0.0 || L < 0.03) ? 0.0 : (arrive && L <= brake ? 0.0 : v);
     double tvx = L > 1e-6 ? wx / L * want : 0.0;
     double tvz = L > 1e-6 ? wz / L * want : 0.0;
@@ -626,6 +657,9 @@ void steer_and_collide(Bot& bot, const ReplayBehavior& replay, HunterNavGrid& g,
     double ddx = tvx - s.vx;
     double ddz = tvz - s.vz;
     const double dl = std::hypot(ddx, ddz);
+    if (styled) {
+        accel = player_accel(cur, cur > 1e-6 ? (s.vx * tvx + s.vz * tvz) / cur : 0, want);
+    }
     const double acc = accel * dt;
     if (dl > acc && dl > 1e-9) {
         ddx *= acc / dl;
@@ -633,7 +667,7 @@ void steer_and_collide(Bot& bot, const ReplayBehavior& replay, HunterNavGrid& g,
     }
     double vx = s.vx + ddx;
     double vz = s.vz + ddz;
-    if (want == 0.0 && std::hypot(vx, vz) < 0.8) {
+    if (want == 0.0 && std::hypot(vx, vz) < (styled ? .3 : 0.8)) {
         vx = 0.0;
         vz = 0.0;
     }
@@ -661,6 +695,7 @@ void aim_rush_update(Bot& bot, const ReplayBehavior& replay, const Frame& frame,
     const auto P = frame.eye;
     auto& g = aim_rush_grid(*frame.hunter, replay);
     update_hunter_sight(bot, s, p, tick, dt, frame);
+    const bool styled = bot.personality.active; // varied-bots-v1
 
     const double dx = P.x - p.x;
     const double dz = P.z - p.z;
@@ -702,6 +737,24 @@ void aim_rush_update(Bot& bot, const ReplayBehavior& replay, const Frame& frame,
         return static_cast<std::int64_t>(std::floor(sec / dt + 0.5));
     };
 
+    // varied-bots-v1: the fight follows this bot's own habits.
+    const auto styled_fight = [&](double keep) {
+        StyleFight in{.vx = s.vx, .vz = s.vz, .speed = speed, .keep = keep};
+        in.clear = [&](double x, double z) {
+            return style_clear(g, p.x, p.z, x, z)
+                && !aim_rush_near(*frame.hunter, bot.view.id, gridKey, x, z, tick, 1.4);
+        };
+        if (s.hasCover) in.cover = std::pair{s.coverX, s.coverZ};
+        const auto move = style_fight(bot, in, frame);
+        gx = move.x;
+        gz = move.z;
+        v = move.v;
+        if (move.repeek) { // out of cover again
+            s.pk = 0;
+            s.wide = 1;
+        }
+    };
+
     bool stopGo = false;
     if (replay.stopAt && s.sa < 1) {
         const double ds = std::hypot(replay.stopAt->x - p.x, replay.stopAt->z - p.z);
@@ -739,13 +792,18 @@ void aim_rush_update(Bot& bot, const ReplayBehavior& replay, const Frame& frame,
                 s.sa = 1;
             }
         }
+        if (styled && s.pk == 0 && s.see != 1) { // the last place out of your sight, to hide in again
+            s.coverX = p.x;
+            s.coverZ = p.z;
+            s.hasCover = true;
+        }
         if (s.pk == 0 && !crossed && s.see == 1) {
             if (s.rxAt < 0) {
                 const double r = bot.rng.next();
                 const double delay = r < 0.4 ? bot.rng.range({0.0, 0.15})
                     : r < 0.75              ? bot.rng.range({0.3, 0.8})
                                             : bot.rng.range({0.8, 1.6});
-                s.rxAt = tick + ticks_from_sec(delay);
+                s.rxAt = tick + ticks_from_sec(styled ? delay * .25 : delay);
             }
             if (tick >= s.rxAt) {
                 s.pk = 2;
@@ -778,10 +836,11 @@ void aim_rush_update(Bot& bot, const ReplayBehavior& replay, const Frame& frame,
             return false;
         };
 
-        if (s.pk == 0 && crossed && replay.jigglePeek && !replay.jigglePeek->empty()
+        const bool sceneJiggle = replay.jigglePeek && !replay.jigglePeek->empty();
+        if (s.pk == 0 && crossed && (sceneJiggle || (styled && bot.style.jiggle))
             && s.jgd == 0) {
             s.jgd = 1;
-            const int cnt = (*replay.jigglePeek == "random" && bot.rng.next() < 0.5)
+            const int cnt = (sceneJiggle && *replay.jigglePeek == "random" && bot.rng.next() < 0.5)
                 ? 0
                 : (bot.rng.next() < 0.5 ? 1 : 2);
             if (cnt > 0) {
@@ -805,6 +864,10 @@ void aim_rush_update(Bot& bot, const ReplayBehavior& replay, const Frame& frame,
                     s.phEnd = tick + ticks_from_sec(0.45);
                 }
             }
+        }
+        if (styled && s.pk == 0 && (crossed || s.wide == 1)) {
+            s.wide = 0;
+            s.pk = 2; // no wide swing: it fights from here
         }
         if (s.pk == 0 && (crossed || s.wide == 1)) {
             s.wide = 0;
@@ -844,10 +907,12 @@ void aim_rush_update(Bot& bot, const ReplayBehavior& replay, const Frame& frame,
             }
             s.phEnd = tick + ticks_from_sec(1.0);
         }
-        if (s.pk == 2 && s.see == 1 && crowded && !bot.combatHold) {
+        if (s.pk == 2 && s.see == 1 && crowded && !bot.combatHold && !style_hidden(bot)) {
             s.dir = (sx * px + sz * pz) >= 0.0 ? 1 : -1;
             if (pick(1.6, 0.0)) {
                 s.pk = 3;
+                bot.style.crouch = false; // varied-bots-v1: it stands up to make room
+                bot.style.crouchAt = -1;
                 s.phEnd = tick + ticks_from_sec(0.6);
             }
         }
@@ -901,15 +966,21 @@ void aim_rush_update(Bot& bot, const ReplayBehavior& replay, const Frame& frame,
                 gz = p.z;
                 v = 0.0;
             }
-        } else if (s.pk == 2 && s.see == 1) {
+        } else if (s.pk == 2 && (s.see == 1 || style_hidden(bot))) {
             peekMode = true;
             s.hold = 1;
             v = 0.0;
+            if (styled) styled_fight(5.0);
         }
     }
 
     if (peekMode) {
         fight = true;
+    } else if (styled && fightVal == 1 && s.see == 1 && far < replay.holdRange.value_or(40.0)
+               && far > 0.5 && !stopGo) {
+        fight = true;
+        s.hold = 1;
+        styled_fight(replay.stopAt ? 1e9 : replay.keep.value_or(7.0));
     } else if (fightVal == 1 && s.see == 1 && far < replay.holdRange.value_or(40.0) && far > 0.5
                && !stopGo) {
         fight = true;
@@ -1014,7 +1085,8 @@ void aim_rush_update(Bot& bot, const ReplayBehavior& replay, const Frame& frame,
         if (s.sa == 2) {
             s.sa = 1;
         }
-    } else if (s.close == 1 && !stopGo) {
+    } else if (s.close == 1 && !stopGo && !(styled && s.see != 1 && far > 1.2)) {
+        // varied-bots-v1: a bot next to you behind a crate walks round it instead of waiting there.
         s.hold = 0;
         v = 0.0;
     } else {
@@ -1149,6 +1221,10 @@ void aim_rush_update(Bot& bot, const ReplayBehavior& replay, const Frame& frame,
         s.cr += std::max(-dt / 0.15, std::min(dt / 0.15, wantCrouch - s.cr));
         bot.view.crouch = s.cr;
         bot.crouchLow = s.cr > 0.5;
+    } else if (styled) {
+        style_crouch(bot, fight && s.pk != 4, std::hypot(s.vx, s.vz));
+        bot.view.crouch = bot.style.crouchAmount;
+        bot.crouchLow = bot.view.crouch > 0.5;
     }
     bot.view.position = p;
     bot.replayAir = s.air;
@@ -1315,6 +1391,7 @@ void aim_hunter2_update(Bot& bot, const ReplayBehavior& replay, const Frame& fra
         h.lastDot = -1;
         h.wt = -99;
         h.speed = replay.runSpeed.value_or(5.4) * (1.0 + (rng.next() - 0.5) * 0.24 * chaos);
+        if (bot.personality.active) h.speed = std::min(h.speed, replay.runSpeed.value_or(5.4));
         aim_h2_plan(replay, bot, frame, g, h, p);
     }
     if (h.ph == "push") {
@@ -1376,7 +1453,8 @@ void aim_hunter2_update(Bot& bot, const ReplayBehavior& replay, const Frame& fra
     };
 
     auto startPeek = [&]() {
-        if (h.mv == "hold") {
+        // varied-bots-v1: it already sees you, so no swing.
+        if (h.mv == "hold" || (bot.personality.active && h.mv != "jump" && s.see == 1)) {
             startFight();
             return;
         }
@@ -1554,7 +1632,8 @@ void aim_hunter2_update(Bot& bot, const ReplayBehavior& replay, const Frame& fra
         gx = h.fx;
         gz = h.fz;
         v = speed;
-        if ((std::hypot(h.fx - p.x, h.fz - p.z) < 0.12 && sp < 0.8) || tick >= h.until) {
+        if ((std::hypot(h.fx - p.x, h.fz - p.z) < 0.12 && sp < 0.8) || tick >= h.until
+            || (bot.personality.active && h.mv != "jump" && s.see == 1)) {
             startFight();
             gx = p.x;
             gz = p.z;
@@ -1573,7 +1652,23 @@ void aim_hunter2_update(Bot& bot, const ReplayBehavior& replay, const Frame& fra
         } else {
             h.blind += dt;
         }
-        if (h.fs == "ad") {
+        bool retreat = false;
+        const bool styled = bot.personality.active && h.fs != "jump"; // varied-bots-v1
+        if (styled) {
+            if (s.see == 1) {
+                StyleFight in{.vx = s.vx, .vz = s.vz, .speed = speed, .keep = 5.0};
+                in.clear = [&](double x, double z) {
+                    return style_clear(g, p.x, p.z, x, z)
+                        && !aim_rush_near(*frame.hunter, bot.view.id, gridKey, x, z, tick, 1.4);
+                };
+                in.canRetreat = h.trail.size() > 4;
+                const auto move = style_fight(bot, in, frame);
+                gx = move.x;
+                gz = move.z;
+                v = move.v;
+                retreat = move.retreat;
+            }
+        } else if (h.fs == "ad") {
             if (h.ad == 1) {
                 gx = h.fx;
                 gz = h.fz;
@@ -1608,7 +1703,7 @@ void aim_hunter2_update(Bot& bot, const ReplayBehavior& replay, const Frame& fra
         } else if (h.af == "repeek"
                    && (h.seen > h.fdur || (shotAt && rng.next() < 0.5 + 0.5 * chaos))) {
             goBack();
-        } else if (h.blind > 4.0) {
+        } else if (h.blind > 4.0 || retreat) {
             goBack();
         }
     }
@@ -1669,6 +1764,10 @@ void aim_hunter2_update(Bot& bot, const ReplayBehavior& replay, const Frame& fra
     const bool still = std::hypot(s.vx, s.vz) < 0.8;
     const double cw = (fight && h.fs == "crouch" && still) ? 1.0 : 0.0;
     h.cr += std::max(-dt / 0.15, std::min(dt / 0.15, cw - h.cr));
+    if (bot.personality.active) {
+        style_crouch(bot, fight && h.fs != "jump", std::hypot(s.vx, s.vz));
+        h.cr = bot.style.crouchAmount;
+    }
     bot.view.crouch = h.cr;
     bot.crouchLow = h.cr > 0.5;
     bot.view.position = p;
@@ -1681,6 +1780,8 @@ void aim_hunter2_update(Bot& bot, const ReplayBehavior& replay, const Frame& fra
 
 void update_hunter(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
 {
+    // Fast Reflex Rush (fight 3) bots only run at you and never fight.
+    sync_personality(bot, frame.variedBots && replay.fight.value_or(0) != 3, frame);
     if (replay.hv == 2) {
         aim_hunter2_update(bot, replay, frame, tick_seconds);
     } else {
@@ -1729,6 +1830,14 @@ double iso_skill(const Bot& bot)
     return .5;
 }
 
+// The recorded run (6 numbers a frame, the last one = in the air) has the bot off the ground at frame k.
+bool iso_run_air(const nlohmann::json& f, int frames, double k)
+{
+    const int a = std::clamp(static_cast<int>(std::floor(k)), 0, std::max(0, frames - 2));
+    const auto air = [&](int j) { return f[static_cast<std::size_t>(j * 6 + 5)].get<double>() != 0; };
+    return frames >= 2 && (air(a) || air(a + 1));
+}
+
 struct IsoPoint {
     double x = 0;
     double z = 0;
@@ -1775,6 +1884,8 @@ void update_iso_duel(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
     const std::string forcePlan = d.value("forcePlan", std::string{});
     const bool forced = std::ranges::find(iso_plans, forcePlan) != iso_plans.end();
     auto* shared = frame.hunter;
+    sync_personality(bot, frame.variedBots, frame);
+    const bool styled = bot.personality.active; // varied-bots-v1
 
     if (s.ph == "init") {
         // pick this duel's play (rank-weighted, not the last one) and its cover
@@ -1854,11 +1965,15 @@ void update_iso_duel(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
         const double hz = run ? run->value("hz", 30.0) : 30.0;
         const int N = f ? static_cast<int>(f->size() / 6) : 0;
         const double k = el * hz;
-        if (!f || N < 2 || k >= N - 1 || hit) {
+        // varied-bots-v1: the recorded run is the opening; the bot then leaves it to fight its own way.
+        const bool leave = styled && s.see == 1 && el >= dropAt + bot.style.leaveRun
+            && !(f && iso_run_air(*f, N, k));
+        if (!f || N < 2 || k >= N - 1 || hit || leave) {
             // hand over to the duel brain: carry on from where the run left the bot
             s.ph = "stop"; s.plan = "hold"; s.open = 1; s.phEnd = tick; s.cr = s.ca > .5 ? 1 : 0; s.upAt = -1;
             s.dir = rng.next() < .5 ? -1 : 1;
             if (hit) { s.dir = -s.dir; s.next.clear(); }
+            if (hit && styled) bot.style.reactAt = T(.08 + bot.style.rng.next() * .14);
         } else {
             const int a = static_cast<int>(std::floor(k));
             const double w = k - a;
@@ -1871,10 +1986,24 @@ void update_iso_duel(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
                 const double t2 = w * w, t3 = t2 * w;
                 return (2 * t3 - 3 * t2 + 1) * y1 + (t3 - 2 * t2 + w) * m1 + (-2 * t3 + 3 * t2) * y2 + (t3 - t2) * m2;
             };
-            const double nx = at(0) * s.mir, nz = at(2), ny = F(a, 1) + (F(a + 1, 1) - F(a, 1)) * w;
+            double nx = at(0) * s.mir, nz = at(2);
+            if (styled) { // varied-bots-v1: jitter in a recording never takes it past the top speed
+                const double top = runSpeed * (s.air ? 1.1 : 1) * i, step = std::hypot(nx - p.x, nz - p.z);
+                if (step > top && step < 3) { // it catches up again on the slower parts
+                    nx = p.x + (nx - p.x) * top / step;
+                    nz = p.z + (nz - p.z) * top / step;
+                }
+            }
+            const double ny = F(a, 1) + (F(a + 1, 1) - F(a, 1)) * w;
             s.vx = (nx - p.x) / i; s.vz = (nz - p.z) / i; s.vy = (ny - p.y) / i;
             bot.view.position = {nx, ny, nz};
-            s.ca = std::clamp(F(a, 3) + (F(a + 1, 3) - F(a, 3)) * w, 0.0, 1.0);
+            const double low = std::clamp(F(a, 3) + (F(a + 1, 3) - F(a, 3)) * w, 0.0, 1.0);
+            if (styled) { // never low on the move
+                const double to = std::hypot(s.vx, s.vz) < .6 ? low : 0;
+                s.ca += std::clamp(to - s.ca, -i / .12, i / .12);
+            } else {
+                s.ca = low;
+            }
             s.cr = s.ca > .5 ? 1 : 0;
             s.air = F(a, 5) != 0 || F(a + 1, 5) != 0;
             apply_crouch();
@@ -1910,7 +2039,7 @@ void update_iso_duel(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
         if (rng.next() < crouchChance) { s.cr = 1; if (rng.next() < .3) s.upAt = T(R(.15, .35)); } else s.cr = 0;
     };
     const auto move = [&](double lenA, double lenB) {
-        const bool crouchWalk = rng.next() < .18 + .12 * (s.plan == "crouch" ? 1 : 0);
+        const bool crouchWalk = rng.next() < .18 + .12 * (s.plan == "crouch" ? 1 : 0) && !styled;
         s.cr = crouchWalk ? 1 : 0; s.upAt = -1;
         toSide(crouchWalk ? R(.5, 1.1) : R(lenA, lenB)); s.ph = "move"; s.phEnd = T(crouchWalk ? 1 : .7);
     };
@@ -1921,7 +2050,8 @@ void update_iso_duel(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
         if (s.open) return;
         s.open = 1;
         const auto plan = s.plan;
-        if (plan == "swing") { awayFromAim(); s.cr = 0; toSide(R(2.2, 3.2)); s.ph = "move"; s.phEnd = T(1); }
+        if (styled && (plan == "swing" || plan == "delay")) { s.cr = 0; s.ph = "stop"; s.phEnd = tick; s.upAt = -1; } // no wide swing
+        else if (plan == "swing") { awayFromAim(); s.cr = 0; toSide(R(2.2, 3.2)); s.ph = "move"; s.phEnd = T(1); }
         else if (plan == "jiggle") { s.cr = 0; s.jig = 2 + static_cast<int>(std::floor(rng.next() * 3)); toSide(R(.5, .9)); s.ph = "jig"; s.phEnd = T(.35); }
         else if (plan == "delay") { s.cr = 0; s.ph = "stop"; s.phEnd = T(R(.4, .9)); s.upAt = -1; s.next = "swing"; }
         else if (plan == "crouch") { s.cr = 1; s.ph = "stop"; s.phEnd = T(R(.7, 1.5)); s.upAt = -1; }
@@ -1967,6 +2097,21 @@ void update_iso_duel(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
         else if (atDrop) atDropOpen();
         // pushed through to your side: it can see you before the drop, so it fights right away
         else if (s.plan == "push" && s.ph == "wait" && s.see) { s.open = 1; stop(.35, .7, .4); }
+    } else if (styled && s.next.empty() && (s.ph == "stop" || s.ph == "style")) {
+        // varied-bots-v1: once the opening move is over, the fight follows this bot's own habits.
+        s.ph = "style";
+        const StyleFight in{.vx = s.vx, .vz = s.vz, .speed = runSpeed, .keep = 5.0,
+                            .clear = [&](double x, double z) {
+                                if (std::hypot(x - center.x, z - center.z) > radius - .6) return false;
+                                if (replay.solids.empty()) return true;
+                                double ox = x, oz = z;
+                                mirror_collide(replay, x, z, ox, oz);
+                                return std::hypot(ox - x, oz - z) < .05;
+                            }};
+        const auto act = style_fight(bot, in, frame);
+        gx = act.x; gz = act.z; v = act.v;
+        s.cr = bot.style.crouch ? 1 : 0;
+        bot.style.crouchAmount = 0; // the crouch ramp and speed are this duel's own, below
     } else if (s.ph == "jig" || s.ph == "move") {
         gx = std::isnan(s.fx) ? p.x : s.fx; gz = std::isnan(s.fz) ? p.z : s.fz; v = runSpeed;
         const bool arrived = std::hypot(gx - p.x, gz - p.z) < .12 && std::hypot(s.vx, s.vz) < .8;
@@ -1983,7 +2128,9 @@ void update_iso_duel(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
             gx = s.fx; gz = s.fz; v = runSpeed;
         }
     }
-    if (hit && (s.ph == "stop" || s.ph == "wait" || s.ph == "pre") && s.next != "swing") {
+    if (s.ph == "style") {
+        // style_fight has seen the hit already
+    } else if (hit && (s.ph == "stop" || s.ph == "wait" || s.ph == "pre") && s.next != "swing") {
         s.open = 1; s.dir = -s.dir; move(1, 1.8); gx = s.fx; gz = s.fz; v = runSpeed;
     } else if (hit && s.next == "swing") {
         s.next.clear(); s.open = 1; awayFromAim(); toSide(R(1.5, 2.5)); s.cr = 0; s.ph = "move"; s.phEnd = T(.8);
@@ -1991,9 +2138,11 @@ void update_iso_duel(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
     }
 
     // crouch: ramp the pose (~0.12 s), crouch-walk speed
-    s.ca = s.ca + std::clamp((s.cr ? 1.0 : 0.0) - s.ca, -i / .12, i / .12);
+    const bool low = s.cr && !(styled && s.ca < .3 && std::hypot(s.vx, s.vz) > .6); // varied: stops first
+    s.ca = s.ca + std::clamp((low ? 1.0 : 0.0) - s.ca, -i / .12, i / .12);
     apply_crouch();
-    if (s.ca > 0) v *= 1 - (1 - crouchRatio) * s.ca;
+    if (styled && s.ca > .05) v = 0; // stands up before it moves
+    else if (s.ca > 0) v *= 1 - (1 - crouchRatio) * s.ca;
 
     // Steering (iso-duel-move-v1): the player's own VALORANT acceleration and braking.
     const double wx = gx - p.x, wz = gz - p.z, L = std::hypot(wx, wz), cur = std::hypot(s.vx, s.vz);
@@ -2034,7 +2183,7 @@ void update_iso_duel(Bot& bot, const ReplayBehavior& replay, const Frame& frame)
     bot.replayAir = false;
     bot.mirrorVy = 0;
     // holding an angle (standing still, not mid-move): faster reaction when you show up
-    bot.reactScale = std::hypot(s.vx, s.vz) < .3 && (s.ph == "stop" || s.ph == "wait" || s.ph == "pre") ? iso_hold_react : 1;
+    bot.reactScale = std::hypot(s.vx, s.vz) < .3 && (s.ph == "stop" || s.ph == "wait" || s.ph == "pre" || s.ph == "style") ? iso_hold_react : 1;
 }
 
 } // namespace av::sim::drill_detail

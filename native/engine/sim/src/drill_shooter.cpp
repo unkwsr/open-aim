@@ -177,6 +177,12 @@ void update_shooter(Bot& bot, const ShooterBehavior& behavior, const Frame& fram
     }
     bot.nextFireTick = frame.tick + (cadence ? interval
         : ticks(bot.rng.range(behavior.fireInterval.value_or(s.fireInterval))));
+    // varied-bots-v1: taps, bursts and sprays. Slow guns keep their own rhythm.
+    if (cadence && bot.personality.active && weapon.fireRate >= 5) {
+        if (const double pause = style_after_shot(bot, distance); pause > 0) {
+            bot.nextFireTick += ticks(pause);
+        }
+    }
 }
 
 }

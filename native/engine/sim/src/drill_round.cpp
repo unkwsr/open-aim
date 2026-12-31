@@ -183,6 +183,7 @@ struct DrillRound::State {
     bool nearsight = false; // agent-flash-v1
     ResolvedShot resolved;
     DrillTargets hitboxes;
+    bool variedBots = false; // varied-bots-v1, iso-shield-hitbox-v1
     std::int64_t tick = 0, lastKill = -1, lastHurt = -1;
     std::uint32_t equipCount = 0;
     std::uint32_t lastId = 0;
@@ -804,6 +805,10 @@ struct DrillRound::State {
         trackingZones = tracking && drill.doc.rules.extras.value("trackingZones", false);
         trackPct = tracking && drill.doc.rules.extras.value("trackPct", false);
         trackMs = tracking && drill.doc.rules.extras.value("trackMs", false);
+        if (const auto it = drill.doc.rules.extras.find("variedBots"); // varied-bots-v1
+            it != drill.doc.rules.extras.end() && it->is_boolean()) {
+            variedBots = it->get<bool>();
+        }
         result.trackingZones = trackingZones;
         result.trackPct = trackPct;
         result.trackMs = trackMs;
@@ -1560,7 +1565,7 @@ struct DrillRound::State {
             v.health -= hit.damage;
             if (v.health <= 0) {
                 killed(*best);
-            } else if (best->actor->hitSlow.value_or(false) && tuning.tag[0][1] <= tag_scale(*best, tuning)) {
+            } else if (best->actor->hitSlow.value_or(variedBots) && tuning.tag[0][1] <= tag_scale(*best, tuning)) {
                 best->tagType = 0;
                 best->tagTime = 0;
             }
@@ -1575,6 +1580,15 @@ struct DrillRound::State {
             static_cast<std::uint64_t>(tick), shot));
         resolved = resolve_weapon_shot(projectiles, weapons, *weapon, shot, targets);
         const bool invincible = drill.doc.rules.extras.value("targetsInvincible", false);
+        // iso-shield-hitbox-v1: targets with a shield shape (the last one) when the shot left the gun.
+        const auto shield_only = [&](const PelletResult& pellet, std::uint32_t id) {
+            const auto target = std::ranges::find(targets, id, &ShotTarget::id);
+            if (target == targets.end() || target->shapes.size() <= DrillBodies::shapeCount) return false;
+            return std::ranges::none_of(target->shapes.first(DrillBodies::shapeCount),
+                [&](const HitShape& shape) {
+                    return ray_hit_shape(pellet.origin, pellet.direction, shape).has_value();
+                });
+        };
         for (const auto& pellet : resolved.pellets) {
             // reyna-eye-shot-v1: port of CnrSARj_.js nE / HE. A Reyna eye between detonateAt and
             // endAt is a 0.6 m sphere with 60 HP that takes body damage (2 Vandal bullets).
@@ -1586,12 +1600,18 @@ struct DrillRound::State {
                     return;
                 }
                 // Ported from open-aim/app/site/next/js/index.uPZ7wDgX.js @ 91eb5be (rules.headshotOnly).
-                if (drill.doc.rules.extras.value("headshotOnly", false) && *hit.zone != HitZone::head) {
-                    return;
-                }
                 const auto bot = std::ranges::find_if(actors, [&](const Bot& item) {
                     return item.view.id == *hit.actor;
                 });
+                const bool wideShield = variedBots && bot != actors.end() && bot->view.isoShield;
+                if (drill.doc.rules.extras.value("headshotOnly", false) && *hit.zone != HitZone::head
+                    && !wideShield) {
+                    return;
+                }
+                // Another pellet of this shot broke the shield; this one passed beside the body.
+                if (!wideShield && shield_only(pellet, *hit.actor)) {
+                    return;
+                }
                 double dealt = hit.damage;
                 if (bot != actors.end() && bot->actor->dotBody.value_or(false)) {
                     if (shot.buckyAlternate && &pellet == &resolved.pellets.front()
@@ -1620,6 +1640,11 @@ struct DrillRound::State {
                     if (const auto cc = copycats.find(bot->view.id); cc != copycats.end()) {
                         cc->second.isoShield = false;
                     }
+                    // VALORANT 10.04: breaking the shield slows Iso like a normal hit.
+                    if (variedBots && tuning.tag[0][1] <= tag_scale(*bot, tuning)) {
+                        bot->tagType = 0;
+                        bot->tagTime = 0;
+                    }
                     hits.push_back({*hit.actor, *hit.zone, 0.0});
                     return;
                 }
@@ -1628,7 +1653,7 @@ struct DrillRound::State {
                 if (bot->view.health <= 0) {
                     killed(*bot);
                     refill_weapon_on_kill(gun, *weapon, shot);
-                } else if (bot->actor->hitSlow.value_or(false)) {
+                } else if (bot->actor->hitSlow.value_or(variedBots)) {
                     const int type = hit.wallMultiplier < 1 ? 2
                         : shot.pelletCount > 1 && hit.distance > tuning.tagFarMeters ? 1 : 0;
                     if (tuning.tag[type][1] <= tag_scale(*bot, tuning)) {
@@ -1688,6 +1713,12 @@ struct DrillRound::State {
         }
         if (ability.enabled && ability.agent == AgentId::iso && iso_absorb(ability, tick, raw)) {
             abilityEvents.push_back({AbilityEventType::end, AbilitySlot::e, 0, "isoShieldBreak"});
+            // VALORANT 10.04: breaking the shield slows Iso like a normal hit (varied bots only,
+            // so Classic rounds and older replays stay as they were).
+            if (variedBots) {
+                movement.hit_slow(player, 0, ropeIndex >= 0 ? 4u : !player.grounded ? 2u
+                    : moveCrouch ? 3u : moveWalk ? 0u : 1u);
+            }
             return 0.0;
         }
         const double absorbed = std::min(armor, raw * armorAbsorb);
@@ -3612,6 +3643,7 @@ struct DrillRound::State {
         frame.faceAlways = noGun();
         frame.playerPitch = player.view.pitch;
         frame.bodies = &bodies;
+        frame.variedBots = variedBots;
 
         spawns.clear();
         enemyShots.clear();
@@ -3776,7 +3808,7 @@ struct DrillRound::State {
         const auto shot = step_weapon(gun, *weapon, fire, player, eye, random);
         std::span<const ShotTarget> targets;
         if ((tracking && input.fire) || shot) {
-            targets = hitboxes.build(bodies, actors);
+            targets = hitboxes.build(bodies, actors, variedBots);
         }
         trackOn.reset(); // bot-tracking-v1: which bot / part the crosshair holds this tick
         if (tracking && input.fire) {

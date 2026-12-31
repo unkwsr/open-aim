@@ -130,6 +130,7 @@ const AGENT_PICKER_JS = fs.readFileSync(path.join(__dirname, "agent-picker.js"),
 const SCOPE_ZOOM_SETTING_JS = fs.readFileSync(path.join(__dirname, "scope-zoom-setting.js"), "utf-8");
 const NATIVE_VIDEO_SETTING_JS = fs.readFileSync(path.join(__dirname, "native-video-setting.js"), "utf-8"); // native-video-v1
 const AUTO_EQUIP_SETTING_JS = fs.readFileSync(path.join(__dirname, "auto-equip-setting.js"), "utf-8"); // auto-equip-v1
+const VARIED_BOTS_SETTING_JS = fs.readFileSync(path.join(__dirname, "varied-bots-setting.js"), "utf-8"); // varied-bots-v1
 const AUDIO_MIX_JS = fs.readFileSync(path.join(__dirname, "audio-mix.js"), "utf-8"); // audio-mix-v1
 const DISCORD_STATUS_SETTING_JS = fs.readFileSync(path.join(__dirname, "discord-status-setting.js"), "utf-8"); // discord-status-v1
 const SKIP_DEATH_SETTING_JS = fs.readFileSync(path.join(__dirname, "skip-death-setting.js"), "utf-8"); // skip-death-anim-v1
@@ -306,6 +307,7 @@ const UI_SCRIPTS = [
   ["SCOPE ZOOM SETTING", SCOPE_ZOOM_SETTING_JS],
   ["NATIVE VIDEO SETTING", NATIVE_VIDEO_SETTING_JS],
   ["AUTO EQUIP SETTING", AUTO_EQUIP_SETTING_JS],
+  ["VARIED BOTS SETTING", VARIED_BOTS_SETTING_JS],
   ["DISCORD STATUS SETTING", DISCORD_STATUS_SETTING_JS],
   ["SKIP DEATH SETTING", SKIP_DEATH_SETTING_JS],
   ["STUDIO LAUNCH", STUDIO_LAUNCH_JS],
@@ -1779,6 +1781,8 @@ ipcMain.handle("aim:workshop:submitScore", async (_event, code, round, played) =
   code = String(code).toLowerCase();
   // run-replay-v1: a watched run is someone else's round played back; it never goes on the board.
   if (played?.engine === "native" && nativeRoundApi?.watching()) return { ok: false, notSent: true, watched: true, reason: "that was a replay" };
+  // varied-bots-v1: varied bots play differently from the ones the board was made with.
+  if (played?.engine === "native" && nativeRoundApi?.playedVaried(code)) return { ok: false, notSent: true, reason: "fight bots are set to Varied (Settings > Controls)" };
   // score-gate-v1: a round of a changed drill never goes on the leaderboard (what was served, plus the picks now).
   const changed = [...new Set([...(servedChanges.get(code) || []), ...drillChanges(code, null).filter((r) => r !== "enemy rank was changed")])];
   if (changed.length) return { ok: false, notSent: true, reason: changed[0] };

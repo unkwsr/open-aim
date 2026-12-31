@@ -3,6 +3,7 @@
 // there is one taskbar button. Protocol: native/apps/client/host_link + frame_loop (newline JSON over a pipe,
 // we are the pipe server). Page side: native-round-ui.js. Turned on by Video > 3D engine (default Web).
 const fs = require("fs");
+const variedBots = require("./varied-bots.js"); // varied-bots-v1
 const net = require("net");
 const path = require("path");
 const { spawn } = require("child_process");
@@ -26,6 +27,7 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
   // odd-pcs-v1 (19 Dec 2026): the install folder can be read-only, so the engine's log and error text go here.
   const LOG_DIR = path.join(app.getPath("userData"), "engine-logs");
   const lastRuns = new Map(); // share code -> { file, at }
+  const variedRounds = new Map(); // varied-bots-v1: share code -> the last load of it had varied bots
   let pendingWatch = null, watching = null; // { code, file, agent }
   function keepRun(file) {
     const code = /run-([a-f0-9]{16})-\d+\.json$/i.exec(file || "")?.[1]?.toLowerCase();
@@ -320,6 +322,8 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
         if (!Array.isArray(b.frames)) b.frames = [];
       }
     }
+    // varied-bots-v1: a watched run brings its own scene, so this only touches rounds you play.
+    variedRounds.set(code.toLowerCase(), variedBots.apply(doc, storage));
     const mapId = doc.environment?.map ?? brief?.mapId ?? known?.mapId;
     if (typeof mapId === "string" && MAPS.has(mapId)) item.mapId = mapId; else delete item.mapId;
     if (typeof item.parSeconds !== "number") delete item.parSeconds;
@@ -408,6 +412,7 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     lastRun: (code) => { const r = lastRuns.get(code); return r && Date.now() - r.at < 15 * 60000 ? r.file : null; },
     watch: (w) => { pendingWatch = { ...w, at: Date.now() }; },
     watching: () => watching,
+    playedVaried: (code) => variedRounds.get(String(code).toLowerCase()) === true,
   };
 }
 
