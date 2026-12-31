@@ -1,0 +1,75 @@
+{
+ "id": "l2-onimaru-kunitsuna-melee",
+ "version": 1,
+ "weapon": "melee",
+ "name": "Onimaru Kunitsuna",
+ "swatch": "#8f9a92",
+ "level": 2,
+ "modelLevel": 2,
+ "files": {
+  "audio/attack1.wav": {
+   "bytes": 576044,
+   "sha256": "a89e572b92e4cf13dec1f3c83562be20edf83f56738741f5ff4a6e58bbaf5cc0"
+  },
+  "audio/attack2.wav": {
+   "bytes": 566444,
+   "sha256": "809c7c2a600c19a82680b4e76c206351f62ffdfe8f8f3f56072e254d4990daff"
+  },
+  "audio/attack3.wav": {
+   "bytes": 518444,
+   "sha256": "0cda779015cf31921d0e29d3802b65235da4e9664d88f91c1e038df4e82069fa"
+  },
+  "audio/attack4.wav": {
+   "bytes": 576044,
+   "sha256": "601fa0fdf731cbfa254f471d7804d5146722b5c57664ce517c865287721c8955"
+  },
+  "audio/attack5.wav": {
+   "bytes": 566444,
+   "sha256": "809c7c2a600c19a82680b4e76c206351f62ffdfe8f8f3f56072e254d4990daff"
+  },
+  "audio/attack6.wav": {
+   "bytes": 518444,
+   "sha256": "0cda779015cf31921d0e29d3802b65235da4e9664d88f91c1e038df4e82069fa"
+  },
+  "audio/attack7.wav": {
+   "bytes": 576044,
+   "sha256": "601fa0fdf731cbfa254f471d7804d5146722b5c57664ce517c865287721c8955"
+  },
+  "audio/equip.wav": {
+   "bytes": 336044,
+   "sha256": "ba8687523cdaa270da72574e4edc26b44f41e4caf7165b41edc6748b565b329a"
+  },
+  "audio/fire.wav": {
+   "bytes": 576044,
+   "sha256": "a89e572b92e4cf13dec1f3c83562be20edf83f56738741f5ff4a6e58bbaf5cc0"
+  },
+  "audio/heavy.wav": {
+   "bytes": 518444,
+   "sha256": "cfd527bebe3d2c572ec631db83a886cf0b5ef8da1dd9e34736270f1419e5c81e"
+  },
+  "audio/inspect.wav": {
+   "bytes": 1536044,
+   "sha256": "91ab47a1ac5fa7825f1e5a108f21db7d8d92a63fefe100d602a68e6f72f6121b"
+  },
+  "effects/controller.json": {
+   "bytes": 80,
+   "sha256": "060110d75e257e68a0f9692c7fed8acbce64a5503151f25ab06cc21a63144fa0"
+  },
+  "effects/surface.hlsl": {
+   "bytes": 9810,
+   "sha256": "9598dc1a688cbf2468274525f19eb974e13266bcc5d10440bb55d94c3c8f8b58"
+  },
+  "effects/vertex.hlsl": {
+   "bytes": 2174,
+   "sha256": "abbfe469d2c3a3d1bf5ad5060ad51377ce0fb4175dfc3f1e0b62432159798da9"
+  },
+  "ui/thumbnail.png": {
+   "bytes": 137450,
+   "sha256": "1e4577184865599722248a3bddbf425beaf58e699bd2ec17cb73a8baf64c2ae5"
+  },
+  "viewmodel/l2-onimaru-kunitsuna-melee.pack": {
+   "bytes": 12681236,
+   "sha256": "c7d11db5e857c1459416f575e4a28f0981f3d95edd611b28ce77653274a44a5e"
+  }
+ }
+}
