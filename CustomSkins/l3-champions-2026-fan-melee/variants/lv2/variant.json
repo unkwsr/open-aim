@@ -1,0 +1,51 @@
+{
+ "version": 1,
+ "name": "Level II",
+ "swatch": "#d9c08a",
+ "files": {
+  "audio/attack1.wav": {
+   "bytes": 403244,
+   "sha256": "3d9f98270405d7d952d4fbba3db5f1a6e30c4db653ef447d18560c8d2d9bde64"
+  },
+  "audio/attack2.wav": {
+   "bytes": 403244,
+   "sha256": "fa77fa030b3e66523049d9f1e5dd0c375094878f2eb652f06acc48bf4085a230"
+  },
+  "audio/attack3.wav": {
+   "bytes": 403244,
+   "sha256": "a9221911a579eb7d166d9ef780f471008afa378a82e7108591a58374e1a9a41d"
+  },
+  "audio/attack4.wav": {
+   "bytes": 403244,
+   "sha256": "82fa78d9b18ca22c5b38d3765bef75fb4fadc66c2077a19037c38534544b0adc"
+  },
+  "audio/equip.wav": {
+   "bytes": 326444,
+   "sha256": "ee168c0e477d9c4fbeaf48062277988ac271d3b36457eeda63a35f1f613aa644"
+  },
+  "audio/fire.wav": {
+   "bytes": 403244,
+   "sha256": "3d9f98270405d7d952d4fbba3db5f1a6e30c4db653ef447d18560c8d2d9bde64"
+  },
+  "audio/heavy.wav": {
+   "bytes": 403244,
+   "sha256": "7d7bfdda36a6a389f96889e32a0ca8fad0696ba3c61ee8c6907a1284bf0c0f18"
+  },
+  "audio/inspect.wav": {
+   "bytes": 8448044,
+   "sha256": "7bea588b8bbd760b11c3aa3540d003a5e624b0e6651e320d26265cf31d68f8ba"
+  },
+  "effects/surface.hlsl": {
+   "bytes": 8585,
+   "sha256": "032f6fedca6a6b06575ef687dd7cd5dfec0c3b2e53ab802679272f186a7bc99f"
+  },
+  "ui/thumbnail.png": {
+   "bytes": 205937,
+   "sha256": "8bcb919de0ac5996310fbd5697fe9ad406c5fa15677b8d00b6b455d4313bc574"
+  },
+  "viewmodel/override.pack": {
+   "bytes": 2219872,
+   "sha256": "06f39f67cc0fd9afc30ee09aa760ca37e950538ed5176fdcf5798c410edeb9ca"
+  }
+ }
+}

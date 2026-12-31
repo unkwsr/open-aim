@@ -1,0 +1,63 @@
+{
+ "id": "l3-champions-2026-fan-melee",
+ "version": 1,
+ "weapon": "melee",
+ "name": "Champions 2026 Fan",
+ "swatch": "#c9ccd2",
+ "level": 3,
+ "modelLevel": 3,
+ "files": {
+  "audio/attack1.wav": {
+   "bytes": 326444,
+   "sha256": "a5b19cca7f973c994a8b5fe3d146401080c3888f613f341d4e968d4bc91e1925"
+  },
+  "audio/attack2.wav": {
+   "bytes": 326444,
+   "sha256": "eb59ae3ec73f17ccb949467180132963b399c2980e86bf335cf0df280a8efdd6"
+  },
+  "audio/attack3.wav": {
+   "bytes": 326444,
+   "sha256": "4dae5e6d83f86ba95fe7548f42b4d5d2737c2a44cb328c55129542da5d3f2720"
+  },
+  "audio/attack4.wav": {
+   "bytes": 326444,
+   "sha256": "a5b19cca7f973c994a8b5fe3d146401080c3888f613f341d4e968d4bc91e1925"
+  },
+  "audio/equip.wav": {
+   "bytes": 326444,
+   "sha256": "c4c5755154163eeae6bfc80aa6ccc4ef98512075b86d1a2c7e3c7069305c508e"
+  },
+  "audio/fire.wav": {
+   "bytes": 326444,
+   "sha256": "a5b19cca7f973c994a8b5fe3d146401080c3888f613f341d4e968d4bc91e1925"
+  },
+  "audio/heavy.wav": {
+   "bytes": 326444,
+   "sha256": "6ee22933c7b70a8bd819be62a0ca022bc94bbd7ccf53137d32edae16b0a042b3"
+  },
+  "audio/inspect.wav": {
+   "bytes": 844844,
+   "sha256": "aceaa1bb405d8100e23a204bad444e48694ed7d0dbf1960dfb7d7a55f6675535"
+  },
+  "effects/controller.json": {
+   "bytes": 80,
+   "sha256": "5cd9092bc921b4167708267723603a5388fe8acccc84b8a1ea1156c807dd6091"
+  },
+  "effects/surface.hlsl": {
+   "bytes": 8585,
+   "sha256": "18756b2abc50abc14001cc3121b364eb40aab26c35c91b1713290bd4c6aca4e0"
+  },
+  "effects/vertex.hlsl": {
+   "bytes": 1297,
+   "sha256": "6bb20239709db57a00979450c43bcca0bd0b83cb8b9ec08091ee4711cfe2e4d8"
+  },
+  "ui/thumbnail.png": {
+   "bytes": 153647,
+   "sha256": "1ebd296a9b08d24d1c3ba38269c267310ada95c508be73081a290dad2994b93f"
+  },
+  "viewmodel/l3-champions-2026-fan-melee.pack": {
+   "bytes": 11313276,
+   "sha256": "242e5b625550230354795ee6f2d80f1e09143192c41bb4f387bdb64bf3aea814"
+  }
+ }
+}
