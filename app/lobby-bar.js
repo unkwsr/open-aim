@@ -192,12 +192,24 @@
     toggle.className = "es-discord-toggle";
     toggle.innerHTML = '<svg class="es-discord-toggle-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M19.3 5.6A16.6 16.6 0 0 0 15.2 4.3l-.5 1a15.4 15.4 0 0 0-5.4 0l-.5-1A16.6 16.6 0 0 0 4.7 5.6C2.1 9.5 1.4 13.3 1.8 17a16.8 16.8 0 0 0 5 2.6l1.1-1.7c-.6-.2-1.2-.5-1.8-.9l.4-.3a11.9 11.9 0 0 0 11 0l.4.3c-.6.4-1.2.7-1.8.9l1.1 1.7a16.8 16.8 0 0 0 5-2.6c.5-4.3-.7-8.1-2.9-11.4ZM8.7 14.8c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>'
       + '<svg class="es-discord-toggle-arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+    // kofi-support-v1: a Ko-fi strip under the Discord card; both slide away together.
+    const kofi = document.createElement("a");
+    kofi.className = "es-kofi-strip";
+    kofi.href = "https://ko-fi.com/openvaim";
+    kofi.target = "_blank";
+    kofi.rel = "noopener noreferrer";
+    kofi.title = "Support openVaim on Ko-fi";
+    kofi.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h14v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z"/><path d="M17 8.5h1.5a2.5 2.5 0 0 1 0 5H17"/><path fill="currentColor" stroke="none" d="M10 14.7s-3.2-1.9-3.2-4.1a1.6 1.6 0 0 1 3.2-.9 1.6 1.6 0 0 1 3.2.9c0 2.2-3.2 4.1-3.2 4.1z"/></svg><span>Donate on Ko-fi</span><span class="es-kofi-arrow" aria-hidden="true">↗</span>';
+    const stack = document.createElement("div");
+    stack.className = "es-discord-stack";
+    stack.append(link, kofi);
     const setCollapsed = collapsed => {
       dock.classList.toggle("is-collapsed", collapsed);
       toggle.setAttribute("aria-expanded", String(!collapsed));
       toggle.setAttribute("aria-label", collapsed ? "Show Discord support" : "Hide Discord support");
       toggle.title = collapsed ? "Show Discord support" : "Hide";
       link.tabIndex = collapsed ? -1 : 0;
+      kofi.tabIndex = collapsed ? -1 : 0;
     };
     let saved = false;
     try { saved = localStorage.getItem("es-discord-collapsed") === "1"; } catch {}
