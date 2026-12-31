@@ -4605,5 +4605,12 @@
  "Distance from the camera back to your hips": "カメラから後方の腰までの距離",
  "{} cm": "{} cm",
  "Game effects volume": "ゲーム効果音の音量",
- "All native gameplay sounds, including your and enemy shots, footsteps and weapon actions": "ネイティブのゲームプレイ音すべて（自分と敵の銃声、足音、武器の操作）"
+ "All native gameplay sounds, including your and enemy shots, footsteps and weapon actions": "ネイティブのゲームプレイ音すべて（自分と敵の銃声、足音、武器の操作）",
+ "Multiple actions can share a key: duplicate bindings keep both and show a warning.": "複数の操作で同じキーを共有できます。重複したキーは両方保持され、警告が表示されます。",
+ "Duplicate keybind active": "重複したキー割り当てがあります",
+ "{} duplicate keybinds active": "{} 個の重複したキー割り当てがあります",
+ "1 duplicate keybind": "重複したキー割り当て 1 件",
+ "{} duplicate keybinds": "重複したキー割り当て {} 件",
+ "Both actions will trigger when pressed.": "押すと両方の操作が実行されます。",
+ "Also bound to": "他の割り当て"
 }

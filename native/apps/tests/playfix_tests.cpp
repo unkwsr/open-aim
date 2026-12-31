@@ -633,6 +633,45 @@ TEST_CASE("Playfix ADS defaults to toggle and supports switching to hold")
     }
 }
 
+TEST_CASE("Playfix duplicate keybind triggers both jump and walk on the same key")
+{
+    PlayerSettings player;
+    player.binds = av::read_json(source / "data/input/default-binds.json");
+    const unsigned space = player.binds.at("jump").at(0).get<unsigned>();
+    const unsigned shift = player.binds.at("walk").at(0).get<unsigned>();
+    REQUIRE(space != 0);
+    REQUIRE(shift != 0);
+
+    // Bind Space to both jump (primary) and walk (secondary).
+    player.binds["jump"] = {space, 0};
+    player.binds["walk"] = {shift, space};
+
+    Settings settings{};
+    settings.yaw_per_count = .07;
+    settings.pitch_limit = 89;
+    const unsigned forward = player.binds.at("moveForward").at(0).get<unsigned>();
+
+    const auto measure_run = [&](bool press_space) {
+        DrillSession session(source, {"aimval-arena", "", "", "", "vandal", "arena.json"}, 1);
+        av::InputSample sample;
+        sample.edges.push_back({forward, true, 0});
+        if (press_space) sample.edges.push_back({space, true, 0});
+        session.apply_input(sample, player, settings);
+        session.advance(tick_seconds, nullptr);
+        const bool jumped = !session.round().player().grounded || session.round().player().velocity.y > 0.0;
+        for (int i = 0; i < 40; ++i) session.advance(tick_seconds, nullptr);
+        const auto& v = session.round().player().velocity;
+        const double hspeed = std::hypot(v.x, v.z);
+        return std::pair{jumped, hspeed};
+    };
+
+    const auto [run_jumped, run_speed] = measure_run(false);
+    const auto [dup_jumped, dup_speed] = measure_run(true);
+    CHECK_FALSE(run_jumped);
+    CHECK(dup_jumped);
+    CHECK(dup_speed < run_speed * 0.75);
+}
+
 TEST_CASE("Playfix barrel tracer start matches viewmodel muzzle screen projection")
 {
     av::MapCamera cam;

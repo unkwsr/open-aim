@@ -170,6 +170,7 @@ const ENEMY_RANK_CARDS_JS = fs.readFileSync(path.join(__dirname, "enemy-rank-car
 // a gun buddy per weapon (buddy-collection.js) with a 3D preview (site/aim-viewmodel/buddy-preview.mjs).
 // Equip saves "es-gun-buddy-<weapon>"; the web 3D reads it in gun-buddy.mjs, the native engine via host settings.
 const KEY_LAYOUT_JS = fs.readFileSync(path.join(__dirname, "key-layout.js"), "utf-8"); // key-layout-v1
+const KEYBIND_CONFLICTS_JS = fs.readFileSync(path.join(__dirname, "keybind-conflicts.js"), "utf-8"); // duplicate-keybinds-v1
 const BUDDY_COLLECTION_JS = fs.readFileSync(path.join(__dirname, "buddy-collection.js"), "utf-8");
 // aim-rush-bots-v1: BOTS < n > row under the rank badge on the Aim Rush Layout 1 / 2 cards (aim-rush-bots-ui.js).
 const AIM_RUSH_BOTS_JS = fs.readFileSync(path.join(__dirname, "aim-rush-bots-ui.js"), "utf-8");
@@ -297,6 +298,7 @@ const UI_SCRIPTS = [
   ["TARGET WORKSHOP", TARGET_WORKSHOP_JS],
   ["ENEMY RANK CARDS", ENEMY_RANK_CARDS_JS],
   ["KEY LAYOUT", KEY_LAYOUT_JS],
+  ["KEYBIND CONFLICTS", KEYBIND_CONFLICTS_JS],
   ["BUDDY COLLECTION", BUDDY_COLLECTION_JS],
   ["AIM RUSH BOTS", AIM_RUSH_BOTS_JS],
   ["MATCH LOBBY", MATCH_LOBBY_JS],

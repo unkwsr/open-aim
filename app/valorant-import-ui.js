@@ -121,16 +121,13 @@
             pending[key][action][Number(index)] = c.value;
           } else pending[key][c.field] = c.value;
         }
-        // Clear keys that moved to a different action so the trainer's loader cannot
-        // discard an imported binding in favor of an older action earlier in its list.
+        // duplicate-keybinds-v1: preserve shared keys from VALORANT (e.g. Space on Jump and Walk);
+        // Controls shows conflict warnings instead of silently wiping another action's binding.
         const bindings = pending[converter.keys.bindings];
         if (bindings) for (const c of result.changes.filter(c => c.group === "bindings" && c.value !== null)) {
-          const [action] = c.field.split(":");
-          for (const [other, defaults] of Object.entries(defaultBindings)) {
-            if (other === action) continue;
-            const pair = bindings[other] || defaults;
-            if (pair.includes(c.value)) bindings[other] = pair.map(v => v === c.value ? null : v);
-          }
+          const [action, index] = c.field.split(":");
+          const otherSlot = Number(index) === 0 ? 1 : 0;
+          if (bindings[action]?.[otherSlot] === c.value) bindings[action][otherSlot] = null;
         }
         if (result.profiles.length) pending[converter.keys.crosshair] = result.profiles[Number(preview.querySelector("[data-profile]").value)].code;
         localStorage.setItem(UNDO, JSON.stringify({ values: before, vsync: oldVsync }));

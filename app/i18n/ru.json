@@ -5252,5 +5252,12 @@
  "Distance from the camera back to your hips": "Расстояние от камеры назад до таза персонажа",
  "{} cm": "{} см",
  "Game effects volume": "Громкость игровых эффектов",
- "All native gameplay sounds, including your and enemy shots, footsteps and weapon actions": "Все звуки нативного игрового режима: ваши и вражеские выстрелы, шаги и действия с оружием"
+ "All native gameplay sounds, including your and enemy shots, footsteps and weapon actions": "Все звуки нативного игрового режима: ваши и вражеские выстрелы, шаги и действия с оружием",
+ "Multiple actions can share a key: duplicate bindings keep both and show a warning.": "Несколько действий могут использовать одну клавишу: при дублировании сохраняются оба и появляется предупреждение.",
+ "Duplicate keybind active": "Обнаружено дублирование клавиш",
+ "{} duplicate keybinds active": "Дублирующихся клавиш: {}",
+ "1 duplicate keybind": "1 дублирующаяся клавиша",
+ "{} duplicate keybinds": "Дублирующихся клавиш: {}",
+ "Both actions will trigger when pressed.": "При нажатии сработают оба действия.",
+ "Also bound to": "Также назначено на"
 }

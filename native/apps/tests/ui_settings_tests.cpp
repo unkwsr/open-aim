@@ -204,6 +204,16 @@ TEST_CASE("Player settings persist independently of application defaults")
     CHECK(damaged.movement_ruleset == defaults.movement_ruleset);
     CHECK(damaged.enemy_highlight == defaults.enemy_highlight);
     CHECK(damaged.binds == defaults.binds);
+
+    // Duplicate keybinds across actions (e.g. Space on both jump and walk) persist intact.
+    PlayerSettings dup_defaults = defaults;
+    dup_defaults.binds["walk"] = {160, 0};
+    settings.binds["jump"] = {32, 0};
+    settings.binds["walk"] = {160, 32};
+    save_player_settings(path, settings);
+    const auto dup_loaded = load_player_settings(path, dup_defaults);
+    CHECK(dup_loaded.binds.at("jump") == nlohmann::json{32, 0});
+    CHECK(dup_loaded.binds.at("walk") == nlohmann::json{160, 32});
 }
 
 TEST_CASE("Scroll jump modes and weapon cycling split the wheel directions")
