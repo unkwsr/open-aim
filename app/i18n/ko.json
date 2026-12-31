@@ -2377,7 +2377,7 @@
  "Skeleton: Number of inverse bone matrices does not match amount of bones.": "Skeleton: 역전 뼈 매트릭스 수가 실제 뼈 개수와 일치하지 않음",
  "Skin tracers": "스킨 궤적",
  "Skins are chosen in Collection, in the lobby's top bar.": "스킨은 컬렉션에서 선택해요. 로비 상단 바에 있어요.",
- "Skins are chosen in Collection, in the lobby's top bar. Applied the next time you start a round.": "스킨은 로비 상단 바의 컬렉션에서 골라요. 다음 라운드를 시작할 때 적용돼요.",
+ "To change a skin during a round, use Change skin in the pause menu.": "라운드 중에 스킨을 바꾸려면 일시정지 메뉴의 Change skin을 사용하세요.",
  "Skins only, not default guns. While a skin is equipped, its tracer replaces the look of Your shots. On/off and frequency still come from Your shots.": "기본 총이 아닌 스킨에만 해당돼요. 스킨을 장착하면 '내 사격' 궤적 모양 대신 스킨 궤적이 나와요. 켜기/끄기와 빈도는 '내 사격' 설정을 따라요.",
  "Skip this version": "이 버전 건너뛰기",
  "Skips drawing what is out of view.": "화면 밖에 있는 건 그리지 않아요.",

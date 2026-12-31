@@ -659,9 +659,9 @@
     const inLobby = !!vandal.closest(".st-view");
     const note = document.createElement("div");
     note.className = "hall-field es-col-note";
-    note.innerHTML = `<span class="hall-field-text"><b>Weapon skins</b><small>${inLobby ? "Skins are chosen in Collection, in the lobby's top bar." : "Skins are chosen in Collection, in the lobby's top bar. Applied the next time you start a round."}</small></span>${inLobby ? '<button type="button" class="es-col-note-open">Open Collection</button>' : ""}`;
+    note.innerHTML = `<span class="hall-field-text"><b>Weapon skins</b><small>${inLobby ? "Skins are chosen in Collection, in the lobby's top bar." : "To change a skin during a round, use Change skin in the pause menu."}</small></span>${inLobby ? '<button type="button" class="es-col-note-open">Open Collection</button>' : ""}`;
     note.querySelector(".es-col-note-open")?.addEventListener("click", () => open());
-    vandal.before(note);
+    vandal.after(note); // not before: local-customization.js wants its row right behind the game's own, or it makes a second one
   }
 
   // a round started (or the lobby is gone): close

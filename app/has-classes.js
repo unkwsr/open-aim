@@ -16,6 +16,7 @@
     if (!shell?.isConnected) shell = document.querySelector(".al-trainer-shell");
     const active = !!shell?.classList.contains("al-session-active");
     set(body, "es-session-active", active); // was body:has(.al-trainer-shell.al-session-active)
+    set(body, "es-settings-open", !active && !!document.querySelector(".st-view")); // the lobby's Settings page
     set(body, "es-loading-compact", !!document.querySelector(".aim-loading-compact:not([hidden])"));
     const overlay = shell ? shell.querySelector(".al-result-overlay") : document.querySelector(".al-result-overlay");
     set(shell, "es-has-result", !!overlay); // was .al-trainer-shell:has(.al-result-overlay)

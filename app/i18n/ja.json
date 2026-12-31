@@ -1449,7 +1449,7 @@
  "Weapon skins": "武器スキン",
  "Open Collection": "コレクションを開く",
  "Skins are chosen in Collection, in the lobby's top bar.": "スキンはロビー上部バーの「コレクション」で選びます。",
- "Skins are chosen in Collection, in the lobby's top bar. Applied the next time you start a round.": "スキンはロビー上部バーの「コレクション」で選びます。次のラウンド開始時に反映されます。",
+ "To change a skin during a round, use Change skin in the pause menu.": "ラウンド中にスキンを変えるには、ポーズメニューの「Change skin」を使います。",
  "Collection": "コレクション",
  "Up to your monitor refresh rate; lower saves power and heat.": "モニターのリフレッシュレートまで。低くすると消費電力と発熱を抑えられます。",
  "Mouse sensitivity, scoping, minimap and interface text. Matches the game's General page": "マウス感度、スコープ、ミニマップ、画面の文字。ゲームの「一般」ページに対応します",
