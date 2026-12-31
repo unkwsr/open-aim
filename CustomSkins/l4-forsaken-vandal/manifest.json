@@ -1,0 +1,155 @@
+{
+ "id": "l4-forsaken-vandal",
+ "version": 1,
+ "weapon": "vandal",
+ "name": "Forsaken Vandal",
+ "swatch": "#4a5f61",
+ "level": 4,
+ "modelLevel": 4,
+ "files": {
+  "audio/Tail1.wav": {
+   "bytes": 595244,
+   "sha256": "ebd542eeadb61a2210dfd27bcca42495bf77aa7ff3f722afc256c118cc45be48"
+  },
+  "audio/Tail2.wav": {
+   "bytes": 595244,
+   "sha256": "e762488dca7c749584b67b74d74f7ce0901f847efe61a1ca01f9be1b4dbc90be"
+  },
+  "audio/Tail3.wav": {
+   "bytes": 595244,
+   "sha256": "eccdf95632542cf8c2159d382a79ba9fbcce37946bd86afa503890f608d7a0b1"
+  },
+  "audio/Tail4.wav": {
+   "bytes": 595244,
+   "sha256": "f71dd65cbf23a8674fcb40b47c0b9a465492ab7d23c741e379a6dc465ee207be"
+  },
+  "audio/Tail5.wav": {
+   "bytes": 595244,
+   "sha256": "cd9a343eea8ad9388b47a7445a124eac0f1a95072f5755b330cdbdd701fa9de8"
+  },
+  "audio/Trn1.wav": {
+   "bytes": 119084,
+   "sha256": "da7d4be63612ff923cae4782dbdd0e6f61d9e4289fa4c9506e53edf69d0d89ae"
+  },
+  "audio/Trn2.wav": {
+   "bytes": 119084,
+   "sha256": "dd9b600daecc730f9d20112dc3b5ef3dc6c86c4e55e9f6e2d712f1043ffa23c1"
+  },
+  "audio/Trn3.wav": {
+   "bytes": 119084,
+   "sha256": "40f1d66166fab5693969e12cc349ce7cd3f16b0c6eb1095656856a496f146c0f"
+  },
+  "audio/Trn4.wav": {
+   "bytes": 119084,
+   "sha256": "a6d928debc19be7a357039f8c2de88ee79e0e25f5918c43b519d945df5145adb"
+  },
+  "audio/Trn5.wav": {
+   "bytes": 119084,
+   "sha256": "8e682ba977d4cf21b086b33f985c000e7fd27e1e3df58afe8009b60eb078e465"
+  },
+  "audio/equip.wav": {
+   "bytes": 460844,
+   "sha256": "db1a8567890b2b4f222331d3f57a49319dc1c7acc6a99980faa37480af86c20e"
+  },
+  "audio/fire.wav": {
+   "bytes": 595244,
+   "sha256": "d2d9ccab68ae336c27fc05ce44b1e76ee5fd2be12542de5030bb596c6bc44237"
+  },
+  "audio/inspect.wav": {
+   "bytes": 921644,
+   "sha256": "dc07c48d90bc705aa72156cc270532faf4761a6c9b98f8b4347f272eae554d5d"
+  },
+  "audio/intro.wav": {
+   "bytes": 15410,
+   "sha256": "4d23bbf0f714dfb2bcd81aab2efcdd05e51827f0d5782cb9b58a9fb9f7dbe5c7"
+  },
+  "audio/kill1.wav": {
+   "bytes": 524972,
+   "sha256": "86c9ec99b23ee0b1d6bae1d6dffa9a907c38626ffd666dfd178b1320b2f9da74"
+  },
+  "audio/kill2.wav": {
+   "bytes": 545100,
+   "sha256": "6cd13e0c9655420e70655a32068a179f0ff1fbcc2809b894a6e3c9ec2f0d8adb"
+  },
+  "audio/kill3.wav": {
+   "bytes": 569316,
+   "sha256": "e628779a033af5a230c6a1131cd29c25b0ba505f1d330b0679616a644bd364ba"
+  },
+  "audio/kill4.wav": {
+   "bytes": 579796,
+   "sha256": "1d061512d231bbb8575460a625c10134de8afb71f453a50d5bbb757c44c8ad92"
+  },
+  "audio/kill5.wav": {
+   "bytes": 1125500,
+   "sha256": "112913dad775c057c3812011f837627b8682506f68dc2eac8097bcd8ec0a3983"
+  },
+  "audio/profile.json": {
+   "bytes": 161,
+   "sha256": "d3243f9434aa9b5a57f6635b7e44da669714878fd406facc1518d8150b937bf4"
+  },
+  "audio/reload.wav": {
+   "bytes": 691244,
+   "sha256": "a7fbb04de7cd100d12dfb8f611f82a358d4d99aa6c50dab159bd9abbfb142e34"
+  },
+  "effects/controller.json": {
+   "bytes": 287,
+   "sha256": "036551128d6dc3da62f1293c6d718d804a5096e8822dcdb58d99f18d0635553a"
+  },
+  "effects/flash.hlsl": {
+   "bytes": 2219,
+   "sha256": "2a98379e3fce9244b1dabd0e2bcb86abe5896348c8a5250aad9af93a177918cc"
+  },
+  "effects/surface.hlsl": {
+   "bytes": 8490,
+   "sha256": "18e27b7ac1159f17111ad5b309a426c8ffb46ca2dff24912e1f71801489b4450"
+  },
+  "effects/vertex.hlsl": {
+   "bytes": 796,
+   "sha256": "6653656b4ab0e4b6da048a001eb7e533c576ecc9b8220966386ae983e013f552"
+  },
+  "sight/color.png": {
+   "bytes": 218283,
+   "sha256": "d59b12ef2ba62dcd5ba8e17084755746bea29b9e699f546a4c7aeeecb369fed0"
+  },
+  "sight/normal.png": {
+   "bytes": 295760,
+   "sha256": "e92852abe52f87a9630037e0eb90a503fdfaef72ffed7f975b16152b12cd3bad"
+  },
+  "sight/orm.png": {
+   "bytes": 204829,
+   "sha256": "2085425cbc2324f9c2834b6f0bdb570b4a848bfad6023bf23682f484887c8402"
+  },
+  "sight/overlay.json": {
+   "bytes": 31,
+   "sha256": "172367e1ca229acefb742fd5a5f2b917f32ec0f854b5bc2b4a37a29f6f99ef3f"
+  },
+  "sight/overlay.png": {
+   "bytes": 23699,
+   "sha256": "30773b3cf69f5e83b90eb4ab59a4bfabb7c2dfb175a0b9eeea14db64485705d3"
+  },
+  "sight/sight.bin": {
+   "bytes": 71544,
+   "sha256": "1345730071414feb9b11f156fc829282b568cb2fbb54f19a293457f227ea27ad"
+  },
+  "sight/sight.json": {
+   "bytes": 6921,
+   "sha256": "3a176c8846ee29b97261dd8f837fccca0c7b6787eac1ba57751e18f0fcb7f894"
+  },
+  "ui/thumbnail.png": {
+   "bytes": 233189,
+   "sha256": "a195531d838aeccd00acf964d971b2bf7ccfec29322b0828d63668207488a6fd"
+  },
+  "viewmodel/flash-color.png": {
+   "bytes": 206784,
+   "sha256": "daee68f762f38efcf069e777cab3356ffda365543334b75e49282d893507d744"
+  },
+  "viewmodel/flash-mask.png": {
+   "bytes": 260335,
+   "sha256": "c932c2285319aa75a912a8ee87d4eebbf75efa54fb581bc58aa77c9684edf0fc"
+  },
+  "viewmodel/l4-forsaken-vandal.pack": {
+   "bytes": 11412165,
+   "sha256": "0c03c115e671911c137a11a312a63243e25d6798917b79210ceede68bf7b9791"
+  }
+ }
+}

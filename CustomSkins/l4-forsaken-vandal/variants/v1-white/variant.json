@@ -1,0 +1,67 @@
+{
+ "version": 1,
+ "name": "White",
+ "swatch": "#e9dfc8",
+ "files": {
+  "audio/equip.wav": {
+   "bytes": 460844,
+   "sha256": "c6c1b6c16e79cea773f1ea96a63a07b6229f9271d811d6cfec42e788f931d349"
+  },
+  "audio/inspect.wav": {
+   "bytes": 921644,
+   "sha256": "0a1a5c8aa5c2c013ec750a5780ebc1df6c63eddd128deb0d44d3efd455536849"
+  },
+  "audio/kill1.wav": {
+   "bytes": 586056,
+   "sha256": "43675a6f078d7078af5f67d6800facfdf3bbb28743d5952f95a6060d165d3b31"
+  },
+  "audio/kill2.wav": {
+   "bytes": 591124,
+   "sha256": "866a851ff3f286aa748156d8d858437b0b4cbbb2944f0032c131d87ffee33e42"
+  },
+  "audio/kill3.wav": {
+   "bytes": 591124,
+   "sha256": "59c4015bbb858126801b97d5047ab03ab742a5273295a9b10227375c1a4c6eae"
+  },
+  "audio/kill4.wav": {
+   "bytes": 591120,
+   "sha256": "d81f63b9f56258808b83fd7770867bd566f46e1a6b85171a0e3e0e5db04333e5"
+  },
+  "audio/kill5.wav": {
+   "bytes": 1181276,
+   "sha256": "0e33baf47604fa48ffa005f8d190935f652b0b2c45a79f8f0c04b21170e99bd6"
+  },
+  "audio/reload.wav": {
+   "bytes": 691244,
+   "sha256": "563582c82e20dc8a5abae488919da615f547aea93f5269e29668c039004c4046"
+  },
+  "effects/flash.hlsl": {
+   "bytes": 2218,
+   "sha256": "88913d11caee0581c641fa671dee650be99a9da8161198fb28689a9499a0b446"
+  },
+  "effects/surface.hlsl": {
+   "bytes": 8490,
+   "sha256": "bac8fbb6a85a51bbb09be65507f72717763ff11aa11667f74b65e4a9073bcdeb"
+  },
+  "sight/color.png": {
+   "bytes": 223961,
+   "sha256": "b222b02fe543a51b91f15a86f0d602a7eda05154c54cdcfe3bdc7cac7613e19f"
+  },
+  "sight/orm.png": {
+   "bytes": 235923,
+   "sha256": "b1f0520804418da8deb833c25793a07b1a9d65d431f9e433c66205585827cb34"
+  },
+  "sight/overlay.png": {
+   "bytes": 24160,
+   "sha256": "1fb011ef8717e8d9f5e8a07c1ae3f2f5cc4ff9f51085b4e53fc399287eaaa5ca"
+  },
+  "ui/thumbnail.png": {
+   "bytes": 250066,
+   "sha256": "6f10d4d1c68eb698f1ee55f827f87a3b5a4a672d27e1a742775e92339898113e"
+  },
+  "viewmodel/override.pack": {
+   "bytes": 4540375,
+   "sha256": "ffff26fd0fd0810affe07bdabc63d380e8e14f4244aa3137bc635d158f866022"
+  }
+ }
+}
