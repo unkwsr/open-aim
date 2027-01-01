@@ -6,7 +6,7 @@ const fs = require("fs");
 const net = require("net");
 const path = require("path");
 const { spawn } = require("child_process");
-const mac = process.platform === "darwin" ? require("./mac-engine") : null; // mac-engine-v1: the same engine, through Wine
+const wine = process.platform === "darwin" || process.platform === "linux" ? require("./wine-engine") : null; // wine-engine-v1: the same engine, through Wine
 
 // native-push is the native test bench since 10 Dec (patch-1, offline only); its assets-local
 // and .upstream are junctions into native/.
@@ -165,7 +165,7 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     const stopThis = reason => { if (engine === e) stop(reason); };
     e.hello = new Promise((resolve, reject) => { e.helloDone = resolve; e.helloFail = reject; });
     engine = e;
-    e.server = (mac || net).createServer((sock) => {
+    e.server = (wine || net).createServer((sock) => {
       e.sock = sock;
       let buf = "";
       sock.setEncoding("utf8");
@@ -192,7 +192,7 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
       const args = ["--host-pipe", pipeName, "--owner-hwnd", hwnd, "--app-id", appId];
       log(`spawn ${args.join(" ")}`);
       try {
-        e.child = (mac ? mac.spawnEngine : spawn)(EXE, args, {
+        e.child = (wine ? wine.spawnEngine : spawn)(EXE, args, {
           windowsHide: false,
           env: {
             ...process.env,
@@ -243,7 +243,7 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
   }
 
   const ensure = () => (engine ? engine.hello : start());
-  const available = () => (mac ? mac.available() : process.platform === "win32" && fs.existsSync(EXE));
+  const available = () => (wine ? wine.available() : process.platform === "win32" && fs.existsSync(EXE));
 
   // native-engine-v1: the page's own engine slot (site/local/native-game-bridge.mjs) sends the scene doc the web
   // round would play (rank, shuffle and tweaks already applied) plus the round's brief (code, type, map).
@@ -268,7 +268,9 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     // "Preparation failed", so a Windows message box says what happened (once per session).
     if (!available()) {
       if (!PACKAGED) throw new Error("native engine not built");
-      const msg = `aimval-engine.exe is missing from\n${path.dirname(EXE)}\n\nThe install is incomplete. Please run openVaim-Setup.exe again (your settings and scores are kept). If it happens again, tell us on Discord or GitHub.`;
+      const msg = wine
+        ? `The game engine is missing from\n${path.dirname(EXE)}\n\nThe first-launch setup is incomplete. Restart openVaim to download the missing files (your settings and scores are kept).${process.platform === "linux" ? " On Linux, Wine must also be installed." : ""} If it happens again, tell us on Discord or GitHub.`
+        : `aimval-engine.exe is missing from\n${path.dirname(EXE)}\n\nThe install is incomplete. Please run openVaim-Setup.exe again (your settings and scores are kept). If it happens again, tell us on Discord or GitHub.`;
       if (!missingShown) {
         missingShown = true;
         const { dialog } = require("electron");

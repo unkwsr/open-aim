@@ -5,7 +5,15 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const Module = require("node:module");
-const { offer, newer } = require("../app/mac-update.js");
+
+// The Mac shims delegate to wine-*.js, which reads process.platform at load time.
+function loadMac(name) {
+  const original = process.platform;
+  Object.defineProperty(process, "platform", { value: "darwin", configurable: true });
+  try { return require(path.join(__dirname, "../app", name)); }
+  finally { Object.defineProperty(process, "platform", { value: original, configurable: true }); }
+}
+const { offer, newer } = loadMac("mac-update.js");
 
 test("the Mac app offers only a newer published release that has a Mac app", () => {
   const release = (tag, extra = {}) => ({ tag_name: tag, assets: [{ name: "openVaim-mac.zip", state: "uploaded" }], ...extra });
@@ -24,12 +32,12 @@ test("an update fetches changed files again, also when their size is the same", 
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const load = Module._load;
   Module._load = function (name, ...rest) {
-    if (name === "./mac-engine") return { ROOT: root, RESOURCES: path.join(root, "res") };
-    if (name === "./package.json" && String(rest[0]?.filename).endsWith("mac-setup.js")) return { macGame: { version: "2.0.0", manifest: "" } };
+    if (name === "./wine-engine") return { ROOT: root, RESOURCES: path.join(root, "res") };
+    if (name === "./package.json" && String(rest[0]?.filename).endsWith("wine-setup.js")) return { wineGame: { version: "2.0.0", manifest: "" } };
     return load.call(this, name, ...rest);
   };
   t.after(() => { Module._load = load; });
-  const { dropChanged } = require("../app/mac-setup.js");
+  const { dropChanged } = loadMac("mac-setup.js");
   // app.asar: left by a Windows install, and a folder to Electron's fs, which cannot remove it.
   const list = (a, b) => JSON.stringify({ files: [{ path: "a/same.bin", sha256: a }, { path: "a/new.bin", sha256: b }, { path: "app.asar", sha256: b }] });
   fs.mkdirSync(path.join(root, "res/a"), { recursive: true });

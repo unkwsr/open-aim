@@ -32,7 +32,7 @@ function fakeNative(t, platform) {
   const deps = {
     electron: { app }, fs, path, net: { createServer },
     child_process: { spawn: spawn('win32') },
-    './mac-engine': { createServer, available: () => true, spawnEngine: spawn('wine') },
+    './wine-engine': { createServer, available: () => true, spawnEngine: spawn('wine') },
     './custom-skins.js': { current: () => ({ env: {} }) },
   };
   const module = { exports: {} };
@@ -55,7 +55,7 @@ function fakeNative(t, platform) {
   };
 }
 
-for (const platform of ['win32', 'darwin']) {
+for (const platform of ['win32', 'darwin', 'linux']) {
   test('Native host settings and appearance shuffle retain picks on ' + platform, async t => {
     const host = fakeNative(t, platform);
     const actors = [
@@ -64,7 +64,7 @@ for (const platform of ['win32', 'darwin']) {
     ];
     const storage = { 'aim-agent': 'neon', 'aim-native-agent': 'smonk', 'al-audio-mix-v1': '{"world":40,"kill":70}' };
     assert.equal((await host.load({ actors, rules: {} }, storage)).ok, true);
-    assert.equal(host.backend, platform === 'darwin' ? 'wine' : 'win32');
+    assert.equal(host.backend, platform === 'win32' ? 'win32' : 'wine');
     assert.equal(host.last.storage['aim-agent'], 'smonk');
     assert.equal(host.last.storage['al-audio-mix-v1'], storage['al-audio-mix-v1']);
     assert.equal(storage['aim-agent'], 'neon'); // Web preference is never overwritten.

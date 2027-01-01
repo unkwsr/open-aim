@@ -51,6 +51,27 @@
 | `translations.js`, `english-fixes.js` | Proper English for the interface |
 | `test-maps.mjs` | Smoke test: loads several maps in a running app and reports errors |
 
+## Native rounds on Linux and Mac
+
+The Linux and Mac apps are native Electron menus around the Windows round engine
+(`aimval-engine.exe`). They share one Wine layer in `app/`:
+
+| File | Job |
+| --- | --- |
+| `wine-engine.js` | Finds the engine folder (`OPENVAIM_ENGINE_DIR`, or beside the app, or the app's data folder), translates Windows/host paths, prepares the Wine prefix and fonts, and stands in for the engine's named pipe with a token-protected loopback socket |
+| `wine-bridge.cjs` | Runs inside Wine under the pinned Windows `node.exe`; joins the engine's `\\.\pipe\...` to that loopback socket and starts `aimval-engine.exe` |
+| `wine-setup.js` | First launch: checks system Wine (Linux) or installs Mach9 (Mac), then downloads the release's game files and `node.exe`, checking every SHA-256 |
+| `wine-main.cjs`, `wine-update.js` | Shared Electron entry point and update check (offers a release only when its `openVaim-linux-x86_64.AppImage`, `openVaim-linux-x86_64.deb` or `openVaim-mac.zip` is uploaded) |
+
+`mac-engine.js`, `mac-setup.js`, `mac-main.cjs`, `mac-bridge.cjs` and `mac-update.js` are thin
+compatibility shims over those modules. `native-round.js`, `main.js` and `preload.js` select them
+for `darwin` and `linux`; Windows keeps its own direct engine launch. On Linux, Wine comes from
+the system (set `OPENVAIM_WINE` / `OPENVAIM_WINESERVER` to override), while on Mac it comes from
+the signed Mach9 archive downloaded on first launch.
+
+Both apps ship code only: `build/linux.cjs` and `build/mac.cjs` bake in the SHA-256 of the
+matching release's `openVaim-manifest.json` (`OPENVAIM_MANIFEST` at build time), and `.github/workflows/linux-app.yml` and `.github/workflows/macos-app.yml` add the app archives to a release that does not have them yet.
+
 ## Where player data lives
 
 The game keeps history, bests, replays, scenes and settings in its own browser storage

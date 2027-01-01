@@ -2229,7 +2229,7 @@ app.whenReady().then(async () => {
   }
   // game-files-v1: the setup leaves out the big files (maps, skins, native packs); fetch any that are missing.
   let gameFilesWindow = { close() {} };
-  if (app.isPackaged && process.platform !== "darwin") { // mac-setup.js did this
+  if (app.isPackaged && process.platform !== "darwin" && process.platform !== "linux") { // wine-setup.js did this
     const testServer = /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(process.env.OPENVAIM_UPDATE_TEST_SERVER || "") ? process.env.OPENVAIM_UPDATE_TEST_SERVER : null;
     gameFilesWindow = await require("./game-files").ensure({ app, BrowserWindow, ipcMain,
       fetchImpl: testServer ? (url, init) => globalThis.fetch(String(url).replace("https://github.com", testServer), init) : globalThis.fetch });
@@ -2258,7 +2258,7 @@ app.whenReady().then(async () => {
   skinProgress.close();
   gameFilesWindow.close();
   // In-app updater (from 1.3.0): checks GitHub releases in the installed app only.
-  require(process.platform === "darwin" ? "./mac-update" : "./release-updates").register(() => mainWindow);
+  require(process.platform === "darwin" || process.platform === "linux" ? "./wine-update" : "./release-updates").register(() => mainWindow);
   if (process.platform === "win32") require("./aimval-install").register(() => mainWindow); // aimval-install-v1
   // native-round-v1 (bridge step 4): Video > 3D engine Native plays rounds in aimval-engine.exe (native-round.js).
   nativeRoundApi = require("./native-round").register({
