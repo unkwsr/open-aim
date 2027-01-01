@@ -865,6 +865,9 @@ StudioDrill import_drill_impl(const DrillFile& file)
     };
     // Which Studio type an actor was. A Baiter (baiter-v1) keeps the type it moves like, so that is read from what it does.
     const auto move_of = [&](const SceneActor& actor) -> std::string {
+        if (const auto* behavior = behavior_named(actor, "path")) {
+            if (const auto* path = behavior->as<PathBehavior>(); path && path->extras.contains("arc")) return "orbit";
+        }
         const auto& name = actor.name;
         if (name.starts_with("Baiter") || name.starts_with("Dot")) {
             if (behavior_named(actor, "strafe")) {
@@ -976,7 +979,13 @@ StudioDrill import_drill_impl(const DrillFile& file)
             if (const auto* data = strafe->as<StrafeBehavior>()) {
                 bot["width"] = data->travel.max;
                 keep_speed(data->speed.max);
-                if (data->burst) {
+                if (data->turn) {
+                    bot["unpredictable"] = "custom";
+                    bot["adTurn"] = json::array({data->turn->min, data->turn->max});
+                    if (data->dwell) {
+                        bot["adPause"] = json::array({data->dwell->min, data->dwell->max});
+                    }
+                } else if (data->burst) {
                     bot["unpredictable"] = "duel";
                 } else {
                     bot["unpredictable"] = data->tap.has_value();
@@ -1000,6 +1009,17 @@ StudioDrill import_drill_impl(const DrillFile& file)
         }
         const auto& points = c ? c->waypoints : p->waypoints;
         const auto& pauses = c ? c->pauses : p->pauses;
+        if (p && p->extras.contains("arc") && !points.empty()) {
+            const auto& arc = p->extras.at("arc");
+            bot["orbitRadius"] = arc.value("radius", 4.0);
+            bot["orbitArc"] = arc.value("degrees", 360.0);
+            bot["orbitStart"] = arc.value("start", 0.0);
+            bot["orbitClockwise"] = arc.value("direction", 1.0) > 0;
+            bot["orbitFacing"] = arc.value("facing", "player");
+            bot["x"] = points.front().x; bot["y"] = points.front().y; bot["z"] = points.front().z;
+            bot.erase("route");
+            return;
+        }
         const auto pause_at = [&](std::size_t index) {
             for (const auto& pause : pauses) {
                 if (static_cast<std::size_t>(pause.at) == index) {
@@ -1015,6 +1035,11 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 }
             }
             return;
+        }
+        const auto& routeExtras = c ? c->extras : p->extras;
+        if (routeExtras.contains("peekCombat")) {
+            bot["peekShootChance"] = std::clamp(
+                routeExtras.at("peekCombat").value("firstShotChance", 0.5) * 100.0, 0.0, 100.0);
         }
         const std::size_t spot = c && !c->flashStops.empty() ? 2 : 1;
         if (points.size() <= spot) {
@@ -1242,6 +1267,14 @@ StudioDrill import_drill_impl(const DrillFile& file)
                     }
                     return arr;
                 };
+                if (data->hv == 2 && data->adTurn) {
+                    // ad-custom-v1: the Hunter's A-D timing is read back too (outside hv==2 it is ignored).
+                    bot["hunterAdCustom"] = true;
+                    bot["adTurn"] = json::array({data->adTurn->min, data->adTurn->max});
+                    if (data->adPause) {
+                        bot["adPause"] = json::array({data->adPause->min, data->adPause->max});
+                    }
+                }
                 if (data->runSpeed) {
                     const double scale = std::max(0.75, std::min(3.0, *data->runSpeed / 5.4));
                     const double fallback = bot["weapon"].get<std::string>().empty() ? 1.25 : 1.0;

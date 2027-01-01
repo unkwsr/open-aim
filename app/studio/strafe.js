@@ -10,12 +10,41 @@ export const SPEED_SCALE = [0.75, 3];
 export const defaultSpeedScale = (bot) => (bot.weapon ? 1 : 1.25);
 export const speedScale = (bot) => Math.max(SPEED_SCALE[0], Math.min(SPEED_SCALE[1], Number.isFinite(bot.speedScale) ? bot.speedScale : defaultSpeedScale(bot)));
 export const botSpeed = (bot) => Math.round((bot.speed === 'walk' ? 2.97 : 5.4) * speedScale(bot) * 100) / 100;
+// ad-custom-v1 (31 Dec 2026): the Custom A-D mode times each direction instead of rolling a distance:
+// adTurn [min,max] = seconds it keeps one direction (distance = full speed x time, stopped at the lane edge),
+// adPause [min,max] = seconds it stops at each turn. Shared by Strafer, Peeker and Hunter.
+export const AD_TURN = [0.1, 2], AD_PAUSE = [0, 1.5];
+const adPair = (v, def, [lo, hi]) => {
+  const a = Array.isArray(v) && Number.isFinite(v[0]) ? Math.max(lo, Math.min(hi, v[0])) : def[0];
+  const b = Array.isArray(v) && Number.isFinite(v[1]) ? Math.max(lo, Math.min(hi, v[1])) : def[1];
+  return a <= b ? [a, b] : [b, a];
+};
+export const adTurnRange = (bot) => adPair(bot && bot.adTurn, [0.2, 0.5], AD_TURN);
+export const adPauseRange = (bot) => adPair(bot && bot.adPause, [0.05, 0.2], AD_PAUSE);
 export function strafeSettings(bot) {
   const speed = botSpeed(bot);
   const width = Math.max(.4, Math.min(12, bot.width || 3));
   const round = n => Math.round(n * 100) / 100;
   // duel-strafe-v1 (2 Dec 2026): unpredictable "duel" = moves like a player in a fight: full swings across the
   // lane, ADAD bursts of 2-5 quick reversing taps (burst), and sometimes a longer hold (hold). Game: tools/patch-duel-strafe.cjs.
+  // Custom: each leg lasts a random time from adTurn (full speed x time, clamped to the lane edge), then
+  // stops for adPause. adBurst / adHold add the same quick bursts and longer holds as Duel, on top.
+  if (bot.unpredictable === "custom") {
+    const turn = adTurnRange(bot).map(round), pause = adPauseRange(bot).map(round);
+    const out = { speed: [speed, speed], dwell: pause, travel: [round(width), round(width)], turn };
+    const burst = Math.max(0, Math.min(100, Number.isFinite(bot.adBurst) ? bot.adBurst : 0)) / 100;
+    if (burst > 0) {
+      const taps = Math.max(2, Math.min(8, Math.round(Number.isFinite(bot.adBurstTaps) ? bot.adBurstTaps : 4)));
+      const jit = round(Math.min(.5, width * .15));
+      out.burst = [burst, 2, taps, jit, jit, pause[0], pause[1]];
+    }
+    const hold = Math.max(0, Math.min(100, Number.isFinite(bot.adHold) ? bot.adHold : 0)) / 100;
+    if (hold > 0) {
+      const lo = Math.max(.1, Number.isFinite(bot.adHoldMin) ? bot.adHoldMin : .4), hi = Math.max(lo, Number.isFinite(bot.adHoldMax) ? bot.adHoldMax : 1);
+      out.hold = [hold, round(lo), round(hi)];
+    }
+    return out;
+  }
   if (bot.unpredictable === "duel") return {
     speed: [speed, speed], dwell: [.08, .3], travel: [round(width * .5), round(width)],
     burst: [.45, 2, 5, round(Math.min(.35, width * .3)), round(Math.min(.8, width * .5)), .02, .1],
@@ -59,6 +88,28 @@ export function duelStep(settings, st, at, direction, random) {
   const point = direction * range(settings.travel) / 2; random();
   return { point, direction };
 }
+// ad-custom-v1: one Custom leg, same draw order as the game's cb (tools/patch-ad-custom.cjs):
+// a burst tap first if a burst is running, otherwise a random time from settings.turn, moving at full speed.
+export function customStep(settings, st, at, direction, random) {
+  const range = pair => pair[0] + random() * (pair[1] - pair[0]), B = settings.burst;
+  if (B) {
+    if (!(st.burst > 0) && !st.tapLeg && random() < B[0]) st.burst = B[1] + Math.floor(random() * (B[2] - B[1] + 1));
+    if (st.burst > 0) {
+      st.burst--; st.tapLeg = 1;
+      const half = settings.travel[1] / 2, step = range([B[3], B[4]]);
+      let point = at + direction * step;
+      if (Math.abs(point) > half) { direction = -direction; point = at + direction * step; }
+      point = Math.max(-half, Math.min(half, point)); random();
+      return { point, direction };
+    }
+    st.tapLeg = 0;
+  } else st.tapLeg = 0;
+  const half = settings.travel[1] / 2, time = range(settings.turn);
+  const point = Math.max(-half, Math.min(half, at + direction * settings.speed[1] * time));
+  random(); // the game draws the leg speed here
+  return { point, direction };
+}
+
 // The pause after a leg (game SN).
 export function duelPause(settings, st, random) {
   const range = pair => pair[0] + random() * (pair[1] - pair[0]);
@@ -98,7 +149,7 @@ export function unpredictableOffset(bot, seconds) {
     const move = (to) => { const m = legMotion(Math.abs(to - from), vmax); legs.push({ from, to, start: end, end: end + Math.max(.01, m.secs), m }); end += Math.max(.01, m.secs); };
     const st = { burst: 0, tapLeg: 0 };
     while (end < 120) {
-      const next = settings.burst ? duelStep(settings, st, from, direction, random) : nextStrafePoint(settings, from, direction, random);
+      const next = settings.turn ? customStep(settings, st, from, direction, random) : settings.burst ? duelStep(settings, st, from, direction, random) : nextStrafePoint(settings, from, direction, random);
       move(next.point);
       const pause = duelPause(settings, st, random); legs.push({ from: next.point, to: next.point, start: end, end: end + pause }); end += pause;
       from = next.point; direction = -next.direction;

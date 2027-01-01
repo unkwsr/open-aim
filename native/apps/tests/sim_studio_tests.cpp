@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <set>
 #include <stdexcept>
 #include <string>
 
@@ -114,11 +115,94 @@ TEST_CASE("Creator compile matches upstream for range fixtures")
         auto expected = av::read_json(fixture_root() / "expected" / (std::string(name) + ".json"));
         actual["meta"]["seed"] = 1;
         expected["meta"]["seed"] = 1;
+        // Legacy upstream fixtures predate live-facing A-D. Verify their original
+        // routes unchanged; the extension itself has dedicated coverage below.
+        for (auto& actor : actual["actors"]) for (auto& behavior : actor["behaviors"]) {
+            behavior.erase("facePlayer");
+            behavior.erase("facePlayerStrafe");
+            behavior.erase("peekCombat");
+        }
         CHECK(actual == expected);
         if (actual != expected) {
             MESSAGE("actual:   " << actual.dump());
             MESSAGE("expected: " << expected.dump());
         }
+    }
+}
+
+TEST_CASE("Creator peek arrival shooting chance compiles and round trips")
+{
+    for (const double chance : {-5.0, 0.0, 25.0, 100.0, 150.0}) {
+        CAPTURE(chance);
+        auto drill = av::sim::new_drill("range");
+        drill["round"]["order"] = "inOrder";
+        auto bot = av::sim::new_bot("peek", point(0, 0, -8));
+        bot["peekShootChance"] = chance;
+        drill["items"].push_back(bot);
+        av::sim::normalize(drill);
+        CHECK(drill["items"][0]["peekShootChance"] == chance);
+        const auto compiled = av::sim::to_json(av::sim::compile(drill).doc);
+        bool found = false;
+        for (const auto& behavior : compiled["actors"][0]["behaviors"]) {
+            if (!behavior.contains("peekCombat")) continue;
+            found = true;
+            CHECK(behavior["peekCombat"]["firstShotChance"].get<double>()
+                == doctest::Approx(std::clamp(chance, 0.0, 100.0) / 100.0));
+        }
+        CHECK(found);
+        const auto parsed = av::sim::parse_drill(av::sim::export_scenario(drill), "arrival-chance.json");
+        const auto imported = av::sim::import_drill(parsed);
+        bool importedPeeker = false;
+        for (const auto& item : imported["items"]) {
+            if (item.value("move", "") != "peek") continue;
+            importedPeeker = true;
+            CHECK(item["peekShootChance"].get<double>()
+                == doctest::Approx(std::clamp(chance, 0.0, 100.0)));
+        }
+        CHECK(importedPeeker);
+    }
+}
+
+TEST_CASE("Creator orbit compiles and round trips full circles and partial arcs")
+{
+    for (const double degrees : {90.0, 180.0, 360.0}) for (const bool clockwise : {false, true}) {
+        auto drill = av::sim::new_drill("range");
+        drill["round"]["order"] = "inOrder";
+        auto bot = av::sim::new_bot("orbit", point(4, 0, -8));
+        bot["orbitArc"] = degrees;
+        bot["orbitClockwise"] = clockwise;
+        bot["orbitFacing"] = "tangent";
+        drill["items"].push_back(bot);
+        av::sim::normalize(drill);
+        const auto compiled = av::sim::to_json(av::sim::compile(drill).doc);
+        const auto& behaviors = compiled["actors"][0]["behaviors"];
+        const auto path = std::ranges::find_if(behaviors, [](const auto& b) { return b.contains("arc"); });
+        REQUIRE(path != behaviors.end());
+        CHECK((*path)["kind"] == "path");
+        CHECK((*path)["loop"] == true);
+        CHECK((*path)["arc"]["degrees"] == degrees);
+        CHECK((*path)["arc"]["direction"] == (clockwise ? 1 : -1));
+        CHECK_FALSE(path->contains("facePlayer"));
+        const auto& points = (*path)["waypoints"];
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            const auto& p = points[i]; const auto& q = points[(i + 1) % points.size()];
+            CHECK(std::hypot(p["x"].template get<double>(), p["z"].template get<double>() + 8) == doctest::Approx(4).epsilon(.003));
+            CHECK(std::hypot(q["x"].template get<double>() - p["x"].template get<double>(),
+                q["z"].template get<double>() - p["z"].template get<double>()) <= .27);
+        }
+        const auto parsed = av::sim::parse_drill(av::sim::export_scenario(drill), "orbit.json");
+        const auto imported = av::sim::import_drill(parsed);
+        bool found = false;
+        for (const auto& item : imported["items"]) {
+            if (item.value("move", "") != "orbit") continue;
+            found = true;
+            CHECK(item["orbitArc"] == degrees);
+            CHECK(item["orbitRadius"] == 4);
+            CHECK(item["orbitClockwise"] == clockwise);
+            CHECK(item["orbitFacing"] == "tangent");
+            CHECK_FALSE(item.contains("route"));
+        }
+        CHECK(found);
     }
 }
 
@@ -1429,4 +1513,161 @@ TEST_CASE("Studio gun and agent locks compile like drill.js (drill-locks-v1)")
     CHECK(no_agent.value("lockAgent", "") == "none");
     CHECK(no_agent.value("abilities", true) == false);
     CHECK(!rules({{"lockAgent", "sova"}}).contains("lockAgent")); // not an agent the game has
+}
+
+TEST_CASE("Studio random zone keeps multiple peek arrivals on every turn")
+{
+    for (const auto* order : {"random", "inOrder", "together"}) {
+        CAPTURE(order);
+        auto drill = av::sim::new_drill();
+        drill["round"]["order"] = order;
+        auto bot = av::sim::new_bot("peek", point(0, 0, -8));
+        bot["peekAd"] = true;
+        bot["zone"] = {{"on", true}, {"w", 8}, {"d", 4}};
+        drill["items"].push_back(bot);
+        const auto doc = av::sim::to_json(av::sim::compile(drill).doc);
+        REQUIRE(doc["actors"].size() == 12);
+        std::set<std::pair<double, double>> arrivals;
+        for (const auto& actor : doc["actors"]) {
+            const auto& points = actor["behaviors"][0]["waypoints"];
+            CHECK(points[0]["x"] == bot["route"][0]["x"]);
+            CHECK(points[0]["z"] == bot["route"][0]["z"]);
+            arrivals.emplace(points[1]["x"].get<double>(), points[1]["z"].get<double>());
+        }
+        CHECK(arrivals.size() == 12);
+        const auto& dispatcher = doc["dispatchers"][0];
+        CHECK(dispatcher["maxAlive"] == 1);
+        REQUIRE(dispatcher["routes"].size() == 12);
+        if (std::string_view(order) != "together") {
+            for (const auto& route : dispatcher["routes"]) {
+                CHECK(route["group"] == "actor-1:0");
+            }
+        }
+        drill["round"]["goal"] = "clear";
+        drill["round"]["order"] = "random";
+        const auto clear_doc = av::sim::to_json(av::sim::compile(drill).doc);
+        CHECK(clear_doc["dispatchers"][0]["total"] == 1);
+        CHECK(clear_doc["dispatchers"][0]["routes"].size() == 1);
+    }
+}
+
+TEST_CASE("Studio Custom A-D compiles timed turns (ad-custom-v1)")
+{
+    auto drill = av::sim::new_drill();
+    auto bot = av::sim::new_bot("strafe", point(0, 0, -4));
+    bot["unpredictable"] = "custom";
+    bot["width"] = 3.0;
+    bot["adTurn"] = nlohmann::json::array({0.25, 0.75});
+    bot["adPause"] = nlohmann::json::array({0.05, 0.2});
+    bot["adBurst"] = 40;
+    bot["adBurstTaps"] = 5;
+    bot["adHold"] = 20;
+    bot["adHoldMin"] = 0.5;
+    bot["adHoldMax"] = 1.2;
+    drill["items"].push_back(bot);
+    const auto compiled = av::sim::compile(drill);
+    REQUIRE(compiled.doc.actors.size() == 1);
+    const av::sim::StrafeBehavior* strafe = nullptr;
+    for (const auto& behavior : compiled.doc.actors[0].behaviors) {
+        if (const auto* data = behavior.as<av::sim::StrafeBehavior>()) {
+            strafe = data;
+        }
+    }
+    REQUIRE(strafe != nullptr);
+    REQUIRE(strafe->turn.has_value());
+    CHECK(strafe->turn->min == 0.25);
+    CHECK(strafe->turn->max == 0.75);
+    REQUIRE(strafe->dwell.has_value());
+    CHECK(strafe->dwell->min == 0.05);
+    CHECK(strafe->dwell->max == 0.2);
+    CHECK(strafe->travel.min == 3.0);
+    CHECK(strafe->travel.max == 3.0);
+    REQUIRE(strafe->burst.has_value());
+    CHECK((*strafe->burst)[0] == 0.4);
+    CHECK((*strafe->burst)[1] == 2.0);
+    CHECK((*strafe->burst)[2] == 5.0);
+    REQUIRE(strafe->hold.has_value());
+    CHECK((*strafe->hold)[0] == 0.2);
+    CHECK((*strafe->hold)[1] == 0.5);
+    CHECK((*strafe->hold)[2] == 1.2);
+    // The fields survive the JSON round trip and parse back.
+    const auto doc_json = av::sim::to_json(compiled.doc);
+    const auto& behavior = doc_json["actors"][0]["behaviors"][0];
+    CHECK(behavior["kind"] == "strafe");
+    CHECK(behavior["turn"] == nlohmann::json::array({0.25, 0.75}));
+    const auto parsed = av::sim::parse_scene_doc(doc_json, "ad-custom");
+    REQUIRE(parsed.actors[0].behaviors.size() >= 1);
+    const auto* reparsed = parsed.actors[0].behaviors[0].as<av::sim::StrafeBehavior>();
+    REQUIRE(reparsed != nullptr);
+    REQUIRE(reparsed->turn.has_value());
+    CHECK(reparsed->turn->max == 0.75);
+    // Defaults when the bot has no Custom fields at all.
+    auto plain = av::sim::new_drill();
+    auto plain_bot = av::sim::new_bot("strafe", point(0, 0, -4));
+    plain_bot["unpredictable"] = "custom";
+    plain["items"].push_back(plain_bot);
+    const auto plain_compiled = av::sim::compile(plain);
+    const auto* plain_strafe = plain_compiled.doc.actors[0].behaviors[0].as<av::sim::StrafeBehavior>();
+    REQUIRE(plain_strafe != nullptr);
+    REQUIRE(plain_strafe->turn.has_value());
+    CHECK(plain_strafe->turn->min == 0.2);
+    CHECK(plain_strafe->turn->max == 0.45);
+    CHECK(!plain_strafe->burst.has_value());
+    CHECK(!plain_strafe->hold.has_value());
+}
+
+TEST_CASE("Studio Custom A-D works for Peeker and Hunter too (ad-custom-v1)")
+{
+    // Peeker: Custom steps are rolled from adTurn / adPause instead of the fixed jiggle.
+    auto peek_drill = av::sim::new_drill();
+    auto peeker = av::sim::new_bot("peek", point(0, 0, -3));
+    peeker["peekAd"] = true;
+    peeker["wait"] = 2.0;
+    peeker["adTurn"] = nlohmann::json::array({0.3, 0.6});
+    peeker["adPause"] = nlohmann::json::array({0.1, 0.2});
+    peek_drill["items"].push_back(peeker);
+    const auto peek_doc = av::sim::to_json(av::sim::compile(peek_drill).doc);
+    const auto& path = peek_doc["actors"][0]["behaviors"][0];
+    REQUIRE(path["kind"] == "path");
+    REQUIRE(path["waypoints"].size() > 3);
+    CHECK(path["peekCombat"]["at"] == 1);
+    CHECK(path.contains("facePlayerStrafe"));
+    // A Custom peeker's first step is timed (speed x 0.3..0.6 s), not the 0.7 m jiggle.
+    const double first = std::abs(path["waypoints"][2]["x"].get<double>()
+        - path["waypoints"][1]["x"].get<double>());
+    CHECK(first >= 0.4);
+    CHECK(first <= 4.0);
+    // Hunter: adTurn / adPause land on the replay behavior.
+    auto hunter_drill = av::sim::new_drill();
+    auto hunter = av::sim::new_bot("hunter", point(0, 0, -4));
+    hunter["hunterAdCustom"] = true;
+    hunter["adTurn"] = nlohmann::json::array({0.3, 0.6});
+    hunter["adPause"] = nlohmann::json::array({0.1, 0.2});
+    hunter_drill["items"].push_back(hunter);
+    const auto hunter_doc = av::sim::to_json(av::sim::compile(hunter_drill).doc);
+    const auto& replay = hunter_doc["actors"][0]["behaviors"][0];
+    REQUIRE(replay["kind"] == "replay");
+    CHECK(replay["adTurn"] == nlohmann::json::array({0.3, 0.6}));
+    CHECK(replay["adPause"] == nlohmann::json::array({0.1, 0.2}));
+    const auto hunter_parsed = av::sim::parse_scene_doc(hunter_doc, "ad-custom-hunter");
+    const auto* hunter_replay = hunter_parsed.actors[0].behaviors[0].as<av::sim::ReplayBehavior>();
+    REQUIRE(hunter_replay != nullptr);
+    REQUIRE(hunter_replay->adTurn.has_value());
+    CHECK(hunter_replay->adTurn->max == 0.6);
+}
+
+TEST_CASE("Studio A-D lane follows the live player without teleporting")
+{
+    using namespace av::sim::drill_detail;
+    FacingStrafeState state;
+    const std::array<ScenePoint, 2> route{{{0, 0, -8}, {-2, 0, -8}}};
+    auto first = facing_waypoints(state, 1, 1, {0, 0, -8}, {0, 0, 0}, route, {0, 1, -1, 0});
+    CHECK(first[1].x == -2);
+    const auto turned = facing_waypoints(state, 1, 1, {-1, 0, -8}, {9, 0, -8}, route, {0, 1, -1, 0});
+    CHECK(turned[1].x == -1);
+    CHECK(turned[1].z == -7);
+    CHECK(state.at == 1);
+    const auto reset = facing_waypoints(state, 0, 1, {-1, 0, -8}, {9, 0, -8}, route, {0, 1, -1, 0});
+    CHECK_FALSE(state.active);
+    CHECK(reset[0].x == 0);
 }

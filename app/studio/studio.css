@@ -386,9 +386,9 @@ textarea.text { height: 64px; padding: 8px 10px; resize: vertical; }
 .dodge-sub { margin: 2px 0 6px 6px; padding-left: 12px; border-left: 2px solid var(--line); }
 
 /* studio-slider-number-v1: number box next to every slider (same look as the size box above) */
-.slider input.slider-num { width: 64px; height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--raised); color: inherit; font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; -moz-appearance: textfield; }
-.slider input.slider-num::-webkit-inner-spin-button, .slider input.slider-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-.slider input.slider-num:focus { outline: none; border-color: var(--red); }
+input.slider-num { width: 64px; height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--raised); color: inherit; font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; -moz-appearance: textfield; }
+input.slider-num::-webkit-inner-spin-button, input.slider-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input.slider-num:focus { outline: none; border-color: var(--red); }
 .point .slider input.slider-num { width: 52px; height: 24px; font-size: 12px; }
 
 /* studio-waves-v1: wave plans in Drill settings > Bots show up */
@@ -532,3 +532,7 @@ textarea.text { height: 64px; padding: 8px 10px; resize: vertical; }
 .pub-bad { margin: 4px 0 0; color: var(--red); font-size: 13px; font-weight: 600; }
 @media (max-width: 560px) { .pub-dialog .pub-pic-row { grid-template-columns: 1fr; } }
 .pub-pic img[hidden] { display: none; } /* publish-form-v1: "No picture" hides the 3D one */
+
+/* ad-custom-v1: two sliders (min / max) under one label, for the Custom A-D ranges. */
+.slider-pair { display: flex; flex-direction: column; gap: 6px; }
+.ad-custom { display: flex; flex-direction: column; gap: 10px; }

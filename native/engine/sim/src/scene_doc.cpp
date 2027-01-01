@@ -891,12 +891,15 @@ Behavior parse_behavior(const json& value, std::string_view drill, const std::st
         if (const auto* hold = optional_member(object, "hold")) {
             strafe.hold = parse_number_array(*hold, drill, path + ".hold");
         }
+        if (const auto* turn = optional_member(object, "turn")) {
+            strafe.turn = parse_range(*turn, drill, path + ".turn");
+        }
         if (const auto* counterStrafe = optional_member(object, "counterStrafe")) {
             strafe.counterStrafe =
                 require_bool(*counterStrafe, drill, path + ".counterStrafe");
         }
         strafe.extras = extras_of(
-            object, {"kind", "speed", "travel", "dwell", "tap", "burst", "hold",
+            object, {"kind", "speed", "travel", "dwell", "tap", "burst", "hold", "turn",
                 "counterStrafe"});
         behavior.data = std::move(strafe);
         break;
@@ -1066,6 +1069,12 @@ Behavior parse_behavior(const json& value, std::string_view drill, const std::st
         if (const auto* fights = optional_member(object, "fights")) {
             replay.fights = parse_string_array(*fights, drill, path + ".fights");
         }
+        if (const auto* adTurn = optional_member(object, "adTurn")) {
+            replay.adTurn = parse_range(*adTurn, drill, path + ".adTurn");
+        }
+        if (const auto* adPause = optional_member(object, "adPause")) {
+            replay.adPause = parse_range(*adPause, drill, path + ".adPause");
+        }
         if (const auto* chaos = optional_member(object, "chaos")) {
             replay.chaos = require_number(*chaos, drill, path + ".chaos");
         }
@@ -1078,7 +1087,8 @@ Behavior parse_behavior(const json& value, std::string_view drill, const std::st
                 "maxSpeed", "solids", "bounds", "gridKey", "hv", "hid", "runSpeed", "holdRange",
                 "closeRange", "jiggle", "fight", "leakRange", "leakBox", "peekFrom", "peekDir",
                 "peekDist", "peekA", "peekB", "jigglePeek", "pose", "jumpHeight", "stopAt",
-                "accel", "keep", "dots", "vias", "moves", "after", "fights", "chaos", "walk"});
+                "accel", "keep", "dots", "vias", "moves", "after", "fights", "adTurn", "adPause",
+                "chaos", "walk"});
         if (!string_moves && object.contains("moves")) {
             replay.extras["moves"] = object.at("moves");
         }
