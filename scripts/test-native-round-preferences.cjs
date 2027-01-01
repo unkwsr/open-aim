@@ -14,7 +14,8 @@ function fakeNative(t, platform) {
   const ipc = new EventEmitter();
   const handlers = new Map(), sent = [];
   ipc.handle = (channel, fn) => handlers.set(channel, fn);
-  const win = { getNativeWindowHandle: () => Buffer.alloc(8), isDestroyed: () => false, webContents: { send() {} } };
+  // Electron returns an empty native window handle on Linux (Windows gives an 8-byte HWND).
+  const win = { getNativeWindowHandle: () => Buffer.alloc(platform === 'linux' ? 0 : 8), isDestroyed: () => false, webContents: { send() {} } };
   const app = Object.assign(new EventEmitter(), { getPath: () => root, isPackaged: false });
   let connect, spawnedWith;
   const createServer = cb => {

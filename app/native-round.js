@@ -188,7 +188,10 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     });
     e.server.listen("\\\\.\\pipe\\" + pipeName, () => {
       if (engine !== e) return;
-      const hwnd = win.getNativeWindowHandle().readBigUInt64LE(0).toString();
+      // Windows gives an 8-byte HWND; Electron on Linux returns an empty Buffer, and the Wine launcher
+      // ignores this Windows-only argument (Wine's own window is raised by the window manager).
+      const handle = wine ? null : win.getNativeWindowHandle();
+      const hwnd = handle && handle.length >= 8 ? handle.readBigUInt64LE(0).toString() : "0";
       const args = ["--host-pipe", pipeName, "--owner-hwnd", hwnd, "--app-id", appId];
       log(`spawn ${args.join(" ")}`);
       try {
