@@ -6,11 +6,20 @@
   if (window.__aimNativeRound) return;
   const api = window.__aimDesktop && window.__aimDesktop.native;
   if (!api) return;
-  // native-only-v1 (16 Dec 2026, user test): the web 3D engine is off; every round plays in native.
-  try { localStorage.setItem("aim-3d-engine-v1", "native"); } catch {}
+  // Source checkouts can run Web rounds before the native engine is built.
+  // Keep Web selected until the availability check completes.
+  let preferred = "native";
+  try {
+    preferred = localStorage.getItem("aim-3d-engine-v1") || "native";
+    localStorage.setItem("aim-3d-engine-v1", "web");
+  } catch {}
   const wantNative = () => { try { return localStorage.getItem("aim-3d-engine-v1") === "native"; } catch { return false; } };
   const warm = () => { if (wantNative()) api.state().then((st) => { if (st && st.available) api.warm(); }).catch(() => {}); };
-  warm();
   window.addEventListener("aim-3d-engine-change", warm);
-  window.__aimNativeRound = { warm };
+  const ready = api.state().then((st) => {
+    if (!st?.available || preferred === "web") return;
+    try { localStorage.setItem("aim-3d-engine-v1", "native"); } catch {}
+    window.dispatchEvent(new Event("aim-3d-engine-change"));
+  }).catch(() => {});
+  window.__aimNativeRound = { warm, ready };
 })();
