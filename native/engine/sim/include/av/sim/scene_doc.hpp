@@ -331,6 +331,7 @@ struct StrafeBehavior {
     std::optional<std::vector<double>> tap; // [chance, distance m, amount]
     std::optional<std::vector<double>> burst; // duel: chance, min/max taps, step range, pause range
     std::optional<std::vector<double>> hold; // duel: chance, min/max hold seconds
+    std::optional<SceneRange> turn; // ad-custom-v1: seconds a direction is kept (distance = speed x time)
     bool counterStrafe = false;
     nlohmann::json extras = nlohmann::json::object();
 };
@@ -384,6 +385,8 @@ struct ReplayBehavior {
     std::vector<std::string> moves;
     std::vector<std::string> after;
     std::vector<std::string> fights;
+    std::optional<SceneRange> adTurn; // ad-custom-v1: Hunter A-D time per direction
+    std::optional<SceneRange> adPause; // ad-custom-v1: Hunter A-D stop at each turn
     std::optional<double> chaos;
     std::optional<HunterWalkGrid> walk;
     nlohmann::json extras = nlohmann::json::object();

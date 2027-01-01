@@ -976,7 +976,13 @@ StudioDrill import_drill_impl(const DrillFile& file)
             if (const auto* data = strafe->as<StrafeBehavior>()) {
                 bot["width"] = data->travel.max;
                 keep_speed(data->speed.max);
-                if (data->burst) {
+                if (data->turn) {
+                    bot["unpredictable"] = "custom";
+                    bot["adTurn"] = json::array({data->turn->min, data->turn->max});
+                    if (data->dwell) {
+                        bot["adPause"] = json::array({data->dwell->min, data->dwell->max});
+                    }
+                } else if (data->burst) {
                     bot["unpredictable"] = "duel";
                 } else {
                     bot["unpredictable"] = data->tap.has_value();
@@ -1015,6 +1021,11 @@ StudioDrill import_drill_impl(const DrillFile& file)
                 }
             }
             return;
+        }
+        const auto& routeExtras = c ? c->extras : p->extras;
+        if (routeExtras.contains("peekCombat")) {
+            bot["peekShootChance"] = std::clamp(
+                routeExtras.at("peekCombat").value("firstShotChance", 0.5) * 100.0, 0.0, 100.0);
         }
         const std::size_t spot = c && !c->flashStops.empty() ? 2 : 1;
         if (points.size() <= spot) {
@@ -1242,6 +1253,14 @@ StudioDrill import_drill_impl(const DrillFile& file)
                     }
                     return arr;
                 };
+                if (data->hv == 2 && data->adTurn) {
+                    // ad-custom-v1: the Hunter's A-D timing is read back too (outside hv==2 it is ignored).
+                    bot["hunterAdCustom"] = true;
+                    bot["adTurn"] = json::array({data->adTurn->min, data->adTurn->max});
+                    if (data->adPause) {
+                        bot["adPause"] = json::array({data->adPause->min, data->adPause->max});
+                    }
+                }
                 if (data->runSpeed) {
                     const double scale = std::max(0.75, std::min(3.0, *data->runSpeed / 5.4));
                     const double fallback = bot["weapon"].get<std::string>().empty() ? 1.25 : 1.0;

@@ -532,3 +532,7 @@ textarea.text { height: 64px; padding: 8px 10px; resize: vertical; }
 .pub-bad { margin: 4px 0 0; color: var(--red); font-size: 13px; font-weight: 600; }
 @media (max-width: 560px) { .pub-dialog .pub-pic-row { grid-template-columns: 1fr; } }
 .pub-pic img[hidden] { display: none; } /* publish-form-v1: "No picture" hides the 3D one */
+
+/* ad-custom-v1: two sliders (min / max) under one label, for the Custom A-D ranges. */
+.slider-pair { display: flex; flex-direction: column; gap: 6px; }
+.ad-custom { display: flex; flex-direction: column; gap: 10px; }

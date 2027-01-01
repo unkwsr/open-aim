@@ -52,6 +52,8 @@ void update_shooter(Bot& bot, const ShooterBehavior& behavior, const Frame& fram
         bot.shooterPosition.reset();
         bot.shooterWeapon = {};
         bot.combatHold = false;
+        bot.stopShots = 0;
+        bot.stopMoveUntil = -1;
         return;
     }
     const auto& weapon = frame.weapons.weapon(bot.actor->body.weapon.value_or("vandal"));
@@ -122,23 +124,30 @@ void update_shooter(Bot& bot, const ShooterBehavior& behavior, const Frame& fram
         return;
     }
     bool routed = false;
-    bool strafe = false;
+    bool crossing = false;
     for (const auto& entry : bot.actor->behaviors) {
         routed |= entry.as<PathBehavior>() || entry.as<CrossBehavior>()
                || entry.as<ReplayBehavior>();
-        if (const auto* side = entry.as<StrafeBehavior>()) {
-            strafe |= side->counterStrafe;
-        }
+        crossing |= entry.as<PathBehavior>() || entry.as<CrossBehavior>();
     }
     if (behavior.engage != "move") {
-        if (!routed && strafe && (airborne || speed > s.strafeFireRatio * weapon.runSpeed)) {
+        auto& route = bot.actor->behaviors.end() != std::ranges::find_if(bot.actor->behaviors,
+            [](const Behavior& entry) { return entry.as<CrossBehavior>() != nullptr; }) ? bot.cross : bot.path;
+        if (route.peekApproaching) return;
+        if (route.peekFight) {
+            using Fight = RouteState::PeekFight;
+            if (frame.elapsed >= route.peekFight->until
+                || (route.peekFight->phase != Fight::first && route.peekFight->phase != Fight::burst)) return;
+        } else if (crossing && frame.tick < bot.stopMoveUntil) {
+            bot.combatHold = false;
             return;
         }
         if (routed) {
             bot.combatHold = true;
-            if (airborne || movementError > 0) {
-                return;
-            }
+        }
+        // Fire during the stop between strafes, never while braking or accelerating.
+        if (airborne || speed > 0.1 || movementError > 0) {
+            return;
         }
     }
 
@@ -177,6 +186,15 @@ void update_shooter(Bot& bot, const ShooterBehavior& behavior, const Frame& fram
     }
     bot.nextFireTick = frame.tick + (cadence ? interval
         : ticks(bot.rng.range(behavior.fireInterval.value_or(s.fireInterval))));
+    auto& peek = bot.cross.peekFight ? bot.cross.peekFight : bot.path.peekFight;
+    if (peek && behavior.engage != "move") {
+        ++peek->shots;
+        bot.combatHold = false;
+    } else if (crossing && behavior.engage != "move" && ++bot.stopShots >= 3) {
+        bot.stopShots = 0;
+        bot.stopMoveUntil = frame.tick + ticks(bot.rng.range({0.3, 0.65}));
+        bot.combatHold = false;
+    }
 }
 
 }

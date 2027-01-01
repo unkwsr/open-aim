@@ -36,7 +36,7 @@ double stop_distance(double speed, double cap, const Settings& settings)
 }
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 44189-44335) @f74986c
-void follow(Bot& bot, RouteState& state, std::span<const ScenePoint> route, double cap,
+void follow_base(Bot& bot, RouteState& state, std::span<const ScenePoint> route, double cap,
             bool loop, std::size_t stop, bool brakeAtStop, bool runThrough,
             bool terrain, const Frame& frame, bool forceBrake = false)
 {
@@ -115,6 +115,39 @@ void follow(Bot& bot, RouteState& state, std::span<const ScenePoint> route, doub
             state.vertical = next;
         }
     }
+}
+
+void follow(Bot& bot, RouteState& state, std::span<const ScenePoint> route, double cap,
+            bool loop, std::size_t stop, bool brakeAtStop, bool runThrough,
+            bool terrain, const Frame& frame, bool forceBrake = false)
+{
+    std::optional<std::array<double, 4>> lane;
+    auto& facing = &state == &bot.strafe ? bot.strafeFacing : bot.routeFacing;
+    for (const auto& entry : bot.actor->behaviors) {
+        const nlohmann::json* extras = nullptr;
+        if (const auto* value = entry.as<StrafeBehavior>(); value && &state == &bot.strafe) {
+            if (value->extras.value("facePlayer", false)) {
+                lane = std::array<double, 4>{0, 1, std::cos(bot.homeYaw), -std::sin(bot.homeYaw)};
+            }
+        } else if (const auto* value = entry.as<CrossBehavior>(); value && &state == &bot.cross) {
+            extras = &value->extras;
+        } else if (const auto* value = entry.as<PathBehavior>(); value && &state == &bot.path) {
+            extras = &value->extras;
+        }
+        if (extras && extras->contains("facePlayerStrafe")) {
+            lane = extras->at("facePlayerStrafe").get<std::array<double, 4>>();
+        }
+    }
+    std::vector<ScenePoint> adjusted;
+    if (lane) {
+        const auto p = bot.view.position;
+        adjusted = facing_waypoints(facing, state.index, bot.view.bornTick,
+            {p.x, p.y, p.z}, {frame.eye.x, frame.eye.y, frame.eye.z}, route, *lane);
+        route = adjusted;
+    } else {
+        facing.active = false;
+    }
+    follow_base(bot, state, route, cap, loop, stop, brakeAtStop, runThrough, terrain, frame, forceBrake);
 }
 
 double pause_at(std::span<const BehaviorPause> pauses, std::size_t index)
@@ -218,6 +251,48 @@ void launch_flash(Bot& bot, const BehaviorFlashStop& flash, const Frame& frame)
 }
 
 // port: app/site/next/js/BiMsX6Xn.js (beautified 44679-44771) @f74986c
+bool prepare_peek_combat(Bot& bot, RouteState& state, const nlohmann::json& extras, const Frame& frame)
+{
+    if (!extras.contains("peekCombat")) return false;
+    bot.combatHold = false;
+    const auto& combat = extras.at("peekCombat");
+    const auto at = combat.at("at").get<std::size_t>();
+    const auto last = combat.at("last").get<std::size_t>();
+    state.peekApproaching = state.index <= at || state.index > last + 1;
+    if (!bot.view.alive || state.peekApproaching) {
+        state.peekFight.reset();
+        return false;
+    }
+    using Fight = RouteState::PeekFight;
+    const bool shoots = std::ranges::any_of(bot.actor->behaviors,
+        [](const Behavior& value) { return value.as<ShooterBehavior>() != nullptr; });
+    if (!state.peekFight || state.peekFight->born != bot.view.bornTick) {
+        const bool first = shoots && (combat.value("hold", false)
+            || bot.rng.next() < combat.value("firstShotChance", 0.5));
+        state.peekFight = Fight{first ? Fight::first : Fight::ad, bot.view.bornTick,
+            state.index, 0, state.pauseUntil};
+    }
+    auto& fight = *state.peekFight;
+    if (state.index > last && state.pauseUntil <= frame.elapsed && fight.phase == Fight::ad) {
+        fight.phase = Fight::returning;
+        return false;
+    }
+    if (fight.phase == Fight::ad && state.index != fight.stop) {
+        fight.stop = state.index;
+        if (shoots && state.pauseUntil > frame.elapsed) {
+            fight.phase = Fight::burst;
+            fight.shots = 0;
+            fight.until = state.pauseUntil;
+        }
+    }
+    if (fight.phase == Fight::first || fight.phase == Fight::burst) {
+        if (frame.elapsed >= fight.until || !shoots) { fight.phase = Fight::ad; return false; }
+        state.speed = 0;
+        return true;
+    }
+    return false;
+}
+
 void cross_step(Bot& bot, const CrossBehavior& cross, const Frame& frame)
 {
     if (cross.waypoints.size() < 2) {
@@ -243,6 +318,7 @@ void cross_step(Bot& bot, const CrossBehavior& cross, const Frame& frame)
         return;
     }
     auto& state = bot.cross;
+    if (prepare_peek_combat(bot, state, cross.extras, frame)) return;
     if (frame.elapsed < state.pauseUntil) {
         return;
     }
@@ -300,6 +376,7 @@ void cross_step(Bot& bot, const CrossBehavior& cross, const Frame& frame)
 // port: app/site/next/js/BiMsX6Xn.js (beautified 44879-44929) @f74986c
 void path_step(Bot& bot, const PathBehavior& path, const Frame& frame)
 {
+    if (prepare_peek_combat(bot, bot.path, path.extras, frame)) return;
     auto& state = bot.path;
     if (!bot.view.alive || frame.elapsed < state.pauseUntil || path.waypoints.size() < 2) {
         return;
@@ -372,6 +449,45 @@ void strafe_plan(Bot& bot, const StrafeBehavior& strafe)
     if (!strafe.counterStrafe) {
         bot.strafePoint = bot.strafeDirection * bot.rng.range(strafe.travel) / 2;
         bot.rng.range(strafe.speed);
+        return;
+    }
+    if (strafe.turn) {
+        // ad-custom-v1: Custom A-D. Bursts first (same as Duel), then a timed leg:
+        // distance = speed x range(turn), clamped to the lane edge (turning early there).
+        // Same draw order as the game's cb in BiMsX6Xn.js.
+        if (strafe.burst && strafe.burst->size() >= 7) {
+            const auto& burst = *strafe.burst;
+            if (!(bot.duelBurst > 0) && !bot.duelTapLeg && bot.rng.next() < burst[0]) {
+                bot.duelBurst = static_cast<int>(
+                    burst[1] + std::floor(bot.rng.next() * (burst[2] - burst[1] + 1)));
+            }
+            if (bot.duelBurst > 0) {
+                --bot.duelBurst;
+                bot.duelTapLeg = true;
+                const double half = strafe.travel.max / 2;
+                const double step = bot.rng.range({burst[3], burst[4]});
+                double point = bot.strafePoint + bot.strafeDirection * step;
+                if (std::abs(point) > half) {
+                    bot.strafeDirection *= -1;
+                    point = bot.strafePoint + bot.strafeDirection * step;
+                }
+                bot.strafePoint = std::clamp(point, -half, half);
+                bot.strafeCap = bot.rng.range(strafe.speed);
+                bot.strafe = {};
+                bot.strafe.index = 1;
+                bot.strafeWaiting = false;
+                return;
+            }
+            bot.duelTapLeg = false;
+        }
+        const double half = strafe.travel.max / 2;
+        const double time = bot.rng.range(*strafe.turn);
+        bot.strafePoint = std::clamp(
+            bot.strafePoint + bot.strafeDirection * strafe.speed.max * time, -half, half);
+        bot.strafeCap = bot.rng.range(strafe.speed);
+        bot.strafe = {};
+        bot.strafe.index = 1;
+        bot.strafeWaiting = false;
         return;
     }
     if (strafe.burst && strafe.burst->size() >= 7) {
@@ -716,7 +832,8 @@ void strafe_step(Bot& bot, const StrafeBehavior& strafe, const Frame& frame)
     follow(bot, bot.strafe, points, bot.strafeCap, false, points.size(), true, false, false, frame);
     if (bot.strafe.finished) {
         bot.strafeWaiting = true;
-        const double pause = strafe.burst && strafe.burst->size() >= 7
+        // ad-custom-v1: Custom A-D can have hold without burst; duel_pause handles both.
+        const double pause = (strafe.burst && strafe.burst->size() >= 7) || strafe.hold
             ? duel_pause(bot, strafe)
             : bot.rng.range(strafe.dwell.value_or(SceneRange{}));
         bot.strafe.pauseUntil = frame.elapsed + pause;
@@ -1360,7 +1477,13 @@ void update_bot(Bot& bot, const Frame& frame)
 // port: app/site/next/js/CnrSARj_.js (1005-1022, 3300-3343) @91eb5be
 void update_facing(Bot& bot, const Frame& frame)
 {
-    if (frame.faceAlways) {
+    const bool liveFacing = std::ranges::any_of(bot.actor->behaviors, [](const Behavior& entry) {
+        if (const auto* value = entry.as<StrafeBehavior>()) return value->extras.value("facePlayer", false);
+        if (const auto* value = entry.as<PathBehavior>()) return value->extras.value("facePlayer", false);
+        if (const auto* value = entry.as<CrossBehavior>()) return value->extras.value("facePlayer", false);
+        return false;
+    });
+    if (frame.faceAlways || liveFacing) {
         // bot-face-v1: rules.trackNoFire bots look straight at you every tick.
         const auto position = bot.view.position + bot.view.offset;
         bot.view.yaw = std::atan2(frame.eye.x - position.x, frame.eye.z - position.z);

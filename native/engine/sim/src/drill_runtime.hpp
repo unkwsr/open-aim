@@ -5,6 +5,7 @@
 
 #include "av/sim/drill_round.hpp"
 #include "drill_hunter.hpp"
+#include "facing_strafe.hpp"
 
 #include <cmath>
 #include <optional>
@@ -302,6 +303,15 @@ struct Settings {
 };
 
 struct RouteState {
+    struct PeekFight {
+        enum Phase { first, ad, burst, returning } phase = ad;
+        std::uint64_t born = 0;
+        std::size_t stop = 0;
+        int shots = 0;
+        double until = 0;
+    };
+    std::optional<PeekFight> peekFight;
+    bool peekApproaching = false;
     std::size_t index = 0;
     double speed = 0;
     double pauseUntil = -1;
@@ -365,6 +375,9 @@ struct Bot {
     double respawnAt = -1, crossAt = -1;
     double fullHealth = 0;
     RouteState path, cross, strafe;
+    FacingStrafeState routeFacing, strafeFacing;
+    int stopShots = 0;
+    std::int64_t stopMoveUntil = -1;
     double strafeDirection = 1, strafePoint = 0, strafeCap = 0;
     int duelBurst = 0; // duel-strafe-v1: taps left in the current ADAD burst
     bool duelTapLeg = false; // duel-strafe-v1: last leg was a tap

@@ -150,6 +150,9 @@ json behavior_json(const Behavior& behavior)
         if (strafe.hold) {
             object["hold"] = *strafe.hold;
         }
+        if (strafe.turn) {
+            object["turn"] = range_json(*strafe.turn);
+        }
         object["counterStrafe"] = strafe.counterStrafe;
         return merge_extras(std::move(object), strafe.extras);
     }
@@ -278,6 +281,12 @@ json behavior_json(const Behavior& behavior)
         }
         if (!replay.fights.empty()) {
             object["fights"] = replay.fights;
+        }
+        if (replay.adTurn) {
+            object["adTurn"] = range_json(*replay.adTurn);
+        }
+        if (replay.adPause) {
+            object["adPause"] = range_json(*replay.adPause);
         }
         if (replay.chaos) {
             object["chaos"] = *replay.chaos;

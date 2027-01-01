@@ -21,7 +21,7 @@ import {
 import { arenaSize, arenaRect, setArenaRect, ARENA_REACH, ARENA_MIN, arenaWallHeight, surfaceFor, darkArena, targetColor, arenaSurface, setArenaSurface, SURFACES, ARENA_COLOR_KEYS, arenaColor, customArenaColor } from "./arena.js";
 import { resizePiece, wallDepth, createPieceSnap, MIN_SIZE, MAX_SIZE } from './transform.js';
 const FREE = { hardMin: MIN_SIZE, hardMax: MAX_SIZE }; // studio-free-size: what the number boxes accept
-import { unpredictableOffset, botSpeed, speedScale, defaultSpeedScale, SPEED_SCALE } from './strafe.js';
+import { unpredictableOffset, botSpeed, speedScale, defaultSpeedScale, SPEED_SCALE, AD_TURN, AD_PAUSE, adTurnRange, adPauseRange } from './strafe.js';
 import { BOXYARDS } from "./boxyards.js";
 import { loadMap } from "./map-data.js";
 import { createView3D } from "./view3d.js";
@@ -1290,7 +1290,7 @@ function basePreviewPos(b, t) {
   const speed = botSpeed(b);
   if (b.move === "strafe") {
     const a = across(b);
-    if (b.unpredictable === true || b.unpredictable === "duel") {
+    if (b.unpredictable === true || b.unpredictable === "duel" || b.unpredictable === "custom") {
       const offset = unpredictableOffset(b, t);
       return { x: b.x + a.x * offset, z: b.z + a.z * offset, shown: true };
     }
@@ -2172,7 +2172,7 @@ function randomZoneGroup(b) {
   const kids = [field("Random zone", seg([[false, "Off"], [true, "On"]], !!z.on, set((zz, v) => (zz.on = v))),
     z.on
       ? (peek
-        ? "Each peek swings out to a random point in the purple area. Cover stays where you put it. The Studio picks 12 hidden points each time you press Play; you only see the area."
+        ? "Each peek swings out to a random point in the purple area. Cover stays where you put it. The Studio picks 12 hidden points each time you press Play; you only see the area. The purple area only selects the peek point; subsequent A-D movement follows How wide and can leave the area."
         : "Each time it shows up it stands at a new random point in the purple area (never the same spot twice in a row). You only see the area, not where it will be.")
       : "Off: it uses the exact spot you placed. On: anywhere inside an area, so you can't know where it will be.")];
   if (z.on) kids.push(
@@ -3788,6 +3788,32 @@ function removeStart(index) {
   S.startSel = n ? Math.max(0, Math.min(n - 1, index - 1)) : null;
   renderSide(); draw();
 }
+// ad-custom-v1: the Custom A-D controls shared by Strafer, Peeker and Hunter: the time a direction is
+// kept (adTurn), the stop at each turn (adPause), and optional quick bursts / longer holds on top.
+function adCustomFields(b, prefix = "") {
+  const r = (v) => Math.round(v * 100) / 100;
+  const turn = adTurnRange(b), pause = adPauseRange(b);
+  const pair = (lo, hi, step, val, fmt, apply) => h("div", { class: "slider-pair" },
+    slider(lo, hi, step, val[0], fmt, (dd, v) => mod((it) => apply(it, v, true))(dd)),
+    slider(lo, hi, step, val[1], fmt, (dd, v) => mod((it) => apply(it, v, false))(dd)));
+  return h("div", { class: "ad-custom" },
+    field(prefix + "Turn after", pair(AD_TURN[0], AD_TURN[1], 0.05, turn, secs, (it, v, first) => {
+      const t = adTurnRange(it);
+      it.adTurn = first ? [r(Math.min(v, t[1])), r(t[1])] : [r(t[0]), r(Math.max(v, t[0]))];
+    }), "Each move picks a random duration in this range and moves at full speed until stopping and reversing. It turns early at the A-D movement width limit. For peekers, How wide is centered on the chosen peek point; A-D movement can leave the purple random zone."),
+    field(prefix + "Stop at each turn", pair(AD_PAUSE[0], AD_PAUSE[1], 0.05, pause, secs, (it, v, first) => {
+      const p = adPauseRange(it);
+      it.adPause = first ? [r(Math.min(v, p[1])), r(p[1])] : [r(p[0]), r(Math.max(v, p[0]))];
+    }), "How long it stands still at each turn before going the other way."),
+    field(prefix + "Quick bursts", slider(0, 100, 5, Math.round(Number.isFinite(b.adBurst) ? b.adBurst : 0), (v) => (v ? `${v}%` : "Off"), (dd, v) => mod((it) => (it.adBurst = v))(dd)),
+      "Chance to do a quick 2 to N tap burst (ADAD) before the next long move."),
+    b.adBurst > 0 ? field(prefix + "Burst taps", slider(2, 8, 1, Math.round(Number.isFinite(b.adBurstTaps) ? b.adBurstTaps : 4), (v) => `up to ${v}`, (dd, v) => mod((it) => (it.adBurstTaps = v))(dd)), "The burst is 2 to this many quick reversals.") : null,
+    field(prefix + "Long hold", slider(0, 100, 5, Math.round(Number.isFinite(b.adHold) ? b.adHold : 0), (v) => (v ? `${v}%` : "Off"), (dd, v) => mod((it) => (it.adHold = v))(dd)),
+      "Chance to stand still longer than usual at a turn, so you can't time the next move."),
+    b.adHold > 0 ? field(prefix + "Hold time", h("div", { class: "slider-pair" },
+      slider(0.1, 3, 0.05, Number.isFinite(b.adHoldMin) ? b.adHoldMin : 0.4, secs, (dd, v) => mod((it) => { it.adHoldMin = v; if ((it.adHoldMax ?? 1) < v) it.adHoldMax = v; })(dd)),
+      slider(0.1, 3, 0.05, Number.isFinite(b.adHoldMax) ? b.adHoldMax : 1, secs, (dd, v) => mod((it) => { it.adHoldMax = v; if ((it.adHoldMin ?? 0.4) > v) it.adHoldMin = v; })(dd)))) : null);
+}
 function botPanel(b) {
   if (isDot(b)) return dotPanel(b);
   const m = MOVES[botKind(b)];
@@ -3819,10 +3845,11 @@ function botPanel(b) {
       Number.isFinite(b.speedScale) ? h("button", { class: "btn small", onclick: () => { edit(mod((it) => (it.speedScale = null))); renderSide(); } }, "Use default") : null),
       h("span", {}, h("b", {}, "! Default: 1.25× with no gun, 1× with a gun in hand."), " 1.25× is your own speed with no gun (6.75 m/s), 1× your speed with a Vandal (5.4 m/s). Also speeds up or slows down strafes and peeks.")));
   if (b.move === "strafe") {
-    moveGroup.append(
-      field("Movement", seg([[false, "Predictable"], [true, "Unpredictable"], ["duel", "Duel"]], b.unpredictable === "duel" ? "duel" : b.unpredictable === true, set((it, v) => (it.unpredictable = v))), "Unpredictable mixes short taps and longer strafes with short, random pauses. Duel moves like a player in a fight: full swings, quick A-D bursts and short holds. All at full speed, within the movement width."),
+    moveGroup.append(...[
+      field("Movement", seg([[false, "Predictable"], [true, "Unpredictable"], ["duel", "Duel"], ["custom", "Custom"]], b.unpredictable === "duel" ? "duel" : b.unpredictable === "custom" ? "custom" : b.unpredictable === true, set((it, v) => (it.unpredictable = v))), "Unpredictable mixes short taps and longer strafes with short, random pauses. Duel moves like a player in a fight: full swings, quick A-D bursts and short holds. Custom times each direction: you set how long it keeps one direction and how long it stops at each turn. All at full speed, within the movement width."),
+      b.unpredictable === "custom" ? adCustomFields(b) : null,
       field("How wide", slider(0.4, 12, 0.1, b.width, metres, (dd, v) => mod((it) => (it.width = v))(dd)), (() => { const r = wallInfo(b)?.room; return r && r.limited ? `A wall is in the way: it strafes ${r.width} m here (the red part is cut off). Or drag the orange end dots on the map.` : "Or drag the orange end dots on the map."; })()), // bot-walls-v1
-      speed);
+      speed].filter(Boolean));
   } else if (b.move === "peek") {
     moveGroup.append(...[
       field("At the peek", seg([[true, "Strafes A-D"], [false, "Holds still"], ["random", "Random", "Strafes or holds still, picked again every time it comes out"]],
@@ -3830,6 +3857,13 @@ function botPanel(b) {
         b.peekStrafe === "random" ? "Every time it comes out (after a kill or after hiding) it's a coin flip: strafe or hold still." : null),
       b.peekStrafe ? field("How wide", slider(0.4, 8, 0.1, peekWidth(b), metres, (dd, v) => mod((it) => { it.peekWidth = v; for (const q of it.spots || []) delete q.peekWidth; })(dd)),
         `How far it strafes A-D at the peek spot, end to end (default ${PEEK_WIDTH.toFixed(1)} m). This sets every spot; drag the orange dots at a spot to change just that one.`) : null,
+      b.peekStrafe ? field("A-D style", seg([[false, "Pattern"], [true, "Custom"]], b.peekAd === true, set((it, v) => (it.peekAd = v))),
+        "Pattern uses the same quick steps every time. Custom times each direction: how long it keeps one direction and how long it stops at each turn.") : null,
+      b.peekStrafe && b.peekAd ? adCustomFields(b, "At the peek: ") : null,
+      b.peekStrafe ? field("Shoot first at peek", slider(0, 100, 5,
+        Number.isFinite(b.peekShootChance) ? b.peekShootChance : 50, (v) => `${v}%`,
+        (dd, v) => mod((it) => (it.peekShootChance = v))(dd)),
+        "Chance to shoot during the arrival stop before starting A-D. 0% starts A-D without shooting first; 100% always tries to shoot first. Requires Shoots back; shots must fit within the stop and reaction time. Holds still always shoots and ignores this setting.") : null,
       field("Time out in the open", slider(0.3, 60, 0.1, b.wait, secs, (dd, v) => mod((it) => (it.wait = v))(dd)), "Then it walks back behind cover."),
       // A flashing peeker hides behind cover for this long too, then flashes and peeks again.
       takingTurns() || b.tradeOf ? null : field("Time behind cover", slider(0.2, 5, 0.1, b.coverWait ?? 1, secs, (dd, v) => mod((it) => (it.coverWait = v))(dd)), "Before it peeks again."),
@@ -3853,7 +3887,7 @@ function botPanel(b) {
   } else if (b.move === "mirror") {
     moveGroup.append(...mirrorControls(b));
   } else if (isHunter2(b)) {
-    moveGroup.append(...hunter2Controls(b, speed));
+    moveGroup.append(...hunter2Controls(b, speed).filter(Boolean));
   } else if (b.move === "hunter") {
     moveGroup.append(h("div", { class: "field" }, h("button", { class: "btn small primary", onclick: () => edit(mod((it) => toHunter2(it))) }, "Switch to the new Hunter"),
       h("p", { class: "help" }, "This is the old Hunter. The new one picks a different spot, way in and peek each time, and you control each part.")));
@@ -3879,11 +3913,14 @@ function botPanel(b) {
     moveGroup.append(field("Pose", seg([[false, "Standing"], [true, "Crouching"]], b.crouch, set((it, v) => { it.crouch = v; it.crouchRandom = false; })),
       b.move === "peek" ? "Crouching stays low for the peek and return. Movement speed still follows Walk / Run." : null));
   }
-  if (b.move === "still" || b.move === "strafe") {
+  if (["still", "strafe", "cross", "patrol"].includes(b.move)) {
     const fixed = typeof b.facing === "number";
     moveGroup.append(field("Faces", seg([[false, "Always faces you"], [true, "A direction I pick"]], fixed,
       (v) => edit(mod((it) => (it.facing = v ? Math.round(yawDeg(it, S.drill.start)) : null)))),
-    fixed ? "Drag the white dot in front of the bot on the map, or use the slider. It strafes along its own left and right." : "It turns to keep facing you."));
+    fixed ? b.move === "strafe"
+      ? "Drag the white dot in front of the bot on the map, or use the slider. It strafes along its own left and right."
+      : "Drag the white dot in front of the bot on the map, or use the slider."
+      : "It turns to keep facing you."));
     if (fixed) moveGroup.append(slider(0, 359, 1, b.facing, (v) => `${v}°`, (dd, v) => mod((it) => (it.facing = v))(dd)));
   }
   out.push(moveGroup);
@@ -3989,13 +4026,14 @@ function dotPanel(b) {
   const moves = h("div", { class: "group" },
     field("Moves", seg([["still", "Still"], ["strafe", "Side to side"]], b.move === "strafe" ? "strafe" : "still", set((it, v) => (it.move = v))),
       b.move !== "strafe" ? null : onWall ? "Moves left and right along the wall." : "Moves left and right across your view."));
-  if (b.move === "strafe") moves.append(
-    field("Movement", seg([[false, "Predictable"], [true, "Unpredictable"], ["duel", "Duel"]], b.unpredictable === "duel" ? "duel" : b.unpredictable === true, set((it, v) => (it.unpredictable = v)))),
+  if (b.move === "strafe") moves.append(...[
+    field("Movement", seg([[false, "Predictable"], [true, "Unpredictable"], ["duel", "Duel"], ["custom", "Custom"]], b.unpredictable === "duel" ? "duel" : b.unpredictable === "custom" ? "custom" : b.unpredictable === true, set((it, v) => (it.unpredictable = v)))),
+    b.unpredictable === "custom" ? adCustomFields(b) : null,
     field("How wide", slider(0.4, 12, 0.1, b.width, metres, (dd, v) => mod((it) => (it.width = v))(dd)), "Or drag the orange end dots on the map."),
     field("Speed", seg([["walk", "Walk"], ["run", "Run"]], b.speed, set((it, v) => (it.speed = v)))),
     field("Speed multiplier", h("div", {},
       slider(SPEED_SCALE[0], SPEED_SCALE[1], 0.05, speedScale(b), (v) => `${v.toFixed(2)}×${Math.abs(v - defaultSpeedScale(b)) < 1e-9 ? " (default)" : ""}`, (dd, v) => mod((it) => (it.speedScale = v))(dd)),
-      Number.isFinite(b.speedScale) ? h("button", { class: "btn small", onclick: () => { edit(mod((it) => (it.speedScale = null))); renderSide(); } }, "Use default") : null)));
+      Number.isFinite(b.speedScale) ? h("button", { class: "btn small", onclick: () => { edit(mod((it) => (it.speedScale = null))); renderSide(); } }, "Use default") : null))].filter(Boolean));
   out.push(moves,
     h("div", { class: "group" }, showsUpField(b, d)),
     // dot-spots-v1: extra spots and a random zone, both sticking to walls like the dot.
@@ -4081,6 +4119,7 @@ function multiSeg(options, values, toggle) {
     h("button", { class: values.includes(v) ? "on" : "", role: "checkbox", "aria-checked": String(values.includes(v)), title: title || null, onclick: () => toggle(v) }, label)));
 }
 function hunter2Controls(b, speed) {
+  const set = (fn) => (v) => edit(mod((it) => fn(it, v)));
   const p = hunter2Parts(b), tr = hunterTrack(b);
   const toggle = (k, all) => (v) => edit(mod((it) => { const cur = hunter2Parts(it)[k]; const next = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]; if (next.length) it[{ moves: "hunterMoves", after: "hunterAfter", fights: "hunterFights" }[k]] = all.map(([x]) => x).filter((x) => next.includes(x)); }));
   const r1 = (v) => Math.round(v * 10) / 10;
@@ -4107,6 +4146,9 @@ function hunter2Controls(b, speed) {
     field("Peek moves", multiSeg(H2_MOVES, p.moves, toggle("moves", H2_MOVES)), "It picks one of these each time (hover for what each does)."),
     field("After it peeks", multiSeg(H2_AFTER, p.after, toggle("after", H2_AFTER)), "Falls back, re-peeks: also when you shoot at it."),
     field("While it shoots", multiSeg(H2_FIGHTS, p.fights, toggle("fights", H2_FIGHTS))),
+    p.fights.includes("ad") ? field("A-D style", seg([[false, "Built-in"], [true, "Custom"]], b.hunterAdCustom === true, set((it, v) => (it.hunterAdCustom = v))),
+      "Built-in picks random swings and pauses. Custom times each direction: how long it keeps one direction and how long it stops at each turn.") : null,
+    p.fights.includes("ad") && b.hunterAdCustom ? adCustomFields(b, "While fighting: ") : null,
     field("Randomness", slider(0, 100, 5, Math.round(p.chaos * 100), (v) => `${v}%`, (dd, v) => mod((it) => (it.hunterChaos = v))(dd)), "How much its timing, speed, swing length and way in change from run to run. Higher also means it sometimes takes the fight early, and waits when you already aim at its spot."),
     field("Preview", h("div", {},
       h("button", { class: "btn small", onclick: () => { h2Seeds.set(b.id, (h2Seeds.get(b.id) || 1) + 1); renderSide(); draw(); } }, "Show other random runs"),

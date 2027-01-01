@@ -632,6 +632,209 @@ TEST_CASE("A bot's bullet slows the player")
     CHECK(slow_after_hit(true) == -1);
 }
 
+TEST_CASE("Drill strafers stop to shoot and resume moving between shots")
+{
+    const test::DrillResources resources;
+    for (const bool timed : {false, true}) {
+        CAPTURE(timed);
+        auto file = base_drill(8);
+        auto actor = sphere_actor("strafer");
+        actor.body.shape = BodyShape::humanoid;
+        actor.body.weapon = "vandal";
+        StrafeBehavior strafe;
+        strafe.speed = {5.4, 5.4};
+        strafe.travel = {3, 3};
+        strafe.dwell = SceneRange{0.18, 0.18};
+        strafe.counterStrafe = true;
+        if (timed) strafe.turn = SceneRange{0.2, 0.45};
+        actor.behaviors.push_back({BehaviorKind::strafe, strafe});
+        ShooterBehavior shooter;
+        shooter.difficulty = "easy";
+        shooter.reaction = {0, 0};
+        shooter.fireInterval = SceneRange{0.05, 0.05};
+        shooter.aimErrorDeg = 45;
+        shooter.maxRangeM = 60;
+        actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(actor);
+        file.doc.spawners.push_back(fixed_spawner("only", actor, {0, 0, -8}));
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+                         resources.weapons, world.collision, world.projectiles, {.seed = 5});
+        Vec3 previous{0, 0, -8};
+        unsigned shots = 0, resumes = 0;
+        bool fired = false;
+        while (!round.result().complete) {
+            round.step({});
+            if (round.bots().empty()) continue;
+            const auto position = round.bots()[0].position + round.bots()[0].offset;
+            const double speed = std::hypot(position.x - previous.x, position.z - previous.z) * 128;
+            if (fired && speed > 1) { ++resumes; fired = false; }
+            for (const auto& shot : round.enemy_shots()) {
+                (void)shot;
+                CHECK(speed <= 0.1);
+                ++shots;
+                fired = true;
+            }
+            previous = position;
+        }
+        CHECK(shots > 1);
+        CHECK(resumes > 1);
+    }
+}
+
+TEST_CASE("Drill peekers finish the approach before optional arrival burst and A-D stop-shoot")
+{
+    const test::DrillResources resources;
+    bool firstShotAtArrival = false, firstShotAfterArrival = false;
+    for (const double chance : {-1.0, 0.0, 0.25, 1.0})
+    for (unsigned seed = 1; seed <= 6; ++seed) {
+        CAPTURE(seed, chance);
+        auto file = base_drill(7);
+        auto actor = sphere_actor("peeker");
+        actor.body.shape = BodyShape::humanoid;
+        actor.body.weapon = "vandal";
+        CrossBehavior cross;
+        cross.speed = 5.4;
+        cross.counterStrafe = true;
+        cross.waypoints = {{-4, 0, -8}, {0, 0, -8}, {0.7, 0, -8}, {-0.5, 0, -8}, {0.6, 0, -8}, {-4, 0, -8}};
+        cross.pauses = {{1, 0.1}, {2, 0.12}, {3, 0.12}, {4, 0.12}};
+        cross.extras["peekCombat"] = nlohmann::json{{"at", 1}, {"last", 4}};
+        if (chance >= 0) cross.extras["peekCombat"]["firstShotChance"] = chance;
+        actor.behaviors.push_back({BehaviorKind::cross, cross});
+        ShooterBehavior shooter;
+        shooter.difficulty = "easy";
+        shooter.reaction = {0, 0};
+        shooter.cadence = "weapon";
+        shooter.aimErrorDeg = 45;
+        shooter.maxRangeM = 60;
+        actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+        file.doc.actors.push_back(actor);
+        file.doc.spawners.push_back(fixed_spawner("only", actor, {-4, 0, -8}));
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+            resources.weapons, world.collision, world.projectiles, {.seed = seed});
+        Vec3 previous{-4, 0, -8};
+        unsigned shots = 0, resumes = 0;
+        bool fired = false;
+        while (!round.result().complete) {
+            round.step({});
+            if (round.bots().empty()) continue;
+            const auto position = round.bots()[0].position + round.bots()[0].offset;
+            const double speed = std::hypot(position.x - previous.x, position.z - previous.z) * 128;
+            if (fired && speed > 1) { ++resumes; fired = false; }
+            for (const auto& shot : round.enemy_shots()) {
+                (void)shot;
+                CHECK(speed <= 0.1);
+                CHECK(position.x >= -0.51);
+                if (!shots) {
+                    firstShotAtArrival |= std::abs(position.x) < 0.01;
+                    firstShotAfterArrival |= std::abs(position.x) > 0.6;
+                    if (chance == 0) CHECK(std::abs(position.x) > 0.6);
+                    if (chance == 1) CHECK(std::abs(position.x) < 0.01);
+                }
+                ++shots; fired = true;
+            }
+            previous = position;
+        }
+        CHECK(shots >= 3);
+        CHECK(shots <= 8); // 0.1/0.12 second pauses fit at most two Vandal shots.
+        CHECK(resumes >= 2);
+    }
+    CHECK(firstShotAtArrival);
+    CHECK(firstShotAfterArrival);
+}
+
+TEST_CASE("Drill hold peekers reach the landing point and stay there for the authored pause")
+{
+    const test::DrillResources resources;
+    auto file = base_drill(5);
+    auto actor = sphere_actor("hold-peeker");
+    actor.body.shape = BodyShape::humanoid;
+    actor.body.weapon = "vandal";
+    CrossBehavior cross;
+    cross.speed = 5.4;
+    cross.counterStrafe = true;
+    cross.waypoints = {{-4, 0, -8}, {0, 0, -8}, {-4, 0, -8}};
+    cross.pauses = {{1, 0.7}};
+    cross.extras["peekCombat"] = nlohmann::json{{"at", 1}, {"last", 1}, {"hold", true}};
+    actor.behaviors.push_back({BehaviorKind::cross, cross});
+    ShooterBehavior shooter;
+    shooter.reaction = {0, 0};
+    shooter.cadence = "weapon";
+    shooter.aimErrorDeg = 45;
+    shooter.maxRangeM = 60;
+    actor.behaviors.push_back({BehaviorKind::shooter, shooter});
+    file.doc.actors.push_back(actor);
+    file.doc.spawners.push_back(fixed_spawner("only", actor, {-4, 0, -8}));
+    const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+    DrillRound round(file, test::rules, resources.bodies, resources.movement,
+        resources.weapons, world.collision, world.projectiles, {.seed = 1});
+    int arrived = -1, departed = -1;
+    unsigned shots = 0;
+    for (int tick = 0; tick < 512 && !round.result().complete; ++tick) {
+        round.step({});
+        if (round.bots().empty()) continue;
+        const auto p = round.bots()[0].position + round.bots()[0].offset;
+        if (std::abs(p.x) < 0.001 && arrived < 0) arrived = tick;
+        if (arrived >= 0 && p.x < -0.01 && departed < 0) departed = tick;
+        for (const auto& shot : round.enemy_shots()) {
+            (void)shot;
+            CHECK(std::abs(p.x) < 0.001);
+            CHECK(p.z == doctest::Approx(-8));
+            ++shots;
+        }
+    }
+    REQUIRE(arrived >= 0);
+    REQUIRE(departed > arrived);
+    CHECK((departed - arrived) / 128.0 == doctest::Approx(0.7).epsilon(0.05));
+    CHECK(shots > 0);
+    CHECK(shots > 3); // A long pause continues firing at weapon cadence.
+    CHECK(shots <= 8);
+}
+
+TEST_CASE("Drill moving peekers strafers crossers and rushers face the player without shooting")
+{
+    const test::DrillResources resources;
+    for (const auto* order : {"together", "inOrder"}) {
+        auto drill = new_drill("range");
+        drill["round"]["order"] = order;
+        drill["round"]["atOnce"] = 5;
+        for (const auto* move : {"peek", "strafe", "cross", "patrol", "still"}) {
+            auto bot = new_bot(move, {-4, 0, -8});
+            bot["shoots"] = "off";
+            if (std::string_view(move) == "still") bot["facing"] = 90;
+            drill["items"].push_back(bot);
+        }
+        DrillFile file;
+        file.doc = compile(drill, 1).doc;
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+            resources.weapons, world.collision, world.projectiles, {.seed = 1});
+        unsigned checks = 0;
+        for (int tick = 0; tick < 256; ++tick) {
+            std::vector<std::pair<std::uint32_t, Vec3>> previous;
+            for (const auto& bot : round.bots()) {
+                if (bot.alive) previous.push_back({bot.id, bot.position + bot.offset});
+            }
+            DrillInput input;
+            input.movement.strafe = 1;
+            round.step(input);
+            for (const auto& bot : round.bots()) {
+                if (!bot.alive || bot.templateId == "actor-5") continue;
+                const auto old = std::ranges::find_if(previous, [&](const auto& value) { return value.first == bot.id; });
+                if (old == previous.end()) continue;
+                // Facing updates before this tick's bot movement.
+                const auto p = old->second;
+                const auto eye = round.pose().eye;
+                const double want = std::atan2(eye.x - p.x, eye.z - p.z);
+                CHECK(std::abs(std::remainder(bot.yaw - want, 2 * std::numbers::pi)) < 0.001);
+                ++checks;
+            }
+        }
+        CHECK(checks > 40);
+    }
+}
+
 TEST_CASE("Drill rounds accept every enemy rank and report it")
 {
     const test::DrillResources resources;
