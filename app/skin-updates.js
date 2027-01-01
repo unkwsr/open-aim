@@ -1,4 +1,3 @@
-// Startup updates installed folders only. Collection uses the same pinned GitHub snapshot.
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -6,6 +5,7 @@ const crypto = require("node:crypto");
 const { scan, validateIdentity, validateThumbnail } = require("./custom-skins.js");
 const { snapshot } = require("./skin-github.js");
 const { check, readTree, validID, version, validateManifests, receipt } = require("./skin-files.js");
+const { readLocalMarker } = require("./ovskin-importer.js");
 
 function stat(p) {
   return fs.lstatSync(p, { throwIfNoEntry: false });
@@ -34,8 +34,6 @@ async function unchanged(dir, record) {
   try { return (await readTree(dir)).sha256 === record.sha256; }
   catch { return false; }
 }
-// skin-busy-v1 (19 Dec 2026): antivirus scanners briefly lock just-written files, so moving the finished folder fails with
-// EPERM/EBUSY/EACCES. Wait and retry for ~10 s, as patch-update.js does (write-retry-v1).
 const lockCodes = ["EPERM","EBUSY","EACCES"];
 async function moveDir(from, to, signal, before = () => {}) {
   for (let i = 0; ; i++) {
@@ -48,7 +46,6 @@ async function moveDir(from, to, signal, before = () => {}) {
     }
   }
 }
-// Leftovers in "incoming" are unfinished downloads. They never decide whether a change worked; the next one clears them.
 function clearIncoming(work, incoming) {
   try { removeWorkDir(work,incoming); }
   catch (error) { console.warn("Skin download cleanup:",error.message); }
@@ -62,7 +59,6 @@ function removeWorkDir(work, target) {
     "Invalid staging directory");
   fs.rmSync(target, { recursive: true });
 }
-// The ownership receipt moves with the directory. A crash between renames leaves a recoverable copy.
 async function recover(ctx) {
   const { previous, owner, root, report, work } = ctx;
   if (!stat(previous)) return;
@@ -97,7 +93,6 @@ async function stage(ctx, row, original, staged, signal, stats) {
     const out = path.join(staged,file.rel);
     await fs.promises.mkdir(path.dirname(out),{recursive:true});
     if (original?.blobs.get(file.rel)?.oid === file.oid) {
-      // Independent copies keep the staged folder isolated from edits to live files.
       await fs.promises.copyFile(path.join(target,file.rel),out,fs.constants.COPYFILE_EXCL);
       stats.reused++;
       advance(file.bytes);
@@ -120,7 +115,6 @@ async function stage(ctx, row, original, staged, signal, stats) {
   async function worker() {
     while (queue.length) await copy(queue.shift());
   }
-  // Finish or abort every pending write before removing staging on cancellation/failure.
   const workers = Array.from({length:Math.min(4,queue.length)},worker);
   try { await Promise.all(workers); }
   catch (error) {
@@ -140,12 +134,12 @@ async function install(ctx, row, signal, stats, request) {
   const { owner, root, work, previous, incoming, reserved, remote } = ctx;
   if (reserved.has(id)) return "reserved";
   const target = path.join(root,id);
+  if (stat(target) && readLocalMarker(target)) return "local";
   const old = owned(target,owner);
   if (stat(target) && old?.id !== id) return "manual";
   if (!old && !request) return "available";
   if (request && old) return "current";
   if (old?.tree === tree) return "current";
-  // GitHub can briefly return a previously seen commit after a push.
   const seen = Array.isArray(old?.prior) ? old.prior : [];
   if (seen.includes(remote.commit)) return "older";
   let original;
@@ -165,7 +159,6 @@ async function install(ctx, row, signal, stats, request) {
     const prior = old?.commit ? [old.commit,...seen].slice(0,8) : [];
     const record = {owner,id,tree,bytes:row.bytes,commit:remote.commit,prior,revision:(old?.revision || 0)+1,sha256};
     fs.writeFileSync(path.join(staged,receipt),JSON.stringify(record),{flag:"wx"});
-    // A manual install or local edit may have happened while the network requests were pending.
     if (old) {
       if (owned(target,owner)?.sha256 !== old.sha256 || !await unchanged(target,old)) return "modified";
     } else if (stat(target)) return "manual";
@@ -191,14 +184,11 @@ async function startup({ home, packaged, appVersion, reserved = new Set(), progr
   const work = path.join(home,".skin-updates");
   try {
     const root = directory(path.join(home,"CustomSkins"));
-    // main.js holds the single-instance lock. Recovery must work offline too.
     if (stat(work)) directory(work);
     const ownerPath = path.join(work,"owner");
     if (stat(path.join(work,"previous"))) {
       await recover({work,previous:path.join(work,"previous"),root,owner:smallFile(ownerPath).toString(),report});
     }
-    // Author checkouts already contain the actual source folders. Never sync over a checkout.
-    if (!packaged) return report;
     directory(work);
     if (!stat(ownerPath)) {
       check(!fs.readdirSync(work).length, "Unknown staging files. Leaving them untouched.");
@@ -212,6 +202,7 @@ async function startup({ home, packaged, appVersion, reserved = new Set(), progr
       previous:path.join(work,"previous"),incoming,
       snapshot: signal => snapshot({repository,branch,signal,fetchImpl,
         reject:error => report.errors.push(error.message)})});
+    if (!packaged) { ctx.lazy = true; return report; }
     const deadline = AbortSignal.any([signal,AbortSignal.timeout(120000)]);
     const remote = ctx.remote = await ctx.snapshot(deadline);
     report.source = {repository:remote.repo,branch:remote.branch,commit:remote.commit};
@@ -239,7 +230,6 @@ async function startup({ home, packaged, appVersion, reserved = new Set(), progr
   }
   return report;
 }
-// Only the main process owns paths, URLs and receipts. Never trust a renderer path or size.
 function checkProfile(ctx) {
   check(ctx.owner && stat(ctx.root)?.isDirectory() && stat(ctx.work)?.isDirectory() &&
     smallFile(ctx.ownerPath).toString() === ctx.owner, "Skin folder changed. Restart openVaim.");
@@ -253,7 +243,6 @@ async function removeInstalled(ctx,id,beforeCommit) {
   checkProfile(ctx);
   beforeCommit();
   check(!stat(ctx.previous) && owned(target,ctx.owner)?.sha256 === record.sha256, protectedMessage);
-  // Recheck outside the live folder. A crash here uses the normal startup rollback.
   await moveDir(target,ctx.previous,undefined,beforeCommit);
   try {
     check(await unchanged(ctx.previous,record), protectedMessage);
@@ -297,9 +286,8 @@ function createLibrary(options) {
     if (!ctx.owner) return {available:[],managed:[]};
     checkProfile(ctx);
     const managed = local(list);
-    // Catalog traffic starts only when the player opens Collection. No packs or audio.
     const signal = AbortSignal.timeout(14000);
-    if (!ctx.remote && !retry && !ctx.report.skipped) return {managed,available:[],offline:true};
+    if (!ctx.remote && !retry && !ctx.report.skipped && !ctx.lazy) return {managed,available:[],offline:true};
     if (!ctx.remote || retry) {
       try {
         const remote = await ctx.snapshot(signal);

@@ -1,8 +1,3 @@
-// Collection: a lobby tab for weapon skins (option B, full-screen picker).
-// Pictures are pre-rendered stills in /aim-ui/collection/ (made once from the game's own
-// skin models by previews/skin-renders/), so the page draws no 3D and costs no frame time.
-// The lobby and both pause menus share the same picker.
-// Equip writes the same keys the old Settings > Visuals rows used (local-customization.js).
 (() => {
   if (window.__aimCollection) return;
   window.__aimCollection = true;
@@ -16,27 +11,26 @@
       if (folderImages.get(key)) return "/aim-ui/collection/" + key + ".png";
       return placeholder;
     }
-    return `/aim-ui/collection/${weapon}--${id}.${(id === 'phaseguard-ghost' /* mystbloom-cards-v2: oni + mystbloom use fitted webp */ || id.startsWith('kuronami-sheriff-')) ? 'png' : 'webp'}`;
+    return `/aim-ui/collection/${weapon}--${id}.${(id === 'phaseguard-ghost' || id.startsWith('kuronami-sheriff-')) ? 'png' : 'webp'}`;
   }
-  // family: skins shown as one tile with a variant picker
   const WEAPONS = [
     { id: "ghost", label: "Ghost", key: "es-ghost-skin", global: "__aimGhostSkin", fallback: "default", skins: [
       { id: "default", name: "Ghost" },
       { id: "smite-ghost", name: "Smite Ghost" },
-      /* phaseguard-ghost-v1 */ { id: "phaseguard-ghost", name: "Phaseguard Ghost", variant: "Blue" },
+      { id: "phaseguard-ghost", name: "Phaseguard Ghost", variant: "Blue" },
     ] },
     { id: "sheriff", label: "Sheriff", key: "es-sheriff-skin", global: "__aimSheriffSkin", fallback: "default", skins: [
       { id: "default", name: "Sheriff" },
       { id: "singularity-sheriff", name: "Singularity Sheriff" },
       { id: "arcane-sheriff", name: "Arcane Sheriff" },
-      /* kuronami-sheriff-v1 */ { id: "kuronami-sheriff-white", name: "Kuronami Sheriff", family: "kuronami-sheriff", variant: "White", swatch: "#e8edf0" },
+      { id: "kuronami-sheriff-white", name: "Kuronami Sheriff", family: "kuronami-sheriff", variant: "White", swatch: "#e8edf0" },
       { id: "kuronami-sheriff-black-red", name: "Kuronami Sheriff", family: "kuronami-sheriff", variant: "Black/Red", swatch: "#54272d" },
     ] },
     { id: "vandal", label: "Vandal", key: "es-vandal-skin", global: "__aimVandalSkin", fallback: "default-vandal", skins: [
       { id: "default-vandal", name: "Vandal" },
       { id: "black-market-vandal", name: "Black Market" },
-      /* holo-meridian-lvl2-only-v1 */{ id: "holo-meridian-level-2", name: "Holo Meridian" },
-      /* champions-vandal-2021-v1 */{ id: "champions-vandal", name: "Champions 2021 Vandal", family: "champions-vandal", variant: "Normal" },
+      { id: "holo-meridian-level-2", name: "Holo Meridian" },
+      { id: "champions-vandal", name: "Champions 2021 Vandal", family: "champions-vandal", variant: "Normal" },
       { id: "champions-vandal-mvp", name: "Champions 2021 Vandal", family: "champions-vandal", variant: "MVP" },
       { id: "vct-2025-vandal", name: "VCT 2025 Vandal" },
       { id: "rgx-vandal-yellow", name: "RGX 11z Pro Vandal", family: "rgx", swatch: "#f2c200", variant: "Yellow" },
@@ -53,13 +47,11 @@
       { id: "prime-vandal-blue", name: "Prime Vandal", family: "prime-vandal", swatch: "#3fff99", variant: "Blue" },
       { id: "prime-vandal-yellow", name: "Prime Vandal", family: "prime-vandal", swatch: "#f4d654", variant: "Yellow" },
       { id: "singularity-vandal", name: "Singularity Vandal" },
-      /* rogue-vandal-v1 rogue-vandal-white-v1 */ { id: "rogue-vandal-white", name: "Rogue Vandal", family: "rogue-vandal", swatch: "#e9eef2", variant: "White" },
+      { id: "rogue-vandal-white", name: "Rogue Vandal", family: "rogue-vandal", swatch: "#e9eef2", variant: "White" },
       { id: "rogue-vandal", name: "Rogue Vandal", family: "rogue-vandal", swatch: "#26282c", variant: "Standard" },
-      /* evori-vandal-v1 */ { id: "evori-vandal-pink", name: "Evori Dreamwings Vandal", family: "evori-vandal", swatch: "#f0a6d8", variant: "Pink" },
-      /* solarstride-vandal-v1 */ { id: "solarstride-vandal-blue", name: "Solarstride Vandal", family: "solarstride-vandal", swatch: "#4b55c8", variant: "Blue" },
+      { id: "evori-vandal-pink", name: "Evori Dreamwings Vandal", family: "evori-vandal", swatch: "#f0a6d8", variant: "Pink" },
+      { id: "solarstride-vandal-blue", name: "Solarstride Vandal", family: "solarstride-vandal", swatch: "#4b55c8", variant: "Blue" },
       { id: "solarstride-vandal-purple", name: "Solarstride Vandal", family: "solarstride-vandal", swatch: "#d8338f", variant: "Purple" },
-      /* prelude-vandal-v1 prelude-chromas-v1: the web 3D shows one Prelude model; the native round
-         plays each chroma (es-prelude-chroma). */
       { id: "prelude-vandal", name: "Prelude to Chaos Vandal", family: "prelude-vandal", swatch: "#fb2d1f", variant: "Standard" },
       { id: "prelude-vandal-green", name: "Prelude to Chaos Vandal", family: "prelude-vandal", swatch: "#36e07a", variant: "Green" },
       { id: "prelude-vandal-white", name: "Prelude to Chaos Vandal", family: "prelude-vandal", swatch: "#e6f2c8", variant: "White" },
@@ -68,13 +60,11 @@
     { id: "phantom", label: "Phantom", key: "es-phantom-skin", global: "__aimPhantomSkin", fallback: "blastx-phantom", skins: [
       { id: "default", name: "Phantom" },
       { id: "blastx-phantom", name: "BlastX Phantom" },
-      /* oni-phantom-v1 */ { id: "oni-phantom", name: "Oni Phantom" },
-      /* mystbloom-phantom-v1 */
+      { id: "oni-phantom", name: "Oni Phantom" },
       { id: "mystbloom-phantom", name: "Mystbloom Phantom", family: "mystbloom-phantom", swatch: "#e86fb4", variant: "Pink" },
       { id: "mystbloom-phantom-blue", name: "Mystbloom Phantom", family: "mystbloom-phantom", swatch: "#4f8ff7", variant: "Blue" },
       { id: "mystbloom-phantom-orange", name: "Mystbloom Phantom", family: "mystbloom-phantom", swatch: "#f08a3c", variant: "Orange" },
       { id: "mystbloom-phantom-purple", name: "Mystbloom Phantom", family: "mystbloom-phantom", swatch: "#9d62e8", variant: "Purple" },
-      /* ayakashi-phantom-v1 */
       { id: "ayakashi-phantom", name: "Ayakashi Phantom", family: "ayakashi-phantom", swatch: "#e8e2d6", variant: "Standard" },
       { id: "ayakashi-phantom-red", name: "Ayakashi Phantom", family: "ayakashi-phantom", swatch: "#c0313a", variant: "Red" },
       { id: "ayakashi-phantom-pink", name: "Ayakashi Phantom", family: "ayakashi-phantom", swatch: "#e07aa8", variant: "Pink" },
@@ -97,7 +87,6 @@
       { id: "prime-axe", name: "Prime Axe" },
       { id: "soulstrife", name: "Soulstrife Scythe" },
       { id: "kuronami", name: "Kuronami no Yaiba" },
-      /* xenohunter-knife */
       { id: "xenohunter-knife", name: "Xenohunter Knife" },
       { id: "holoflare", name: "Holoflare" },
       { id: "champions-2024-blade", name: "Champions 2024 Blade" },
@@ -115,7 +104,6 @@
           { id: id + "-mvp", name: "VCT 2026 Sigil", family, variant: label + " MVP" }
         ];
       }),
-      /* vct-2025-karambit-v1 */
       ...[["standard","Standard","#d7c295"],["cn","CN","#a72c64"],["pacific","Pacific","#1ea7b8"],["americas","Americas","#c2402a"],["emea","EMEA","#87a06a"]].flatMap(([color, label, swatch]) => {
         const family = "vct-2025-karambit";
         const id = family + "-" + color;
@@ -124,31 +112,25 @@
           { id: id + "-mvp", name: "VCT 2025 Karambit", family, variant: label + " MVP" }
         ];
       }),
-      /* naru-kami-v1 */
       { id: "naru-kami", name: "Kuronami Naru-Kami", family: "naru-kami", swatch: "#2d6cff", variant: "Standard" },
       { id: "naru-kami-purple", name: "Kuronami Naru-Kami", family: "naru-kami", swatch: "#5b4bd6", variant: "Purple" },
       { id: "naru-kami-white", name: "Kuronami Naru-Kami", family: "naru-kami", swatch: "#d9e2f2", variant: "White" },
       { id: "naru-kami-black", name: "Kuronami Naru-Kami", family: "naru-kami", swatch: "#20232b", variant: "Black" },
-      /* prime-kunai-v1 */
       { id: "prime-kunai", name: "Prime Kunai", family: "prime-kunai", swatch: "#4f63ff", variant: "Blue" },
       { id: "prime-kunai-orange", name: "Prime Kunai", family: "prime-kunai", swatch: "#ff6a1f", variant: "Orange" },
       { id: "prime-kunai-cyan", name: "Prime Kunai", family: "prime-kunai", swatch: "#17e3b0", variant: "Cyan" },
       { id: "prime-kunai-yellow", name: "Prime Kunai", family: "prime-kunai", swatch: "#ffc21a", variant: "Yellow" },
-      /* phaseguard-splitter-v1 */
       { id: "phaseguard-splitter", name: "Phaseguard Splitter", family: "phaseguard-splitter", swatch: "#ff6817", variant: "Orange" },
       { id: "phaseguard-splitter-blue", name: "Phaseguard Splitter", family: "phaseguard-splitter", swatch: "#2160ff", variant: "Blue" },
       { id: "phaseguard-splitter-black", name: "Phaseguard Splitter", family: "phaseguard-splitter", swatch: "#44bf2f", variant: "Black" },
       { id: "phaseguard-splitter-gold", name: "Phaseguard Splitter", family: "phaseguard-splitter", swatch: "#d99414", variant: "Gold" },
-      /* reaver-karambit-v3 */
       { id: "reaver-karambit", name: "Reaver Karambit", family: "reaver-karambit", swatch: "#7b5cff", variant: "Purple" },
       { id: "reaver-karambit-red", name: "Reaver Karambit", family: "reaver-karambit", swatch: "#c0313a", variant: "Red" },
       { id: "reaver-karambit-black", name: "Reaver Karambit", family: "reaver-karambit", swatch: "#1c1a24", variant: "Black" },
       { id: "reaver-karambit-white", name: "Reaver Karambit", family: "reaver-karambit", swatch: "#e8edf0", variant: "White" },
       { id: "reaver-karambit-lv1", name: "Reaver Karambit", family: "reaver-karambit", swatch: "#5a5368", variant: "Level 1" },
-      /* prime-karambit-v1 */
       { id: "prime-karambit", name: "Prime Karambit", family: "prime-karambit", swatch: "#e3b23c", variant: "Level 2" },
       { id: "prime-karambit-lv1", name: "Prime Karambit", family: "prime-karambit", swatch: "#d9d9de", variant: "Level 1" },
-      /* kogitsune-v7 */
       { id: "kogitsune", name: "Kogitsune", family: "kogitsune", swatch: "#e8e2d6", variant: "Standard" },
       { id: "kogitsune-red", name: "Kogitsune", family: "kogitsune", swatch: "#c0313a", variant: "Red" },
       { id: "kogitsune-pink", name: "Kogitsune", family: "kogitsune", swatch: "#e07aa8", variant: "Pink" },
@@ -218,7 +200,6 @@
     return 'src="' + (photo?.url || placeholder) + '"' +
       (s.hasPreview && !photo?.url ? ' data-photo="' + s.id + '"' : "");
   }
-  // Request only visible thumbnails. Share the in-flight request between the rail and hero.
   function watchPhotos() {
     observer?.disconnect();
     if (!page?.querySelector("[data-photo]")) return;
@@ -253,7 +234,6 @@
     transfer.percent = Math.floor(100*done/total);
     drawProgress();
   });
-  // skin-delete-inline-v1 (18 Dec 2026): Delete asks on the button itself (second click within 3 s), no Windows pop-up.
   let armedDelete = null, armedTimer = 0;
   function disarmDelete() { clearTimeout(armedTimer); armedDelete = null; }
   function armDelete(w) {
@@ -326,8 +306,6 @@
       ${pack ? `<button type="button" class="es-skin-delete${armedDelete === pack.id ? " is-armed" : ""}" data-library="delete"${disabled}>${armedDelete === pack.id ? "Click again to delete" : "Delete skin"+(pack.bytes ? " · "+size(pack.bytes) : "")}</button>` : ""}`;
   }
 
-  // prelude-chromas-v1: es-vandal-skin stays "prelude-vandal" for the web game; the chroma
-  // lives in es-prelude-chroma, which host_settings.cpp reads for the native round.
   const PRELUDE_CHROMA = "es-prelude-chroma";
   const equipped = (w) => {
     let v = null;
@@ -448,7 +426,6 @@
   }, true);
 
   function tiles(w) {
-    // one tile per family; a family tile shows the equipped or first variant
     const out = [], seen = new Map();
     for (const s of w.skins) {
       if (!s.family) { out.push([s]); continue; }
@@ -503,8 +480,6 @@
     }, true);
   }
 
-  // buddies-in-collection-v1 (16 Dec 2026): "Buddies" is the last tab of the weapon row; its view is
-  // drawn by buddy-collection.js (window.__aimBuddyPanel) into this same page.
   const tabRow = (activeId) => `<div class="es-col-tabs" role="tablist">${WEAPONS.map((x) => `<button type="button" role="tab" aria-selected="${x.id === activeId}" class="${x.id === activeId ? "is-on" : ""}" data-weapon="${x.id}">${x.label}</button>`).join("")}${window.__aimBuddyPanel ? `<button type="button" role="tab" aria-selected="${activeId === "buddies"}" class="es-col-buddies-tab${activeId === "buddies" ? " is-on" : ""}" data-weapon="buddies">Buddies</button>` : ""}</div>`;
   const backButton = () => (pauseDialog ? '<button type="button" class="es-round-back">Back to pause <kbd>Esc</kbd></button>' : "");
 
@@ -553,8 +528,6 @@
     drawProgress();
   }
 
-  // The tile row hides its scrollbar, so arrows and edge fades show when more skins sit past
-  // either edge, and the mouse wheel scrolls the row sideways.
   function enableRailHints(row) {
     const rail = row.parentElement;
     const update = () => {
@@ -576,7 +549,6 @@
     }, { passive: false });
     row.addEventListener("scroll", update, { passive: true });
     new ResizeObserver(update).observe(row);
-    // Lazy tile images can change the row width after the first layout.
     row.querySelectorAll("img").forEach((img) => img.addEventListener("load", update, { once: true }));
     update();
   }
@@ -620,7 +592,6 @@
     if (!page) return;
     if (page.dataset.view === "buddies") window.__aimBuddyPanel?.dispose();
     observer?.disconnect();
-    // Retain a few previews across tab changes, without pinning the entire catalog.
     for (const [key,photo] of photos) {
       if (photos.size <= 16) break;
       photos.delete(key);
@@ -636,6 +607,7 @@
     deactivated = null;
   }
   window.__aimOpenCollection = open;
+  window.__aimRefreshSkins = (list) => { setInstalled(list); if (page) render(); };
 
   function mountTab() {
     const nav = document.querySelector(".hall-topnav .hall-tabs");
@@ -648,11 +620,9 @@
     tabButton.textContent = "Collection";
     tabButton.addEventListener("click", (e) => { e.stopPropagation(); page ? close() : open(); });
     nav.insertBefore(tabButton, settings || null);
-    // any other tab closes the Collection
     nav.addEventListener("click", (e) => { if (e.target.closest(".hall-tab") && !e.target.closest(".es-col-tab")) close(); }, true);
   }
 
-  // Settings > Visuals: the old skin rows are hidden by theme-esports.css; one line points here.
   function mountNote() {
     const vandal = document.querySelector(".es-vandal-row");
     if (!vandal || document.querySelector(".es-col-note")) return;
@@ -664,7 +634,6 @@
     vandal.before(note);
   }
 
-  // a round started (or the lobby is gone): close
   function check() {
     mountPause();
     if (pauseDialog) {
