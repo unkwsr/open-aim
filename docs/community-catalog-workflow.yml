@@ -1,0 +1,79 @@
+name: Add skin to community catalog
+
+on:
+  issues:
+    types: [opened, edited, labeled]
+  workflow_dispatch:
+    inputs:
+      url:
+        description: HTTPS URL of the .ovskin package (GitHub release download)
+        required: true
+      author:
+        description: Skin author name
+        required: true
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  submit:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.issue.labels.*.name, 'skin-submission')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Read submission
+        id: submission
+        shell: bash
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          INPUT_URL: ${{ inputs.url }}
+          INPUT_AUTHOR: ${{ inputs.author }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            url="$INPUT_URL"
+            author="$INPUT_AUTHOR"
+          else
+            url="$(printf '%s\n' "$ISSUE_BODY" | sed -n 's/^[[:space:]]*[Uu][Rr][Ll][[:space:]]*:[[:space:]]*//p' | head -n1 | tr -d '\r')"
+            author="$(printf '%s\n' "$ISSUE_BODY" | sed -n 's/^[[:space:]]*[Aa]uthor[[:space:]]*:[[:space:]]*//p' | head -n1 | tr -d '\r')"
+          fi
+          test -n "$url"
+          test -n "$author"
+          {
+            echo "url=$url"
+            echo "author=$author"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Verify and append to catalog.json
+        env:
+          SUBMISSION_URL: ${{ steps.submission.outputs.url }}
+          SUBMISSION_AUTHOR: ${{ steps.submission.outputs.author }}
+        run: node tools/skin-catalog/add-to-catalog.cjs "$SUBMISSION_URL" "$SUBMISSION_AUTHOR" catalog.json
+
+      - name: Commit catalog.json
+        run: |
+          if git diff --quiet -- catalog.json; then
+            echo "catalog.json already has this skin"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add catalog.json
+          git commit -m "Add verified community skin"
+          git push
+
+      - name: Comment on issue
+        if: github.event_name == 'issues'
+        uses: actions/github-script@v8
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: "Verified and added to catalog.json."
+            });

@@ -3,6 +3,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 const weapons = new Set("classic shorty frenzy ghost bandit sheriff stinger spectre bucky judge bulldog guardian warden phantom vandal marshal outlaw operator ares odin melee".split(" "));
+const MAX_SKINS = 1024;
 const validID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 function ensure(value, message) { if (!value) throw Error(message); }
 function file(dir, rel, limit = 512 * 1024 * 1024) {
@@ -261,7 +262,7 @@ function scan(root, reserved) {
       if(!d.isDirectory() && !d.isSymbolicLink()) continue;
       try {
         ensure(!d.isSymbolicLink(),"package links are unsupported");
-        ensure(skins.length<256,"catalog full");
+        ensure(skins.length<MAX_SKINS,"catalog full");
         skins.push(readSkin(root,d.name,reserved,warnings));
       } catch(e) { errors.push(d.name+": "+e.message); }
     }
@@ -275,7 +276,7 @@ function scan(root, reserved) {
     try {
       ensure(!fs.lstatSync(dir).isSymbolicLink(),"variant root must be a real folder");
       for(const d of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name, "en",{numeric:true}))) {
-        if(skins.length>=256) { warn("catalog full"); break; }
+        if(skins.length>=MAX_SKINS) { warn("catalog full"); break; }
         if(!d.isDirectory() && !d.isSymbolicLink()) continue;
         try {
           ensure(d.isDirectory() && !d.isSymbolicLink() && validID.test(d.name) &&

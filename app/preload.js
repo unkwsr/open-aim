@@ -1,25 +1,14 @@
-// The game asks for browser (HTML) fullscreen whenever a map starts, and Chromium
-// always leaves that mode on Esc. Turn those requests into window fullscreen
-// instead, which only F11 toggles, so Esc can be used in-game without dropping
-// out of fullscreen.
-const { contextBridge, ipcRenderer, webFrame } = require("electron");
+const { contextBridge, ipcRenderer, webFrame, webUtils } = require("electron");
 
-// new-player-defaults-v1 (14 Nov 2026): a brand-new player (nothing saved yet for the game's address)
-// starts with Kuronami melee, Champions 2021 Vandal, Recon Phantom and every pre-aim aid off. Runs before
-// any page script; a player with saved data (e.g. updating from 1.3.0) is left exactly as they were.
 try {
   if (/^https?:$/.test(location.protocol) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
       && localStorage.length === 0) {
     const aidsOff = { headLines: false, killOrder: false, aimLine: false, minimapBots: false };
     localStorage.setItem("al-aim-aids-v1", JSON.stringify({ easy: aidsOff, other: aidsOff }));
     localStorage.setItem("al-preaim-assist-v1", JSON.stringify({ line: false, easyLine: false, spots: false }));
-    // tester-settings-v1: a tester zip's own video settings (main.js "aim:tester-settings").
     const seed = ipcRenderer.sendSync("aim:tester-settings");
     if (seed) for (const [key, value] of Object.entries(seed)) localStorage.setItem(key, value);
   }
-  // skin-defaults-v1 (14 Nov 2026): once per player, new AND updating (e.g. from 1.3.0): Kuronami melee,
-  // Champions 2021 Vandal, Recon Phantom (red), Arcane Sheriff. The flag stops it running again, so a skin the
-  // player picks afterwards stays.
   if (/^https?:$/.test(location.protocol) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
       && !localStorage.getItem("ov-skin-defaults-v1")) {
     localStorage.setItem("es-melee-skin", "kuronami");
@@ -35,6 +24,14 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
   skins: {
     list: retry => ipcRenderer.invoke("aim:skins:list", retry),
     preview: id => ipcRenderer.invoke("aim:skins:preview", id),
+    community: retry => ipcRenderer.invoke("aim:skins:community", retry),
+    communityPreview: id => ipcRenderer.invoke("aim:skins:communityPreview", id),
+    catalogDownload: id => ipcRenderer.invoke("aim:skins:catalogDownload", id),
+    localInspect: filePath => ipcRenderer.invoke("aim:skins:localInspect", filePath),
+    localInstall: token => ipcRenderer.invoke("aim:skins:localInstall", token),
+    localCancel: token => ipcRenderer.invoke("aim:skins:localCancel", token),
+    localUninstall: id => ipcRenderer.invoke("aim:skins:localUninstall", id),
+    pathForFile: file => webUtils.getPathForFile(file),
     download: id => ipcRenderer.invoke("aim:skins:change","download",id),
     delete: id => ipcRenderer.invoke("aim:skins:change","delete",id),
     cancel: id => ipcRenderer.send("aim:skins:cancel",id),
@@ -44,8 +41,7 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
       return () => ipcRenderer.removeListener("aim:skins:progress",listener);
     }
   },
-  // From release 1.3.0: in-app updater (release-updates.js) and VALORANT settings import (valorant-import-ipc.js).
-  updates: process.platform === "darwin" ? undefined : { // mac-engine-v1: it installs Windows releases
+  updates: process.platform === "darwin" ? undefined : {
     state: () => ipcRenderer.invoke("aim:updates:state"),
     check: () => ipcRenderer.invoke("aim:updates:check"),
     directory: () => ipcRenderer.invoke("aim:updates:directory", dialogLocale()),
@@ -65,7 +61,6 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
   // aimval-install-v1 (aimval-card.js): download and open AIMVAL's Windows setup (aimval-install.js).
   aimval: process.platform === "win32" ? { install: () => ipcRenderer.invoke("aim:aimval:install") } : undefined,
   fullscreen: () => ipcRenderer.send("aim:fullscreen"),
-  // native-round-v1 (native-round.js / native-round-ui.js): rounds in the native engine.
   native: {
     state: () => ipcRenderer.invoke("aim:native:state"),
     warm: () => ipcRenderer.invoke("aim:native:warm"),
@@ -74,13 +69,9 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     resume: (storage) => ipcRenderer.send("aim:native:cmd", "resume", storage),
     prepareSkin: (weapon, storage) => ipcRenderer.invoke("aim:native:prepare-skin", weapon, storage),
     quit: () => ipcRenderer.send("aim:native:cmd", "quit-round"),
-    // restart-inplace-v1: native rebuilds the round itself (same drill, new seed), no quit + reload.
     restart: () => ipcRenderer.send("aim:native:cmd", "restart"),
-    // replay-inplace-v1: Play again after a result, same drill, current settings.
     replay: (storage) => ipcRenderer.send("aim:native:cmd", "replay", storage),
-    // handback-paint-v1: the results screen has painted; the native window may hide now.
     handback: () => ipcRenderer.send("aim:native:cmd", "handback"),
-    // replay-controls-v1: Watch seek / speed / pause ({ seek: seconds, speed, paused }).
     watchControl: (control) => ipcRenderer.send("aim:native:cmd", "watch-control", control),
     onEvent: callback => {
       const listener = (_event, message) => callback(message);
@@ -88,9 +79,7 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
       return () => ipcRenderer.removeListener("aim:native:event", listener);
     },
   },
-  // exit-button-v1 (exit-button.js): close the app (main.js checks it comes from the trainer window).
   quit: () => ipcRenderer.send("aim:app:quit"),
-  // Backups panel (lobby-bar.js); see backups.js.
   backups: {
     list: () => ipcRenderer.invoke("aim:backups:list"),
     create: () => ipcRenderer.invoke("aim:backups:create"),
@@ -99,7 +88,6 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     importFrom: () => ipcRenderer.invoke("aim:backups:import", dialogLocale()),
     openFolder: () => ipcRenderer.invoke("aim:backups:open"),
   },
-  // Studio drills, also listed in VALORANT Training (studio-store.js).
   studio: {
     list: () => ipcRenderer.invoke("aim:studio:list"),
     get: (code) => ipcRenderer.invoke("aim:studio:get", code),
@@ -107,12 +95,10 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     remove: (code) => ipcRenderer.invoke("aim:studio:remove", code),
     record: (payload) => ipcRenderer.invoke("aim:studio:record", payload),
     clearRecording: () => ipcRenderer.invoke("aim:studio:clearRecording"),
-    // Run library (copycat runs to reuse).
     runs: () => ipcRenderer.invoke("aim:studio:runs"),
     saveRun: (payload) => ipcRenderer.invoke("aim:studio:saveRun", payload),
     renameRun: (payload) => ipcRenderer.invoke("aim:studio:renameRun", payload),
     removeRun: (id) => ipcRenderer.invoke("aim:studio:removeRun", id),
-    // Bot library: saved bot settings, by bot type (studio-store.js).
     bots: () => ipcRenderer.invoke("aim:studio:bots"),
     saveBot: (payload) => ipcRenderer.invoke("aim:studio:saveBot", payload),
     renameBot: (payload) => ipcRenderer.invoke("aim:studio:renameBot", payload),
@@ -130,20 +116,20 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     like: (code, on) => ipcRenderer.invoke("aim:workshop:like", code, on),
     likeState: (code) => ipcRenderer.invoke("aim:workshop:likeState", code),
     boards: () => ipcRenderer.invoke("aim:workshop:boards"),
-    rankedCodes: () => ipcRenderer.invoke("aim:workshop:rankedCodes"), // unrank-fix-v1
+    rankedCodes: () => ipcRenderer.invoke("aim:workshop:rankedCodes"),
     scores: (code, options) => ipcRenderer.invoke("aim:workshop:scores", code, options),
     refresh: () => ipcRenderer.invoke("aim:workshop:refresh"),
     setPerk: (perk) => ipcRenderer.invoke("aim:workshop:setPerk", perk),
     setTitle: (title) => ipcRenderer.invoke("aim:workshop:setTitle", title),
     submitScore: (code, round, played) => ipcRenderer.invoke("aim:workshop:submitScore", code, round, played),
-    watchRun: (code, place, name) => ipcRenderer.invoke("aim:workshop:watchRun", code, place, name), // run-replay-v1
+    watchRun: (code, place, name) => ipcRenderer.invoke("aim:workshop:watchRun", code, place, name),
     setCover: (code, image, type) => ipcRenderer.invoke("aim:workshop:cover", code, image, type),
     publish: (code, form) => ipcRenderer.invoke("aim:workshop:publish", code, form ?? null),
-    coachRank: (code, on) => ipcRenderer.invoke("aim:workshop:coachRank", code, on), // coach-tools-v1
+    coachRank: (code, on) => ipcRenderer.invoke("aim:workshop:coachRank", code, on),
     mine: () => ipcRenderer.invoke("aim:workshop:mine"),
     update: (code, target, form) => ipcRenderer.invoke("aim:workshop:update", code, target, form ?? null),
-    copyToStudio: (code) => ipcRenderer.invoke("aim:workshop:copyToStudio", code), // copy-drills-v1
-    editInStudio: (code) => ipcRenderer.invoke("aim:workshop:editInStudio", code), // studio-source-v1
+    copyToStudio: (code) => ipcRenderer.invoke("aim:workshop:copyToStudio", code),
+    editInStudio: (code) => ipcRenderer.invoke("aim:workshop:editInStudio", code),
     own: (code, action, value) => ipcRenderer.invoke("aim:workshop:own", code, action, value ?? null),
     pending: () => ipcRenderer.invoke("aim:workshop:pending"),
     moderate: (code, action) => ipcRenderer.invoke("aim:workshop:moderate", code, action),
@@ -152,11 +138,11 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     setSettings: (value) => ipcRenderer.invoke("aim:workshop:setSettings", value),
     banned: () => ipcRenderer.invoke("aim:workshop:banned"),
     unban: (accountId) => ipcRenderer.invoke("aim:workshop:unban", accountId),
-    boardRemove: (accountId) => ipcRenderer.invoke("aim:workshop:boardRemove", accountId), // board-remove-v1
-    boardShadow: (accountId) => ipcRenderer.invoke("aim:workshop:boardShadow", accountId), // board-shadow-v1
+    boardRemove: (accountId) => ipcRenderer.invoke("aim:workshop:boardRemove", accountId),
+    boardShadow: (accountId) => ipcRenderer.invoke("aim:workshop:boardShadow", accountId),
     preview: (code) => ipcRenderer.invoke("aim:workshop:preview", code),
-    download: (code, on) => ipcRenderer.invoke("aim:workshop:download", code, on), // workshop-download-v1
-    sharePlaylist: (pl) => ipcRenderer.invoke("aim:playlist:share", pl), // playlist-share-v1
+    download: (code, on) => ipcRenderer.invoke("aim:workshop:download", code, on),
+    sharePlaylist: (pl) => ipcRenderer.invoke("aim:playlist:share", pl),
     getPlaylist: (code) => ipcRenderer.invoke("aim:playlist:get", code),
     downloads: () => ipcRenderer.invoke("aim:workshop:downloads"),
     onAuth: (callback) => {
@@ -165,9 +151,7 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
       return () => ipcRenderer.removeListener("aim:workshop:auth", listener);
     },
   },
-  // Desktop frame settings (window.aimDesktop below); see main.js.
   setVsync: (on) => ipcRenderer.send("aim:shell:vsync", on === true),
-  // Slow-frame report for the round that just ended (frame-log.js).
   frameLog: (report) => ipcRenderer.send("aim:frame-log", report),
   logPreparationError: (report) => ipcRenderer.invoke("aim:preparation:error", report),
   performance: {
@@ -181,8 +165,6 @@ contextBridge.exposeInMainWorld("__aimDesktop", {
     }),
   },
   restart: () => ipcRenderer.send("aim:shell:restart"),
-  // discord-status-v1: Settings > General > Discord status (discord-status-setting.js)
-  // display-mode-v1: 0 Fullscreen, 1 Windowed fullscreen, 2 Windowed (main.js).
   display: {
     get: () => ipcRenderer.sendSync("aim:display:get"),
     set: (mode) => ipcRenderer.send("aim:display:set", Number(mode)),
@@ -200,9 +182,6 @@ webFrame.executeJavaScript(`(() => {
   Element.prototype.requestFullscreen = request;
   if (Element.prototype.webkitRequestFullscreen) Element.prototype.webkitRequestFullscreen = request;
 
-  // The game shows its desktop-only video settings (Frame mode: Unlimited, FPS cap,
-  // VSync) when it finds its desktop shell as window.aimDesktop. A plain page object,
-  // so vsyncSaved can follow the toggle until the restart.
   const info = ${JSON.stringify(shellInfo)};
   window.aimDesktop = {
     shell: "electron",
