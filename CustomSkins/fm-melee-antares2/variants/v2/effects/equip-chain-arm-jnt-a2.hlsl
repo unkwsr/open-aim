@@ -1,4 +1,5 @@
-cbuffer Frame:register(b0){float4x4 projection,modelView,normalView;float4 tint,timing;};
+cbuffer Frame:register(b0){float4x4 projection,mir0,mir1;float4 tint,timing;};
+static const float MIR=determinant((float3x3)mir0)<0.?-1.:1.;static const float4x4 MIRF={MIR,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1},modelView=mul(MIRF,mir0),normalView=mul(MIRF,mir1);
 struct InV{float3 pos:POSITION;float3 n:NORMAL;float2 uv:TEXCOORD0;};
 struct OutV{float4 pos:SV_POSITION;float2 uv:TEXCOORD0;float4 col:TEXCOORD1;float4 dyn:TEXCOORD2;float4 inf:TEXCOORD3;float3 nv:TEXCOORD4;nointerpolation int id:TEXCOORD5;float3 vp:TEXCOORD6;float hz:TEXCOORD7;float fo:TEXCOORD8;float3 cd:SV_CullDistance;};
 static const float4 ENT[63]={float4(0.85,0.507145,131328.,1.),float4(0.,0.,0.,0.873804),float4(0.,0.,0.,2.12665),float4(0.,0.,0.,-2.84587),float4(20.2413,3.18906,-1.36865,0.89991),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.704935),float4(0.85,0.307727,131328.,1.),float4(0.,0.,0.,-1.38194),float4(0.,0.,0.,2.88542),float4(0.,0.,0.,-2.8409),float4(85.0371,11.5743,1.67363,0.89991),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.871203),float4(0.85,0.400344,131328.,1.),float4(0.,0.,0.,0.447163),float4(0.,0.,0.,2.18023),float4(0.,0.,0.,-1.21566),float4(36.3402,12.8843,1.34438,0.89991),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.198159),float4(0.85,0.716224,131328.,1.),float4(0.,0.,0.,0.53824),float4(0.,0.,0.,3.64772),float4(0.,0.,0.,-2.41583),float4(33.8642,1.20827,-1.24388,0.89991),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.562319),float4(0.85,0.40138,131328.,1.),float4(0.,0.,0.,0.330377),float4(0.,0.,0.,2.10063),float4(0.,0.,0.,-2.11517),float4(36.8499,5.74259,1.00145,0.89991),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.790008),float4(0.9,0.5,132099.,0.),float4(1.,0.,0.,0.),float4(0.,2.22045e-16,1.,0.),float4(0.,-1.,2.22045e-16,0.),float4(0.,0.,0.,1.89991),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.345242),float4(0.81,0.25,132613.,0.),float4(0.306,0.,0.,-3.),float4(0.,2.22045e-16,0.4,0.),float4(0.,-1.,8.88178e-17,0.),float4(8.64665,0.,0.,2.89991),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.345242),float4(0.9,0.1,132103.,0.),float4(1.,0.,0.,0.),float4(0.,2.22045e-16,1.,0.),float4(0.,-1.,2.22045e-16,0.),float4(0.,0.,0.,3.89991),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.345242),float4(0.8,0.5,131336.,0.),float4(0.665,0.,0.,0.),float4(0.,1.4766e-16,0.665,0.),float4(0.,-0.665,1.4766e-16,0.),float4(3.99779,0.,0.,4.89991),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.345242)};
@@ -35,7 +36,7 @@ OutV vs_b(InV v){
  p.xyz+=normalize(-p.xyz)*ac.w*unit;
  o.vp=p.xyz;o.pos=mul(projection,p);return o;
 }
-OutV vs_main(InV v){OutV o=vs_b(v);o.cd=1.;if(o.id<900&&o.col.a<=0.)o.cd.z=-1.;return o;}
+OutV vs_droite(InV v){OutV o=vs_b(v);o.cd=1.;if(o.id<900&&o.col.a<=0.)o.cd.z=-1.;return o;}
 float3 ecran(float3 c){c=max(c,0.)*tint.rgb;c=lerp(c,dot(c,1./3.).xxx,.06);float g=max(c.r,max(c.g,c.b));g=max(g,1e-4);c=lerp(c*(1.-exp(-1.2*g))/g,1.-exp(-1.2*c),lerp(.3,.85,saturate((g-1.)*.4)));return lerp(12.92*c,1.055*pow(max(c,1e-6),1./2.4)-.055,step(.0031308,c));}
 float dans(float2 q){float2 a=step(0.,q)*step(q,1.);return a.x*a.y;}
 float bord(float4 u,float4 v,float2 q){return (u.y>u.x?smoothstep(u.x,u.y,q.x):1.)*(u.w>u.z?smoothstep(u.z,u.w,1.-q.x):1.)*(v.y>v.x?smoothstep(v.x,v.y,q.y):1.)*(v.w>v.z?smoothstep(v.z,v.w,1.-q.y):1.);}
@@ -67,3 +68,4 @@ case 2:{float2 z=uv-.5;float a=saturate(pow(saturate(s.x),K9[2].w)-saturate(d.x)
  if(i.id==4){float3 E=ecran(R.rgb*R.a);float m=max(max(E.r,max(E.g,E.b)),1e-3);return float4(E/m,m*i.fo);}
  /*teinte-paires*/{float q=max(R.r,max(R.g,R.b));float w=smoothstep(.9,6.,q)*0.35;float vif=1.;R.rgb=lerp(R.rgb*.2,lerp(float3(1,0.02,0.04),pow(float3(1,0.02,0.04),.38),w)*min(q,1.2),vif);R.a*=1;}
  float3 E=R.rgb*R.a;float g=max(E.r,max(E.g,E.b));float bl=saturate(log2(max(g,1.)/25.)*.22)*.6;E=E*min(1.,(3.+.02*min(g,60.))/max(g,1e-4));E=lerp(E,max(E.r,max(E.g,E.b))*lerp(E/max(max(E.r,max(E.g,E.b)),1e-4),float3(1.,1.,1.),.5),bl);E=ecran(E);float A=saturate(max(R.a,max(E.r,max(E.g,E.b))));return float4(E/max(A,1e-3),A*i.fo);}
+OutV vs_main(InV v){OutV o=vs_droite(v);o.pos.x*=MIR;return o;}

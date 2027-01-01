@@ -1,9 +1,10 @@
-cbuffer Frame:register(b0){float4x4 projection,modelView,normalView;float4 tint,timing;};
+cbuffer Frame:register(b0){float4x4 projection,mir0,mir1;float4 tint,timing;};
+static const float MIR=determinant((float3x3)mir0)<0.?-1.:1.;static const float4x4 MIRF={MIR,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1},modelView=mul(MIRF,mir0),normalView=mul(MIRF,mir1);
 struct InV{float3 pos:POSITION;float3 n:NORMAL;float2 uv:TEXCOORD0;};
 struct OutV{float4 pos:SV_POSITION;float2 uv:TEXCOORD0;float4 col:TEXCOORD1;float4 dyn:TEXCOORD2;float4 inf:TEXCOORD3;float3 nv:TEXCOORD4;nointerpolation int id:TEXCOORD5;float3 vp:TEXCOORD6;float hz:TEXCOORD7;float fo:TEXCOORD8;};
 static const float4 ENT[7]={float4(0.1,0.15,131328.,17.),float4(0.,0.,0.,0.),float4(0.,0.,0.,18.),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.675),float4(0.,0.,0.,0.),float4(0.,0.55,0.,0.564101)};
 static const float4 CB[27]={float4(1.,1.,1.,1.),float4(1.,1.,1.,0.875),float4(1.,1.,1.,0.75),float4(1.,1.,1.,0.625),float4(1.,1.,1.,0.5),float4(1.,1.,1.,0.375),float4(1.,1.,1.,0.25),float4(1.,1.,1.,0.125),float4(1.,1.,1.,0.),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.),float4(0.,0.,0.,0.),float4(0.,0.5,1.,0.),float4(0.625,0.625,1.,0.),float4(1.25,0.75,1.,0.),float4(1.5,0.8,1.,0.),float4(1.5,0.8,1.,0.),float4(1.5,0.8,1.,0.),float4(1.5,0.8,1.,0.),float4(1.5,0.8,1.,0.),float4(1.5,0.8,1.,0.)};
-OutV vs_main(InV v){
+OutV vs_droite(InV v){
  OutV o=(OutV)0;int id=(int)(v.n.x+.5);
  float4 R7[7];[loop]for(int g7=0;g7<7;g7++)R7[g7]=ENT[id*7+g7];float4 a=R7[0],m0=R7[1],m1=R7[2],m2=R7[3],vi=R7[4],ac=R7[5],x=R7[6];
  uint em=(uint)round(a.z),fl=(uint)(a.w+.5);bool sprite=(fl&1)!=0;float ech=length(mul(modelView,float4(0.,0.,1.,0.)).xyz)*100.,rg=(float)(fl>>1);
@@ -39,3 +40,4 @@ float3 ecran(float3 c){c=max(c,0.)*tint.rgb;c=lerp(c,dot(c,1./3.).xxx,.06);float
 float dans(float2 q){float2 a=step(0.,q)*step(q,1.);return a.x*a.y;}
 float bord(float4 u,float4 v,float2 q){return (u.y>u.x?smoothstep(u.x,u.y,q.x):1.)*(u.w>u.z?smoothstep(u.z,u.w,1.-q.x):1.)*(v.y>v.x?smoothstep(v.x,v.y,q.y):1.)*(v.w>v.z?smoothstep(v.z,v.w,1.-q.y):1.);}
 float4 ps_main(OutV i):SV_TARGET{discard;return 0.;}
+OutV vs_main(InV v){OutV o=vs_droite(v);o.pos.x*=MIR;return o;}

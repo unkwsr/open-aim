@@ -1,4 +1,5 @@
-cbuffer Frame:register(b0){float4x4 projection,modelView,normalView;float4 tint,timing;};
+cbuffer Frame:register(b0){float4x4 projection,mir0,mir1;float4 tint,timing;};
+static const float MIR=determinant((float3x3)mir0)<0.?-1.:1.;static const float4x4 MIRF={MIR,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1},modelView=mul(MIRF,mir0),normalView=mul(MIRF,mir1);
 struct V{float3 p:POSITION;float3 n:NORMAL;float2 uv:TEXCOORD0;};
 struct P{float4 p:SV_POSITION;float2 uv:TEXCOORD0;float3 q:TEXCOORD1;};
 float3 srgb(float3 c){return lerp(c*12.92,1.055*pow(max(c,1e-5),1./2.4)-.055,step(.0031308,c));}
@@ -21,7 +22,7 @@ float sh(float t){static const float2 K[8]={float2(1.7,0),float2(1.718,1.2),floa
 float sq(float t){static const float2 K[8]={float2(1.718,-0.6),float2(1.752,0),float2(1.785,1),float2(1.818,3),float2(1.852,4.8),float2(1.885,7.6),float2(1.935,8.5),float2(1.985,9.5)};float r=K[0].y;for(int i=1;i<8;i++)if(t>=K[i-1].x)r=lerp(K[i-1].y,K[i].y,saturate((t-K[i-1].x)/(K[i].x-K[i-1].x)));return r;}
 
 static const float2 SP[12]={float2(1336,567),float2(1336,465),float2(1380,362),float2(1438,298),float2(1485,318),float2(1476,401),float2(1419,478),float2(1342,542),float2(1265,631),float2(1227,721),float2(1246,823),float2(1265,900)};
-P vs_main(V v){P o;int k=int(v.p.z+.5);float4 B=k==0?float4(480,1160,540,1090):float4(1130,1560,240,960);float d=k==0?62.:40.;float sc=length(modelView[0].xyz),s=modelView[2][3]<0.?-1.:1.;
+P vs_droite(V v){P o;int k=int(v.p.z+.5);float4 B=k==0?float4(480,1160,540,1090):float4(1130,1560,240,960);float d=k==0?62.:40.;float sc=length(modelView[0].xyz),s=modelView[2][3]<0.?-1.:1.;
  float2 q=float2(lerp(B.x,B.y,v.uv.x*.5+.5),lerp(B.z,B.w,.5-v.uv.y*.5));float f=d*sc/(540.*projection[1][1]);o.p=mul(projection,float4((q.x-960.)*f,(540.-q.y)*f,s*d*sc,1));o.uv=q;o.q=float3(k,0,0);return o;}
 float2 cat(float2 a,float2 b,float2 c,float2 d,float t){return .5*(2.*b+(c-a)*t+(2.*a-5.*b+4.*c-d)*t*t+(3.*b-a-3.*c+d)*t*t*t);}
 float4 ps_main(P i):SV_TARGET{float t=timing.x,T=t+2.715;float2 q=i.uv;int k=int(i.q.x+.5);float3 C=0;float A=0.;
@@ -43,3 +44,4 @@ float4 ps_main(P i):SV_TARGET{float t=timing.x,T=t+2.715;float2 q=i.uv;int k=int
    float u=(bs-b-m*.35)/max(h-b,.1);float w=(m==1?6.5:4.)*pow(saturate(4.*u*(1.-u)),.7)*(.6+.7*vn(float2(bs*3.,m*4.+t*5.)));mel(C,A,lin3(kF)*(.8+.5*m*.5),smoothstep(w+2.,w-1.,bd)*step(0.,u)*step(u,1.)*step(.3,w)*f*(m==1?.95:.75));}
  }
  if(A<.01)discard;return float4(srgb(saturate(C)),A);}
+P vs_main(V v){P o=vs_droite(v);o.p.x*=MIR;return o;}
