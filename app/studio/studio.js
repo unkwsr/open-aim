@@ -2172,7 +2172,7 @@ function randomZoneGroup(b) {
   const kids = [field("Random zone", seg([[false, "Off"], [true, "On"]], !!z.on, set((zz, v) => (zz.on = v))),
     z.on
       ? (peek
-        ? "Each peek swings out to a random point in the purple area. Cover stays where you put it. The Studio picks 12 hidden points each time you press Play; you only see the area."
+        ? "Each peek swings out to a random point in the purple area. Cover stays where you put it. The Studio picks 12 hidden points each time you press Play; you only see the area. The purple area only selects the peek point; subsequent A-D movement follows How wide and can leave the area."
         : "Each time it shows up it stands at a new random point in the purple area (never the same spot twice in a row). You only see the area, not where it will be.")
       : "Off: it uses the exact spot you placed. On: anywhere inside an area, so you can't know where it will be.")];
   if (z.on) kids.push(
@@ -3800,7 +3800,7 @@ function adCustomFields(b, prefix = "") {
     field(prefix + "Turn after", pair(AD_TURN[0], AD_TURN[1], 0.05, turn, secs, (it, v, first) => {
       const t = adTurnRange(it);
       it.adTurn = first ? [r(Math.min(v, t[1])), r(t[1])] : [r(t[0]), r(Math.max(v, t[0]))];
-    }), "How long it keeps one direction before turning. Each turn picks a random time in this range, at full speed, and stops at the lane edge (turning early)."),
+    }), "Each move picks a random duration in this range and moves at full speed until stopping and reversing. It turns early at the A-D movement width limit. For peekers, How wide is centered on the chosen peek point; A-D movement can leave the purple random zone."),
     field(prefix + "Stop at each turn", pair(AD_PAUSE[0], AD_PAUSE[1], 0.05, pause, secs, (it, v, first) => {
       const p = adPauseRange(it);
       it.adPause = first ? [r(Math.min(v, p[1])), r(p[1])] : [r(p[0]), r(Math.max(v, p[0]))];
@@ -3860,6 +3860,10 @@ function botPanel(b) {
       b.peekStrafe ? field("A-D style", seg([[false, "Pattern"], [true, "Custom"]], b.peekAd === true, set((it, v) => (it.peekAd = v))),
         "Pattern uses the same quick steps every time. Custom times each direction: how long it keeps one direction and how long it stops at each turn.") : null,
       b.peekStrafe && b.peekAd ? adCustomFields(b, "At the peek: ") : null,
+      b.peekStrafe ? field("Shoot first at peek", slider(0, 100, 5,
+        Number.isFinite(b.peekShootChance) ? b.peekShootChance : 50, (v) => `${v}%`,
+        (dd, v) => mod((it) => (it.peekShootChance = v))(dd)),
+        "Chance to shoot during the arrival stop before starting A-D. 0% starts A-D without shooting first; 100% always tries to shoot first. Requires Shoots back; shots must fit within the stop and reaction time. Holds still always shoots and ignores this setting.") : null,
       field("Time out in the open", slider(0.3, 60, 0.1, b.wait, secs, (dd, v) => mod((it) => (it.wait = v))(dd)), "Then it walks back behind cover."),
       // A flashing peeker hides behind cover for this long too, then flashes and peeks again.
       takingTurns() || b.tradeOf ? null : field("Time behind cover", slider(0.2, 5, 0.1, b.coverWait ?? 1, secs, (dd, v) => mod((it) => (it.coverWait = v))(dd)), "Before it peeks again."),

@@ -6,7 +6,7 @@ const peekState = bot => (bot.behavior.cross || bot.behavior.path)?.peekFight;
 export function preparePeekCombat(rule, bot, frame, dt, route) {
   if (!rule.peekCombat) return false;
   delete bot.combatHold;
-  const { at, last, hold } = rule.peekCombat;
+  const { at, last, hold, firstShotChance = .5 } = rule.peekCombat;
   route.peekApproaching = route.index <= at || route.index > last + 1;
   if (!bot.alive || route.index <= at || route.index > last + 1) {
     delete route.peekFight;
@@ -14,7 +14,7 @@ export function preparePeekCombat(rule, bot, frame, dt, route) {
   }
   let fight = route.peekFight;
   if (!fight || fight.born !== bot.bornTick) {
-    const first = !!bot.behavior.shooter && (hold || bot.rng.next() < .5);
+    const first = !!bot.behavior.shooter && (hold || bot.rng.next() < firstShotChance);
     fight = route.peekFight = { born: bot.bornTick, phase: first ? 'first' : 'ad',
       shots: 0, stop: route.index, until: route.pauseUntil ?? frame.elapsed };
   }

@@ -686,8 +686,9 @@ TEST_CASE("Drill peekers finish the approach before optional arrival burst and A
 {
     const test::DrillResources resources;
     bool firstShotAtArrival = false, firstShotAfterArrival = false;
+    for (const double chance : {-1.0, 0.0, 0.25, 1.0})
     for (unsigned seed = 1; seed <= 6; ++seed) {
-        CAPTURE(seed);
+        CAPTURE(seed, chance);
         auto file = base_drill(7);
         auto actor = sphere_actor("peeker");
         actor.body.shape = BodyShape::humanoid;
@@ -698,6 +699,7 @@ TEST_CASE("Drill peekers finish the approach before optional arrival burst and A
         cross.waypoints = {{-4, 0, -8}, {0, 0, -8}, {0.7, 0, -8}, {-0.5, 0, -8}, {0.6, 0, -8}, {-4, 0, -8}};
         cross.pauses = {{1, 0.1}, {2, 0.12}, {3, 0.12}, {4, 0.12}};
         cross.extras["peekCombat"] = nlohmann::json{{"at", 1}, {"last", 4}};
+        if (chance >= 0) cross.extras["peekCombat"]["firstShotChance"] = chance;
         actor.behaviors.push_back({BehaviorKind::cross, cross});
         ShooterBehavior shooter;
         shooter.difficulty = "easy";
@@ -727,6 +729,8 @@ TEST_CASE("Drill peekers finish the approach before optional arrival burst and A
                 if (!shots) {
                     firstShotAtArrival |= std::abs(position.x) < 0.01;
                     firstShotAfterArrival |= std::abs(position.x) > 0.6;
+                    if (chance == 0) CHECK(std::abs(position.x) > 0.6);
+                    if (chance == 1) CHECK(std::abs(position.x) < 0.01);
                 }
                 ++shots; fired = true;
             }

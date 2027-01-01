@@ -239,6 +239,7 @@ StudioDrill new_bot(std::string_view move, const ScenePoint& at)
         {"wait", 1.2},
         {"delay", 0},
         {"peekStrafe", true},
+        {"peekShootChance", 50},
         {"coverWait", 1},
         {"unpredictable", false},
         {"adTurn", move == "peek" ? json::array({0.06, 0.14})
@@ -439,7 +440,7 @@ void normalize(StudioDrill& drill)
     }
     static constexpr const char* bot_keys[] = {"spots", "randomWait", "zone", "tradeOf",
         "tradeMin", "tradeMax", "tradeStart", "tradeStartMin", "tradeStartMax", "peekStrafe",
-        "peekWidth", "peekFacing", "speedScale", "form", "dotSize", "dotHeight", "wall",
+        "peekWidth", "peekFacing", "peekShootChance", "speedScale", "form", "dotSize", "dotHeight", "wall",
         "coverWait", "flash", "unpredictable", "adTurn", "adPause", "adBurst", "adBurstTaps",
         "adHold", "adHoldMin", "adHoldMax", "peekAd", "hunterAdCustom", "hitSlow", "jump",
         "jumpHeight", "jumpMin",

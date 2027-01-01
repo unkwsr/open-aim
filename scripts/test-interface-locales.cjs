@@ -27,6 +27,24 @@ const peekHints = [
   'Holds that direction while it peeks and strafes A-D along its own left and right. Drag the white dot in front of the bot on the map, or use the slider.',
   'Holds that direction while it peeks. Drag the white dot in front of the bot on the map, or use the slider.',
 ];
+const randomZoneHint = studio.match(/"(Each peek swings out[^"\r\n]+)"/)[1];
+const arrivalShotHint = studio.match(/"(Chance to shoot during the arrival stop[^"\r\n]+)"/)[1];
+// Use the actual panel text, including combinations of spots, turns and notes.
+const spotsSource = studio.slice(studio.indexOf('  const what =', studio.indexOf('function randomSpotsGroup(')),
+  studio.indexOf('  return h(', studio.indexOf('function randomSpotsGroup(')));
+const spotHelp = new Function('b', 'extra', 'turns', 'S', spotsSource + '\nreturn help + note;');
+const randomSpotHints = [];
+for (const move of ['peek', 'cross', 'strafe', 'copycat']) {
+  for (const extra of [0, 1, 4]) {
+    for (const turns of [false, true]) {
+      for (const goal of ['clear', 'kills']) {
+        for (const options of [{}, { tradeOf: 'other' }, { trigger: {} }]) {
+          randomSpotHints.push(spotHelp({ move, ...options }, extra, turns, { drill: { round: { goal } } }));
+        }
+      }
+    }
+  }
+}
 
 for (const code of ['en', 'ko', 'ja', 'zh', 'ru', 'pt-BR']) {
   test('camera settings use the ' + code + ' catalog', () => {
@@ -60,7 +78,8 @@ for (const code of ['en', 'ko', 'ja', 'zh', 'ru', 'pt-BR']) {
       assert.equal(t(hint), code === 'en' ? hint : strings[hint]);
     }
     assert.equal(t('up to 5'), code === 'en' ? 'up to 5' : strings['up to {}'].replace('{}', '5'));
-    for (const hint of [...peekHints, 'Faces', 'Always faces you', 'A direction I pick',
+    for (const hint of [...peekHints,
+      randomZoneHint, arrivalShotHint, 'Shoot first at peek', ...randomSpotHints, 'Faces', 'Always faces you', 'A direction I pick',
       'Drag the white dot in front of the bot on the map, or use the slider.']) {
       if (code === 'en') assert.equal(t(hint), hint);
       else assert.notEqual(t(hint), hint, `${code}: untranslated peek help: ${hint}`);

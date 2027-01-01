@@ -1075,6 +1075,7 @@ json plan(const json& bot, const ScenePoint& start, bool once)
             {"hidden", number_in(bot, "coverWait", 1.0)}};
         if (!fixed_yaw(bot)) result["facePlayer"] = true;
         result["peekCombat"] = json{{"at", flash ? 2 : 1}, {"last", pts.size() - (vanish ? 2 : 1)}};
+        result["peekCombat"]["firstShotChance"] = clamp(number_in(bot, "peekShootChance", 50.0), 0.0, 100.0) / 100.0;
         if (!strafe) result["peekCombat"]["hold"] = true;
         if (strafe && !fixed_yaw(bot)) {
             result["facePlayerStrafe"] = json::array({flash ? 2 : 1,

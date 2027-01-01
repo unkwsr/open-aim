@@ -1022,6 +1022,11 @@ StudioDrill import_drill_impl(const DrillFile& file)
             }
             return;
         }
+        const auto& routeExtras = c ? c->extras : p->extras;
+        if (routeExtras.contains("peekCombat")) {
+            bot["peekShootChance"] = std::clamp(
+                routeExtras.at("peekCombat").value("firstShotChance", 0.5) * 100.0, 0.0, 100.0);
+        }
         const std::size_t spot = c && !c->flashStops.empty() ? 2 : 1;
         if (points.size() <= spot) {
             return;

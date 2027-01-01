@@ -267,7 +267,8 @@ bool prepare_peek_combat(Bot& bot, RouteState& state, const nlohmann::json& extr
     const bool shoots = std::ranges::any_of(bot.actor->behaviors,
         [](const Behavior& value) { return value.as<ShooterBehavior>() != nullptr; });
     if (!state.peekFight || state.peekFight->born != bot.view.bornTick) {
-        const bool first = shoots && (combat.value("hold", false) || bot.rng.next() < 0.5);
+        const bool first = shoots && (combat.value("hold", false)
+            || bot.rng.next() < combat.value("firstShotChance", 0.5));
         state.peekFight = Fight{first ? Fight::first : Fight::ad, bot.view.bornTick,
             state.index, 0, state.pauseUntil};
     }

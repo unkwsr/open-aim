@@ -108,6 +108,42 @@ test('both movement profiles brake immediately even far from the route endpoint'
   }
 });
 
+test('arrival shooting chance handles endpoints, thresholds, hold mode and repeat visits', () => {
+  for (const chance of [0, .25, .5, 1, undefined]) for (const draw of [0, .249, .25, .75, .999]) {
+    for (const hold of [false, true]) for (const armed of [false, true]) {
+      const route = { index: 2, speed: 0, pauseUntil: 11 };
+      const bot = { alive: true, bornTick: 1, behavior: { cross: route, ...(armed ? { shooter: {} } : {}) }, rng: { next: () => draw } };
+      const rule = { peekCombat: { at: 1, last: 3, hold, ...(chance === undefined ? {} : { firstShotChance: chance }) } };
+      const frame = { elapsed: 10 };
+      cycle.preparePeekCombat(rule, bot, frame, 1/128, route);
+      assert.equal(route.peekFight.phase, armed && (hold || draw < (chance ?? .5)) ? 'first' : 'ad');
+      // Returning to cover resets the decision for the next peek.
+      route.index = 1;
+      cycle.preparePeekCombat(rule, bot, frame, 1/128, route);
+      assert.equal(route.peekFight, undefined);
+      bot.rng.next = () => 1 - draw;
+      route.index = 2;
+      cycle.preparePeekCombat(rule, bot, frame, 1/128, route);
+      assert.equal(route.peekFight.phase, armed && (hold || 1-draw < (chance ?? .5)) ? 'first' : 'ad');
+    }
+  }
+});
+
+test('peeker compilation preserves and clamps arrival shooting chance', async () => {
+  const { newDrill, newBot, compile, normalize } = await import('../app/studio/drill.js');
+  for (const [value, expected] of [[undefined, .5], [0, 0], [25, .25], [100, 1], [-5, 0], [150, 1]]) {
+    const drill = newDrill(), bot = newBot('peek', { x: 0, y: 0, z: -8 });
+    if (value === undefined) delete bot.peekShootChance;
+    else bot.peekShootChance = value;
+    drill.round.order = 'inOrder';
+    drill.items.push(bot);
+    normalize(drill);
+    const behavior = compile(drill).doc.actors[0].behaviors.find(b => b.kind === 'cross');
+    assert.equal(behavior.peekCombat.firstShotChance, expected);
+    assert.equal(JSON.parse(JSON.stringify(drill)).items[0].peekShootChance, value ?? 50);
+  }
+});
+
 test('peek shooting windows end at the pause deadline, including zero and long pauses', () => {
   for (const duration of [0, .05, .4, 1]) {
     const route = { index: 2, speed: 0, pauseUntil: 10 + duration };

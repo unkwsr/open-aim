@@ -130,6 +130,39 @@ TEST_CASE("Creator compile matches upstream for range fixtures")
     }
 }
 
+TEST_CASE("Creator peek arrival shooting chance compiles and round trips")
+{
+    for (const double chance : {-5.0, 0.0, 25.0, 100.0, 150.0}) {
+        CAPTURE(chance);
+        auto drill = av::sim::new_drill("range");
+        drill["round"]["order"] = "inOrder";
+        auto bot = av::sim::new_bot("peek", point(0, 0, -8));
+        bot["peekShootChance"] = chance;
+        drill["items"].push_back(bot);
+        av::sim::normalize(drill);
+        CHECK(drill["items"][0]["peekShootChance"] == chance);
+        const auto compiled = av::sim::to_json(av::sim::compile(drill).doc);
+        bool found = false;
+        for (const auto& behavior : compiled["actors"][0]["behaviors"]) {
+            if (!behavior.contains("peekCombat")) continue;
+            found = true;
+            CHECK(behavior["peekCombat"]["firstShotChance"].get<double>()
+                == doctest::Approx(std::clamp(chance, 0.0, 100.0) / 100.0));
+        }
+        CHECK(found);
+        const auto parsed = av::sim::parse_drill(av::sim::export_scenario(drill), "arrival-chance.json");
+        const auto imported = av::sim::import_drill(parsed);
+        bool importedPeeker = false;
+        for (const auto& item : imported["items"]) {
+            if (item.value("move", "") != "peek") continue;
+            importedPeeker = true;
+            CHECK(item["peekShootChance"].get<double>()
+                == doctest::Approx(std::clamp(chance, 0.0, 100.0)));
+        }
+        CHECK(importedPeeker);
+    }
+}
+
 TEST_CASE("Creator compile categories match upstream")
 {
     CHECK(av::sim::compile(load_fixture("range-holder")).type == "basic");
