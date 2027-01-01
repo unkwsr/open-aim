@@ -5305,5 +5305,21 @@
  "After a kill it comes back at another spot (Comes back after).": "После убийства появляется в другой точке (задержка возрождения).",
  "Its first appearance is a moment after the round starts.": "Впервые появляется вскоре после начала раунда.",
  "Shoot first at peek": "Шанс выстрелить перед A-D",
- "Chance to shoot during the arrival stop before starting A-D. 0% starts A-D without shooting first; 100% always tries to shoot first. Requires Shoots back; shots must fit within the stop and reaction time. Holds still always shoots and ignores this setting.": "Шанс сначала выстрелить после остановки в точке выхода, затем начать A-D. При 0% сразу начинает A-D; при 100% всегда пытается сначала выстрелить. Нужен ответный огонь и достаточно времени остановки для реакции и выстрела. Режим стоя всегда стреляет и игнорирует эту настройку."
+ "Chance to shoot during the arrival stop before starting A-D. 0% starts A-D without shooting first; 100% always tries to shoot first. Requires Shoots back; shots must fit within the stop and reaction time. Holds still always shoots and ignores this setting.": "Шанс сначала выстрелить после остановки в точке выхода, затем начать A-D. При 0% сразу начинает A-D; при 100% всегда пытается сначала выстрелить. Нужен ответный огонь и достаточно времени остановки для реакции и выстрела. Режим стоя всегда стреляет и игнорирует эту настройку.",
+ "Moves along a circular arc": "Движение по дуге",
+ "Orbit": "По дуге",
+ "Orbit {}": "По дуге {}",
+ "Moves around a fixed center. Full circles loop; shorter arcs go back and forth.": "Движется вокруг неподвижного центра. Полный круг проходит непрерывно, короткую дугу проходит туда и обратно.",
+ "Orbit radius": "Радиус",
+ "Arc angle": "Угол дуги",
+ "360 degrees loops continuously. Shorter arcs stop briefly at each end and return along the same arc.": "При 360° движется по кругу непрерывно. На короткой дуге ненадолго останавливается у концов и возвращается по той же дуге.",
+ "Arc start angle": "Начальный угол",
+ "0 degrees starts to the right of the center on the map. Changing the radius or start angle keeps the center fixed.": "При 0° начинает справа от центра на карте. При изменении радиуса или начального угла центр остаётся на месте.",
+ "Orbit direction": "Начальное направление",
+ "Clockwise": "По часовой стрелке",
+ "Counterclockwise": "Против часовой стрелки",
+ "Along the arc tangent": "По касательной в направлении движения",
+ "Circle center X": "Центр X",
+ "Circle center Z": "Центр Z",
+ "The cross marks the fixed center. Drag the bot to move the whole arc; the center does not follow you during play.": "Крест отмечает неподвижный центр. Перетащите бота, чтобы переместить всю дугу. Во время игры центр не следует за вами."
 }

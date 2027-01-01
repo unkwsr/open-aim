@@ -4524,5 +4524,21 @@
  "After a kill it comes back at another spot (Comes back after).": "Após ser eliminado, volta em outro ponto (tempo de reaparecimento).",
  "Its first appearance is a moment after the round starts.": "A primeira aparição ocorre logo após o início da rodada.",
  "Shoot first at peek": "Chance de atirar antes do A-D",
- "Chance to shoot during the arrival stop before starting A-D. 0% starts A-D without shooting first; 100% always tries to shoot first. Requires Shoots back; shots must fit within the stop and reaction time. Holds still always shoots and ignores this setting.": "Chance de atirar durante a parada no ponto de saída antes de iniciar o A-D. 0% inicia o A-D sem atirar antes; 100% sempre tenta atirar primeiro. Exige revide ativo e uma parada longa o suficiente para reagir e atirar. O modo parado sempre atira e ignora esta opção."
+ "Chance to shoot during the arrival stop before starting A-D. 0% starts A-D without shooting first; 100% always tries to shoot first. Requires Shoots back; shots must fit within the stop and reaction time. Holds still always shoots and ignores this setting.": "Chance de atirar durante a parada no ponto de saída antes de iniciar o A-D. 0% inicia o A-D sem atirar antes; 100% sempre tenta atirar primeiro. Exige revide ativo e uma parada longa o suficiente para reagir e atirar. O modo parado sempre atira e ignora esta opção.",
+ "Moves along a circular arc": "Move-se em arco circular",
+ "Orbit": "Órbita",
+ "Orbit {}": "Órbita {}",
+ "Moves around a fixed center. Full circles loop; shorter arcs go back and forth.": "Move-se ao redor de um centro fixo. Círculos completos são contínuos; arcos menores são percorridos de ida e volta.",
+ "Orbit radius": "Raio da órbita",
+ "Arc angle": "Ângulo do arco",
+ "360 degrees loops continuously. Shorter arcs stop briefly at each end and return along the same arc.": "360° faz voltas contínuas. Arcos menores têm uma breve parada nas pontas antes de voltar pelo mesmo arco.",
+ "Arc start angle": "Ângulo inicial",
+ "0 degrees starts to the right of the center on the map. Changing the radius or start angle keeps the center fixed.": "0° começa à direita do centro no mapa. Alterar o raio ou o ângulo inicial mantém o centro fixo.",
+ "Orbit direction": "Direção inicial",
+ "Clockwise": "Sentido horário",
+ "Counterclockwise": "Sentido anti-horário",
+ "Along the arc tangent": "Pela tangente na direção do movimento",
+ "Circle center X": "Centro X",
+ "Circle center Z": "Centro Z",
+ "The cross marks the fixed center. Drag the bot to move the whole arc; the center does not follow you during play.": "A cruz marca o centro fixo. Arraste o bot para mover o arco inteiro; o centro não segue você durante o jogo."
 }

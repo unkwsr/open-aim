@@ -1477,6 +1477,24 @@ void update_bot(Bot& bot, const Frame& frame)
 // port: app/site/next/js/CnrSARj_.js (1005-1022, 3300-3343) @91eb5be
 void update_facing(Bot& bot, const Frame& frame)
 {
+    for (const auto& entry : bot.actor->behaviors) {
+        const auto* path = entry.as<PathBehavior>();
+        if (!path || !path->extras.contains("arc") || path->waypoints.empty()) continue;
+        const auto& arc = path->extras.at("arc");
+        if (arc.value("facing", "player") != "tangent") continue;
+        const double start = arc.value("start", 0.0) * std::numbers::pi / 180;
+        const double radius = arc.value("radius", 4.0);
+        const double cx = path->waypoints.front().x - radius * std::cos(start);
+        const double cz = path->waypoints.front().z - radius * std::sin(start);
+        const double direction = arc.value("direction", 1.0)
+            * (arc.value("degrees", 360.0) < 360 && bot.path.index > arc.value("steps", std::size_t{0}) ? -1 : 1);
+        const auto position = bot.view.position + bot.view.offset;
+        bot.view.yaw = std::atan2(-(position.z - cz) * direction, (position.x - cx) * direction);
+        bot.view.pitch = 0;
+        bot.hasPitch = bot.facing = true;
+        bot.heldYaw.reset();
+        return;
+    }
     const bool liveFacing = std::ranges::any_of(bot.actor->behaviors, [](const Behavior& entry) {
         if (const auto* value = entry.as<StrafeBehavior>()) return value->extras.value("facePlayer", false);
         if (const auto* value = entry.as<PathBehavior>()) return value->extras.value("facePlayer", false);

@@ -4727,5 +4727,21 @@
  "After a kill it comes back at another spot (Comes back after).": "被击杀后会在另一个点位复活（由“复活间隔”控制）。",
  "Its first appearance is a moment after the round starts.": "首次会在回合开始后不久出现。",
  "Shoot first at peek": "到点后先开枪概率",
- "Chance to shoot during the arrival stop before starting A-D. 0% starts A-D without shooting first; 100% always tries to shoot first. Requires Shoots back; shots must fit within the stop and reaction time. Holds still always shoots and ignores this setting.": "到达探头点急停后，先开枪再开始 AD 的概率。0% 直接开始 AD；100% 总是先尝试开枪。需要开启还击，且停顿窗口要足够完成反应并开枪。“站定”模式始终站定射击，不受此项影响。"
+ "Chance to shoot during the arrival stop before starting A-D. 0% starts A-D without shooting first; 100% always tries to shoot first. Requires Shoots back; shots must fit within the stop and reaction time. Holds still always shoots and ignores this setting.": "到达探头点急停后，先开枪再开始 AD 的概率。0% 直接开始 AD；100% 总是先尝试开枪。需要开启还击，且停顿窗口要足够完成反应并开枪。“站定”模式始终站定射击，不受此项影响。",
+ "Moves along a circular arc": "环绕",
+ "Orbit": "环绕",
+ "Orbit {}": "环绕 {}",
+ "Moves around a fixed center. Full circles loop; shorter arcs go back and forth.": "绕固定圆心移动。整圆连续绕圈，不足一圈沿原弧往返。",
+ "Orbit radius": "环绕半径",
+ "Arc angle": "圆弧角度",
+ "360 degrees loops continuously. Shorter arcs stop briefly at each end and return along the same arc.": "360° 连续绕圈；不足 360° 时，在两端短暂停下，再沿原弧返回。",
+ "Arc start angle": "起始角度",
+ "0 degrees starts to the right of the center on the map. Changing the radius or start angle keeps the center fixed.": "0° 从地图上圆心右侧开始。调整半径或起始角度时，圆心保持不变。",
+ "Orbit direction": "初始环绕方向",
+ "Clockwise": "顺时针",
+ "Counterclockwise": "逆时针",
+ "Along the arc tangent": "沿圆弧切线朝向移动方向",
+ "Circle center X": "圆心 X",
+ "Circle center Z": "圆心 Z",
+ "The cross marks the fixed center. Drag the bot to move the whole arc; the center does not follow you during play.": "十字标记为固定圆心。拖动敌人可移动整段圆弧；游戏中圆心不会跟随你移动。"
 }

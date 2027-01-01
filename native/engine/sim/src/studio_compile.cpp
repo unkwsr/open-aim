@@ -1027,6 +1027,31 @@ json peek_steps(const json& spot, const Vec2& axis, double open, double speed, d
 
 json plan(const json& bot, const ScenePoint& start, bool once)
 {
+    if (text(bot, "move") == "orbit") {
+        const double radius = clamp(number_in(bot, "orbitRadius", 4.0), 0.5, 30.0);
+        const double degrees = clamp(number_in(bot, "orbitArc", 360.0), 1.0, 360.0);
+        const double angle = clamp(number_in(bot, "orbitStart", 0.0), 0.0, 359.0);
+        const double direction = flag(bot, "orbitClockwise", true) ? 1.0 : -1.0;
+        const auto facing = text(bot, "orbitFacing", "player") == "tangent" ? "tangent" : "player";
+        const double cx = number(bot, "x", 0.0) - radius * std::cos(rad(angle));
+        const double cz = number(bot, "z", 0.0) - radius * std::sin(rad(angle));
+        const int steps = std::max(2, static_cast<int>(std::ceil(std::max(degrees / 2.0,
+            radius * rad(degrees) / 0.25))));
+        const bool full = degrees == 360.0;
+        json pts = json::array();
+        for (int i = 0; i <= steps; ++i) {
+            if (full && i == steps) break;
+            const double a = rad(angle + direction * degrees * i / steps);
+            pts.push_back(json{{"x", cx + radius * std::cos(a)}, {"y", number(bot, "y", 0.0)},
+                {"z", cz + radius * std::sin(a)}, {"wait", !full && (i == 0 || i == steps) ? 0.1 : 0.0}});
+        }
+        if (!full) for (int i = steps - 1; i > 0; --i) pts.push_back(pts[i]);
+        json result{{"pts", pts}, {"loop", true}, {"flashAt", -1}, {"hidden", 0},
+            {"arc", json{{"radius", radius}, {"degrees", degrees}, {"start", angle},
+                {"direction", direction}, {"facing", facing}, {"steps", steps}}}};
+        if (std::string_view(facing) == "player") result["facePlayer"] = true;
+        return result;
+    }
     if (!bot.contains("route") || !bot["route"].is_array() || bot["route"].size() < 2) {
         return nullptr;
     }
@@ -1450,6 +1475,7 @@ json bot_template(const json& source, const json& drill, const std::string& id,
         if (p["loop"].get<bool>()) {
             json path{{"kind", "path"}, {"waypoints", waypoints}, {"loop", true},
                 {"speed", speed}, {"counterStrafe", true}};
+            if (p.contains("arc")) path["arc"] = p["arc"];
             if (p.contains("facePlayer")) path["facePlayer"] = p["facePlayer"];
             if (p.contains("facePlayerStrafe")) path["facePlayerStrafe"] = p["facePlayerStrafe"];
             if (p.contains("peekCombat")) path["peekCombat"] = p["peekCombat"];
@@ -1516,7 +1542,7 @@ json bot_template(const json& source, const json& drill, const std::string& id,
             const double after = number_in(bot, "backAfter", 1.5);
             const double spread = after > 0 ? 0.3 : 0.0;
             const auto move = text(bot, "move");
-            const bool re_spawn = move == "strafe" || move == "peek" || move == "copycat"
+            const bool re_spawn = move == "strafe" || move == "peek" || move == "copycat" || move == "orbit"
                 || live || zone_spawner(bot);
             behaviors.push_back(json{{"kind", "respawn"},
                 {"delay", json::array({r2(after), r2(after + spread)})},
@@ -2182,7 +2208,7 @@ json random_spot_dispatcher(const json& source, long n, const json& drill,
                     }
                 }
             }
-            if (move == "patrol") {
+            if (move == "patrol" || move == "orbit") {
                 for (const auto& behavior : actor["behaviors"]) {
                     if (text(behavior, "kind") == "path"
                         && behavior.contains("waypoints") && behavior["waypoints"].is_array()
@@ -2752,7 +2778,7 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                 && !has_crosshair
                 && !(text(bot, "move") == "patrol" && !flash_on)
                 && text(bot, "move") != "copycat" && text(bot, "move") != "mirror"
-                && text(bot, "move") != "hunter";
+                && text(bot, "move") != "hunter" && text(bot, "move") != "orbit";
             if (!turn_taker && uses_own_dispatcher(item)) {
                 auto result = random_spot_dispatcher(item, n, drill, start, nullptr, random,
                     floor_at, ctx);

@@ -29,6 +29,9 @@ const peekHints = [
 ];
 const randomZoneHint = studio.match(/"(Each peek swings out[^"\r\n]+)"/)[1];
 const arrivalShotHint = studio.match(/"(Chance to shoot during the arrival stop[^"\r\n]+)"/)[1];
+const orbitFields = studio.slice(studio.indexOf('function orbitFields('), studio.indexOf('function adCustomFields('));
+const orbitStrings = [...orbitFields.matchAll(/"([^"\r\n]+)"/g)].map(m => m[1])
+  .filter(s => /^[A-Z0-9]/.test(s) && !['Faces', 'Always faces you'].includes(s));
 // Use the actual panel text, including combinations of spots, turns and notes.
 const spotsSource = studio.slice(studio.indexOf('  const what =', studio.indexOf('function randomSpotsGroup(')),
   studio.indexOf('  return h(', studio.indexOf('function randomSpotsGroup(')));
@@ -78,7 +81,8 @@ for (const code of ['en', 'ko', 'ja', 'zh', 'ru', 'pt-BR']) {
       assert.equal(t(hint), code === 'en' ? hint : strings[hint]);
     }
     assert.equal(t('up to 5'), code === 'en' ? 'up to 5' : strings['up to {}'].replace('{}', '5'));
-    for (const hint of [...peekHints,
+    for (const hint of [...peekHints, ...orbitStrings, 'Orbit', 'Orbit 2', 'Moves along a circular arc',
+      'Moves around a fixed center. Full circles loop; shorter arcs go back and forth.',
       randomZoneHint, arrivalShotHint, 'Shoot first at peek', ...randomSpotHints, 'Faces', 'Always faces you', 'A direction I pick',
       'Drag the white dot in front of the bot on the map, or use the slider.']) {
       if (code === 'en') assert.equal(t(hint), hint);

@@ -163,6 +163,49 @@ TEST_CASE("Creator peek arrival shooting chance compiles and round trips")
     }
 }
 
+TEST_CASE("Creator orbit compiles and round trips full circles and partial arcs")
+{
+    for (const double degrees : {90.0, 180.0, 360.0}) for (const bool clockwise : {false, true}) {
+        auto drill = av::sim::new_drill("range");
+        drill["round"]["order"] = "inOrder";
+        auto bot = av::sim::new_bot("orbit", point(4, 0, -8));
+        bot["orbitArc"] = degrees;
+        bot["orbitClockwise"] = clockwise;
+        bot["orbitFacing"] = "tangent";
+        drill["items"].push_back(bot);
+        av::sim::normalize(drill);
+        const auto compiled = av::sim::to_json(av::sim::compile(drill).doc);
+        const auto& behaviors = compiled["actors"][0]["behaviors"];
+        const auto path = std::ranges::find_if(behaviors, [](const auto& b) { return b.contains("arc"); });
+        REQUIRE(path != behaviors.end());
+        CHECK((*path)["kind"] == "path");
+        CHECK((*path)["loop"] == true);
+        CHECK((*path)["arc"]["degrees"] == degrees);
+        CHECK((*path)["arc"]["direction"] == (clockwise ? 1 : -1));
+        CHECK_FALSE(path->contains("facePlayer"));
+        const auto& points = (*path)["waypoints"];
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            const auto& p = points[i]; const auto& q = points[(i + 1) % points.size()];
+            CHECK(std::hypot(p["x"].template get<double>(), p["z"].template get<double>() + 8) == doctest::Approx(4).epsilon(.003));
+            CHECK(std::hypot(q["x"].template get<double>() - p["x"].template get<double>(),
+                q["z"].template get<double>() - p["z"].template get<double>()) <= .27);
+        }
+        const auto parsed = av::sim::parse_drill(av::sim::export_scenario(drill), "orbit.json");
+        const auto imported = av::sim::import_drill(parsed);
+        bool found = false;
+        for (const auto& item : imported["items"]) {
+            if (item.value("move", "") != "orbit") continue;
+            found = true;
+            CHECK(item["orbitArc"] == degrees);
+            CHECK(item["orbitRadius"] == 4);
+            CHECK(item["orbitClockwise"] == clockwise);
+            CHECK(item["orbitFacing"] == "tangent");
+            CHECK_FALSE(item.contains("route"));
+        }
+        CHECK(found);
+    }
+}
+
 TEST_CASE("Creator compile categories match upstream")
 {
     CHECK(av::sim::compile(load_fixture("range-holder")).type == "basic");

@@ -835,6 +835,55 @@ TEST_CASE("Drill moving peekers strafers crossers and rushers face the player wi
     }
 }
 
+TEST_CASE("Drill orbit follows circular arcs with live or tangent facing")
+{
+    const test::DrillResources resources;
+    for (const double degrees : {180.0, 360.0}) for (const bool clockwise : {false, true})
+    for (const auto* facing : {"player", "tangent"}) {
+        CAPTURE(degrees, clockwise, facing);
+        auto drill = new_drill("range");
+        drill["round"]["order"] = "together";
+        auto settings = new_bot("orbit", {4, 0, -8});
+        settings["orbitArc"] = degrees;
+        settings["orbitClockwise"] = clockwise;
+        settings["orbitFacing"] = facing;
+        drill["items"].push_back(settings);
+        DrillFile file; file.doc = compile(drill, 1).doc;
+        const auto world = test::drill_world(file.doc, resources.movement.capsule().walkableNormal);
+        DrillRound round(file, test::rules, resources.bodies, resources.movement,
+            resources.weapons, world.collision, world.projectiles, {.seed = 1});
+        std::optional<Vec3> previous;
+        unsigned checks = 0; bool forward = false, reverse = false;
+        for (int tick = 0; tick < 1024; ++tick) {
+            DrillInput input; input.movement.strafe = tick > 512 ? -1 : 1;
+            round.step(input);
+            if (round.bots().empty() || !round.bots()[0].alive) continue;
+            const auto& bot = round.bots()[0];
+            const auto p = bot.position + bot.offset;
+            CHECK(std::hypot(p.x, p.z + 8) == doctest::Approx(4).epsilon(.004));
+            if (previous) {
+                const auto old = *previous;
+                CHECK(std::hypot(p.x-old.x, p.z-old.z) < .07);
+                const double turn = old.x * (p.z + 8) - (old.z + 8) * p.x;
+                if (turn > .001) forward = true;
+                if (turn < -.001) reverse = true;
+                if (std::string_view(facing) == "tangent") {
+                    CHECK(std::abs(std::sin(bot.yaw) * old.x + std::cos(bot.yaw) * (old.z + 8)) < .002);
+                } else {
+                    const auto eye = round.pose().eye;
+                    const double want = std::atan2(eye.x - old.x, eye.z - old.z);
+                    CHECK(std::abs(std::remainder(bot.yaw-want, 2*std::numbers::pi)) < .001);
+                }
+                ++checks;
+            }
+            previous = p;
+        }
+        CHECK(checks > 500);
+        if (degrees < 360) { CHECK(forward); CHECK(reverse); }
+        else { CHECK(forward == clockwise); CHECK(reverse != clockwise); }
+    }
+}
+
 TEST_CASE("Drill rounds accept every enemy rank and report it")
 {
     const test::DrillResources resources;

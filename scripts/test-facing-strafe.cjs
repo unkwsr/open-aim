@@ -76,7 +76,7 @@ test('moving peekers, strafers, crossers and rushers face the player without sho
     const iA = doc.actors.map(a => ({ templateId: a.id, spawnerId: 'mixed', position: { x: 0, y: 0, z: -8 },
       offset: { x: 0, y: 0, z: 0 }, behavior: {}, moving: true, facingYaw: .5, __aimHold: .5 }));
     // A fixed route can disable the dispatcher's shared faceTarget setting.
-    const scope = { iA, aimLiveFacing, lB: new Set(), A: { rules: {} }, n: { position: { x: 0, y: 0, z: 0 } },
+    const scope = { iA, bA, aimLiveFacing, lB: new Set(), A: { rules: {} }, n: { position: { x: 0, y: 0, z: 0 } },
       bE: (p,x,z) => Math.atan2(x-p.x,z-p.z), aimBotPitchStep: () => {}, OA: n => n.position, a: {} };
     for (const player of [{ x: 0, y: 0, z: 0 }, { x: 8, y: 0, z: -8 }]) {
       scope.n.position = player;

@@ -865,6 +865,9 @@ StudioDrill import_drill_impl(const DrillFile& file)
     };
     // Which Studio type an actor was. A Baiter (baiter-v1) keeps the type it moves like, so that is read from what it does.
     const auto move_of = [&](const SceneActor& actor) -> std::string {
+        if (const auto* behavior = behavior_named(actor, "path")) {
+            if (const auto* path = behavior->as<PathBehavior>(); path && path->extras.contains("arc")) return "orbit";
+        }
         const auto& name = actor.name;
         if (name.starts_with("Baiter") || name.starts_with("Dot")) {
             if (behavior_named(actor, "strafe")) {
@@ -1006,6 +1009,17 @@ StudioDrill import_drill_impl(const DrillFile& file)
         }
         const auto& points = c ? c->waypoints : p->waypoints;
         const auto& pauses = c ? c->pauses : p->pauses;
+        if (p && p->extras.contains("arc") && !points.empty()) {
+            const auto& arc = p->extras.at("arc");
+            bot["orbitRadius"] = arc.value("radius", 4.0);
+            bot["orbitArc"] = arc.value("degrees", 360.0);
+            bot["orbitStart"] = arc.value("start", 0.0);
+            bot["orbitClockwise"] = arc.value("direction", 1.0) > 0;
+            bot["orbitFacing"] = arc.value("facing", "player");
+            bot["x"] = points.front().x; bot["y"] = points.front().y; bot["z"] = points.front().z;
+            bot.erase("route");
+            return;
+        }
         const auto pause_at = [&](std::size_t index) {
             for (const auto& pause : pauses) {
                 if (static_cast<std::size_t>(pause.at) == index) {

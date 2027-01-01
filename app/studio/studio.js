@@ -22,6 +22,7 @@ import { arenaSize, arenaRect, setArenaRect, ARENA_REACH, ARENA_MIN, arenaWallHe
 import { resizePiece, wallDepth, createPieceSnap, MIN_SIZE, MAX_SIZE } from './transform.js';
 const FREE = { hardMin: MIN_SIZE, hardMax: MAX_SIZE }; // studio-free-size: what the number boxes accept
 import { unpredictableOffset, botSpeed, speedScale, defaultSpeedScale, SPEED_SCALE, AD_TURN, AD_PAUSE, adTurnRange, adPauseRange } from './strafe.js';
+import { orbitSettings, orbitCenter, orbitPlan } from './orbit.js';
 import { BOXYARDS } from "./boxyards.js";
 import { loadMap } from "./map-data.js";
 import { createView3D } from "./view3d.js";
@@ -63,6 +64,7 @@ const svg = (inner, cls = "") => {
   return s.firstChild;
 };
 const ICON = {
+  orbit: '<circle cx="12" cy="12" r="2"/><path d="M20 8a8.5 8.5 0 1 0 .5 7M16 8h4V4"/>',
   still: '<circle cx="12" cy="5" r="2.6"/><path d="M12 8v7M8 11h8M12 15l-3 6M12 15l3 6"/>',
   strafe: '<circle cx="12" cy="5" r="2.6"/><path d="M12 8v7M12 15l-2.5 6M12 15l2.5 6M2 12h5M4 10l-2 2 2 2M22 12h-5M20 10l2 2-2 2"/>',
   peek: '<path d="M3 3v18h7V3z" fill="currentColor" fill-opacity=".25"/><circle cx="16" cy="6" r="2.4"/><path d="M16 9v6M16 15l-2 5M16 15l2 5M13 11h6"/>',
@@ -1089,7 +1091,14 @@ function across(item, at = item) {
 const fixedFacing = (item) => item.kind === "bot" && fixedYaw(item) !== null;
 // peek-facing-v2: a peeker's turn handle sits on its peek spot (point 2), where its direction matters.
 const turnFrom = (item) => (item.move === "peek" && item.route && item.route[1] ? item.route[1] : item);
-const facingOf = (item, at = item) => (fixedFacing(item) ? fixedYaw(item) : yawDeg(at, S.drill.start));
+const facingOf = (item, at = item) => {
+  if (item.move === "orbit" && orbitSettings(item).facing === "tangent") {
+    if (Number.isFinite(at.orbitYaw)) return at.orbitYaw;
+    const c = orbitCenter(item), sign = orbitSettings(item).direction;
+    return yawDeg({ x: 0, z: 0 }, { x: -(at.z - c.z) * sign, z: (at.x - c.x) * sign });
+  }
+  return fixedFacing(item) ? fixedYaw(item) : yawDeg(at, S.drill.start);
+};
 function wallEnds(w) {
   const a = ((w.turn || 0) * Math.PI) / 180;
   const ux = Math.cos(a), uz = -Math.sin(a);
@@ -1167,9 +1176,10 @@ function legsAt(part, local) {
     if (left > leg.time) { left -= leg.time; continue; }
     if (leg.from) {
       const f = leg.time ? left / leg.time : 1;
-      return { x: leg.from.x + (leg.to.x - leg.from.x) * f, z: leg.from.z + (leg.to.z - leg.from.z) * f, shown: true, flashAge: age };
+      return { x: leg.from.x + (leg.to.x - leg.from.x) * f, z: leg.from.z + (leg.to.z - leg.from.z) * f, shown: true, flashAge: age,
+        orbitYaw: leg.orbitYaw };
     }
-    return { x: leg.at.x, z: leg.at.z, shown: !leg.hidden, flashAge: age };
+    return { x: leg.at.x, z: leg.at.z, shown: !leg.hidden, flashAge: age, orbitYaw: leg.at.orbitYaw };
   }
   return null;
 }
@@ -1323,9 +1333,9 @@ function basePreviewPos(b, t) {
     if (left > leg.time) { left -= leg.time; continue; }
     if (leg.from) {
       const f = leg.time ? left / leg.time : 1;
-      return { x: leg.from.x + (leg.to.x - leg.from.x) * f, z: leg.from.z + (leg.to.z - leg.from.z) * f, shown: true, flashAge: age };
+      return { x: leg.from.x + (leg.to.x - leg.from.x) * f, z: leg.from.z + (leg.to.z - leg.from.z) * f, shown: true, flashAge: age, orbitYaw: leg.orbitYaw };
     }
-    return { x: leg.at.x, z: leg.at.z, shown: !leg.hidden, flashAge: age };
+    return { x: leg.at.x, z: leg.at.z, shown: !leg.hidden, flashAge: age, orbitYaw: leg.at.orbitYaw };
   }
   return { x: part.pts[0].x, z: part.pts[0].z, shown: true };
 }
@@ -1338,10 +1348,11 @@ function routeLegs(b, speed, once = peeksOnce(b)) {
   let total = 0, flashStart = -1;
   const pts = p.pts;
   const wait = (at, time, flash) => { if (flash) flashStart = total; legs.push({ at, time }); total += time; };
-  const walk = (from, to) => { const time = dist(from, to) / speed; legs.push({ from, to, time }); total += time; };
+  const walk = (from, to) => { const time = dist(from, to) / speed; legs.push({ from, to, time,
+    ...(b.move === "orbit" ? { orbitYaw: yawDeg(from, to) } : {}) }); total += time; };
   pts.forEach((q, i) => {
     if (i === p.flashAt) wait(q, b.flash.wait ?? 1, true);
-    else if (q.wait > 0) wait(q, q.wait);
+    else if (q.wait > 0) wait(b.move === "orbit" ? { ...q, orbitYaw: yawDeg(q, pts[(i + 1) % pts.length]) } : q, q.wait);
     if (i < pts.length - 1) walk(q, pts[i + 1]);
   });
   if (p.loop) walk(pts[pts.length - 1], pts[0]);
@@ -1389,7 +1400,7 @@ const takingTurns =() => S.drill.round.order !== "together" && S.drill.round.ord
 // A bot that peeks once and hides each time: taking turns, or random spots / random wait (drill.js).
 // turns-pause-zero-v1: bots that take turns (same rule as turnTaker in drill.js compile) come back on their next
 // turn, after the round's "Pause before the next one"; their own Comes back after slider does nothing there.
-const takesTurn = (b) => takingTurns() && !b.trigger && !b.tradeOf && b.move !== "copycat" && b.move !== "mirror" && b.move !== "hunter" && !(b.move === "patrol" && !(b.flash && b.flash.on));
+const takesTurn = (b) => takingTurns() && !b.trigger && !b.tradeOf && b.move !== "copycat" && b.move !== "mirror" && b.move !== "hunter" && b.move !== "orbit" && !(b.move === "patrol" && !(b.flash && b.flash.on));
 const TURN_BACK_HELP = "Comes back on its next turn. The wait is Drill settings > Pause before the next one.";
 const peeksOnce = (b) => takingTurns() || usesOwnDispatcher(b) || inWaves(S.drill).has(b.id);
 
@@ -1868,6 +1879,21 @@ function paint(t) {
     if (waveFaded(it)) { ctx.globalAlpha = 0.16; body(it, { x: it.x, z: it.z, shown: true }, false, false); ctx.globalAlpha = 1; continue; }
     drawZones(it, isSel);
     drawSpots(it, isSel, bad);
+    if (it.move === "orbit") {
+      const p = orbitPlan(it), c = orbitCenter(it), end = p.arc.degrees === 360 ? p.pts.length - 1 : p.arc.steps;
+      ctx.strokeStyle = isSel ? COLORS.route : "rgba(255,181,71,.55)";
+      ctx.lineWidth = isSel ? 2.5 : 1.6;
+      ctx.beginPath();
+      p.pts.slice(0, end + 1).forEach((q, i) => i ? ctx.lineTo(...pt(q.x, q.z)) : ctx.moveTo(...pt(q.x, q.z)));
+      if (p.arc.degrees === 360) ctx.closePath();
+      ctx.stroke();
+      arrow(p.pts[1], p.pts[2], ctx.strokeStyle);
+      if (isSel) {
+        ctx.setLineDash([3, 4]); line(c.x, c.z, it.x, it.z); ctx.setLineDash([]);
+        const [cx, cy] = pt(c.x, c.z);
+        ctx.beginPath(); ctx.moveTo(cx - 5, cy); ctx.lineTo(cx + 5, cy); ctx.moveTo(cx, cy - 5); ctx.lineTo(cx, cy + 5); ctx.stroke();
+      }
+    }
     if (it.route) {
       ctx.strokeStyle = isSel ? COLORS.route : "rgba(255,181,71,.55)";
       ctx.lineWidth = isSel ? 2.5 : 1.6;
@@ -2188,7 +2214,7 @@ function randomSpotsGroup(b) {
   const extra = (b.spots || []).length;
   // Bots with a trigger line or a trade, and copycats, never take turns.
   const turns = takingTurns() && !b.trigger && !b.tradeOf && b.move !== "copycat" && b.move !== "mirror" && b.move !== "hunter";
-  const what = b.move === "peek" ? "peek" : b.move === "cross" || b.move === "patrol" ? "run" : "time it shows up";
+  const what = b.move === "peek" ? "peek" : ["cross", "patrol", "orbit"].includes(b.move) ? "run" : "time it shows up";
   const help = extra
     ? `${extra + 1} spots. Each ${what} uses one of them at random, never the same one twice in a row${turns ? (S.drill.round.goal === "clear" ? " (Clear them all with bots taking turns: one spot is picked each time you press Play)" : " (in a take-turns round each spot is one more turn it can take)") : ""}. Drag a purple spot to move it with its route (Ctrl+drag point 1 to move only that point); right-click one to remove that spot.`
     : `Only this spot. Add spots and it shows up at a different one each ${what}, so you can't pre-aim from memory.`;
@@ -3313,7 +3339,7 @@ function showsUpField(b, d) {
         "E.g. the flash at 0 s, the bot that swings with it 0.5 s later."),
       open));
   }
-  const timed = d.round.order === "together" || d.round.order === "waves" || b.move === "patrol";
+  const timed = d.round.order === "together" || d.round.order === "waves" || b.move === "patrol" || b.move === "orbit";
   // studio-trade-pair: a bot that already trades this one can be picked too (two bots taking turns: kill 1, 2 comes;
   // kill 2, 1 comes). The game runs such loops like longer rings; the loop starts from the bot "Also there at the start".
   const others = d.items.filter((i) => i.kind === "bot" && i.id !== b.id);
@@ -3790,6 +3816,29 @@ function removeStart(index) {
 }
 // ad-custom-v1: the Custom A-D controls shared by Strafer, Peeker and Hunter: the time a direction is
 // kept (adTurn), the stop at each turn (adPause), and optional quick bursts / longer holds on top.
+function orbitFields(b) {
+  const arc = orbitSettings(b), center = orbitCenter(b);
+  const setShape = (key) => (dd, value) => mod((it) => {
+    const c = orbitCenter(it); it[key] = value;
+    const next = orbitSettings(it), angle = next.start * Math.PI / 180;
+    it.x = c.x + next.radius * Math.cos(angle); it.z = c.z + next.radius * Math.sin(angle);
+  })(dd);
+  return [
+    field("Orbit radius", slider(.5, 30, .1, arc.radius, metres, setShape("orbitRadius"))),
+    field("Arc angle", slider(1, 360, 1, arc.degrees, v => `${v}°`, (dd, v) => mod(it => { it.orbitArc = v; })(dd)),
+      "360 degrees loops continuously. Shorter arcs stop briefly at each end and return along the same arc."),
+    field("Arc start angle", slider(0, 359, 1, arc.start, v => `${v}°`, setShape("orbitStart")),
+      "0 degrees starts to the right of the center on the map. Changing the radius or start angle keeps the center fixed."),
+    field("Orbit direction", seg([[true, "Clockwise"], [false, "Counterclockwise"]], arc.direction > 0,
+      v => edit(mod(it => { it.orbitClockwise = v; })))),
+    field("Faces", seg([["player", "Always faces you"], ["tangent", "Along the arc tangent"]], arc.facing,
+      v => edit(mod(it => { it.orbitFacing = v; })))),
+    field("Circle center X", numberBox(-1000, 1000, .1, center.x, v => edit(mod(it => { it.x += v - orbitCenter(it).x; })))),
+    field("Circle center Z", numberBox(-1000, 1000, .1, center.z, v => edit(mod(it => { it.z += v - orbitCenter(it).z; }))),
+      "The cross marks the fixed center. Drag the bot to move the whole arc; the center does not follow you during play."),
+  ];
+}
+
 function adCustomFields(b, prefix = "") {
   const r = (v) => Math.round(v * 100) / 100;
   const turn = adTurnRange(b), pause = adPauseRange(b);
@@ -3880,6 +3929,8 @@ function botPanel(b) {
       speed,
       h("p", { class: "help" }, "On the map: point 1 (green) is cover, point 2 is the peek spot. Drag them. Put a wall between point 1 and you."),
     ].filter(Boolean));
+  } else if (b.move === "orbit") {
+    moveGroup.append(...orbitFields(b), speed);
   } else if (b.move === "cross" || b.move === "patrol") {
     moveGroup.append(speed, field(b.move === "cross" || (b.flash && b.flash.on) ? "Route (appears at 1, disappears at the last point)" : "Route (loops back to 1)", routeList(b)));
   } else if (b.move === "copycat") {

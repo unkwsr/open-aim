@@ -4745,5 +4745,21 @@
  "After a kill it comes back at another spot (Comes back after).": "처치되면 다른 지점에서 부활합니다(부활 대기 시간).",
  "Its first appearance is a moment after the round starts.": "첫 등장은 라운드 시작 직후입니다.",
  "Shoot first at peek": "피킹 지점에서 먼저 사격할 확률",
- "Chance to shoot during the arrival stop before starting A-D. 0% starts A-D without shooting first; 100% always tries to shoot first. Requires Shoots back; shots must fit within the stop and reaction time. Holds still always shoots and ignores this setting.": "피킹 지점에서 멈춘 뒤 A-D 전에 먼저 사격할 확률입니다. 0%는 바로 A-D를 시작하며, 100%는 항상 먼저 사격을 시도합니다. 반격이 켜져 있고 정지 시간이 반응과 사격에 충분해야 합니다. 제자리 유지 모드는 항상 사격하며 이 설정의 영향을 받지 않습니다."
+ "Chance to shoot during the arrival stop before starting A-D. 0% starts A-D without shooting first; 100% always tries to shoot first. Requires Shoots back; shots must fit within the stop and reaction time. Holds still always shoots and ignores this setting.": "피킹 지점에서 멈춘 뒤 A-D 전에 먼저 사격할 확률입니다. 0%는 바로 A-D를 시작하며, 100%는 항상 먼저 사격을 시도합니다. 반격이 켜져 있고 정지 시간이 반응과 사격에 충분해야 합니다. 제자리 유지 모드는 항상 사격하며 이 설정의 영향을 받지 않습니다.",
+ "Moves along a circular arc": "원호를 따라 이동",
+ "Orbit": "선회",
+ "Orbit {}": "선회 {}",
+ "Moves around a fixed center. Full circles loop; shorter arcs go back and forth.": "고정된 중심 주위를 이동합니다. 원 전체는 계속 돌며 짧은 원호는 왕복합니다.",
+ "Orbit radius": "선회 반지름",
+ "Arc angle": "원호 각도",
+ "360 degrees loops continuously. Shorter arcs stop briefly at each end and return along the same arc.": "360°는 계속 회전합니다. 360° 미만은 양 끝에서 잠깐 멈춘 뒤 같은 원호를 따라 돌아옵니다.",
+ "Arc start angle": "시작 각도",
+ "0 degrees starts to the right of the center on the map. Changing the radius or start angle keeps the center fixed.": "0°는 지도에서 중심의 오른쪽부터 시작합니다. 반지름이나 시작 각도를 바꿔도 중심은 고정됩니다.",
+ "Orbit direction": "초기 선회 방향",
+ "Clockwise": "시계 방향",
+ "Counterclockwise": "반시계 방향",
+ "Along the arc tangent": "원호 접선의 이동 방향",
+ "Circle center X": "중심 X",
+ "Circle center Z": "중심 Z",
+ "The cross marks the fixed center. Drag the bot to move the whole arc; the center does not follow you during play.": "십자 표시는 고정된 중심입니다. 적을 드래그하면 원호 전체가 이동합니다. 플레이 중 중심은 플레이어를 따라가지 않습니다."
 }

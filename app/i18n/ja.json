@@ -4658,5 +4658,21 @@
  "After a kill it comes back at another spot (Comes back after).": "倒されると別の位置で復活します（復活までの時間）。",
  "Its first appearance is a moment after the round starts.": "最初の出現はラウンド開始の少し後です。",
  "Shoot first at peek": "ピーク到達時に先に撃つ確率",
- "Chance to shoot during the arrival stop before starting A-D. 0% starts A-D without shooting first; 100% always tries to shoot first. Requires Shoots back; shots must fit within the stop and reaction time. Holds still always shoots and ignores this setting.": "ピーク位置で停止した後、A-D を始める前に撃つ確率。0% は先に撃たず A-D を開始し、100% は必ず先に射撃を試みます。反撃を有効にし、反応と射撃に十分な停止時間が必要です。静止モードは常に射撃し、この設定の影響を受けません。"
+ "Chance to shoot during the arrival stop before starting A-D. 0% starts A-D without shooting first; 100% always tries to shoot first. Requires Shoots back; shots must fit within the stop and reaction time. Holds still always shoots and ignores this setting.": "ピーク位置で停止した後、A-D を始める前に撃つ確率。0% は先に撃たず A-D を開始し、100% は必ず先に射撃を試みます。反撃を有効にし、反応と射撃に十分な停止時間が必要です。静止モードは常に射撃し、この設定の影響を受けません。",
+ "Moves along a circular arc": "円弧に沿って移動",
+ "Orbit": "周回",
+ "Orbit {}": "周回 {}",
+ "Moves around a fixed center. Full circles loop; shorter arcs go back and forth.": "固定した中心の周りを移動します。全円は周回し、短い円弧は往復します。",
+ "Orbit radius": "周回半径",
+ "Arc angle": "円弧の角度",
+ "360 degrees loops continuously. Shorter arcs stop briefly at each end and return along the same arc.": "360° は連続周回します。360° 未満は両端で短く停止して同じ円弧を戻ります。",
+ "Arc start angle": "開始角度",
+ "0 degrees starts to the right of the center on the map. Changing the radius or start angle keeps the center fixed.": "0° はマップ上の中心の右側から開始します。半径や開始角度を変えても中心は固定されます。",
+ "Orbit direction": "最初の周回方向",
+ "Clockwise": "時計回り",
+ "Counterclockwise": "反時計回り",
+ "Along the arc tangent": "円弧の接線方向を向く",
+ "Circle center X": "中心 X",
+ "Circle center Z": "中心 Z",
+ "The cross marks the fixed center. Drag the bot to move the whole arc; the center does not follow you during play.": "十字は固定された中心です。ボットをドラッグすると円弧全体が移動します。プレイ中に中心がプレイヤーを追うことはありません。"
 }

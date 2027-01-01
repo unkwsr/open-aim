@@ -7,6 +7,7 @@
 import { arenaSpan, arenaBlocks, surfaceFor, darkArena, targetColor, arenaColor, arenaRect, arenaWallHeight } from './arena.js';
 import { wallDepth } from './transform.js';
 import { strafeSettings, botSpeed, adTurnRange, adPauseRange } from './strafe.js';
+import { orbitPlan } from './orbit.js';
 import { MAP_SOLIDS } from './map-solids.js';
 
 export const MAPS = [
@@ -196,6 +197,7 @@ export const MOVES = {
   bait: { label: "Waits for your aim", short: "Baiter", tip: "Stands still and holds fire until your crosshair touches another bot, then moves like a holder, peeker, runner, rusher or any other bot (you pick)." }, // baiter-v1
   cross: { label: "Runs across", short: "Runner", tip: "Runs from one point to another and disappears, then comes again." },
   patrol: { label: "Walks a route", short: "Rusher", tip: "Walks along a route you draw, stopping where you want." },
+  orbit: { label: "Moves along a circular arc", short: "Orbit", tip: "Moves around a fixed center. Full circles loop; shorter arcs go back and forth." },
   copycat: { label: "Copies your recorded run", short: "Copycat", tip: "Record yourself moving from its spot (strafes, stops, crouches, jumps); it repeats that run and shoots at you." },
   hunter: { label: "Hunts you down", short: "Hunter", tip: "Runs in around walls and peeks you from spots you pick, a different way each time: spot, way in, peek move and what it does after (set Shoots back)." },
   mirror: { label: "Copies you live", short: "Mirror", tip: "Moves the way you move, right now: strafes, stops, crouches and jumps with you. Boxes and walls stop it, so it hides behind cover." },
@@ -316,7 +318,7 @@ export const DOT_MAX_HEIGHT = 30; // dot-bots-v4: as high as the tallest wall yo
 export const dotHeight = (bot) => Math.max(0.2, Math.min(DOT_MAX_HEIGHT, Number.isFinite(bot.dotHeight) ? bot.dotHeight : DOT_HEIGHT));
 
 // Bumped whenever compile() changes what it writes; the Studio re-saves older drills.
-export const COMPILER = 34; // 34: configurable arrival shooting chance for peekers; 33: crossing and RUSH support live or fixed facing; 32: peekers and strafers face the live player even without a shooter; 31: hold peekers use arrival combat; shooting never extends route pauses; 30: finish the peek approach, optional arrival burst, then A-D stop-shoot; 29: A-D follows the live player direction; 28: random zones pick a new hidden point on each turn; 27: ad-custom-v1 (Custom A-D: time-random turns for Strafer, Peeker, Hunter) // 26: Rushers with random spots show up (rusher-spots-v1); 25: random turns may repeat the last bot (repeat); 24: taking turns with Pause 0 has no random extra; 23: random player starts (playerSpawns); 22: per-spot peek strafe width, copycat with spots starts at round start; 21: Studio smokes are always Omen; 20: peeker strafe width (peekWidth) and "random" strafe-or-hold at the peek (dispatcher route groups, aim-dispatch-group in BiMsX6Xn.js); 19: a peeker with its own dispatcher (random wait/spots) waits back-after after a kill; 18: flashing/once peekers wait their own back-after time after a kill; // 16: Unpredictable strafe taps / full speed, crouch "Only when fully stopped"; 17: Yoru flash bounce surface (normal)
+export const COMPILER = 35; // 35: circular arc movement; 34: configurable arrival shooting chance for peekers; 33: crossing and RUSH support live or fixed facing; 32: peekers and strafers face the live player even without a shooter; 31: hold peekers use arrival combat; shooting never extends route pauses; 30: finish the peek approach, optional arrival burst, then A-D stop-shoot; 29: A-D follows the live player direction; 28: random zones pick a new hidden point on each turn; 27: ad-custom-v1 (Custom A-D: time-random turns for Strafer, Peeker, Hunter) // 26: Rushers with random spots show up (rusher-spots-v1); 25: random turns may repeat the last bot (repeat); 24: taking turns with Pause 0 has no random extra; 23: random player starts (playerSpawns); 22: per-spot peek strafe width, copycat with spots starts at round start; 21: Studio smokes are always Omen; 20: peeker strafe width (peekWidth) and "random" strafe-or-hold at the peek (dispatcher route groups, aim-dispatch-group in BiMsX6Xn.js); 19: a peeker with its own dispatcher (random wait/spots) waits back-after after a kill; 18: flashing/once peekers wait their own back-after time after a kill; // 16: Unpredictable strafe taps / full speed, crouch "Only when fully stopped"; 17: Yoru flash bounce surface (normal)
 export const DEFAULT_JUMP_HEIGHT = 1.15;
 
 let counter = 0;
@@ -372,7 +374,7 @@ export function newBot(move, at) {
   const bot = {
     id: newId("bot"), kind: "bot", move, x: at.x, y: at.y, z: at.z,
     look: "phoenix", weapon: "", crouch: false, form: "person", dotSize: "medium", dotHeight: DOT_HEIGHT, wall: null, shoots: "off", hp: 150, back: true, backAfter: 1.5,
-    speed: "run", speedScale: null, width: 3, wait: 1.2, delay: 0, peekStrafe: true, peekShootChance: 50, coverWait: 1, unpredictable: false,
+    speed: "run", speedScale: null, width: 3, wait: 1.2, delay: 0, orbitRadius: 4, orbitArc: 360, orbitStart: 0, orbitClockwise: true, orbitFacing: "player", peekStrafe: true, peekShootChance: 50, coverWait: 1, unpredictable: false,
     // peekStrafe (peekers): true strafes A-D at the peek, false holds still, "random" picks one each time it
     // comes out. peekWidth: how wide that A-D strafe is (metres, end to end).
     peekWidth: PEEK_WIDTH, adTurn: move === 'peek' ? [0.06, 0.14] : move === 'hunter' ? [0.25, 0.5] : [0.2, 0.45], adPause: [0.05, 0.2], adBurst: 0, adBurstTaps: 4, adHold: 0, adHoldMin: 0.4, adHoldMax: 1, peekAd: false, hunterAdCustom: false,
@@ -438,7 +440,7 @@ export function normalize(drill) {
     // is now a Bait peeker.
     if (it.bait === undefined && it.crosshairTrigger && (it.crosshairTrigger.mode || "hold") === "hold") it.bait = true;
     const fresh = newBot(it.move, it);
-    for (const k of ["spots", "randomWait", "zone", "tradeOf", "tradeMin", "tradeMax", "tradeStart", "tradeStartMin", "tradeStartMax", "peekStrafe", "peekWidth", "peekFacing", "peekShootChance", "speedScale", "form", "dotSize", "dotHeight", "wall", "coverWait", "flash", "unpredictable", "adTurn", "adPause", "adBurst", "adBurstTaps", "adHold", "adHoldMin", "adHoldMax", "peekAd", "hunterAdCustom", "hitSlow", "jump", "jumpHeight", "jumpMin", "jumpMax", "crouchRandom", "crouchStill", "crouchMin", "crouchMax", "crouchGapMin", "crouchGapMax",
+    for (const k of ["spots", "randomWait", "zone", "tradeOf", "tradeMin", "tradeMax", "tradeStart", "tradeStartMin", "tradeStartMax", "peekStrafe", "peekWidth", "peekFacing", "peekShootChance", "orbitRadius", "orbitArc", "orbitStart", "orbitClockwise", "orbitFacing", "speedScale", "form", "dotSize", "dotHeight", "wall", "coverWait", "flash", "unpredictable", "adTurn", "adPause", "adBurst", "adBurstTaps", "adHold", "adHoldMin", "adHoldMax", "peekAd", "hunterAdCustom", "hitSlow", "jump", "jumpHeight", "jumpMin", "jumpMax", "crouchRandom", "crouchStill", "crouchMin", "crouchMax", "crouchGapMin", "crouchGapMax",
       "track", "playback", "replaySpeed", "mirror", "randomStart", "fireWhen", "trigger", "crosshairTrigger", "bait", "mirrorSide", "mirrorDepth", "mirrorDelay", "mirrorReach", "hunterHold", "hunterJiggle", "hunterFight", "hunterPeek", "hunterLine", "hunterPose", "hunterJiggle2", "hunterStop", "hunterDots", "hunterVias", "hunterMoves", "hunterAfter", "hunterFights", "hunterChaos"]) if (it[k] === undefined) it[k] = fresh[k];
   }
   return drill;
@@ -847,6 +849,7 @@ function peekSteps(spot, a, open, speed, width = PEEK_WIDTH) {
 // preview moves exactly like the game.
 // once: bots take turns (one at a time), so a peeker peeks once and hides for good.
 export function plan(bot, start, once = false) {
+  if (bot.move === "orbit") return orbitPlan(bot);
   if (!bot.route || bot.route.length < 2) return null;
   const flash = !!(bot.flash && bot.flash.on);
   if (bot.move === "peek") {
@@ -1206,10 +1209,10 @@ export function botLines(drill, bot) {
   const start = drill.start, out = [];
   const spots = botSpots(bot);
   spots.forEach((s, j) => {
-    const r = s.route;
+    const r = bot.move === "orbit" ? orbitPlan({ ...bot, ...s }).pts : s.route;
     if (Array.isArray(r) && r.length >= 2) {
       for (let i = 0; i + 1 < r.length; i++) out.push({ a: r[i], b: r[i + 1], kind: "route", spot: j });
-      if (bot.move === "patrol" && r.length > 2) out.push({ a: r[r.length - 1], b: r[0], kind: "route", spot: j });
+      if (["patrol", "orbit"].includes(bot.move) && r.length > 2) out.push({ a: r[r.length - 1], b: r[0], kind: "route", spot: j });
       if (bot.move === "peek" && bot.peekStrafe) {
         const p = r[1], u = strafeAxis(bot, start, p), h = spotPeekWidth(bot, s) / 2;
         for (const sg of [-1, 1]) out.push({ a: p, b: { x: p.x + u.x * h * sg, z: p.z + u.z * h * sg }, kind: "peek", spot: j });
@@ -2005,6 +2008,7 @@ function botTemplate(bot, drill, id, name, start, once) {
     if (p.loop) {
       // Loops forever: walks back to the first point instead of disappearing.
       behaviors.push({ kind: "path", waypoints, loop: true, speed, counterStrafe: true,
+        ...(p.arc ? { arc: p.arc } : {}),
         ...(p.facePlayer ? { facePlayer: true } : {}),
         ...(p.facePlayerStrafe ? { facePlayerStrafe: p.facePlayerStrafe } : {}),
         ...(p.peekCombat ? { peekCombat: p.peekCombat } : {}), ...(pauses.length ? { pauses } : {}) });
@@ -2048,7 +2052,7 @@ function botTemplate(bot, drill, id, name, start, once) {
   if (!p || p.loop) {
     // Relocate moving bots through their original spawner so home and movement
     // state reset instead of continuing from the position where they died.
-    behaviors.push(back ? { kind: "respawn", delay: [r2(bot.backAfter), r2(bot.backAfter + (bot.holdSync ? 0 : backSpread(bot.backAfter)))], mode: bot.move === 'strafe' || bot.move === 'peek' || bot.move === 'copycat' || live || zoneSpawner(bot) || bot.bait /* baiter-v2 */ ? 'reSpawner' : 'inPlace' } : { kind: "respawn", delay: [0.4, 0.9], mode: "never" });
+    behaviors.push(back ? { kind: "respawn", delay: [r2(bot.backAfter), r2(bot.backAfter + (bot.holdSync ? 0 : backSpread(bot.backAfter)))], mode: bot.move === 'strafe' || bot.move === 'peek' || bot.move === 'copycat' || bot.move === 'orbit' || live || zoneSpawner(bot) || bot.bait /* baiter-v2 */ ? 'reSpawner' : 'inPlace' } : { kind: "respawn", delay: [0.4, 0.9], mode: "never" });
   }
   // leave-after-v1 (2 Dec 2026): not killed within leaveAfter s of showing up -> it leaves (game: tools/patch-leave-after.cjs).
   const leave = Number.isFinite(bot.leaveAfter) && bot.leaveAfter > 0 ? { leaveAfter: r2(Math.min(30, bot.leaveAfter)) } : {};
@@ -2301,7 +2305,7 @@ function compileDrill(drill, floorAt) {
         continue;
       }
       const hasCrosshair = !!(bot.crosshairTrigger && bot.crosshairTrigger.target);
-      const turnTaker = oneByOne && !bot.trigger && !hasCrosshair && !(bot.move === "patrol" && !(bot.flash && bot.flash.on)) && bot.move !== "copycat" && bot.move !== "mirror" && bot.move !== "hunter";
+      const turnTaker = oneByOne && !bot.trigger && !hasCrosshair && !(bot.move === "patrol" && !(bot.flash && bot.flash.on)) && bot.move !== "copycat" && bot.move !== "mirror" && bot.move !== "hunter" && bot.move !== "orbit";
       if (!turnTaker && usesOwnDispatcher(item)) {
         ownDispatchers.push(randomSpotDispatcher(item, n, drill, start, ground, floorAt));
         continue;
@@ -2504,7 +2508,7 @@ function randomSpotDispatcher(item, n, drill, start, ground, floorAt, trade = nu
     if (run) Object.assign(route, { at: pos(run.frames[0], run.frames[1], run.frames[2]), point: true });
     // rusher-spots-v1 (6 Dec 2026): a Rusher's "path" route is none of those, so a Rusher with random spots
     // never showed up (user: "rusher doesn't show"). Send it as a point at its route's first point; the path moves it.
-    const walk = bot.move === "patrol" ? actors[actors.length - 1].behaviors.find((b) => b.kind === "path") : null;
+    const walk = ["patrol", "orbit"].includes(bot.move) ? actors[actors.length - 1].behaviors.find((b) => b.kind === "path") : null;
     if (walk && walk.waypoints && walk.waypoints.length) { const w0 = walk.waypoints[0]; Object.assign(route, { at: pos(w0.x, w0.y, w0.z), point: true }); }
     made.set(key, route);
     routes.push(route);
