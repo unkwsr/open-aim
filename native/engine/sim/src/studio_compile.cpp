@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <initializer_list>
 #include <limits>
 #include <map>
@@ -836,7 +837,7 @@ std::optional<double> fixed_yaw(const json& bot)
         if (bot.contains("peekFacing")) {
             value = &bot["peekFacing"];
         }
-    } else if (move == "still" || move == "strafe") {
+    } else if (move == "still" || move == "strafe" || move == "cross" || move == "patrol") {
         if (bot.contains("facing")) {
             value = &bot["facing"];
         }
@@ -872,6 +873,39 @@ json strafe_settings(const json& bot)
 {
     const double speed = bot_speed(bot);
     const double width = clamp(number(bot, "width", 3.0), 0.4, 12.0);
+    // ad-custom-v1: Custom A-D. Each leg is timed (speed x range(adTurn), clamped to the lane edge);
+    // adBurst / adHold add quick bursts and longer holds on top, same fields as Duel.
+    if (text(bot, "unpredictable") == "custom") {
+        const auto pair_in = [&](const char* key, double lo, double hi, double d0, double d1) {
+            double a = d0, b = d1;
+            const auto it = bot.find(key);
+            if (it != bot.end() && it->is_array() && it->size() == 2
+                && (*it)[0].is_number() && (*it)[1].is_number()) {
+                a = clamp((*it)[0].get<double>(), lo, hi);
+                b = clamp((*it)[1].get<double>(), lo, hi);
+            }
+            if (a > b) std::swap(a, b);
+            return json::array({round2(a), round2(b)});
+        };
+        const auto turn = pair_in("adTurn", 0.1, 2.0, 0.2, 0.5);
+        const auto pause = pair_in("adPause", 0.0, 1.5, 0.05, 0.2);
+        json out{{"speed", json::array({speed, speed})}, {"dwell", pause},
+            {"travel", json::array({round2(width), round2(width)})}, {"turn", turn}};
+        const double burst = clamp(number_in(bot, "adBurst", 0.0), 0.0, 100.0) / 100.0;
+        if (burst > 0.0) {
+            const double taps = clamp(number_in(bot, "adBurstTaps", 4.0), 2.0, 8.0);
+            const double jit = round2(std::min(0.5, width * 0.15));
+            out["burst"] = json::array({burst, 2.0, taps, jit, jit,
+                pause[0].get<double>(), pause[1].get<double>()});
+        }
+        const double hold = clamp(number_in(bot, "adHold", 0.0), 0.0, 100.0) / 100.0;
+        if (hold > 0.0) {
+            const double lo = std::max(0.1, number_in(bot, "adHoldMin", 0.4));
+            const double hi = std::max(lo, number_in(bot, "adHoldMax", 1.0));
+            out["hold"] = json::array({hold, round2(lo), round2(hi)});
+        }
+        return out;
+    }
     if (text(bot, "unpredictable") == "duel") {
         // app/studio/strafe.js strafeSettings @v1.5.0
         return json{{"speed", json::array({speed, speed})},
@@ -913,6 +947,62 @@ double spot_peek_width(const json& bot, const json& spot)
         return clamp(spot["peekWidth"].get<double>(), 0.4, 8.0);
     }
     return peek_width_value(bot);
+}
+
+// ad-custom-v1: Custom peeker steps rolled from adTurn / adPause (same seeded stream as
+// app/studio/drill.js adPeekSteps, seed = bot id + ":" + spot x,z).
+json ad_peek_steps(const json& bot, const json& spot, const Vec2& axis, double open, double speed,
+    double width)
+{
+    // Same seed text as app/studio/drill.js: String(number) has no trailing zeros.
+    const auto js_num = [](double v) {
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), "%.15g", v);
+        return std::string(buf);
+    };
+    std::uint32_t s0 = 2166136261u;
+    const std::string seed = text(bot, "id") + ":" + js_num(number(spot, "x", 0.0)) + ","
+        + js_num(number(spot, "z", 0.0));
+    for (const char ch : seed) {
+        s0 = (s0 ^ static_cast<unsigned char>(ch)) * 16777619u;
+    }
+    const auto random = [&]() {
+        s0 = s0 * 1664525u + 1013904223u;
+        return static_cast<double>(s0) / 4294967296.0;
+    };
+    const auto pair_in = [&](const char* key, double lo, double hi, double d0, double d1) {
+        double a = d0, b = d1;
+        const auto it = bot.find(key);
+        if (it != bot.end() && it->is_array() && it->size() == 2
+            && (*it)[0].is_number() && (*it)[1].is_number()) {
+            a = clamp((*it)[0].get<double>(), lo, hi);
+            b = clamp((*it)[1].get<double>(), lo, hi);
+        }
+        if (a > b) std::swap(a, b);
+        return json::array({a, b});
+    };
+    const json turn = pair_in("adTurn", 0.1, 2.0, 0.2, 0.5);
+    const json pause = pair_in("adPause", 0.0, 1.5, 0.05, 0.2);
+    const auto range = [&](const json& r) {
+        return r[0].get<double>() + random() * (r[1].get<double>() - r[0].get<double>());
+    };
+    const double half = width / 2.0;
+    json steps = json::array();
+    double t = 0, cur = 0;
+    double dir = random() < 0.5 ? -1.0 : 1.0;
+    for (std::size_t i = 0; t < open && i < 600; ++i) {
+        const double T = range(turn);
+        double s = cur + dir * speed * T;
+        if (std::abs(s) > half) s = std::copysign(half, s);
+        const double wait = range(pause);
+        t += std::abs(s - cur) / (speed > 0 ? speed : 1.0) + 0.23 + wait;
+        cur = s;
+        dir = -dir;
+        steps.push_back(json{{"x", number(spot, "x", 0.0) + axis.x * s},
+            {"y", number(spot, "y", 0.0)}, {"z", number(spot, "z", 0.0) + axis.z * s},
+            {"wait", wait}});
+    }
+    return steps;
 }
 
 json peek_steps(const json& spot, const Vec2& axis, double open, double speed, double width)
@@ -965,9 +1055,11 @@ json plan(const json& bot, const ScenePoint& start, bool once)
         if (strafe) {
             pts.push_back(json{{"x", number(spot, "x", 0.0)}, {"y", number(spot, "y", 0.0)},
                 {"z", number(spot, "z", 0.0)}, {"wait", 0.1}});
-            for (const auto& step : peek_steps(spot, axis,
-                     std::max(0.2, number_in(bot, "wait", 1.2) - 0.1), bot_speed(bot),
-                     peek_width_value(bot))) {
+            const double open = std::max(0.2, number_in(bot, "wait", 1.2) - 0.1);
+            const auto steps = flag(bot, "peekAd", false)
+                ? ad_peek_steps(bot, spot, axis, open, bot_speed(bot), peek_width_value(bot))
+                : peek_steps(spot, axis, open, bot_speed(bot), peek_width_value(bot));
+            for (const auto& step : steps) {
                 pts.push_back(step);
             }
         } else {
@@ -979,8 +1071,16 @@ json plan(const json& bot, const ScenePoint& start, bool once)
             pts.push_back(json{{"x", number(cover, "x", 0.0)}, {"y", number(cover, "y", 0.0)},
                 {"z", number(cover, "z", 0.0)}, {"wait", 0}});
         }
-        return json{{"pts", pts}, {"loop", !vanish}, {"flashAt", flash ? 1 : -1},
+        json result{{"pts", pts}, {"loop", !vanish}, {"flashAt", flash ? 1 : -1},
             {"hidden", number_in(bot, "coverWait", 1.0)}};
+        if (!fixed_yaw(bot)) result["facePlayer"] = true;
+        result["peekCombat"] = json{{"at", flash ? 2 : 1}, {"last", pts.size() - (vanish ? 2 : 1)}};
+        if (!strafe) result["peekCombat"]["hold"] = true;
+        if (strafe && !fixed_yaw(bot)) {
+            result["facePlayerStrafe"] = json::array({flash ? 2 : 1,
+                pts.size() - (vanish ? 2 : 1), axis.x, axis.z});
+        }
+        return result;
     }
     json pts = json::array();
     for (const auto& p : bot["route"]) {
@@ -994,8 +1094,11 @@ json plan(const json& bot, const ScenePoint& start, bool once)
         pts[flash_at]["wait"] = 0;
     }
     const bool loop = text(bot, "move") == "patrol" && !flash && !flag(bot, "waveOnce", false);
-    return json{{"pts", pts}, {"loop", loop}, {"flashAt", flash_at},
+    json result{{"pts", pts}, {"loop", loop}, {"flashAt", flash_at},
         {"hidden", number_in(bot, "backAfter", 1.5)}};
+    const auto move = text(bot, "move");
+    if ((move == "cross" || move == "patrol") && !fixed_yaw(bot)) result["facePlayer"] = true;
+    return result;
 }
 
 double phoenix_reach()
@@ -1206,6 +1309,7 @@ json bot_template(const json& source, const json& drill, const std::string& id,
         json settings = strafe_settings(bot);
         settings["kind"] = "strafe";
         settings["counterStrafe"] = true;
+        if (!fixed_yaw(bot) && !zone_on_wall(bot, bot)) settings["facePlayer"] = true;
         behaviors.push_back(settings);
     }
     const bool mine = text(bot, "fireWhen", "mine") != "sees";
@@ -1225,6 +1329,21 @@ json bot_template(const json& source, const json& drill, const std::string& id,
             {"dots", pts2_json(p2.dots)}, {"vias", pts2_json(p2.vias)}, {"moves", p2.moves},
             {"after", p2.after}, {"fights", p2.fights}, {"chaos", r2(p2.chaos)},
             {"jumpHeight", hunter_jump_height}};
+        if (flag(bot, "hunterAdCustom", false)) {
+            const auto pair_in = [&](const char* key, double lo, double hi, double d0, double d1) {
+                double a = d0, b = d1;
+                const auto it = bot.find(key);
+                if (it != bot.end() && it->is_array() && it->size() == 2
+                    && (*it)[0].is_number() && (*it)[1].is_number()) {
+                    a = clamp((*it)[0].get<double>(), lo, hi);
+                    b = clamp((*it)[1].get<double>(), lo, hi);
+                }
+                if (a > b) std::swap(a, b);
+                return json::array({r2(a), r2(b)});
+            };
+            replay["adTurn"] = pair_in("adTurn", 0.1, 2.0, 0.2, 0.5);
+            replay["adPause"] = pair_in("adPause", 0.0, 1.5, 0.05, 0.2);
+        }
         const auto solids = hunter_solids(drill, bot, ctx);
         for (const auto& [key, value] : solids.items()) {
             replay[key] = value;
@@ -1330,6 +1449,9 @@ json bot_template(const json& source, const json& drill, const std::string& id,
         if (p["loop"].get<bool>()) {
             json path{{"kind", "path"}, {"waypoints", waypoints}, {"loop", true},
                 {"speed", speed}, {"counterStrafe", true}};
+            if (p.contains("facePlayer")) path["facePlayer"] = p["facePlayer"];
+            if (p.contains("facePlayerStrafe")) path["facePlayerStrafe"] = p["facePlayerStrafe"];
+            if (p.contains("peekCombat")) path["peekCombat"] = p["peekCombat"];
             if (!pauses.empty()) {
                 path["pauses"] = pauses;
             }
@@ -1341,6 +1463,9 @@ json bot_template(const json& source, const json& drill, const std::string& id,
                 {"interval", json::array({r2(hidden),
                                  r2(hidden + (text(bot, "move") == "peek" ? 0.5 : 1.0))})},
                 {"killImmediate", false}, {"counterStrafe", true}};
+            if (p.contains("facePlayer")) cross["facePlayer"] = p["facePlayer"];
+            if (p.contains("facePlayerStrafe")) cross["facePlayerStrafe"] = p["facePlayerStrafe"];
+            if (p.contains("peekCombat")) cross["peekCombat"] = p["peekCombat"];
             if (back) {
                 const double after = number_in(bot, "backAfter", 1.5);
                 const double spread = after > 0 ? 0.3 : 0.0;
@@ -2643,9 +2768,13 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
             if (turn_taker && (spots.size() > 1 || zone_has(item) || random_peek
                     || flash_ways(item).size() > 1)) {
                 json spot_list = spots;
+                std::vector<std::size_t> spot_groups;
+                for (std::size_t g = 0; g < spots.size(); ++g) spot_groups.push_back(g);
                 if (zone_has(item)) {
                     spot_list = json::array();
-                    for (const auto& spot : spots) {
+                    spot_groups.clear();
+                    for (std::size_t g = 0; g < spots.size(); ++g) {
+                        const auto& spot = spots[g];
                         json one = item;
                         one["spots"] = json::array();
                         one["x"] = number(spot, "x", 0.0);
@@ -2660,11 +2789,18 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                         }
                         const auto sampled = spots_with_zones(one, start, drill, random,
                             floor_at);
-                        if (!sampled.empty()) {
+                        if (!sampled.empty() && text(round, "goal") == "clear") {
                             const auto pick_index = static_cast<std::size_t>(
                                 std::min<double>(sampled.size() - 1,
                                     std::floor(random.next() * sampled.size())));
                             spot_list.push_back(sampled[pick_index]);
+                            spot_groups.push_back(g);
+                        } else {
+                            // Each new turn chooses a zone point at runtime.
+                            for (const auto& candidate : sampled) {
+                                spot_list.push_back(candidate);
+                                spot_groups.push_back(g);
+                            }
                         }
                     }
                 }
@@ -2710,8 +2846,9 @@ json compile_doc(const json& source, std::uint64_t seed, std::string& type,
                         start, true, random, ctx));
                     const bool fixed_v = fixed_yaw(sb).has_value();
                     json route{{"templateId", tid}, {"streak", json::array({1, 1})}};
-                    if (modes.size() * flashes.size() > 1) {
-                        route["group"] = id + ":" + std::to_string(ways[v]["g"].get<long>());
+                    if (zone_has(item) || modes.size() * flashes.size() > 1) {
+                        route["group"] = id + ":" + std::to_string(
+                            spot_groups[ways[v]["g"].get<std::size_t>()]);
                     }
                     const auto move = text(sb, "move");
                     if (move == "still" || move == "strafe") {

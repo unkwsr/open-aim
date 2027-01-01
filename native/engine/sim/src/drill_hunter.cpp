@@ -1580,11 +1580,17 @@ void aim_hunter2_update(Bot& bot, const ReplayBehavior& replay, const Frame& fra
                 v = speed;
                 if ((std::hypot(h.fx - p.x, h.fz - p.z) < 0.12 && sp < 0.8) || tick >= h.adEnd) {
                     h.ad = 0;
-                    h.adEnd = T(R(0.35, 0.7));
+                    // ad-custom-v1: the stop at each turn from adPause when set.
+                    h.adEnd = T(replay.adPause ? R(replay.adPause->min, replay.adPause->max)
+                                               : R(0.35, 0.7));
                 }
             } else if (tick >= h.adEnd && s.see == 1) {
                 const int sd = rng.next() < 0.7 ? -h.adSide : h.adSide;
-                const double L = R(1.2, 2.4);
+                // ad-custom-v1: a timed move (speed x range(adTurn)) when set, else the built-in 1.2-2.4 m.
+                const double moveTime = replay.adTurn
+                    ? R(replay.adTurn->min, replay.adTurn->max)
+                    : 0.0;
+                const double L = replay.adTurn ? std::max(0.4, speed * moveTime) : R(1.2, 2.4);
                 double tx = p.x + px * sd * L;
                 double tz = p.z + pz * sd * L;
                 for (int k = 0; k < 4 && !aim_rush_clear(g, p.x, p.z, tx, tz); ++k) {
@@ -1596,7 +1602,8 @@ void aim_hunter2_update(Bot& bot, const ReplayBehavior& replay, const Frame& fra
                     h.fx = tx;
                     h.fz = tz;
                     h.ad = 1;
-                    h.adEnd = T(0.8);
+                    // ad-custom-v1: let a custom move last its full time before the stop timer ends.
+                    h.adEnd = T(replay.adTurn ? std::max(0.6, moveTime + 0.25) : 0.8);
                 } else {
                     h.adEnd = T(0.3);
                 }
