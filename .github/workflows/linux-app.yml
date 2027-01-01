@@ -1,0 +1,110 @@
+name: Linux app
+
+# wine-setup-v1: adds openVaim-linux-x86_64.AppImage and openVaim-linux-x86_64.deb to the latest release when they are
+# not there yet. The app holds only code. On its first launch it downloads this release's game files (app/wine-setup.js).
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: '43 */3 * * *' # tries again when GitHub had no free runner or a build failed
+  push: # when this file changes
+    branches: [main]
+    paths: [.github/workflows/linux-app.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-app
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      ref: ${{ steps.release.outputs.ref }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Does the latest release need a Linux app?
+        id: release
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+          if echo "$assets" | grep -qx openVaim-linux-x86_64.AppImage && echo "$assets" | grep -qx openVaim-linux-x86_64.deb; then
+            echo "$tag has both Linux apps"; exit 0
+          fi
+          # The release's own code, or the main branch for a release from before the Linux app.
+          ref=$tag
+          gh api "repos/$GH_REPO/contents/app/build/linux.cjs?ref=$ref" --silent 2>/dev/null || ref=$(gh api "repos/$GH_REPO" --jq .default_branch)
+          version=$(gh api "repos/$GH_REPO/contents/app/package.json?ref=$ref" -H 'Accept: application/vnd.github.raw' | jq -r .version)
+          if [ "v$version" != "$tag" ]; then echo "$ref is $version, not $tag"; exit 0; fi
+          echo "Building $tag from $ref"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.check.outputs.tag }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.ref }}
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/native/
+            !/CustomSkins/
+            !/docs/images/
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm test
+      - name: Build
+        run: |
+          # The repository the app downloads its game files from (app/update-release-source.cjs).
+          source=$(node -p 'require("./package.json").openVaimReleaseRepository || "unkwsr/open-aim"')
+          gh release download "$TAG" --repo "$source" --pattern openVaim-manifest.json --output "$RUNNER_TEMP/manifest.json"
+          OPENVAIM_MANIFEST="$RUNNER_TEMP/manifest.json" npm run build:linux
+          ls -lh dist/openVaim-linux-x86_64.AppImage dist/openVaim-linux-x86_64.deb
+      - name: Add them to the release
+        run: |
+          for file in openVaim-linux-x86_64.AppImage openVaim-linux-x86_64.deb; do
+            if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx "$file"; then
+              echo "$file is already there"
+            else
+              gh release upload "$TAG" "app/dist/$file"
+            fi
+          done
+
+  result:
+    needs: [check, build]
+    if: always() && needs.check.outputs.tag != ''
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - run: |
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          echo "$assets" | grep -qx openVaim-linux-x86_64.AppImage && echo "$assets" | grep -qx openVaim-linux-x86_64.deb || { echo "::error::No Linux app was added. It is tried again within three hours."; exit 1; }

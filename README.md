@@ -79,6 +79,19 @@ The app is not notarized by Apple, so macOS blocks it the first time. Allow it i
 
 Rounds run in the Windows engine through [Mach9](https://github.com/athei/mach9), a Wine build for Apple Silicon. Importing workshop drills into the editor does not work on Mac yet.
 
+### Linux
+
+For x86-64 Linux. Get `openVaim-linux-x86_64.AppImage` or `openVaim-linux-x86_64.deb` from
+[the latest release](https://github.com/unkwsr/open-aim/releases/latest) that has one, and run it
+(or install the deb with your package manager). There is no installer for the game itself: the first
+launch downloads the game files and a Windows `node.exe` (about 5 GB, 20 GB free space needed),
+and checks every file.
+
+Rounds run in the Windows engine through your system's [Wine](https://www.winehq.org/) (Wine 10+,
+with vkd3d/D3D11 support; install it from your distribution, for example `sudo apt install wine`).
+A Vulkan-capable GPU is recommended. Importing workshop drills into the editor does not work on
+Linux yet.
+
 ## What's new in 1.5
 
 - New lobby, pick a map and see where bots spawn before you load in
@@ -193,7 +206,7 @@ npm install
 npm start
 ```
 
-`npm run build` makes the installer. On a Mac, `OPENVAIM_MANIFEST=<the release's openVaim-manifest.json> npm run build:mac` makes the app. More in [docs/architecture.md](docs/architecture.md)
+`npm run build` makes the installer. On a Mac, `OPENVAIM_MANIFEST=<the release's openVaim-manifest.json> npm run build:mac` makes the app; on Linux, `OPENVAIM_MANIFEST=<the release's openVaim-manifest.json> npm run build:linux` makes the AppImage and deb. More in [docs/architecture.md](docs/architecture.md)
 and [docs/scenario-format.md](docs/scenario-format.md).
 
 Port 8000 taken? Start it with `--port=8001`.
