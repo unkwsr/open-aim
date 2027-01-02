@@ -33,6 +33,8 @@ function autoRestartOnDeath() {
   try { return JSON.parse(localStorage.getItem("al-display-settings-v1") || "{}").autoRestartOnDeath !== false; }
   catch { return true; }
 }
+// playlist-auto-restart-v1: app/playlist.js counts a round on its results screen, so no auto-restart while one plays.
+const playlistPlaying = () => window.__aimPlaylist?.live?.phase === "playing";
 
 // player-death-cam-v2: marks a results screen that follows a native death camera.
 function setNativeDeath(on) {
@@ -329,7 +331,7 @@ export function createNativeGame(host, settings, callbacks, options, webFactory)
       // with the setting on (default) skips the results and plays the same drill again, after
       // the native death camera. Rebuilt in place, so the window does not go back to the menu.
       // auto-restart-win-v1: Settings "Auto-restart on round end" (default off) for cleared/timed-out rounds.
-      if ((m.playerDied ? autoRestartOnDeath() : autoRestartOnWin()) && api.replay && playedDoc === doc) {
+      if (!playlistPlaying() && (m.playerDied ? autoRestartOnDeath() : autoRestartOnWin()) && api.replay && playedDoc === doc) {
         setNativeDeath(false);
         // auto-restart-score-v1: a finished round still goes into history and the leaderboard.
         // death-score-v1 (16 Dec 2026, user): so does a round that ended with a bot killing you, as with
